@@ -1,9 +1,12 @@
 package block
 
 import (
+	"bytes"
+	"encoding/json"
 	"maps"
 	"slices"
 
+	"github.com/trianalab/pacto/v5/pkg/contract"
 	"github.com/trianalab/pacto/v5/pkg/producer"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
 	"github.com/trianalab/pacto/v5/pkg/schemax"
@@ -66,4 +69,26 @@ func hiddenWithoutDefault(pub, ov map[string]any, at string) []refusal.Refusal {
 		out = append(out, hiddenWithoutDefault(pubNode, node, path)...)
 	}
 	return out
+}
+
+// DraftOverlayRefusals is the one overlay check (D2) every offering binding
+// planner runs on the bundle it drafted (files, its contract at
+// contractPath): its producers file's overlays judged against the
+// interface core the draft copied (CheckOfferingOverlays). nil when it sets
+// none, each narrows, or the files do not read (the planner refuses that).
+// Planners run it before anything else of the binding, so what teams fill
+// is refused where it is set, whatever the binding still lacks.
+func DraftOverlayRefusals(files map[string][]byte, contractPath string) []refusal.Refusal {
+	b, err := producer.ParseBinding(files[producer.OfferingFile])
+	c, cerr := contract.Parse(bytes.NewReader(files[contractPath]))
+	if err != nil || cerr != nil {
+		return nil
+	}
+	all, envs := OfferingOverlays(b)
+	if all == nil && len(envs) == 0 {
+		return nil
+	}
+	var core schemax.Doc
+	_ = json.Unmarshal(files[c.SchemaOf(contract.CoreConfiguration)], &core) // the copy implement wrote
+	return CheckOfferingOverlays(core, all, envs)
 }

@@ -36,8 +36,10 @@
   const was = $derived(imported?.find((c) => c.name === editing));
   const sentences = $derived<Sentence[]>(!ready ? [] : editing && was ? [{ text: was.ref !== values.ref ? `${editing}: reference ${was.ref} → ${values.ref}` : `${editing}: signer ${values.identity}` }] : [{ text: `Import the catalog ${values.name} from ${values.ref}, signed by ${values.identity}` }]);
   const cli = $derived(`pacto block plan catalog/${values.name || '<name>'} --values catalog.yaml`);
-  async function open() {
-    d = { ...EMPTY }; editing = ''; flow.reset(); imported = null;
+  // bare: no button of its own (Add from a reference opens it, its reference read already, through open)
+  let { bare = false }: { bare?: boolean } = $props();
+  export async function open(ref = '') {
+    d = { ...EMPTY, ref }; editing = ''; flow.reset(); imported = null;
     openDialog({ kind: 'custom', label: 'Import a catalog', body: dlg });
     // the catalogs imported as catalog blocks, newest declaration each; unread leaves Change out, never an empty list
     try { imported = ((await listBlocks({ kind: 'catalog' })).blocks ?? []).map((b) => ({ ...EMPTY, ...(b.values as Partial<Doc>), name: b.name })); } catch { imported = null; }
@@ -61,4 +63,4 @@
   <div class="actions"><AgentPrompt {spec} /><button type="button" class="btn" data-dclose="1">Close</button></div>
 {/snippet}
 
-<button type="button" class="btn" data-catopen="1" onclick={open}>Import a catalog</button>
+{#if !bare}<button type="button" class="btn" data-catopen="1" onclick={() => open()}>Import a catalog</button>{/if}

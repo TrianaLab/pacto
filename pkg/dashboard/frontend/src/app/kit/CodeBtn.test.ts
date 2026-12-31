@@ -16,8 +16,9 @@ describe('kit CodeBtn', () => {
   it('is the one place that opens the Code view', () => {
     expect(where(/openDialog\(\{\s*kind:\s*'code'/)).toEqual(['app/kit/CodeBtn.svelte']);
   });
-  it('is drawn by the page header only, and by the builder that replaces it', () => {
-    expect(where(/import CodeBtn from/)).toEqual(['app/PageHeader.svelte', 'app/views/arrives/ServiceBuilder.svelte']);
+  // #706 W3 P3 step 6: a producer's generated cloud policy is one line and a Code button (IAM JSON behind Code)
+  it('is drawn by the page header only, by the builder that replaces it and by the generated cloud policy', () => {
+    expect(where(/import CodeBtn from/)).toEqual(['app/PageHeader.svelte', 'app/views/arrives/ServiceBuilder.svelte', 'app/views/ops/Producers.svelte']);
   });
   it('leaves no other Code button or Form | Code switch in a view', () => {
     expect(where(/>\s*(?:<span[^>]*>\{'\{ \}'\}<\/span>\s*)?Code<\/button>|data-fc=/)).toEqual(['app/kit/CodeBtn.svelte']);

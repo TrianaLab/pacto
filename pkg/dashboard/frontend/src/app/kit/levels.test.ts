@@ -12,7 +12,11 @@ import { route } from '../router.ts';
 import { nav } from '../ui.svelte.ts';
 import { pages as buildPages } from '../views/arrives/index.ts';
 import { CF_GOALS } from '../data/api/arrives.ts';
-import ImplEdit from '../views/arrives/ImplEdit.svelte';
+import LevelInterface from '../views/arrives/LevelInterface.svelte';
+import LevelAdapter from '../views/arrives/LevelAdapter.svelte';
+import LevelProducer from '../views/arrives/LevelProducer.svelte';
+import { api } from '../../lib/api.ts';
+import { vi } from 'vitest';
 
 let app: ReturnType<typeof mount> | undefined;
 afterEach(() => { if (app) unmount(app); app = undefined; document.body.innerHTML = ''; location.hash = ''; });
@@ -22,8 +26,8 @@ const ADDRS: [string, string | null][] = [
   ['#/build', null], ['#/build/advanced', null], ['#/build/registry', null],
   ['#/build/service', 'service'], ['#/services/payments?edit=1', 'service'], ['#/build/path', 'platform'],
   ['#/build/catalog', null], ['#/build/catalog?import=producer', 'producer'],
-  ['#/build/offer/postgresql', 'offering'], ['#/build/offer/postgresql?tab=built', 'offering'], ['#/build/offer/postgresql?tab=built&lv=3', 'interface'],
-  ['#/build/offer/postgresql?tab=built&lv=4', 'adapter'], ['#/build/offer/postgresql?tab=built&lv=5', 'producer'],
+  ['#/build/offer/postgresql', 'offering'], ['#/build/offer/postgresql?tab=built', 'offering'], ['#/build/offer/postgresql/interface', 'interface'],
+  ['#/build/offer/postgresql/adapter', 'adapter'], ['#/build/offer/postgresql/adapter/cloudnativepg', 'adapter'], ['#/build/offer/postgresql/producer', 'producer'],
   ['#/build/golden-paths/http-service', 'golden-path'], ['#/build/new?goal=golden-path&step=1', 'golden-path'], ['#/build/new?goal=offer&step=1', 'offering'],
   ['#/offerings/postgresql', 'offering'], ['#/golden-paths/http-service', 'golden-path'], ['#/interfaces/postgresql', 'interface'], ['#/adapters/cloudnativepg', 'adapter'],
   ['#/settings', null], ['#/vulnerabilities', null], ['#/repositories', null],
@@ -55,16 +59,36 @@ it('draws the level on the trail from the route map, whatever the page passes (a
 });
 
 const impl = { interface: { ref: 'oci://r/postgresql:1.0.0', name: 'postgresql', read: true, version: '1.0.0' }, adapters: [{ adapter: 'cloudnativepg', at: 'adapter', ref: 'oci://r/cnpg@sha256:a', conformance: { state: 'conformant' } }], resources: { total: 0, items: [] }, portability: { portable: 0, nonPortable: 0, items: [] } };
-it('gives each level below the offering a view of its own: the interface level is what teams fill, with Add a field', () => {
-  for (const [lv, kind] of [[2, 'offering'], [3, 'interface'], [4, 'adapter'], [5, 'producer']] as const) {
-    app = mount(ImplEdit, { target: document.body, props: { impl: impl as never, name: 'postgresql', lv } }); flushSync();
-    expect(document.querySelector('[data-lv-view]')?.getAttribute('data-lv-view'), `level ${lv}`).toBe(kind);
+const page = { o: { n: 'postgresql', key: 'off:postgresql', v: '1.0.0', prov: 'declared', pub: '', src: '', xrd: false, fixed: [], tune: [], life: 'active', consumers: 0, hidden: 0, requestable: true }, d: { entity: { implementation: impl }, offering: null }, engines: null, audit: null };
+
+it('the old one-page levels (?tab=built&lv=) and a binding it opened land on each level\'s own screen', () => {
+  for (const [from, to] of [['#/build/offer/pg?tab=built&lv=3', '#/build/offer/pg/interface'], ['#/build/offer/pg?tab=built&lv=4&back=x', '#/build/offer/pg/adapter?back=x'], ['#/build/offer/pg?tab=built&lv=9', '#/build/offer/pg/producer'], ['#/build/offer/pg?bind=prod', '#/build/offer/pg/adapter?bind=prod'], ['#/offerings/pg?bind=prod', '#/build/offer/pg/adapter?bind=prod'], ['#/build/offer/pg?tab=built&lv=2', '#/build/offer/pg?tab=built']] as const) {
+    const r = route(from); expect(r.kind === 'redirect' ? r.to : r.kind, from).toBe(to);
+  }
+});
+
+it('each level below the offering is its own screen: one [data-level] root, its own object and title, the interface drawn once', async () => {
+  vi.spyOn(api, 'blockGet').mockResolvedValue({ inputSchema: { type: 'object', properties: { storageGi: { type: 'integer', default: 10, maximum: 500 } } } } as never);
+  for (const [lv, View, path, kind] of [[3, LevelInterface, '/build/offer/postgresql/interface', 'interface'], [4, LevelAdapter, '/build/offer/postgresql/adapter/cloudnativepg', 'adapter'], [5, LevelProducer, '/build/offer/postgresql/producer', 'producer']] as const) {
+    nav.hash = location.hash = '#' + path;
+    app = mount(View as never, { target: document.body, props: { page, name: 'postgresql', route: { path, seg: path.split('/').filter(Boolean), query: new URLSearchParams() } } }); flushSync(); await tick(); await tick();
+    const roots = document.querySelectorAll('[data-level]');
+    expect(roots.length, `level ${lv}: one level root`).toBe(1);
+    expect(roots[0].getAttribute('data-level')).toBe(String(lv));
+    expect(document.querySelector('[data-bk-level]')?.textContent, `level ${lv}: its badge`).toBe(`Here: the ${LEVEL_OF[kind][1]}`);
     expect(!!document.querySelector('[data-iface-fields]'), `level ${lv}: Add a field only at the interface`).toBe(lv === 3);
-    expect(!!document.querySelector('[data-impl-adapters]'), `level ${lv}: the adapters drawing is never the interface's view`).toBe(lv !== 3);
+    expect(!!document.querySelector('[data-impl-adapters]'), `level ${lv}: the adapters only at the adapter`).toBe(lv === 4);
+    expect(!!document.querySelector('[data-lv-part="5"]'), `level ${lv}: the accounts only at the producer and scope`).toBe(lv === 5);
+    if (lv === 3) expect(document.querySelector('[data-lvi-field="storageGi"]')?.textContent, 'each field with its default').toContain('default 10');
+    if (lv === 4) expect(document.querySelectorAll('[data-impl-adapters] .flow').length && document.querySelector('[data-impl-adapters]')!.textContent!.includes('what teams ask for'), 'the interface is never drawn once per adapter row').toBeFalsy();
     unmount(app); app = undefined; document.body.innerHTML = '';
   }
-  // every level of the record has its view: the service (the builder), the offering and the golden path (their pages)
-  // and the interface, adapter and producer (ImplEdit's views of How it is built)
-  const src = readFileSync(join(__dirname, '../views/arrives/ImplEdit.svelte'), 'utf8');
-  for (const k of Object.keys(LEVEL_OF)) if (!['service', 'golden-path'].includes(k)) expect(src.includes(`'${k}'`) || src.includes(`"${k}"`), k).toBe(true);
+  vi.restoreAllMocks();
+});
+
+it('no Build page draws a level\'s editor below its own level: the offering page holds no adapter, interface or accounts editor', () => {
+  const src = readFileSync(join(__dirname, '../views/arrives/BuildOfferPage.svelte'), 'utf8') + readFileSync(join(__dirname, '../views/offerings/ViewOffering.svelte'), 'utf8');
+  expect(src).not.toMatch(/<ImplEdit|<IfaceFields|[?&]lv=/);
+  // each level kind of the record has its screen
+  for (const k of ['interface', 'adapter', 'producer']) expect(readFileSync(join(__dirname, `../views/arrives/Level${k[0].toUpperCase()}${k.slice(1)}.svelte`), 'utf8')).toContain('<LevelScreen');
 });

@@ -2,6 +2,7 @@
 // and the environments), the first-run page, Settings, a vulnerability and a repository. Each page draws the
 // frame and what the API answers today; every control the API cannot back yet shows the arrives-with block, which names
 // the story that brings it in product words. Nothing is seeded: a read that fails leaves its figure unknown.
+import { overlayEdit, type OverlaySet } from '../builder/overlay.ts';
 import { servicesQ } from '../population.ts';
 import { PLATFORM } from '../../../lib/session.svelte.ts';
 import { possessive } from '../../kit/words.ts';
@@ -105,7 +106,7 @@ export type CfPick = { src: 'found' | 'run' | 'own' | 'starter' | 'iface'; id: s
 // adapters the adapter each environment binds ('' every environment, then one per environment that overrides it)
 // avail: the environments step 3 made it available in, by name, for the review; availEdits: those edits by environment id,
 // kept in this draft and published in the same Review as a platform map change (R7-09, data/builder/avail.ts)
-export type CfDraft = { goal: string; tab: 'found' | 'starter' | 'own' | 'iface'; pick: CfPick | null; name: string; version: string; owner: string; ownRef: string; ownMode?: '' | 'have' | 'build'; tried?: Record<number, boolean>; ifaceRef?: string; adapters?: Record<string, string>; avail?: string[]; adapterValues?: Record<string, string>; availEdits?: Record<string, string[]> };
+export type CfDraft = { goal: string; tab: 'found' | 'starter' | 'own' | 'iface'; pick: CfPick | null; name: string; version: string; owner: string; ownRef: string; ownMode?: '' | 'have' | 'build'; tried?: Record<number, boolean>; ifaceRef?: string; adapters?: Record<string, string>; avail?: string[]; adapterValues?: Record<string, string>; availEdits?: Record<string, string[]>; overlay?: OverlaySet };
 // A unit that runs and nobody declared: an inferred service's group, as the cluster groups its workloads. kind says how
 // Pacto wraps it (a Helm release, or the objects of a labelled group); found marks the units Found in your clusters lists.
 export type Release = { cluster: string; ns: string; name: string; kind: 'helm' | 'objects'; found: boolean };
@@ -254,18 +255,22 @@ export function cfStepOf(path = ''): { step: number; f: string } {
   if (path === 'name') return { step: 1, f: 'name' };
   if (path === 'version') return { step: 2, f: 'version' };
   if (/^owner\b/.test(path)) return { step: 3, f: 'owner' };
+  // D2: the offering's defaults and limits for teams are its Choices (overlay, adapters.<env>.overlay)
+  if (/^(adapters\.[^.]+\.)?overlay\b/.test(path)) return { step: 2, f: 'overlay' };
   if (/^(implements|adapter|adapters)\b/.test(path)) return { step: 3, f: 'adapter' };
   return { step: 4, f: '' };
 }
 
 // The change POST /api/block/plan and /api/block/publish take for the draft.
 export function cfChange(d: CfDraft) {
-  const base = { kind: cfKind(d.goal), name: d.name, version: d.version, ...(d.owner ? { owner: d.owner } : {}) };
+  // availableIn: the environments the same Review's path to production change offers a new offering in (its plan then notes no
+  // OfferingAvailableNowhere: Before you publish warns only when Where and who picks none)
+  const base = { kind: cfKind(d.goal), name: d.name, version: d.version, ...(d.owner ? { owner: d.owner } : {}), ...(d.goal === 'offer' && d.avail?.length ? { availableIn: [...d.avail] } : {}) };
   // From an interface: the offering's binding, the same edit paths pacto block plan --implements --set takes
   // R6-14 (RC67): the adapter's platform-owned values the wizard asked for, each at adapterValues.<field>, kept as JSON
   // typed by the adapter's schema (a list an array, a number a number), so the plan reads them as the adapter declares
   const av = Object.fromEntries(Object.entries(d.adapterValues ?? {}).map(([f, v]) => { try { return [`adapterValues.${f}`, JSON.parse(v) as unknown]; } catch { return [`adapterValues.${f}`, v]; } }));
-  if (d.pick?.src === 'iface') return { ...base, edit: { implements: d.ifaceRef ?? '', ...Object.fromEntries(Object.entries(d.adapters ?? {}).filter(([, r]) => r).map(([e, r]) => (e ? [`adapters.${e}.ref`, r] : ['adapter', r]))), ...av } };
+  if (d.pick?.src === 'iface') return { ...base, edit: { implements: d.ifaceRef ?? '', ...Object.fromEntries(Object.entries(d.adapters ?? {}).filter(([, r]) => r).map(([e, r]) => (e ? [`adapters.${e}.ref`, r] : ['adapter', r]))), ...av, ...(d.overlay ? overlayEdit(d.overlay) : {}) } };
   return { ...base, start: d.pick?.start ?? {} };
 }
 // The draft as declarations for the Code view: the plan's own once Pacto planned it, the change it sends until then.

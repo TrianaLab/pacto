@@ -143,6 +143,18 @@ func TestFieldCheckCasesAreThePlanCheck(t *testing.T) {
 		iface("a field name that is no parameter name", map[string]any{"name": "retention-days", "default": "7"}, "retention-days", map[string]any{"type": "integer", "default": 7, "x-pacto-tier": "contract"}),
 		iface("a default its type does not hold", map[string]any{"name": "retentionDays", "default": "seven"}, "retentionDays", map[string]any{"type": "integer", "default": "seven", "x-pacto-tier": "contract"}),
 	)
+	// D2 (W3 P3): an offering's default past its interface's limit, by the binding planner's overlay check, as Edit defaults
+	// and Offer to teams' Choices plan it (edit.overlay)
+	canon := newCanonEnv(t)
+	wide := map[string]any{"properties": map[string]any{"storageGi": map[string]any{"default": 2000}}}
+	op, _ := offeringPlanner{canon.svc}.Plan(canon.bindingCtx(t, nil), bindingChange("pg", map[string]any{implementsPath: ociPinned(canon.iface), "adapter": ociPinned(canon.adapter), "overlay": wide}))
+	if len(op.Refusals) != 1 {
+		t.Fatalf("a widening overlay: want one refusal, got %+v", op.Refusals)
+	}
+	got = append(got, fieldCase{Name: "a default past the interface's limit", Form: "overlay", Input: map[string]any{"field": "storageGi", "default": "2000"},
+		Code: string(op.Refusals[0].Code), Path: op.Refusals[0].Path, Message: op.Refusals[0].Message})
+	got = append(got, fieldCase{Name: "a default past the interface's limit, edited on the offering", Form: "defaults", Input: map[string]any{"field": "storageGi", "default": "2000"},
+		Code: string(op.Refusals[0].Code), Path: op.Refusals[0].Path, Message: op.Refusals[0].Message})
 	long := strings.Repeat("x", validation.MaxReason+1)
 	got = append(got,
 		ruleCase(t, "a cluster name that is no name", "addcluster", map[string]any{"name": "EU West"}, validation.RuleName, "nm", "cluster", "EU West"),

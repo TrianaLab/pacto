@@ -15,13 +15,17 @@ import (
 // TestDemoStarterOfferingRefusals: a starter offering needs a release
 // version and, the first time, an owner.
 func TestDemoStarterOfferingRefusals(t *testing.T) {
-	for c, want := range map[block.Change]refusal.Code{
-		{Version: ""}:                     refusal.VersionRequired,
-		{Version: "1.0.0-rc.1"}:           refusal.VersionConflict,
-		{Version: "x"}:                    refusal.VersionConflict,
-		{Version: "1.0.0"}:                refusal.OwnerRequired,
-		{Version: "1.0.0", Owner: "team"}: "",
+	for _, tc := range []struct {
+		c    block.Change
+		want refusal.Code
+	}{
+		{block.Change{Version: ""}, refusal.VersionRequired},
+		{block.Change{Version: "1.0.0-rc.1"}, refusal.VersionConflict},
+		{block.Change{Version: "x"}, refusal.VersionConflict},
+		{block.Change{Version: "1.0.0"}, refusal.OwnerRequired},
+		{block.Change{Version: "1.0.0", Owner: "team"}, ""},
 	} {
+		c, want := tc.c, tc.want
 		c.Kind, c.Name, c.Start = block.KindOffering, "queue", &block.Start{Catalog: &block.Ref{}}
 		_, err := demoOfferingPlanner{}.Plan(context.Background(), c)
 		if r, ok := refusal.As(err); (want == "" && err != nil) || (want != "" && (!ok || r.Code != want)) {

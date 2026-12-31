@@ -63,7 +63,7 @@ test.describe('cold test round 11, decisions, people and counts', () => {
   });
 
   test('[UC-OFFER-AUTHOR] edge: r11 B5 Alice proposes an adapter change, the reason in visible text, and the platform team finds it to approve', async ({ page }) => {
-    await open(page, '#/build/offer/postgresql?tab=built');
+    await open(page, '#/build/offer/postgresql/adapter');
     const edit = view(page).locator('[data-bind-edit="prod"]');
     await expect(edit).toHaveText(/^Change the override for prod/, { timeout: 30_000 });
     await expect(edit).toHaveAttribute('data-propose', '1');

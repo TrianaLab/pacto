@@ -4,7 +4,7 @@ import { it, expect, afterEach } from 'vitest';
 import { mount, unmount, flushSync } from 'svelte';
 import StepDown, { stepDownSaid } from './StepDown.svelte';
 import BuildLevel from './BuildLevel.svelte';
-import { stepDownHref, stepDownCrumb, levelOf, levelName } from './kit.ts';
+import { stepDownHref, stepDownCrumb, levelOfPath, levelName } from './kit.ts';
 import { BUILD_LEVELS } from './vocab.ts';
 
 let app: ReturnType<typeof mount> | undefined;
@@ -22,13 +22,17 @@ it('a box says what its level changes, offers How is this made? and what the lev
   expect(a.getAttribute('aria-describedby')).toBe('cb-stepdown-1');
 });
 
-it('each level below the offering is one address of the same page, and the deepest has no step down', () => {
-  for (const n of [3, 4, 5]) expect(new URLSearchParams(stepDownHref('pg', '#/services/pay?edit=1', 'pay', n).split('?')[1]).get('lv')).toBe(String(n));
-  expect(stepDownHref('pg', '', '', 9)).toContain('lv=5');
-  expect(levelOf(new URLSearchParams('lv=4'))).toBe(4);
-  expect(levelOf(new URLSearchParams('lv=x'))).toBe(2);
-  expect(levelOf(new URLSearchParams('lv=1'))).toBe(2);
-  expect(levelOf(new URLSearchParams('lv=8'))).toBe(5);
+it('each level below the offering is a screen of its own, its address naming it, and the deepest has no step down (W3 P3)', () => {
+  const pathOf = (h: string) => h.slice(1).split('?')[0];
+  for (const [n, tail] of [[3, '/interface'], [4, '/adapter'], [5, '/producer']] as const) {
+    const h = stepDownHref('pg', '#/services/pay?edit=1', 'pay', n);
+    expect(pathOf(h), `level ${n}`).toBe(`/build/offer/pg${tail}`);
+    expect(levelOfPath(pathOf(h)).lv).toBe(n);
+  }
+  expect(levelOfPath(pathOf(stepDownHref('pg', '', '', 4, 'cloudnativepg')))).toEqual({ lv: 4, adapter: 'cloudnativepg' });
+  expect(stepDownHref('pg', '', '', 9)).toBe('#/build/offer/pg/producer');
+  expect(levelOfPath('/build/offer/pg')).toEqual({ lv: 2, adapter: '' });
+  expect(levelOfPath('/build/offer/pg/nope')).toEqual({ lv: 2, adapter: '' });
   app = mount(StepDown, { target: document.body, props: { n: 5, what: '' } }); flushSync();
   expect(document.querySelector('[data-cb-stepdown="5"]')!.textContent).toBe(`The producer and scope: ${BUILD_LEVELS[4][1]}. The deepest level.`);
   expect(document.querySelector('[data-cb-stepdown-go]')).toBeNull();
@@ -38,14 +42,15 @@ it('the trail runs from the service stepped down from, through the offering, to 
   const q = (n: number) => new URLSearchParams(stepDownHref('postgresql', '#/services/pay?edit=1', 'pay', n).split('?')[1]);
   expect(stepDownCrumb(q(2))).toEqual([['pay', '#/services/pay'], ['Edit', '#/services/pay?edit=1']]);
   expect(stepDownCrumb(q(2), 'postgresql')).toEqual([['pay', '#/services/pay'], ['Edit', '#/services/pay?edit=1'], ['postgresql', '']]);
-  expect(stepDownCrumb(q(5), 'postgresql')).toEqual([['pay', '#/services/pay'], ['Edit', '#/services/pay?edit=1'],
+  expect(stepDownCrumb(q(4), 'postgresql', 4, 'cloudnativepg').at(-1), 'an adapter screen ends on the adapter it shows').toEqual(['cloudnativepg', '']);
+  expect(stepDownCrumb(q(5), 'postgresql', 5)).toEqual([['pay', '#/services/pay'], ['Edit', '#/services/pay?edit=1'],
     ['postgresql', stepDownHref('postgresql', '#/services/pay?edit=1', 'pay', 2)], [levelName(3), stepDownHref('postgresql', '#/services/pay?edit=1', 'pay', 3)],
     [levelName(4), stepDownHref('postgresql', '#/services/pay?edit=1', 'pay', 4)], ['Producer and scope', '']]);
   // R5-26: from the new service's builder the trail is that builder, named after the service
   expect(stepDownCrumb(new URLSearchParams(stepDownHref('pg', '#/build/service?gp=x', 'pay').split('?')[1]))).toEqual([['pay', '#/build/service?gp=x']]);
   // only an address inside the app leads back, and a page reached from the catalog leads back there
   expect(stepDownCrumb(new URLSearchParams('back=https://evil.example&from=pay'))).toEqual([['The catalog', '#/build/catalog']]);
-  expect(stepDownCrumb(new URLSearchParams('tab=built&lv=3&back=https://evil.example&from=pay'), 'pg')).toEqual([['The catalog', '#/build/catalog'], ['pg', '#/build/offer/pg?tab=built'], ['Interface', '']]);
+  expect(stepDownCrumb(new URLSearchParams('back=https://evil.example&from=pay'), 'pg', 3)).toEqual([['The catalog', '#/build/catalog'], ['pg', '#/build/offer/pg?tab=built'], ['Interface', '']]);
   expect(stepDownCrumb(new URLSearchParams(''))).toEqual([['The catalog', '#/build/catalog']]);
 });
 

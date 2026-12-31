@@ -198,6 +198,10 @@ type Change struct {
 	// Origin is the surface that drew the change, OriginCanvas or "": an
 	// environment a canvas ladder change adds denies by default.
 	Origin string `json:"origin,omitempty"`
+	// AvailableIn, on an offering, is the environments the platform map
+	// change published in the same set offers it in: its plan then never
+	// notes OfferingAvailableNowhere.
+	AvailableIn []string `json:"availableIn,omitempty"`
 	// Preview, on a service edit or a new service, is the preview the
 	// revision runs in: it publishes as a prerelease of that preview
 	// (PreviewVersion), with the preview's environment its edit adds.

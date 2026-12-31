@@ -315,6 +315,7 @@ type BlockChangeInput struct {
 	AcceptVulnerability *BlockAcceptVulnerability `json:"acceptVulnerability,omitempty" doc:"On a service with no start, the exception its owner accepts for one vulnerability in the newest published version"`
 	Origin              string                    `json:"origin,omitempty" enum:"canvas" doc:"canvas for a change the dashboard's service builder drew: an environment a ladder change adds denies by default (limits.defaultDeny)"`
 	Scopes              *block.ScopeQuery         `json:"scopes,omitempty" doc:"For an applier source: the clusters and namespaces the form offers its scope; the plan answers scopes, which another applier holds and the first free"`
+	AvailableIn         []string                  `json:"availableIn,omitempty" maxItems:"64" doc:"On an offering, the environments the path to production change published in the same set offers it in: the plan then notes no OfferingAvailableNowhere"`
 	ServiceKey          string                    `json:"serviceKey,omitempty" maxLength:"1024" doc:"The subject in your view the change starts from, as POST /api/fleet/declare takes it: an inferred service, external:<identity>, an inferred offering's service or template:<namespace>/<name>. A shared dashboard plans and publishes only from one"`
 }
 
@@ -327,7 +328,7 @@ func (in BlockChangeInput) change() (block.Change, error) {
 	}
 	a := block.ChangeArgs{Kind: in.Kind, Name: in.Name, Action: in.Action, Registry: in.Registry, Version: in.Version, Owner: in.Owner,
 		Language: in.Language, Variables: in.Variables, Without: in.Without, Block: in.Block, Values: values, Environments: in.Environments, Overlay: in.Overlay, Edit: in.Edit,
-		Origin: in.Origin}
+		Origin: in.Origin, AvailableIn: in.AvailableIn}
 	if in.Start != nil {
 		a.Start, _ = json.Marshal(in.Start) // a decoded JSON object always marshals
 	}

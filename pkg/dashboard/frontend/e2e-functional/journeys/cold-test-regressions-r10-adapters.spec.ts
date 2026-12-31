@@ -8,7 +8,7 @@ test.describe('cold test round 10, adapters and cloud accounts', () => {
   test.skip(LIVE, 'the demo fleet\'s postgresql binds Amazon RDS in prod');
 
   test('[UC-OFFER-AUTHOR] edge: r10 B6 C20 C21 the adapter dialog draws every field at once, plans a switch and the default adapter', async ({ page }) => {
-    await open(page, '#/build/offer/postgresql?tab=built', { as: 'pat' });
+    await open(page, '#/build/offer/postgresql/adapter', { as: 'pat' });
     const edit = view(page).locator('[data-bind-edit="prod"]');
     await expect(edit).toBeVisible({ timeout: 30_000 });
     // one row per environment override: test runs its own cloudnativepg version
@@ -38,24 +38,27 @@ test.describe('cold test round 10, adapters and cloud accounts', () => {
     await expect(dlg.locator('.callout.err')).toHaveCount(0);
   });
 
-  test('[UC-OFFER-AUTHOR] edge: r10 B7 C25 allowed cloud accounts sit beside Change adapter and the identity link opens the producer', async ({ page }) => {
-    await open(page, '#/build/offer/postgresql?tab=built', { as: 'pat' });
+  test('[UC-OFFER-AUTHOR] edge: r10 B7 C25 allowed cloud accounts sit on the producer and scope screen and the identity link opens the producer', async ({ page }) => {
+    await open(page, '#/build/offer/postgresql/producer', { as: 'pat' });
     await expect(view(page).locator('[data-accounts]')).toContainText('Producer and scope: cloud accounts its claims may reach', { timeout: 30_000 });
     await view(page).locator('[data-accounts-edit]').click();
     const dlg = page.locator('[role=dialog]');
     await dlg.locator('[data-sf-item="allowedAccounts"]').first().fill('123456789012');
     await dlg.locator('[data-cf-review]').click();
     await expect(dlg.locator('pre').first()).toContainText('allowedAccounts', { timeout: 30_000 });
+    await page.keyboard.press('Escape');
+    await open(page, '#/build/offer/postgresql?tab=built', { as: 'pat' });
     await expect(view(page).locator('[data-identity-link]')).toHaveAttribute('href', '#/sources?focus=src:crossplane&offering=postgresql');
   });
 
   test('[UC-OFFER-AUTHOR] edge: r10 C23 and r11 B5 who may not change the offering proposes each change instead, the reason in visible text', async ({ page }) => {
-    await open(page, '#/build/offer/postgresql?tab=built');
+    await open(page, '#/build/offer/postgresql/adapter');
     const edit = view(page).locator('[data-bind-edit="prod"]');
     await expect(edit).toHaveText(/^Change the override for prod/, { timeout: 30_000 });
     await expect(edit).toHaveAttribute('data-propose', '1');
     await expect(view(page).locator('[data-propose-why]').first()).toHaveText('Only team platform changes how this offering is built: your change goes to them as a draft they review.');
-    await expect(view(page).locator('[data-accounts-edit]')).toHaveText('Change allowed cloud accounts');
+    await open(page, '#/build/offer/postgresql/producer');
+    await expect(view(page).locator('[data-accounts-edit]')).toHaveText('Change allowed cloud accounts', { timeout: 30_000 });
     await expect(view(page).locator('[data-blocked]')).toHaveCount(0);
   });
 

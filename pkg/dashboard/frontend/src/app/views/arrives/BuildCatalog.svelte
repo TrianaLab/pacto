@@ -14,11 +14,14 @@
   // once (the old Offer something and Golden paths addresses land here with their query).
   import PageHeader from '../../PageHeader.svelte';
   import Crumb from '../../kit/Crumb.svelte';
-  import ImportCatalog from './ImportCatalog.svelte';
-  import ImportCanonical from './ImportCanonical.svelte';
+  import AddFromRef from './AddFromRef.svelte';
+  import Fig from '../../kit/Fig.svelte';
+  import Tv from '../../kit/Tv.svelte';
+  import { catalogScene, famOf } from '../../iso/scenes.ts';
+  import { withQ } from '../../kit/kit.ts';
   import MapReview from './MapReview.svelte';
   import CanonEdit from './CanonEdit.svelte';
-  import { doorOf, INSTALL_PRODUCER, COMBINE } from '../../kit/vocab.ts';
+  import { doorOf, COMBINE } from '../../kit/vocab.ts';
   import { cfHref, cfAcceptHref, STARTER_SRC, STARTER_LABEL, readMap, type PlatformMap } from '../../data/builder/reads.ts';
   import { catalogParts, waitingOf, foundItems, type FoundItem } from '../../data/builder/catalog.ts';
   import { foundSaid } from '../../data/flows/found.ts';
@@ -65,18 +68,18 @@
   let Producers = $state<Component | null>(null);
   void import('../ops/Producers.svelte').then((m) => (Producers = m.default));
   // what each golden path bundles: the served fact (pkg/facts golden.bundled), as its own page draws it
-  // Add to the catalog from a reference: one action, four kinds, each with what it adds
-  const REFS: [kind: string, t: string, says: string][] = [
-    ['interface', 'An interface', 'the fields a team fills, imported exactly as another installation published it'],
-    ['adapter', 'An adapter', 'how this platform builds an interface, imported exactly as published'],
-    ['producer', 'A producer', 'a Crossplane package that creates the real resources, installed on a cluster'],
-    ['catalog', 'A whole catalog', "another installation's signed offerings and golden paths"],
-  ];
+  // W3 P3 (#706 4.2): one Add from a reference reads what a reference is and opens its import; ?import=<kind> (an old
+  // address, a goal that starts on one level) opens that kind's import once, a producer the reference dialog with Install a producer
   const imp = $derived(route.query.get('import') ?? '');
-  // an import the address names opens once: that kind's dialog opens, or its row comes into view with its link focused;
-  // a producer stays behind the catalog door on its level-5 row (unified audit round 1, U42): Install a producer goes on
+  let addRef = $state<ReturnType<typeof AddFromRef>>();
   let opened = '';
-  $effect(() => { if (imp && imp !== opened) { opened = imp; requestAnimationFrame(() => { const el = document.querySelector<HTMLElement>(`[data-bk-import="${imp}"] button, [data-bk-import="${imp}"] a`); if (el?.tagName === 'BUTTON') el.click(); else { el?.closest('li')?.scrollIntoView?.({ block: 'center' }); el?.focus({ preventScroll: true }); } }); } });
+  $effect(() => { if (imp && imp !== opened && addRef) { opened = imp; const a = addRef; requestAnimationFrame(() => a.open(imp)); } });
+  // the catalog at the offering's level as boxes in the same scene (iso/scenes catalogScene), folded by interface family
+  // (?fold=<family>, its pages ?fp=); the Search / table view lists every offering, a page at a time from the server
+  const fold = $derived(route.query.get('fold') ?? '');
+  const fp = $derived(Math.max(1, Math.floor(+(route.query.get('fp') ?? '')) || 1));
+  const foldHref = (f: string, p: number) => withQ('#/build/catalog', { fold: f, fp: p > 1 ? p : '' });
+  const scene = $derived(catalogScene(offered, parts?.golden ?? [], { fold, page: fp, foldHref }));
   // ?open=<section> (an old Golden paths address, an anchor) scrolls to that part of the page
   $effect(() => { const o = route.query.get('open'); if (o && cat) requestAnimationFrame(() => document.getElementById(o)?.scrollIntoView?.({ block: 'start' })); });
   let map = $state<PlatformMap>();
@@ -86,31 +89,30 @@
 <!-- a goal that starts on one level of the catalog names it in the breadcrumb (U42): ?import=producer is level 5 -->
 <Crumb parts={imp === 'producer' ? [['Build', '#/build'], [door.t, '#/build/catalog'], ['A producer']] : [['Build', '#/build'], [door.t]]} level={imp === 'producer' ? 5 : undefined} />
 <!-- the header is the one home of Offer to teams and Save as a golden path: an empty section offers the step before them, never a second copy (rule 7 once) -->
-<PageHeader title={door.t}>{#snippet actions()}<Act action={{ owner: PLATFORM, verb: 'request', what: 'a new offering' }} class="btn primary" data-bk-newo="1" href={cfHref('offer', 1)}>Offer to teams</Act><Act action={{ owner: PLATFORM, verb: 'request', what: 'a new golden path' }} class="btn" data-bk-newg="1" href={cfHref('golden-path', 1)}>Save as a golden path</Act>{/snippet}</PageHeader>
+<PageHeader title={door.t}>{#snippet actions()}<Act action={{ owner: PLATFORM, verb: 'request', what: 'a new offering' }} class="btn primary" data-bk-newo="1" href={cfHref('offer', 1)}>Offer to teams</Act><Act action={{ owner: PLATFORM, verb: 'request', what: 'a new golden path' }} class="btn" data-bk-newg="1" href={cfHref('golden-path', 1)}>Save as a golden path</Act><AddFromRef bind:this={addRef} />{/snippet}</PageHeader>
 <p class="purpose">What teams can use. Open an offering to see how it is made.</p>
 <!-- the combine door reads as a sentence under the purpose: a third header button wraps and its label sits off center -->
 <p class="more" data-bk-combine-says><a data-bk-combine="1" href={COMBINE.h}>{COMBINE.t}</a>, for example {COMBINE.ex}.</p>
 {#if !cat}<Empty title="Pacto could not read the catalog" why="Its offerings and golden paths are unknown, not none." act={{ label: 'Try again', onclick: () => location.reload() }} />
 {:else}
-  <section class="sec" aria-labelledby="bk-of"><!-- how many offerings there are is Offerings' figure (one figure, one place): this section lists them and links there -->
+  <section class="sec" aria-labelledby="bk-of"><!-- how many offerings there are is Offerings' figure (one figure, one place): this drawing names them and links there -->
 <h2 id="bk-of" class="h4">Offerings</h2>
-    <FactList k="offerings.all" page="bop" label="Offerings" cls="cards bk-offs">{#snippet row(r)}{@const n = entityOfRow(r).name}{@const o = offerOf(r)}<li class="card bk-off" data-bk-off={n}><a href="#/build/offer/{encodeURIComponent(n)}"><b>{n}</b></a>{#if o}{#if o.summary}<span class="more ocard-sum" title={o.summary}>{o.summary}</span>{/if}{:else}<span class="more">open it for what it offers</span>{/if}</li>{/snippet}{#snippet none()}<Empty title="No offering yet" why="Teams find what the platform offers here." act={{ label: 'Bring in what you already run', href: '#/build/catalog?open=bring-in' }} />{/snippet}</FactList>
+    <Fig question={fold ? `Offerings of ${fold}` : 'What can teams use?'} answer={fold ? '' : 'Open an offering to see how it is made.'} iso={{ label: scene.label, build: () => scene }}><p class="more">{scene.note}</p></Fig>
+    {#if fold}<nav class="bk-fold" aria-label="Pages of {fold}" data-bk-fold={fold}><a href="#/build/catalog" data-bk-fold-up>Every family</a>{#if scene.pages > 1}{' '}{#if fp > 1}<a href={foldHref(fold, fp - 1)} data-bk-fold-prev>Previous</a>{' '}{/if}<span class="more">page {Math.min(fp, scene.pages)}</span>{#if fp < scene.pages}{' '}<a href={foldHref(fold, fp + 1)} data-bk-fold-next>Next</a>{/if}{/if}</nav>{/if}
+    <Tv id="offerings"><FactList k="offerings.all" page="bop" label="Offerings">{#snippet row(r)}{@const n = entityOfRow(r).name}{@const o = offerOf(r)}<li data-bk-off={n}><a class="t1" href="#/build/offer/{encodeURIComponent(n)}">{n}</a>{#if o}<span class="chip">{famOf(o)}</span>{:else}<span class="chip">interface family unknown</span>{/if}</li>{/snippet}{#snippet none()}<Empty title="No offering yet" why="Teams find what the platform offers here." act={{ label: 'Bring in what you already run', href: '#/build/catalog?open=bring-in' }} />{/snippet}</FactList></Tv>
     {#if DOff.state === 'known' && DOff.total}<h3 class="h4 more" id="bk-wait">Waiting for review</h3><FactList k="drafts.pending" at={{ object: 'offering' }} page="bwp" label="offerings waiting for review">{#snippet list(rows)}<ul class="rows" aria-labelledby="bk-wait">{#each waits(rows, 'offering') as w (w.n)}<li data-bk-waiting={w.n}><a class="t1" href="#/build/offer/{encodeURIComponent(w.n)}">{w.n}</a><span class="s more">proposed, not published: it {w.why}</span>{#if w.d && mayWithdraw(w.d)}<span class="r"><Act action={withdrawOf(w.d)} class="btn sm" data-bk-withdraw={w.d.id}>Withdraw</Act></span>{/if}</li>{/each}</ul>{/snippet}</FactList>{/if}
     <p class="more"><a href="#/offerings">See every offering in Offerings</a></p></section>
   <section class="sec" id="golden" aria-labelledby="bk-gp"><h2 id="bk-gp" class="h4">Golden paths</h2><p class="more" data-gp-is>{GP_IS}</p>
-    <FactList k="catalog.golden" page="bgp" label="Golden paths" cls="cards bk-gps">{#snippet row(r)}{@const gn = entityOfRow(r).name}<li class="card bk-gp" data-bk-gp={gn}><a href={`#/build/golden-paths/${encodeURIComponent(gn)}`}><b>{gn}</b></a>
-      <FactList k="golden.bundled" at={{ object: gn }} per={12} page="gbp" label="what {gn} bundles" cls="pe-chips">{#snippet row(r)}{@const b = bundleOfRow(r)}<li class="pe-chip"><a class="apv" href="#/build/offer/{encodeURIComponent(b.offering)}">{b.offering}</a></li>{/snippet}{#snippet none()}<span class="more">bundles nothing yet</span>{/snippet}</FactList></li>{/snippet}{#snippet none()}<Empty title="No golden path yet" why="A golden path starts new services from blocks you combined." act={{ label: COMBINE.t, href: COMBINE.h }} />{/snippet}</FactList>
+    <Tv id="golden"><FactList k="catalog.golden" page="bgp" label="Golden paths">{#snippet row(r)}{@const gn = entityOfRow(r).name}<li data-bk-gp={gn}><a class="t1" href={`#/build/golden-paths/${encodeURIComponent(gn)}`}>{gn}</a>
+      <FactList k="golden.bundled" at={{ object: gn }} per={12} page="gbp" label="what {gn} bundles" cls="pe-chips">{#snippet row(r)}{@const b = bundleOfRow(r)}<li class="pe-chip"><a class="apv" href="#/build/offer/{encodeURIComponent(b.offering)}">{b.offering}</a></li>{/snippet}{#snippet none()}<span class="more">bundles nothing yet</span>{/snippet}</FactList></li>{/snippet}{#snippet none()}<Empty title="No golden path yet" why="A golden path starts new services from blocks you combined." act={{ label: COMBINE.t, href: COMBINE.h }} />{/snippet}</FactList></Tv>
     <!-- R9-09 (RC03): a golden path proposed waits here, as an offering does, from the one drafts read -->
     {#if DGp.state === 'known' && DGp.total}<h3 class="h4 more" id="bk-wait-gp">Waiting for review</h3><FactList k="drafts.pending" at={{ object: 'golden-path' }} page="bwgp" label="golden paths waiting for review">{#snippet list(rows)}<ul class="rows" aria-labelledby="bk-wait-gp">{#each waits(rows, 'golden-path') as w (w.n)}<li data-bk-waiting-gp={w.n}><a class="t1" href={hrefFor(`/build/golden-paths/${encodeURIComponent(w.n)}`)}>{w.n}</a><span class="s more">proposed, not published: it {w.why}</span>{#if w.d && mayWithdraw(w.d)}<span class="r"><Act action={withdrawOf(w.d)} class="btn sm" data-bk-withdraw={w.d.id}>Withdraw</Act></span>{/if}</li>{/each}</ul>{/snippet}</FactList>{/if}</section>
   <section class="sec" id="bring-in" aria-labelledby="bk-bi"><h2 id="bk-bi" class="h4">Bring in what you already run</h2>
     <!-- R12-30 (RC37): one found list, by kind, each kind with its one flow; the offerings' figure is the served offerings.found -->
-    <h3 class="h4 more" data-bk-found-h>Not offered yet</h3>{#snippet foundRow(x: FoundItem)}{@const o = found.find((y) => y.key === x.key)}{@const g = foundGp.find((y) => y.key === x.key)}<li class="inf" data-bk-found={x.flow === 'offer' ? x.n : undefined} data-bk-gp-found={x.flow === 'golden-path' ? x.n : undefined}><span class="t1">{#if g}<a href={`#/build/golden-paths/${encodeURIComponent(x.n)}`}>{x.n}</a>{:else}{x.n}{/if}</span><span class="s more" title={o ? undefined : 'It starts new services, so it is saved as a golden path'}>{o ? foundSaid(o) : `a template found in ${g?.pub || 'a catalog'}`}</span>{#if x.becomes}<span class="chip" data-bk-becomes={x.becomes}>becomes {x.becomes}</span>{/if}{#if x.acceptable}<span class="r"><a class="btn sm" href={cfAcceptHref(x.flow, x.n)} data-bk-accept={x.flow === 'offer' ? x.n : undefined} data-bk-found-flow={x.flow}>{x.verb}</a></span>{/if}</li>{/snippet}<FactList k="offerings.found" page="bfp" label="what Pacto found running that nobody offers">{#snippet list(rows)}{@const all = rows.flatMap((r) => foundOf(r) ?? [])}{#each [...new Set(all.map((x) => x.said))] as k (k)}{@const items = all.filter((x) => x.said === k)}<h4 class="h4 more" data-bk-found-kind={k || 'unread'}>{k || 'Found running'}</h4><ul class="rows">{#each items as x (x.key)}{@render foundRow(x)}{/each}</ul>{/each}{@const un = rows.filter((r) => !foundOf(r)).map(entityOfRow)}{#if un.length}<p class="more" data-bk-found-unread>Also found: {#each un as u, i (u.key)}{i ? ', ' : ''}<a href="#/offerings/{encodeURIComponent(u.name)}">{u.name}</a>{/each}. Open each for what offering it takes.</p>{/if}{/snippet}{#snippet none()}<p class="more">Pacto found nothing running that nobody offers.</p>{/snippet}</FactList>
+    <h3 class="h4 more" data-bk-found-h>Not offered yet</h3>{#snippet foundRow(x: FoundItem)}{@const o = found.find((y) => y.key === x.key)}{@const g = foundGp.find((y) => y.key === x.key)}<li class="inf" data-bk-found={x.flow === 'offer' ? x.n : undefined} data-bk-gp-found={x.flow === 'golden-path' ? x.n : undefined}><span class="t1">{#if g}<a href={`#/build/golden-paths/${encodeURIComponent(x.n)}`}>{x.n}</a>{:else}{x.n}{/if}</span><span class="s more" title={o ? undefined : 'It starts new services, so it is saved as a golden path'} data-bk-real={x.real || undefined}>{x.real ? `${x.real} · ` : ''}{o ? foundSaid(o) : `a template found in ${g?.pub || 'a catalog'}`}</span>{#if x.becomes}<span class="chip" data-bk-becomes={x.becomes}>becomes {x.becomes}</span>{/if}{#if x.acceptable}<span class="r"><a class="btn sm" href={cfAcceptHref(x.flow, x.n)} data-bk-accept={x.flow === 'offer' ? x.n : undefined} data-bk-found-flow={x.flow}>{x.verb}</a></span>{/if}</li>{/snippet}<FactList k="offerings.found" page="bfp" label="what Pacto found running that nobody offers">{#snippet list(rows)}{@const all = rows.flatMap((r) => foundOf(r) ?? [])}{#each [...new Set(all.map((x) => x.said))] as k (k)}{@const items = all.filter((x) => x.said === k)}<h4 class="h4 more" data-bk-found-kind={k || 'unread'}>{k || 'Found running'}</h4><ul class="rows">{#each items as x (x.key)}{@render foundRow(x)}{/each}</ul>{/each}{@const un = rows.filter((r) => !foundOf(r)).map(entityOfRow)}{#if un.length}<p class="more" data-bk-found-unread>Also found: {#each un as u, i (u.key)}{i ? ', ' : ''}<a href="#/offerings/{encodeURIComponent(u.name)}">{u.name}</a>{/each}. Open each for what offering it takes.</p>{/if}{/snippet}{#snippet none()}<p class="more">Pacto found nothing running that nobody offers.</p>{/snippet}</FactList>
     {#if foundTpl.length}<h3 class="h4 more" data-bk-found-kind="template">{foundTpl[0].said}</h3><ul class="rows">{#each foundTpl as x (x.key)}{@render foundRow(x)}{/each}</ul>{/if}
     <!-- cold test 17 M9: no empty fold; a starter catalog with nothing left to offer says so in one line -->
     <h3 class="h4 more">The {STARTER_LABEL}</h3>{#if !starters.length}<p class="more" data-bk-starters-done>Every offering in the {STARTER_LABEL} is offered already.</p>{:else}<details class="md"><summary>Starter catalog</summary><ul class="rows">{#each starters as x (x.name)}<li data-bk-starter={x.name}><span class="t1">{x.name} {x.version}</span><span class="s more">{STARTER_SRC[x.name] ?? 'in the starter catalog Pacto ships'}</span><span class="r"><Act action={{ owner: PLATFORM, verb: 'request', what: `an offering from ${x.name}` }} class="btn sm" href="{cfHref('offer', 1)}&use={encodeURIComponent(x.name)}">Start from it</Act></span></li>{:else}{/each}</ul></details>{/if}</section>
-  <section class="sec" id="add-ref" aria-labelledby="bk-ar"><h2 id="bk-ar" class="h4">Add to the catalog from a reference</h2>
-    <p class="more">Paste where another installation published it. Pacto copies it into your registry by digest and checks who signed it.</p>
-      <ul class="rows">{#each REFS as [k, t, w] (k)}<li data-bk-ref-kind={k} data-bk-focus={imp === k ? '1' : undefined}><span class="t1">{t}</span><span class="s more">{w}</span><span class="r" data-bk-import={k}>{#if k === 'catalog'}<ImportCatalog />{:else if k === 'producer'}<a class="btn" href={INSTALL_PRODUCER}>Install a producer</a>{:else}<ImportCanonical kind={k as 'interface' | 'adapter'} />{/if}</span></li>{/each}</ul></section>
   <!-- R4-32 (RC26): the producer and scope level has one home, here; Data sources links to it -->
   <section class="sec" id="producers" aria-labelledby="bk-pr"><h2 id="bk-pr" class="h4">Producers and their scope</h2>{#if Producers}<Producers />{/if}</section>
   <!-- cold test 11 C24: every interface with the adapters that build it, the list Build > Advanced opens (never a loop back) -->

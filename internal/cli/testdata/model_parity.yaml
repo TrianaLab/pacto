@@ -358,6 +358,35 @@ crud:
       dashboard: {route: "#/build/offer/<name>", file: kit/del.ts, marker: "label: 'Delete offering'"}
       journey: "e2e-functional/journeys/offerings.spec.ts: [UC-OFFER-AUTHOR] edge: retiring or deleting an offering shows who it affects first"
 
+  # D2 (#706 W3 P3): the offering's defaults and limits for teams, its producers.yaml overlay and adapters.<env>.overlay
+  offering-overlay:
+    block: offering
+    editor: views/arrives/OfferDefaults.svelte
+    create:
+      api: block-publish
+      mcp: pacto_block_publish
+      cli: block publish
+      dashboard: {route: "#/build/new?goal=offer&step=2", file: views/arrives/OverlayChoices.svelte, marker: "data-ovc-default"}
+      journey: "e2e-functional/journeys/offer-defaults.spec.ts: [UC-OFFER-AUTHOR] happy: D2 Offer to teams sets defaults and limits per environment, refuses a wider default at its field and publishes with every environment"
+    read:
+      api: fleet-entity-detail
+      mcp: pacto_fleet_entity
+      cli: fleet get
+      dashboard: {route: "#/build/offer/<name>", file: views/arrives/OfferDefaults.svelte, marker: "data-od-lines"}
+      journey: "e2e-functional/journeys/crud.spec.ts: [UC-OFFER-AUTHOR] happy: Edit defaults on an offering plans its overlay, its level reads it and Clear defaults removes it"
+    update:
+      api: block-plan
+      mcp: pacto_block_plan
+      cli: block plan
+      dashboard: {route: "#/build/offer/<name>", file: views/arrives/OfferDefaults.svelte, marker: "data-od-edit"}
+      journey: "e2e-functional/journeys/crud.spec.ts: [UC-OFFER-AUTHOR] happy: Edit defaults on an offering plans its overlay, its level reads it and Clear defaults removes it"
+    delete:
+      api: block-plan
+      mcp: pacto_block_plan
+      cli: block plan
+      dashboard: {route: "#/build/offer/<name>", file: views/arrives/OfferDefaults.svelte, marker: "data-od-clear"}
+      journey: "e2e-functional/journeys/crud.spec.ts: [UC-OFFER-AUTHOR] happy: Edit defaults on an offering plans its overlay, its level reads it and Clear defaults removes it"
+
   golden-path:
     block: golden-path
     editor: views/entity/OwnerEdit.svelte
@@ -854,7 +883,7 @@ crud:
       api: fleet-entity-detail
       mcp: pacto_fleet_entity
       cli: fleet get
-      dashboard: {route: "#/build/offer/<name>", file: views/arrives/ImplEdit.svelte, marker: "<CanonEdit kind=\"interface\""}
+      dashboard: {route: "#/build/offer/<name>/interface", file: views/arrives/LevelInterface.svelte, marker: "<CanonEdit kind=\"interface\""}
       journey: "e2e-functional/journeys/catalog.spec.ts: [UC-INTERFACES] happy: the catalog labels and filters offerings by interface, an offering's How it is built lists its bindings"
     update:
       api: block-plan
@@ -885,7 +914,7 @@ crud:
       api: fleet-entity-detail
       mcp: pacto_fleet_entity
       cli: fleet get
-      dashboard: {route: "#/build/offer/<name>", file: views/arrives/ImplEdit.svelte, marker: "<CanonEdit kind=\"adapter\""}
+      dashboard: {route: "#/build/offer/<name>/adapter", file: views/arrives/ImplEdit.svelte, marker: "<CanonEdit kind=\"adapter\""}
       journey: "e2e-functional/journeys/catalog.spec.ts: [UC-INTERFACES] edge: an unknown interface is said so; an adapter's old address offers the offerings that bind it"
     update:
       api: block-plan

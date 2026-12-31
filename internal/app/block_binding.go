@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"cmp"
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -25,7 +24,6 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/producer"
 	"github.com/trianalab/pacto/v5/pkg/publish"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
-	"github.com/trianalab/pacto/v5/pkg/schemax"
 	"github.com/trianalab/pacto/v5/pkg/signing"
 )
 
@@ -50,11 +48,18 @@ type bindingDraft struct {
 	old                 []byte       // the producers file of from, nil for new
 	oldContract         []byte       // the contract file of from, nil for new
 	dropped             []block.Note // the values the edit's adapter switch removes
+	// overlay is the refusals of the overlays (D2) it sets that do more
+	// than narrow the interface: judged before the rest of the binding, so
+	// what teams fill is refused where it is set, whatever is still missing
+	overlay []refusal.Refusal
 }
 
 // Plan drafts the binding c's edit sets, with the consumers it reaches.
 func (pl bindingPlanner) Plan(ctx context.Context, c block.Change) (block.Plan, error) {
 	d, err := pl.draft(ctx, c)
+	if len(d.overlay) > 0 {
+		return block.Plan{Name: c.Name, Refusals: d.overlay}, &d.overlay[0]
+	}
 	if err != nil {
 		return block.Plan{}, err
 	}
@@ -62,10 +67,6 @@ func (pl bindingPlanner) Plan(ctx context.Context, c block.Change) (block.Plan, 
 		return block.Plan{}, refusal.New(refusal.NothingToChange, "edit", "The offering "+d.repo+" "+d.from+" already binds what the edit sets: nothing to publish, and the version stays "+d.from)
 	}
 	p := block.Plan{Name: c.Name, Declarations: d.files[DefaultContractPath], Files: d.files, IntentDigest: filesDigest(d.files)}
-	if refused := overlayRefusals(d.files); len(refused) > 0 {
-		p.Refusals = refused
-		return p, &refused[0]
-	}
 	if p.NeedsPerson = pl.person(ctx, c, d); len(p.NeedsPerson) > 0 { // where and why (unified audit U49)
 		p.Notes = append(p.Notes, block.Note{Code: refusal.BindingNeedsPerson, Path: producer.OfferingFile,
 			Message: bindingPersonWhy(d) + ": " + block.PersonPublishes})
@@ -73,29 +74,6 @@ func (pl bindingPlanner) Plan(ctx context.Context, c block.Change) (block.Plan, 
 	p.Notes = append(p.Notes, d.dropped...)
 	pl.impact(ctx, c, d, &p)
 	return p, nil
-}
-
-// overlayRefusals refuses the overlays (D2) a drafted offering's
-// producers file sets that do more than narrow its interface's core
-// (block.CheckOfferingOverlays); nil when it sets none or each narrows.
-func overlayRefusals(files map[string][]byte) []refusal.Refusal {
-	b, err := producer.ParseBinding(files[producer.OfferingFile])
-	c, cerr := contract.Parse(bytes.NewReader(files[DefaultContractPath]))
-	if err != nil || cerr != nil {
-		return nil // validBinding refused it
-	}
-	envs := map[string]schemax.Doc{}
-	for env, a := range b.Adapters {
-		if a.Overlay != nil {
-			envs[env] = a.Overlay
-		}
-	}
-	if b.Overlay == nil && len(envs) == 0 {
-		return nil
-	}
-	var core schemax.Doc
-	_ = json.Unmarshal(files[c.SchemaOf(contract.CoreConfiguration)], &core) // the copy implement wrote
-	return block.CheckOfferingOverlays(core, b.Overlay, envs)
 }
 
 // bindingPersonWhy says what of d a person decides: where it binds
@@ -186,6 +164,9 @@ func (pl bindingPlanner) draft(ctx context.Context, c block.Change) (bindingDraf
 	}
 	if err != nil {
 		return d, refusal.New(refusal.ContractInvalid, producer.OfferingFile, err.Error())
+	}
+	if d.overlay = block.DraftOverlayRefusals(d.files, DefaultContractPath); len(d.overlay) > 0 {
+		return d, nil
 	}
 	if err := validBinding(d.files); err != nil {
 		return d, refusal.New(refusal.ContractInvalid, DefaultContractPath, err.Error())

@@ -234,6 +234,10 @@ func (p demoServicePlanner) bindingDraft(c block.Change) (block.Plan, error) {
 	if err != nil {
 		return block.Plan{}, refusal.New(refusal.ContractInvalid, producer.OfferingFile, err.Error())
 	}
+	// D2: the offering's overlays, by the one check every binding planner runs, before the rest of the binding
+	if refused := block.DraftOverlayRefusals(files, contractFile); len(refused) > 0 {
+		return block.Plan{Name: c.Name, Refusals: refused}, &refused[0]
+	}
 	// ponytail: only the pin of each adapter is judged; the app also judges coverage and conformance, add both if the demo binds more
 	b2, err := producer.ParseBinding(files[producer.OfferingFile])
 	if err != nil {

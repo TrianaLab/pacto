@@ -13,12 +13,13 @@ const ready = async (page: Page) => { await expect(named(page, SVC)).toBeVisible
 const pal = async (page: Page, offering: string) => { await view(page).locator('[data-cb-pq]').fill(offering); await view(page).locator(`[data-cb-pal="off:${offering}"]`).click(); await view(page).locator('[data-cb-pq]').fill(''); };
 // the editors of each level, the ones Offerings > Build reaches on the offering's How it is built
 const EDITOR: Record<number, string> = { 3: '[data-iface-fields] [data-iff="name"]', 4: '[data-lv-part="4"] [data-bind-edit]', 5: '[data-lv-part="5"] [data-accounts-edit]' };
+const SCREEN: Record<number, RegExp> = { 3: /\/interface(\?|$)/, 4: /\/adapter(\?|$)/, 5: /\/producer(\?|$)/ };
 
 test.describe('UC-SERVICE-BUILD', () => {
   test.skip(LIVE, 'the builder journeys draw into the browser demo\'s tab');
   test.beforeEach(async ({ page }) => { await page.addInitScript(() => { if (!sessionStorage.getItem('r17')) { Object.keys(localStorage).filter((k) => k.startsWith('pacto.draft:canvas:')).forEach((k) => localStorage.removeItem(k)); sessionStorage.setItem('r17', '1'); } }); });
 
-  test('[UC-SERVICE-BUILD] happy: U28 from a block of the service builder, How is this made? reaches levels 2 to 5 in place, each named in plain words, and the trail leads back', async ({ page }) => {
+  test('[UC-SERVICE-BUILD] happy: U28 from a block of the service builder, How is this made? reaches levels 2 to 5, each its own screen named in plain words, and the trail leads back', async ({ page }) => {
     await open(page, BUILD); await ready(page);
     await pal(page, 'postgresql');
     await named(page, 'postgresql').click();
@@ -34,9 +35,9 @@ test.describe('UC-SERVICE-BUILD', () => {
       const here = view(page).locator(`[data-cb-stepdown="${n}"]`);
       await expect(here).toContainText(`The ${word}:`);
       if (n > 2) {
-        // audit r3 W22: the interface level is a view of its own; the levels below mark their part
-        if (n === 3) await expect(view(page).locator('[data-lv-view="interface"]')).toBeVisible();
-        else await expect(view(page).locator(`[data-lv-part="${n}"]`)).toHaveClass(/lv-on/);
+        // W3 P3: each level below the offering is its own screen, its own address and one level root
+        await expect(page).toHaveURL(SCREEN[n]);
+        await expect(view(page).locator('[data-level]')).toHaveAttribute('data-level', String(n));
         await expect(view(page).locator(EDITOR[n]).first(), `level ${n} has its one editor in place`).toBeVisible();
       }
       if (n < 5) { await expect(here).toContainText(`One level down, the ${want[n - 1][1]}`); await here.locator('[data-cb-stepdown-go]').click(); await settled(page); }
@@ -55,6 +56,8 @@ test.describe('UC-SERVICE-BUILD', () => {
     await view(page).locator('[data-cb-pq]').focus(); // keyboard focus arrives on the block afresh
     await named(page, 'postgresql').focus();
     await expect(room(page).locator('.iso-tip')).toContainText('Press H for how it is made');
+    // a letter typed into a field a moment ago is no shortcut (lib/live.svelte.ts TYPED_LATELY): the person has stopped typing
+    await page.waitForTimeout(1600);
     await page.keyboard.press('h'); await settled(page);
     expect(await page.evaluate(() => location.hash)).toBe(href);
     await expect(view(page).locator('.crumb [data-bk-level="2"]')).toBeVisible({ timeout: 30_000 });
@@ -108,9 +111,9 @@ test.describe('UC-SERVICE-BUILD', () => {
   // U28 goal divergence: "change how the database is made" has two entries, the service builder's step down and Build >
   // The catalog; both land on the one Build page of the offering with the same editors, never a second editor
   test('[UC-SERVICE-BUILD] edge: U28 changing how the database is made from the service builder lands where Build > The catalog does, with the same editors', async ({ page }) => {
-    // the editors drawn once the page settles: the interface's and adapter's own actions read their records when they mount
-    const read = () => view(page).locator('[data-impl] [data-bind-edit], [data-impl] [data-accounts-edit], [data-impl] [data-canon]').evaluateAll((l) => l.map((e) => [...e.attributes].filter((a) => /^data-(bind-edit|accounts-edit|canon)$/.test(a.name)).map((a) => `${a.name}=${a.value}`).join(' ')).sort());
-    const editors = async () => { await expect(view(page).locator('[data-impl]')).toBeVisible({ timeout: 30_000 }); await settled(page); let was: string[] = [], now = await read(); for (let i = 0; i < 20 && JSON.stringify(was) !== JSON.stringify(now); i++) { await page.waitForTimeout(750); was = now; now = await read(); } return now; };
+    // the editors drawn once the page settles: the offering's own level, its defaults and its Edit defaults
+    const read = () => view(page).locator('[data-offer-defaults] [data-od-edit], [data-offer-defaults]').evaluateAll((l) => l.map((e) => [...e.attributes].filter((a) => /^data-(od-edit|offer-defaults)$/.test(a.name)).map((a) => `${a.name}=${a.value}`).join(' ')).sort());
+    const editors = async () => { await expect(view(page).locator('[data-offer-defaults]')).toBeVisible({ timeout: 30_000 }); await settled(page); let was: string[] = [], now = await read(); for (let i = 0; i < 20 && JSON.stringify(was) !== JSON.stringify(now); i++) { await page.waitForTimeout(750); was = now; now = await read(); } return now; };
     const path = () => page.evaluate(() => location.hash.split('?')[0]);
     await open(page, '#/services/subscriptions?edit=1&focus=database');
     const go = view(page).locator('[data-cb-stepdown-go]');
@@ -118,7 +121,7 @@ test.describe('UC-SERVICE-BUILD', () => {
     const off = await go.getAttribute('data-cb-stepdown-go');
     await go.click(); await settled(page);
     const fromBuilder = [await path(), await editors()];
-    await open(page, '#/build/catalog');
+    await open(page, '#/build/catalog?table=1');
     await view(page).locator(`[data-bk-off="${off}"] a`).click(); await settled(page);
     await view(page).locator('.tabs a', { hasText: 'How it is built' }).click(); await settled(page);
     expect([await path(), await editors()]).toEqual(fromBuilder);

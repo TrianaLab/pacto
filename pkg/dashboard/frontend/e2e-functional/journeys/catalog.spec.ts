@@ -20,9 +20,9 @@ test.describe('UC-INTERFACES', () => {
     await expect(view(page).locator('#off-impl [data-bind-edit], #off-impl [data-canon]'), 'teams read how it is built; Build changes it').toHaveCount(0);
     await view(page).locator('[data-edit-build="postgresql"]').click();
     await expect(page).toHaveURL(/#\/build\/offer\/postgresql/);
-    await open(page, '#/build/offer/postgresql?tab=built', { as: 'pat' }); // team platform changes a binding (flow audit C1)
+    await open(page, '#/build/offer/postgresql/adapter', { as: 'pat' }); // team platform changes a binding (flow audit C1), on the adapter screen (W3 P3)
     const impl = view(page).locator('#off-impl');
-    await expect(impl).toContainText('How it is built');
+    await expect(impl).toContainText('The adapter in each environment');
     const b = impl.locator('[data-impl-adapters]');
     await expect(b.locator('.g-err').first(), 'each binding says whether its adapter conforms').toBeVisible();
     await expect(b.locator('.g-unknown').first()).toBeVisible();
@@ -55,8 +55,8 @@ test.describe('UC-INTERFACES', () => {
     await expect(view(page).locator('h1')).toHaveText('postgresql-cloudnativepg');
     const pick = view(page).locator('[data-choose="adapter"] a', { hasText: 'postgresql' });
     await pick.click();
-    await expect(page, 'an adapter is changed where an offering binds it, on Build').toHaveURL(/#\/build\/offer\/postgresql\?tab=built/);
-    await expect(view(page).locator('#off-impl')).toContainText('How it is built');
+    await expect(page, 'an adapter is changed where an offering binds it, on its adapter screen in Build').toHaveURL(/#\/build\/offer\/postgresql\/adapter/);
+    await expect(view(page).locator('#off-impl')).toContainText('The adapter in each environment');
     await open(page, '#/offerings?fam=graph');
     await expect(view(page)).toContainText('No offering implements graph');
     const r = await api(page, 'POST', '/api/block/plan', { kind: 'offering', name: 'postgresql', edit: { adapter: '' } });

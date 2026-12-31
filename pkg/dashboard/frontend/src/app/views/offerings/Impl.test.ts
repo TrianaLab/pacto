@@ -77,7 +77,7 @@ it('answers an adapter\'s old address with the offerings that bind it, and an un
     facts: { interface: 'postgresql', adapter: 'cloudnativepg', offerings: ['postgresql'] }, bindings: [] };
   const t = at(ViewChooser as never, { canon, name: 'cloudnativepg', kind: 'adapter' });
   expect(t.querySelector('h1')?.textContent).toBe('postgresql-cloudnativepg');
-  expect([...t.querySelectorAll('[data-choose="adapter"] a')].map((a) => a.getAttribute('href'))).toEqual(['#/build/offer/postgresql?tab=built']);
+  expect([...t.querySelectorAll('[data-choose="adapter"] a')].map((a) => a.getAttribute('href'))).toEqual(['#/build/offer/postgresql/adapter']);
   expect(t.querySelectorAll('button')).toHaveLength(0);
   const none = at(ViewChooser as never, { canon: { ...canon, facts: { offerings: [] } }, name: 'x', kind: 'interface' });
   expect(none.querySelector('[data-choose-none] a')?.getAttribute('href')).toBe('#/build/catalog?open=adapters');
@@ -245,7 +245,7 @@ it('lists each check the plan could not pass alone on its own line, with its fie
 it('plans the cloud accounts the offering\'s claims may reach, beside Change adapter', async () => {
   const plan = vi.spyOn(api, 'blockPlan').mockResolvedValue({ kind: 'offering', declarations: '', refusals: [{ code: 'ParameterOutOfRange', path: 'allowedAccounts[0]', message: '"x" is no cloud account' }] } as never);
   at(Frame as never, { version: '5.0.0', user: { email: 'a@b.c', name: 'a' }, level: 'platform', attention: null, inbox: 0, sources: { current: 1, total: 1 } });
-  const t = at(ImplEdit as never, { impl: { ...impl, allowedAccounts: ['123456789012'] }, name: 'postgresql' });
+  const t = at(ImplEdit as never, { impl: { ...impl, allowedAccounts: ['123456789012'] }, name: 'postgresql', lv: 5 });
   expect(t.querySelector('[data-accounts]')!.textContent).toContain('Producer and scope: cloud accounts its claims may reach: 123456789012.');
   t.querySelector<HTMLButtonElement>('[data-accounts-edit]')!.click(); await settle();
   const items = () => [...document.querySelectorAll<HTMLInputElement>('[role=dialog] [data-sf-item="allowedAccounts"]')];
@@ -276,8 +276,10 @@ it('turns every How it is built editor into a proposal, its action named, with t
   await new Promise((r) => setTimeout(r, 0));
   try {
     at(Frame as never, { version: '5.0.0', user: { email: 'a@b.c', name: 'a' }, level: 'platform', attention: null, inbox: 0, sources: { current: 1, total: 1 } });
-    const t = at(ImplEdit as never, { impl, name: 'postgresql', owner: 'infra-data' });
-    const bs = [...t.querySelectorAll<HTMLButtonElement>('[data-bind-edit], [data-accounts-edit]')];
+    // the adapter screen (level 4) and the producer and scope screen (level 5), each with its own editors
+    const t4 = at(ImplEdit as never, { impl, name: 'postgresql', owner: 'infra-data' });
+    const t = at(ImplEdit as never, { impl, name: 'postgresql', owner: 'infra-data', lv: 5 });
+    const bs = [...t4.querySelectorAll<HTMLButtonElement>('[data-bind-edit]'), ...t.querySelectorAll<HTMLButtonElement>('[data-accounts-edit]')];
     expect(bs.length).toBeGreaterThan(1);
     expect(bs.every((b) => !b.disabled && /^Change (the default adapter|the override for|allowed cloud accounts)/.test(b.textContent ?? '') && b.dataset.propose === '1')).toBe(true);
     expect(t.querySelector('[data-propose-why]')!.textContent).toBe('Only team infra-data changes how this offering is built: your change goes to them as a draft they review.');
@@ -314,7 +316,7 @@ it('previews a second proposal with the first change of the open draft, field by
     joins: { id: '1-ask-1', kind: 'offering', name: 'postgresql', fields: ['adapter', 'adapterValues.region'], baseDigest: 'sha256:1' } } as never);
   try {
     at(Frame as never, { version: '5.0.0', user: { email: 'a@b.c', name: 'a' }, level: 'platform', attention: null, inbox: 0, sources: { current: 1, total: 1 } });
-    const t = at(ImplEdit as never, { impl, name: 'postgresql', owner: 'infra-data' });
+    const t = at(ImplEdit as never, { impl, name: 'postgresql', owner: 'infra-data', lv: 5 });
     t.querySelector<HTMLButtonElement>('[data-accounts-edit]')!.click(); flushSync();
     const dlg = document.querySelector('[role=dialog]')!;
     dlg.querySelector<HTMLButtonElement>('[data-cf-review]')!.click();
@@ -337,13 +339,14 @@ it('reads the open draft: pending badges and a dialog that starts from its value
     fields: ['adapter', 'allowedAccounts'], baseDigest: 'sha256:1', set: { allowedAccounts: ['123456789012'], adapter: 'oci://r/aws-rds:2.0.0@sha256:z' }, notPublishable: 'you planned this draft yourself' }], hidden: 0, asOf: '' } as never);
   try {
     at(Frame as never, { version: '5.0.0', user: { email: 'a@b.c', name: 'a' }, level: 'platform', attention: null, inbox: 0, sources: { current: 1, total: 1 } });
+    const t5 = at(ImplEdit as never, { impl, name: 'postgresql', owner: 'infra-data', lv: 5 });
     const t = at(ImplEdit as never, { impl, name: 'postgresql', owner: 'infra-data' });
     for (let i = 0; i < 4; i++) await settle();
-    expect(t.querySelector('#off-accounts [data-pending-draft]')).not.toBeNull();
+    expect(t5.querySelector('#off-accounts [data-pending-draft]')).not.toBeNull();
     expect(t.querySelectorAll('[data-impl-row] [data-pending-draft]').length).toBe(1);
     // cold test 18 R18-18: the pill sits on the adapter the draft changes and says from and to
     expect(t.querySelector('[data-impl-row] [data-pending-draft]')!.textContent).toMatch(/ → aws-rds.*, pending in your draft$/);
-    t.querySelector<HTMLButtonElement>('[data-accounts-edit]')!.click(); flushSync();
+    t5.querySelector<HTMLButtonElement>('[data-accounts-edit]')!.click(); flushSync();
     const dlg = document.querySelector('[role=dialog]')!;
     expect(dlg.querySelector('[data-draft-start]')!.textContent).toContain('Change adapter and allowed accounts of offering postgresql');
     expect([...dlg.querySelectorAll<HTMLInputElement>('input')].map((i) => i.value)).toContain('123456789012');
@@ -381,7 +384,7 @@ it('offers the cloud accounts Pacto knows from its producers', async () => {
   vi.spyOn(api, 'blockList').mockResolvedValue({ blocks: [{ kind: 'producer', name: 'aws', ref: 'oci://r/aws:1.0.0' }] } as never);
   vi.spyOn(api, 'blockGet').mockResolvedValue({ install: { clusters: [{ member: 'hub', identity: { principal: 'arn:aws:iam::210987654321:role/x' } }, { member: 'm', identity: { account: '123456789012' } }] } } as never);
   at(Frame as never, { version: '5.0.0', user: { email: 'a@b.c', name: 'a' }, level: 'platform', attention: null, inbox: 0, sources: { current: 1, total: 1 } });
-  const t = at(ImplEdit as never, { impl, name: 'postgresql' });
+  const t = at(ImplEdit as never, { impl, name: 'postgresql', lv: 5 });
   t.querySelector<HTMLButtonElement>('[data-accounts-edit]')!.click(); await settle();
   const dlg = document.querySelector('[role=dialog]')!;
   // cold test 16 C19: each account is named by its producer and cluster
@@ -392,7 +395,7 @@ it('offers the cloud accounts Pacto knows from its producers', async () => {
   // a neutral placeholder no real account can equal
   for (const i of dlg.querySelectorAll<HTMLInputElement>('[data-sf-item]')) if (!i.value) expect(i.placeholder).toBe('12-digit account ID');
   // the offering's page names an allowed account by what it is
-  const t2 = at(ImplEdit as never, { impl: { ...impl, allowedAccounts: ['210987654321'] }, name: 'postgresql' }); await settle();
+  const t2 = at(ImplEdit as never, { impl: { ...impl, allowedAccounts: ['210987654321'] }, name: 'postgresql', lv: 5 }); await settle();
   expect(t2.querySelector('[data-accounts]')!.textContent).toMatch(/(Producer and scope: c|C)loud accounts its claims may reach: 210987654321 \(aws on hub\)\./);
 });
 

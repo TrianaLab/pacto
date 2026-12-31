@@ -957,7 +957,7 @@ describe('the arrives-with routes (M10)', () => {
     expect(starterNote({ n: 'queue', prov: 'inferred' })).toBe('');
   });
 
-  it('gives the interface, adapter, producer and catalog their one Add to the catalog from a reference in The catalog, and links starters to a remote catalog (#600 M15l D3, D13)', () => {
+  it('gives the interface, adapter, producer and catalog their one Add from a reference in The catalog, and links starters to a remote catalog (#600 M15l D3, D13)', () => {
     (sessionStorage.clear(), localStorage.clear());
     expect(goalOf(new URLSearchParams({ goal: 'adapter' }))).toBeUndefined();
     expect(cfGoalHref('adapter')).toBe('#/build/catalog?import=adapter');
@@ -965,10 +965,9 @@ describe('the arrives-with routes (M10)', () => {
     expect(cfGoalHref('service')).toBe('#/build/service?from=build');
     const o1 = mount(AreaPage, { target: document.body, props: { pages, derive, route: at('#/build/catalog'), cat: CAT, ifaces: [{ n: 'queue', key: 'queue', v: '1.0.0', cat: '', fam: '', adapters: [], offerings: [] }] } });
     flushSync();
-    expect(document.body.querySelector('[data-bk-import="adapter"] [data-icopen="adapter"]')).not.toBeNull();
-    expect(document.body.querySelector('[data-bk-import="catalog"] [data-catopen]')).not.toBeNull();
-    expect(document.body.querySelector('[data-bk-import="producer"] a')?.getAttribute('href')).toBe('#/sources?focus=src:crossplane&install=1');
-    expect([...document.body.querySelectorAll('[data-bk-ref-kind]')].map((x) => x.getAttribute('data-bk-ref-kind'))).toEqual(['interface', 'adapter', 'producer', 'catalog']);
+    // W3 P3 (#706 4.2): one Add from a reference, which reads the reference's kind and opens that import; no list of kinds
+    expect(document.body.querySelectorAll('[data-bk-addref]').length).toBe(1);
+    expect(document.body.querySelectorAll('[data-bk-ref-kind], [data-icopen], [data-catopen]').length).toBe(0);
     // cold test 11 C24: Interfaces and adapters lists each interface with what builds it and what uses it
     expect(document.body.querySelector('[data-bk-iface="queue"]')?.textContent).toContain('no adapter builds it yet · used by no offering yet');
     unmount(o1); document.body.innerHTML = '';

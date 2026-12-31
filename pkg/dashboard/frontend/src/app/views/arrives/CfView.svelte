@@ -42,8 +42,10 @@
   import KdHist from '../offerings/KdHist.svelte';
   import Combined from './Combined.svelte';
   import AvailEdit from './AvailEdit.svelte';
+  import OverlayChoices from './OverlayChoices.svelte';
+  import { overlayAt } from '../../data/builder/overlay.ts';
   import EntityPick from '../../kit/EntityPick.svelte';
-  import { plural, fmt, orList, q, localTime, stepDownHref } from '../../kit/kit.ts';
+  import { plural, fmt, orList, q, localTime } from '../../kit/kit.ts';
   import { promptOf } from '../../kit/prompts.ts';
   import { actor, PLATFORM } from '../../../lib/session.svelte.ts';
   import { toast, type CodeSpec } from '../../ui.svelte.ts';
@@ -104,9 +106,6 @@
   let ifaces = $state<Iface[] | null>();
   $effect(() => { if (k === 'offer') void Promise.resolve().then(readInterfaces).then((x) => (ifaces = x), () => (ifaces = null)); });
   const ifacePicks = $derived(cfIfaces(ifaces ?? null));
-  // R10-08 (RC26): Change a default or a limit goes one level down in place: the interface level (lv=3) of an offering
-  // that implements it, with the way back to this wizard in its trail; its chooser page only when no offering does yet
-  const ifaceLevelHref = (n: string) => { const o = ifaces?.find((i) => i.n === n)?.offerings[0]; return o ? stepDownHref(o, location.hash, 'New offering', 3) : `#/interfaces/${encodeURIComponent(n)}`; };
   let ifStart = $state<{ ref: string; adapters: AdapterChoice[] } | null | undefined>(undefined);
   $effect(() => { const p = d.pick; if (p?.src !== 'iface') return; ifStart = undefined; void Promise.resolve(p.id).then(interfaceStart).catch(() => null).then((x) => { if (d.pick?.id !== p.id) return; ifStart = x; d.ifaceRef = x?.ref ?? ''; }); });
   const envNames = $derived([...new Set((map?.rungs ?? []).map((r) => r.name))]);
@@ -174,7 +173,7 @@
   // R16-08 (RC05): the draft's plan, the check its publish runs, as it is typed: each refusal at the step and field its path
   // names (cfStepOf; a path no step sets is the review's own, 'plan'), planned as the flow plans it (a proposal as its ask, read as the check starts so a session refresh never re-runs it), so a step's Continue waits on what the plan cannot use
   // there (no owner, a template it cannot read or name) and no step is ticked over a mistake only step 4 used to say
-  const pc = new FieldCheck(() => { if (!builds || !d.pick || step >= 4) return null; const c = cfChange(d), asking = untrack(() => !!flow.proposeTo); return () => planChange(c as never, asking).then((p) => p.refusals ?? []); }, (p) => cfStepOf(p).f || 'plan');
+  const pc = new FieldCheck(() => { if (!builds || !d.pick || step >= 4) return null; const c = cfChange(d), asking = untrack(() => !!flow.proposeTo); return () => planChange(c as never, asking).then((p) => p.refusals ?? []); }, (p) => { const w = overlayAt(p); return w ? `${w.env}:${w.field}` : cfStepOf(p).f || 'plan'; });
   // R15-forms (RC05, survivor 2): the steps' one validation result, made only of the server's checks (the name, the version,
   // the owner) and the presence of what a person picks or types (required()): no mistake of the draft is judged here. What
   // only the plan knows (a first publish's owner, the interface's pinned reference, the adapter's values) is the plan's
@@ -186,7 +185,7 @@
     ...pc.rules,
   ]));
   // the step a field is set on (a check still running holds the step on screen); the code a field's refusal carries
-  const stepOf = (f: string) => (f === '' ? at : f === 'pick' || f === 'name' ? 1 : f === 'version' ? 2 : f === 'owner' || f === 'adapter' || f.startsWith('ad.') ? 3 : 4);
+  const stepOf = (f: string) => (f === '' ? at : f === 'pick' || f === 'name' ? 1 : f === 'version' || f === 'overlay' || f.includes(':') ? 2 : f === 'owner' || f === 'adapter' || f.startsWith('ad.') ? 3 : 4);
   const codeAt = (f: string) => [...nc.at(f), ...vc.at(f), ...oc.at(f), ...pc.at(f)][0]?.code ?? (wv.of(f) ? 'ParameterRequired' : '');
   const stepWhy = (n: number) => wv.reasons.find((r) => stepOf(r.field) === n)?.why ?? '';
   // a later step with nothing picked opens step 1 and says why, as the gate note does (a ?use= pick lands first)
@@ -207,7 +206,8 @@
   // owner of a first publish) is not an error of the pick (path coverage, root cause 3)
   const shows = (f: string) => (touched[f] || tried[stepOf(f)] || codeAt(f) === 'NameTaken') && stepOf(f) <= at;
   // Where and who starts with your team as the owner: team platform when you are on it, else your one team
-  $effect(() => { if (builds && at === 3 && !d.owner && !touched.owner) { const t = actor().teams; d.owner = t.some((x) => sameTeam(x, PLATFORM)) ? PLATFORM : t.length === 1 ? t[0] : ''; } });
+  // (from Choices on: the plan of an offering's defaults needs its owner to judge them, D2)
+  $effect(() => { if (builds && at >= 2 && !d.owner && !touched.owner) { const t = actor().teams; d.owner = t.some((x) => sameTeam(x, PLATFORM)) ? PLATFORM : t.length === 1 ? t[0] : ''; } });
 
   let query = $state('');
   const shown = $derived(found.filter((it) => !query.trim() || (it.title + ' ' + it.says + ' ' + it.tag).toLowerCase().includes(query.trim().toLowerCase())));
@@ -373,13 +373,13 @@
     </div>
     <div role="tabpanel" data-cff="pick">
       {#if d.tab === 'own' && k === 'offer'}{@const mode = d.ownMode || ''}{@const x = d.ownRef.trim() && rc.result.ok && rc.refusals !== null ? cfChartPick(d.ownRef) : null}
-        <section class="cf-own" aria-labelledby="cf-own-q"><h3 class="h4" id="cf-own-q">Do you already have this packaged somewhere?</h3><div class="cf-own2" role="radiogroup" aria-labelledby="cf-own-q">{#each [['have', 'Yes — I have a chart or package', 'Paste where it lives. Pacto reads it and shows what one request would create.'], ['build', 'No — build it here', `Use a kind your clusters can create, such as one Crossplane defines: ${DOOR_TITLE.catalog} offers each on its own page.`]] as [m, t, w] (m)}<button type="button" role="radio" class="cf-card3 cf-ownc" class:on={mode === m} data-cfownmode={m} aria-checked={mode === m} tabindex={mode === m || (!mode && m === 'have') ? 0 : -1} onclick={() => (d.ownMode = m as 'have' | 'build')} onkeydown={(e) => { if (['ArrowDown', 'ArrowRight', 'ArrowUp', 'ArrowLeft'].includes(e.key)) { e.preventDefault(); d.ownMode = m === 'have' ? 'build' : 'have'; queueMicrotask(() => document.querySelector<HTMLElement>(`[data-cfownmode="${d.ownMode}"]`)?.focus()); } }}><b>{t}</b><span class="more">{w}</span></button>{/each}</div>
+        <section class="cf-own" aria-labelledby="cf-own-q"><h3 class="h4" id="cf-own-q">Do you already have this packaged somewhere?</h3><div class="cf-own2" role="radiogroup" aria-labelledby="cf-own-q">{#each [['have', 'Yes — I have a chart or package', 'Paste where it lives. Pacto reads it and shows what one request would create.'], ['build', 'No — build it from an interface', 'Pick the interface it implements: its fields are what every team fills, and you set their defaults and limits next.']] as [m, t, w] (m)}<button type="button" role="radio" class="cf-card3 cf-ownc" class:on={mode === m} data-cfownmode={m} aria-checked={mode === m} tabindex={mode === m || (!mode && m === 'have') ? 0 : -1} onclick={() => (d.ownMode = m as 'have' | 'build')} onkeydown={(e) => { if (['ArrowDown', 'ArrowRight', 'ArrowUp', 'ArrowLeft'].includes(e.key)) { e.preventDefault(); d.ownMode = m === 'have' ? 'build' : 'have'; queueMicrotask(() => document.querySelector<HTMLElement>(`[data-cfownmode="${d.ownMode}"]`)?.focus()); } }}><b>{t}</b><span class="more">{w}</span></button>{/each}</div>
           {#if mode === 'have'}<label class="fld"><span>Where it lives</span><input data-cff="ownRef" data-cfownref="1" bind:value={d.ownRef} placeholder="bitnami/redis:19.0.1 or oci://ghcr.io/acme/producers/objectstore:1.2.0" autocomplete="off" spellcheck="false" aria-describedby="cf-own-r" aria-invalid={rc.invalid('ownRef')}><small>A Helm chart: an oci:// address, or the repository and the name, with its version.</small></label>
             {#if rc.of('ownRef')}<p class="ferr" id="cf-own-r" data-code={rc.at('ownRef')[0]?.code}>{rc.of('ownRef')}</p>
             {:else if !x}<p class="more" id="cf-own-r">Pacto reads it as you type; the plan checks the chart and where it comes from.</p>
             {:else}<div id="cf-own-r" class="cf-own-ok"><p><span class="g g-ok" aria-hidden="true">✓</span> Read {x.says}. The plan checks that it exists and comes from a trusted source.</p><button type="button" class="btn primary" data-cfuseown="1" onclick={() => pick(x)}>Use this chart</button></div>{/if}
-          {:else if mode === 'build'}<div id="cf-own-r" data-cfbuild="1">{#if creatable.length}<p class="more">What your clusters can create (the kinds a producer such as Crossplane defines) is offered from {DOOR_TITLE.catalog}, each on its own page.</p><div class="actions"><a class="btn primary" href={BRING_IN} data-cfbuildgo="bring-in">Bring in what you already run</a></div>
-            {:else}<p class="callout info">{cat ? 'Pacto reads nothing your clusters can create yet.' : 'What your clusters can create is unknown: Pacto could not read it.'} A producer, such as Crossplane, defines the kinds of resources a cluster can create; install one and its kinds show in {DOOR_TITLE.catalog}.</p><div class="actions"><a class="btn" href="#/build/catalog?import=producer" data-cfbuildgo="producer">Install a producer</a>{#if tabs.includes('found')}<button type="button" class="btn" data-cfown-found onclick={() => (d.tab = 'found')}>Pick one Pacto found</button>{/if}{#if ifacePicks.length}<button type="button" class="btn" data-cfbuildgo="iface" onclick={() => (d.tab = 'iface')}>Build it from an interface</button>{/if}</div>{/if}</div>{/if}
+          {:else if mode === 'build'}<div id="cf-own-r" data-cfbuild="1"><!-- D2 (#706 4.2): an offering made from scratch implements an interface, so Choices always has its fields --><div class="actions"><button type="button" class="btn primary" data-cfbuildgo="iface" onclick={() => (d.tab = 'iface')}>Pick the interface it implements</button></div>{#if creatable.length}<p class="more">What your clusters can create (the kinds a producer such as Crossplane defines) is offered from {DOOR_TITLE.catalog}, each on its own page.</p><div class="actions"><a class="btn" href={BRING_IN} data-cfbuildgo="bring-in">Bring in what you already run</a></div>
+            {:else}<p class="callout info">{cat ? 'Pacto reads nothing your clusters can create yet.' : 'What your clusters can create is unknown: Pacto could not read it.'} A producer, such as Crossplane, defines the kinds of resources a cluster can create; install one and its kinds show in {DOOR_TITLE.catalog}.</p><div class="actions"><a class="btn" href="#/build/catalog?import=producer" data-cfbuildgo="producer">Install a producer</a>{#if tabs.includes('found')}<button type="button" class="btn" data-cfown-found onclick={() => (d.tab = 'found')}>Pick one Pacto found</button>{/if}</div>{/if}</div>{/if}
           <p class="more" data-cfcombine="1">Made of blocks your services already use? <a href={COMBINE.h}>From blocks you combined</a>: a database, a bucket and a login together, as one block teams request.</p>
           <p class="more cf-ask">Not sure which to pick? <AgentPrompt spec={ownSpec} /></p></section>
       {:else if d.tab === 'own'}
@@ -408,7 +408,10 @@
     </div>{@render ferr('pick')}
   {:else if at === 2}
     <h2 id="cf-h" tabindex="-1">{k === 'offer' ? 'What can teams choose?' : 'Which version do you publish?'}</h2>
-    {#if choices.length}<section aria-labelledby="cf-ch" data-cf-choices={choices.length}><h3 class="h4" id="cf-ch">Teams choose</h3><ul class="cf-res">{#each choices as c (c.k)}<li data-cf-choice={c.k}><b>{inSentence(labelOf(c.k))}</b>{#if c.says}{' '}<span class="more">{c.says}</span>{/if}</li>{/each}</ul><p class="more">From {d.pick?.title}, as Pacto read it.{#if d.pick?.src === 'iface'}{' '}Every offering of the interface asks teams for these fields: a default or a limit is set on the interface itself, one level down. <a href={ifaceLevelHref(d.pick.id)} data-cf-iface-go>Change a default or a limit in {d.pick.id}</a>{:else} The plan closes each one with its values.{/if}</p></section>
+    <!-- D2 (#706 4.2): from an interface, Choices is the offering's narrowing of each field: its default, limit and whether
+         teams see it, once and per environment, each change planned as the review plans it -->
+    {#if d.pick?.src === 'iface' && srcSchema}<div data-cff="overlay"><OverlayChoices fields={leaves(srcSchema)} envs={envNames} bind:value={() => d.overlay ?? { all: {}, env: {} }, (v) => { d.overlay = v; input(); }} check={pc} onchange={() => { touched.overlay = true; flow.reset(); }} /></div>
+    {:else if choices.length}<section aria-labelledby="cf-ch" data-cf-choices={choices.length}><h3 class="h4" id="cf-ch">Teams choose</h3><ul class="cf-res">{#each choices as c (c.k)}<li data-cf-choice={c.k}><b>{inSentence(labelOf(c.k))}</b>{#if c.says}{' '}<span class="more">{c.says}</span>{/if}</li>{/each}</ul><p class="more">From {d.pick?.title}, as Pacto read it. The plan closes each one with its values.</p></section>
     {:else if d.pick?.src === 'iface' && srcSchema === undefined && d.ifaceRef}<p class="more" role="status">Pacto is reading what {d.pick.id} asks teams for…</p>
     {:else if d.pick?.src === 'iface' && srcSchema === null}<p class="more" data-cf-choices-unknown>Pacto could not read what {d.pick.id} asks teams for: unknown, not none. <a href="#/interfaces/{encodeURIComponent(d.pick.id)}">Open {d.pick.id}</a></p>
     {:else}<div class="cf-empty cf-skip"><span class="g g-ok" aria-hidden="true">✓</span><div><b>{d.pick?.src === 'iface' ? `${d.pick.id} asks teams for nothing` : k === 'golden-path' ? 'This step asks only the version' : 'Choices come with the plan'}</b><p class="more">{k === 'golden-path' ? `${d.pick?.title ?? 'The template'} asks a team its own values when they start a service from it; Pacto did not read them from the template, so they are unknown here, not none.` : d.pick?.src === 'run' ? 'Pacto wraps the release with today\'s values as the defaults; the plan lists every value it exposes.' : d.pick?.src === 'iface' ? 'Its schema holds no field a team fills.' : 'The plan reads the choices from what you picked, and Review and publish lists them.'}</p></div></div>{/if}

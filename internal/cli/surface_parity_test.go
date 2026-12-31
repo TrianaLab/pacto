@@ -769,6 +769,7 @@ func blockRows() []surfaceRow {
 	const whyValuesYAML = "browser only: the dashboard's Code view sends the text a person edited, which the server reads as YAML; the CLI reads YAML files itself (--values) and pacto_block_plan takes values as a typed object"
 	const whyPub = "covered by pacto_block_publish: publish takes the change it planned again with the reviewed intent; MCP keeps its plans by intent digest, the CLI reads them from --plan"
 	const plan, pub = "POST /api/block/plan", "POST /api/block/publish"
+	const whyAvailableIn = "browser only: Offer to teams plans a new offering and the platform map change that makes it available in one Review, so the offering's plan names the environments that change offers it in; the CLI and MCP plan the ladder change apart and read OfferingAvailableNowhere until it is published"
 	const pubSet = "POST /api/block/publish/set"
 	const whySet = "covered by pacto_block_publish: an ordered publish of several reviewed changes: the route takes them with their intent digests, MCP names the plans it keeps by intent_digests and the CLI repeats --plan"
 	const pv = "POST /api/block/preview"
@@ -954,9 +955,11 @@ func blockRows() []surfaceRow {
 		alike("block plan", "", "", why+"; pacto_block_plan.start.upgrade_origin with no ref", "upgrade-origin"),
 		draftRows(whyOutput, whyKey),
 		body("", "", "POST /api/block/drafts/ask", "covered by pacto_block_plan: an agent's plan is kept as a pending draft; a person on the dashboard asks with the same change body as POST /api/block/plan",
-			"kind", "name", "action", "registry", "version", "owner", "start", "block", "values", "environments", "accept", "accept-vulnerability", "edit", "overlay", "language", "variables", "without", "service-key", "origin", "scopes", "values-yaml", "base"),
+			"kind", "name", "action", "registry", "version", "owner", "start", "block", "values", "environments", "accept", "accept-vulnerability", "edit", "overlay", "language", "variables", "without", "service-key", "origin", "scopes", "values-yaml", "base", "available-in"),
 		body("", "", "POST /api/block/drafts/ask/plan", "covered by pacto_block_plan: the dashboard previews an ask on top of the open draft with the same change body as POST /api/block/plan, and writes nothing",
-			"kind", "name", "action", "registry", "version", "owner", "start", "block", "values", "environments", "accept", "accept-vulnerability", "edit", "overlay", "language", "variables", "without", "service-key", "origin", "scopes", "values-yaml", "base"),
+			"kind", "name", "action", "registry", "version", "owner", "start", "block", "values", "environments", "accept", "accept-vulnerability", "edit", "overlay", "language", "variables", "without", "service-key", "origin", "scopes", "values-yaml", "base", "available-in"),
+		// D2 (#706 W3 P3): a new offering's plan beside the platform map change of the same Review notes no OfferingAvailableNowhere
+		[]surfaceRow{{"", "", plan + " body.availableIn", whyAvailableIn}, {"", "", pub + " body.availableIn", whyAvailableIn}},
 		[]surfaceRow{{"block plan --without", "pacto_block_plan.without", plan + " body.without", why},
 			{"block publish --without", "", pub + " body.without", whyPub}},
 		[]surfaceRow{{"block plan --language", "pacto_block_plan.language", plan + " body.language", why},

@@ -166,26 +166,36 @@ export const withQ = (base: string, params: Record<string, string | number | nul
   for (const [k, v] of Object.entries(params)) { if (HOST_KEYS.includes(k)) { console.error(`withQ: ${k} is a host key no page writes`); continue; } if (v === '' || v == null) p.delete(k); else p.set(k, String(v)); }
   const s = p.toString(); return '#' + bp + (s ? '?' + s : '');
 };
-// U28, the one step down: every builder box opens how it is made, in place on the offering's How it is built in Build,
-// one level at a time (lv: 2 the offering, 3 its interface, 4 its adapter, 5 its producer and scope), carrying the way back
-// (back: the builder's address, from: the service it edits), which that page's breadcrumb draws
-// (never the current page's query: a level carries only its own keys, not an open dialog's ?bind= or ?accept=)
-export const stepDownHref = (offering: string, back: string, from: string, lv = 2) => { const p = new URLSearchParams({ tab: 'built' }); if (lv > 2) p.set('lv', String(Math.min(lv, 5))); if (back) p.set('back', back); if (from) p.set('from', from); return `#/build/offer/${encodeURIComponent(offering)}?${p}`; };
+// U28, W3 P3 (#706 4.2), the one step down: every builder box opens how it is made, one level at a time, each level its
+// own screen in Build (2 the offering's How it is built, 3 its interface, 4 its adapters, one adapter when named, 5 its
+// producer and scope), carrying the way back (back: the builder's address, from: the service it edits), which that
+// screen's breadcrumb draws (never the current page's query: a level carries only its own keys, not an open dialog's ?bind=)
+export const LEVEL_PATH = ['', '', '', 'interface', 'adapter', 'producer'] as const;
+export const stepDownHref = (offering: string, back: string, from: string, lv = 2, adapter = '') => {
+  const n = Math.min(Math.max(Math.floor(lv) || 2, 2), 5), p = new URLSearchParams(n === 2 ? { tab: 'built' } : {});
+  if (back) p.set('back', back); if (from) p.set('from', from);
+  const tail = n === 2 ? '' : `/${LEVEL_PATH[n]}${n === 4 && adapter ? `/${encodeURIComponent(adapter)}` : ''}`;
+  return `#/build/offer/${encodeURIComponent(offering)}${tail}${p.size ? `?${p}` : ''}`;
+};
 // a level's name as a trail part: Interface, Adapter, Producer and scope
 export const levelName = (n: number) => { const w = BUILD_LEVELS[n - 1]?.[0] ?? ''; return w.charAt(0).toUpperCase() + w.slice(1); };
-// the level a Build page of an offering shows, from its address: 2 (the offering) to 5
-export const levelOf = (q: URLSearchParams) => Math.min(5, Math.max(2, Math.floor(+(q.get('lv') ?? '')) || 2));
+// the level a Build screen of an offering shows, from its address alone: 2 (the offering) to 5, and the adapter it names
+export const levelOfPath = (path: string): { lv: number; adapter: string } => {
+  const [build, offer, name, lvSeg = '', adapter = '', ...rest] = path.split('/').filter(Boolean);
+  const lv = LEVEL_PATH.indexOf(lvSeg as (typeof LEVEL_PATH)[number]);
+  const ok = build === 'build' && offer === 'offer' && !!name && lv >= 3 && !rest.length && (lv === 4 || !adapter);
+  return ok ? { lv, adapter: adapter ? decodeURIComponent(adapter) : '' } : { lv: 2, adapter: '' };
+};
 // the trail to the level shown: the service it was stepped down from (else the catalog), the offering, then one part per
-// level below it down to the one shown, each part a link back to its level (the current one has none)
-export const stepDownCrumb = (q: URLSearchParams, offering = ''): [string, string][] => {
+// level below it down to the one shown, each part a link to its own screen (the current one has none)
+export const stepDownCrumb = (q: URLSearchParams, offering = '', lv = 2, adapter = ''): [string, string][] => {
   const back = q.get('back') ?? '', from = q.get('from') ?? '';
   // R5-26 (RC26): the trail is the path taken: a service's Edit (its page, then Edit), or the new service's builder
   const svcEdit = /^#\/services\/[^/?]+\?/.test(back);
   const head: [string, string][] = back.startsWith('#/') && from ? (svcEdit ? [[from, `#/services/${encodeURIComponent(from)}`], ['Edit', back]] : [[from, back]]) : [[DOOR_TITLE.catalog, '#/build/catalog']];
   if (!offering) return head;
-  const lv = q.get('tab') === 'built' ? levelOf(q) : 2;
   const to = (n: number) => stepDownHref(offering, back.startsWith('#/') ? back : '', back.startsWith('#/') ? from : '', n);
-  return [...head, ...Array.from({ length: lv - 1 }, (_, i): [string, string] => [i ? levelName(i + 2) : offering, i + 2 < lv ? to(i + 2) : ''])];
+  return [...head, ...Array.from({ length: lv - 1 }, (_, i): [string, string] => [i ? (i + 2 === 4 && adapter ? adapter : levelName(i + 2)) : offering, i + 2 < lv ? to(i + 2) : ''])];
 };
 // pageParam is the page ?key asks for, a whole number clamped to 1..pages: a missing, non-numeric or out-of-range page
 // reads the nearest page there is, never NaN

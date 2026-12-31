@@ -404,6 +404,51 @@ export function ladderScene(lad: LadIn, rungs: RungIn[], offerings: OffIn[], pub
   return { nodes, plats, edges, label: `Ladder ${lad.name} in isometric`, note: `Ladder ${lad.name}: ${lad.path.join(', ')}, with its gates and the offerings it carries.${changed ? ` Dotted steps and gates are proposed and not published yet${pub?.path.length ? `: what runs is ${pub.path.join(', ')}` : ''}.` : ''} Select a block to open it.`, ...(restOffs.length ? { more } : {}) };
 }
 
+/* ── Build, The catalog (W3 P3, #706 4.2): what teams can use, at the offering's level, as boxes in the same scene: each
+   interface family a plate of its offerings, the golden paths on a plate of their own (each box marked a golden path).
+   A long catalog folds: past CAT_PER boxes a family's plate draws CAT_PER - 1 and a "More in <family>" box that opens the
+   family alone (fold), its offerings paged by CAT_PAGE (page); past CAT_FAMS families the rest are listed in the side
+   panel, each opening its fold. Every box opens the offering's Build page, where How is this made? steps down. ── */
+export type CatOff = { n: string; v: string; life: string; fam?: string; iface?: string };
+export type CatGp = { n: string; v: string };
+export const CAT_PER = 12, CAT_PAGE = 24, CAT_FAMS = 9;
+// the family an offering folds under: its interface's family, else its interface, else none
+export const famOf = (o: Pick<CatOff, 'fam' | 'iface'>) => o.fam || o.iface || 'no interface';
+export function catalogScene(offs: readonly CatOff[], gps: readonly CatGp[], opt: { fold?: string; page?: number; foldHref: (fam: string, page: number) => string }): Scene & { pages: number } {
+  const { nodes, plats, edges, add } = builder();
+  const offNode = (o: CatOff): INode => add({ kind: kindOfOffering(o.n, o.fam ?? ''), name: o.n, ent: 'off:' + o.n, state: o.life === 'deprecated' ? 'attention' : o.life === 'unknown' ? 'unknown' : 'ok', kl: 'offering', sub: `${o.v || 'no version'}${o.iface ? ` · implements ${o.iface}` : ''}`, href: `#/build/offer/${enc(o.n)}`, act: 'Select to open the offering' });
+  const fams = new Map<string, CatOff[]>();
+  for (const o of [...offs].sort((a, b) => a.n.localeCompare(b.n))) { const f = famOf(o); fams.set(f, [...(fams.get(f) ?? []), o]); }
+  const groups: Group[] = []; const more: NonNullable<Scene['more']> = {};
+  let pages = 1;
+  if (opt.fold) {
+    const all = fams.get(opt.fold) ?? []; pages = Math.max(1, Math.ceil(all.length / CAT_PAGE));
+    const p = Math.min(Math.max(1, Math.floor(opt.page ?? 1) || 1), pages);
+    groups.push({ label: opt.fold, ns: all.slice((p - 1) * CAT_PAGE, p * CAT_PAGE).map(offNode) });
+  } else {
+    const names = [...fams.keys()].sort((a, b) => a.localeCompare(b)), shown = names.length > CAT_FAMS ? names.slice(0, CAT_FAMS - 1) : names;
+    for (const f of shown) {
+      const list = fams.get(f)!, cut = list.length > CAT_PER;
+      const ns = (cut ? list.slice(0, CAT_PER - 1) : list).map(offNode);
+      if (cut) ns.push(add({ kind: 'service', name: `More in ${f}`, state: 'ok', kl: 'offerings', sub: 'not drawn here', href: opt.foldHref(f, 1), act: 'Select to open this family' }));
+      groups.push({ label: f, ns });
+    }
+    if (names.length > shown.length) {
+      more['more:families'] = { title: 'More interface families', items: names.slice(shown.length).map((f) => ({ name: f, href: opt.foldHref(f, 1), sub: 'interface family', state: 'ok' as St })) };
+      groups.push({ label: 'More families', ns: [add({ kind: 'service', name: 'More families', state: 'ok', kl: 'families', sub: 'not drawn', href: null, more: 'more:families', act: 'Select to list them' })] });
+    }
+    if (gps.length) {
+      const g = [...gps].sort((a, b) => a.n.localeCompare(b.n)), cut = g.length > CAT_PER;
+      const ns = (cut ? g.slice(0, CAT_PER - 1) : g).map((x) => add({ kind: 'golden-path', name: x.n, ent: 'gp:' + x.n, state: 'ok', kl: 'golden path', sub: `golden path · ${x.v || 'no version'}`, href: `#/build/golden-paths/${enc(x.n)}`, act: 'Select to open the golden path' }));
+      if (cut) { more['more:golden'] = { title: 'More golden paths', items: g.slice(CAT_PER - 1).map((x) => ({ name: x.n, href: `#/build/golden-paths/${enc(x.n)}`, sub: 'golden path', state: 'ok' as St })) }; ns.push(add({ kind: 'service', name: 'More golden paths', state: 'ok', kl: 'golden paths', sub: 'not drawn', href: null, more: 'more:golden', act: 'Select to list them' })); }
+      groups.push({ label: 'Golden paths', ns });
+    }
+  }
+  plats.push(...blocks(groups, 0, 0).plats);
+  const note = opt.fold ? `The offerings of the interface family ${opt.fold}${pages > 1 ? ', one page at a time' : ''}. Select one to open it and see how it is made.` : `Each plate is an interface family with its offerings${gps.length ? ', and the golden paths stand on their own plate' : ''}. A family too long to draw ends on a More box that opens it. Select a box to open it and see how it is made.`;
+  return { nodes, plats, edges, label: opt.fold ? `The catalog, family ${opt.fold}, in isometric` : 'The catalog in isometric', note, pages, ...(Object.keys(more).length ? { more } : {}) };
+}
+
 /* ── A focused detail page's own focus() spec, drawn in isometric: what points at the entity on the left, the entity on
    its platform in the middle, what it points at on the right ── */
 const kindOf = (n: { ent?: string; label: string; sub?: string }) => { const [k, name] = (n.ent || '').split(/:(.*)/); const t = `${n.label} ${n.sub || ''}`.toLowerCase();

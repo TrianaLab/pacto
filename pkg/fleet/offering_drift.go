@@ -57,6 +57,8 @@ type InferredOfferingFacts struct {
 	Offering   string     `json:"offering" doc:"The offering slug"`
 	From       string     `json:"from,omitempty" doc:"The source object, <kind> <name>, as the bundle's source/object.yaml names it"`
 	Generation int64      `json:"generation,omitempty" doc:"The source object's generation"`
+	Defines    string     `json:"defines,omitempty" doc:"For an XRD, the composite kind it defines (its spec.names.kind), such as XPostgreSQLInstance"`
+	Chart      string     `json:"chart,omitempty" doc:"For a Helm release, the chart it installs (spec.chart, or spec.chart.spec.chart of a Flux HelmRelease)"`
 	Classes    []string   `json:"classes,omitempty" doc:"The classes its configuration schema offers"`
 	Candidates []string   `json:"candidates,omitempty" doc:"The canonical interfaces the source object may implement, best first: the one its pacto.trianalab.io/implements annotation names, then those whose required fields it declares, ranked by overlap (pacto block plan adapter/<name> --implements)"`
 	AsOf       *time.Time `json:"asOf,omitempty" doc:"When the producer made the record, from its signed manifest"`
@@ -237,8 +239,12 @@ func generationNote(head *ContractRevision) string {
 // read from its newest record.
 func inferredOfferingFacts(snap *FleetSnapshot, s *ServiceRecord) *InferredOfferingFacts {
 	newest := NewestRevision(snap, s, withContract)
-	from, gen := offeringSource(newest)
-	facts := &InferredOfferingFacts{Producer: s.Contribution.Producer, Offering: s.Offering, From: from, Generation: gen,
+	src := sourceFacts(newest)
+	from := ""
+	if src.Kind != "" {
+		from = capLen(src.Kind+" "+src.Name, maxRuntimeValueLen)
+	}
+	facts := &InferredOfferingFacts{Producer: s.Contribution.Producer, Offering: s.Offering, From: from, Generation: src.Generation, Defines: src.Defines, Chart: src.Chart,
 		Classes: offeringClasses(newest), Candidates: offeringCandidates(newest), AsOf: s.Contribution.AsOf}
 	if newest != nil && newest.ResolvedRef != "" {
 		facts.Ref = contract.OCIScheme + contract.TrimOCIScheme(newest.ResolvedRef)
@@ -254,6 +260,11 @@ type SourceObject struct {
 	Namespace  string
 	Name       string
 	Generation int64
+	// Defines is an XRD's composite kind (spec.names.kind); Chart a Helm
+	// release's chart (spec.chart, or a Flux HelmRelease's
+	// spec.chart.spec.chart). Each empty for any other object.
+	Defines string
+	Chart   string
 }
 
 // ContributionSource is the source object the newest record of s, a
@@ -281,11 +292,42 @@ func sourceObject(rev *ContractRevision) (*SourceObject, string) {
 			Name       string `yaml:"name"`
 			Generation int64  `yaml:"generation"`
 		} `yaml:"metadata"`
+		Spec struct {
+			Names struct {
+				Kind string `yaml:"kind"`
+			} `yaml:"names"`
+			Chart any `yaml:"chart"`
+		} `yaml:"spec"`
 	}
 	if yaml.Unmarshal(data, &obj) != nil || obj.Kind == "" || obj.Metadata.Name == "" {
 		return nil, offeringObjectFile + " names no kind and name"
 	}
-	return &SourceObject{APIVersion: obj.APIVersion, Kind: obj.Kind, Namespace: obj.Metadata.Namespace, Name: obj.Metadata.Name, Generation: obj.Metadata.Generation}, ""
+	return &SourceObject{APIVersion: obj.APIVersion, Kind: obj.Kind, Namespace: obj.Metadata.Namespace, Name: obj.Metadata.Name, Generation: obj.Metadata.Generation,
+		Defines: capLen(obj.Spec.Names.Kind, maxRuntimeValueLen), Chart: capLen(chartOf(obj.Spec.Chart), maxRuntimeValueLen)}, ""
+}
+
+// chartOf is a release's chart: spec.chart as a name, or a Flux
+// HelmRelease's spec.chart.spec.chart; "" for anything else.
+func chartOf(v any) string {
+	switch c := v.(type) {
+	case string:
+		return c
+	case map[string]any:
+		if spec, ok := c["spec"].(map[string]any); ok {
+			name, _ := spec["chart"].(string)
+			return name
+		}
+	}
+	return ""
+}
+
+// sourceFacts is the source object rev's bundle cites, the zero object
+// when it holds none.
+func sourceFacts(rev *ContractRevision) SourceObject {
+	if o, _ := sourceObject(rev); o != nil {
+		return *o
+	}
+	return SourceObject{}
 }
 
 // offeringSource is "<kind> <name>" and the generation of the source object

@@ -81,8 +81,9 @@ const ONE: [what: string, sig: RegExp, only: string[]][] = [
   // only accepted offerings are made available: a starter is imported through the create flow first (D13)
   ["a starter made available in an environment before it is imported", /role: 'starter catalog'/, []],
   // one Import of each catalog kind: Build > The catalog's Add to the catalog from a reference (D3); every other page links to it
-  ['an Import an interface or adapter dialog outside The catalog', /<ImportCanonical\b/, ['views/arrives/BuildCatalog.svelte']],
-  ['an Import a catalog dialog outside The catalog', /<ImportCatalog\b/, ['views/arrives/BuildCatalog.svelte']],
+  // W3 P3 (#706 4.2): The catalog's one Add from a reference (AddFromRef) opens each, the reference's kind read
+  ['an Import an interface or adapter dialog outside The catalog', /<ImportCanonical\b/, ['views/arrives/AddFromRef.svelte']],
+  ['an Import a catalog dialog outside The catalog', /<ImportCatalog\b/, ['views/arrives/AddFromRef.svelte']],
   // unified audit round 1, U42: a found offering (a Crossplane XRD the cluster runs) is accepted on one path, its Build page
   // behind The catalog door, and the producer that defines such kinds is installed from one place, The catalog's row
   ['accepting a found offering anywhere but its Build page', /<Declare\b[^>]*kind="offering"/, ['views/arrives/BuildOfferPage.svelte']],
@@ -139,7 +140,8 @@ describe('Build builds, Offerings consumes', () => {
     finally { bySrc.set('views/offerings/ViewOffering.svelte', files.find((f) => f.rel === 'views/offerings/ViewOffering.svelte')!.src); }
   });
   it('reaches each kind\'s editor from Build: the offering\'s and the golden path\'s Build pages carry them', () => {
-    const offer = [...closure('views/arrives/BuildOfferPage.svelte')], gp = [...closure('views/arrives/BuildGoldenPage.svelte')];
+    // the offering's Build page and the screens of each level below it (W3 P3: interface, adapter, producer and scope)
+    const offer = ['BuildOfferPage', 'LevelInterface', 'LevelAdapter', 'LevelProducer'].flatMap((v) => [...closure(`views/arrives/${v}.svelte`)]), gp = [...closure('views/arrives/BuildGoldenPage.svelte')];
     for (const c of ['views/arrives/ImplEdit.svelte', 'views/arrives/CanonEdit.svelte', 'views/arrives/AvailEdit.svelte', 'views/entity/OwnerEdit.svelte']) expect(offer, c).toContain(c);
     // R17-12 (RC101): a found offering is offered in the offer wizard (the one flow), never a Declare drawer of its own
     expect(offer, 'kit/Declare.svelte').not.toContain('kit/Declare.svelte');

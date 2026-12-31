@@ -56,6 +56,7 @@ import FixFlow from './FixFlow.svelte';
 import ImportCatalog from '../views/arrives/ImportCatalog.svelte';
 import Adopt from '../views/ops/Adopt.svelte';
 import Producers from '../views/ops/Producers.svelte';
+import OfferDefaults from '../views/arrives/OfferDefaults.svelte';
 import BuildAdvanced from '../views/arrives/BuildAdvanced.svelte';
 import OwnerEdit from '../views/entity/OwnerEdit.svelte';
 import Combined from '../views/arrives/Combined.svelte';
@@ -561,6 +562,20 @@ async function producer(c: Case, answer: Case | null): Promise<Seen> {
   return { said: refusalSaid(g.querySelector('.prod-inst')!), invalid, confirmOff: disabled(g.querySelector('.prod-inst [data-cf-publish]')) };
 }
 
+// D2 (W3 P3): an offering's defaults and limits for teams (OverlayChoices, drawn by Edit defaults and Offer to teams'
+// Choices), by the offering plan of the overlay as it is typed: the refusal at its field, Review waiting
+async function overlay(c: Case, answer: Case | null): Promise<Seen> {
+  vi.spyOn(api, 'blockGet').mockResolvedValue({ inputSchema: { type: 'object', properties: { [String(c.input.field)]: { type: 'integer', default: 10, maximum: 500 } } } } as never);
+  planned(answer, 'offering');
+  const g = host();
+  const impl = { interface: { ref: 'oci://r/postgresql:1.0.0', name: 'postgresql', read: true }, adapters: [], resources: { total: 0, items: [] }, portability: { portable: 0, nonPortable: 0, items: [] } };
+  apps.push(mount(OfferDefaults, { target: g, props: { impl: impl as never, name: 'pg' } })); await settle();
+  g.querySelector<HTMLButtonElement>('[data-od-edit]')!.click(); await settle();
+  const f = g.querySelector<HTMLInputElement>(`[data-ovc-default="${c.input.field}"]`)!;
+  f.value = String(c.input.default); f.dispatchEvent(new Event('change', { bubbles: true })); await checked();
+  return { said: shownText(g.querySelector(`[data-ovc-field="${c.input.field}"] [data-refusal]`)), invalid: f.getAttribute('aria-invalid') === 'true', confirmOff: disabled(g.querySelector('[data-cf-review]')) };
+}
+
 // the platform map as code: the typed declarations, by the map's plan as it is typed (H4); it has no confirm of its own
 // (the unsaved changes bar publishes it), so its refusal is the field's
 async function advanced(c: Case, answer: Case | null): Promise<Seen> {
@@ -713,6 +728,8 @@ const FORMS: Record<string, Entry> = {
   catalog: { file: 'app/views/arrives/ImportCatalog.svelte', run: catalog },
   adopt: { file: 'app/views/ops/Adopt.svelte', run: adopt },
   producer: { file: 'app/views/ops/Producers.svelte', run: producer, words: (c) => refusalLine(c) },
+  overlay: { file: 'app/views/arrives/OverlayChoices.svelte', run: overlay, words: (c) => refusalLine(c) },
+  defaults: { file: 'app/views/arrives/OfferDefaults.svelte', run: overlay, words: (c) => refusalLine(c) },
   advanced: { file: 'app/views/arrives/BuildAdvanced.svelte', run: advanced },
   owner: { file: 'app/views/entity/OwnerEdit.svelte', run: ownerform },
   envpanel: { file: 'app/views/delivery/EnvPanel.svelte', run: envpanel, words: (c) => refusalLine(c) },

@@ -149,7 +149,7 @@ const DELETED: [from: string, to: string][] = [
   // cold test 5 M14: the editor of a service has one address, its page in Edit; Create a service is the builder's one
   // chooser (r4 C15)
   ['#/build/service/payments?env=test', '#/services/payments?edit=1&env=test'], ['#/build/new?goal=service', bh({}, 'build')], ['#/build?goal=service', bh({}, 'build')], ['#/build?goal=environment', '#/build/path?focus=new:env'], ['#/build?goal=source', '#/sources/connect?step=1'],
-  ['#/offerings/s3-bucket?accept=1', '#/build/offer/s3-bucket?accept=1'], ['#/offerings/postgresql?bind=prod', '#/build/offer/postgresql?bind=prod&tab=built'],
+  ['#/offerings/s3-bucket?accept=1', '#/build/offer/s3-bucket?accept=1'], ['#/offerings/postgresql?bind=prod', '#/build/offer/postgresql/adapter?bind=prod'],
   // Build has three doors (maintainer, 2026-12-17): Offer something and Golden paths are The catalog, their query kept
   ['#/build/offer', '#/build/catalog'], ['#/build/offer?import=adapter', '#/build/catalog?import=adapter'], ['#/build/golden-paths', '#/build/catalog?open=golden'],
   ['#/build/new?goal=interface', '#/build/catalog?import=interface'], ['#/build/new?goal=producer', '#/sources/add-cluster'],

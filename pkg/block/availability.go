@@ -124,7 +124,7 @@ func sortedLadders(av Availability) []string {
 // another kind or a removal, when an environment offers it, or when no
 // environment lists its offerings (unknown, never "nowhere").
 func availableNowhere(c Change, name string, m *PlatformMap) *Note {
-	if c.Kind != KindOffering || removes(c) || m == nil {
+	if c.Kind != KindOffering || removes(c) || m == nil || len(c.AvailableIn) > 0 {
 		return nil
 	}
 	listed := false

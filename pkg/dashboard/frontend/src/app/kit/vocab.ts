@@ -2,7 +2,7 @@
 // signer nobody trusts is a warning, and a dangling referrer or a signature that does not match is an error.
 import GATES from '../../lib/generated/gates.json' with { type: 'json' };
 // named imports, so the first load carries only the glossary parts the pages read (banned is the copy checks' alone)
-import { aliases as NAME_ALIASES, synonyms as NAME_SYNONYMS, banned as NAME_BANNED } from '../../lib/generated/names.json';
+import { aliases as NAME_ALIASES, synonyms as NAME_SYNONYMS, banned as NAME_BANNED } from '../../lib/generated/names.json' with { type: 'json' };
 import { builderHref, DOOR_TITLE } from './doors.ts';
 import { markOf } from '../data/states.ts';
 export type Sig = [tone: string, word: string];

@@ -49,7 +49,12 @@ type OfferingImplementation struct {
 	AllowedAccounts []string `json:"allowedAccounts,omitempty" doc:"The cloud accounts the offering's claims may reach; absent is every account a producer's identity names"`
 	// Unread says why the producers file could not be read: the adapters
 	// are then unknown, never none.
-	Unread      string                    `json:"unread,omitempty" doc:"Why the offering's producers file could not be read; the adapters are then unknown"`
+	Unread string `json:"unread,omitempty" doc:"Why the offering's producers file could not be read; the adapters are then unknown"`
+	// Overlay and EnvOverlays are the defaults, limits and hidden fields
+	// the offering sets on its interface's fields (D2, producers.yaml
+	// overlay and adapters.<env>.overlay).
+	Overlay     map[string]any            `json:"overlay,omitempty" doc:"The defaults, limits and hidden fields (x-pacto-hidden) the offering sets on its interface's fields in every environment (producers.yaml overlay)"`
+	EnvOverlays map[string]map[string]any `json:"envOverlays,omitempty" doc:"Per environment, the overlay that narrows the offering's overlay further there (producers.yaml adapters.<env>.overlay)"`
 	Resources   JoinedResources           `json:"resources"`
 	Portability ImplementationPortability `json:"portability"`
 }
@@ -175,7 +180,15 @@ func (q *Query) offeringImplementation(offering string, providers []*ServiceReco
 	if im == nil {
 		return nil
 	}
-	out := &OfferingImplementation{Interface: im.interfaceFacts(), Adapters: []AdapterBinding{}, AllowedAccounts: im.binding.AllowedAccounts}
+	out := &OfferingImplementation{Interface: im.interfaceFacts(), Adapters: []AdapterBinding{}, AllowedAccounts: im.binding.AllowedAccounts, Overlay: im.binding.Overlay}
+	for env, a := range im.binding.Adapters {
+		if a.Overlay != nil {
+			if out.EnvOverlays == nil {
+				out.EnvOverlays = map[string]map[string]any{}
+			}
+			out.EnvOverlays[env] = a.Overlay
+		}
+	}
 	if _, err := bindingOf(im.rev); err != nil {
 		out.Unread = "the producers file does not read: " + err.Error()
 	}

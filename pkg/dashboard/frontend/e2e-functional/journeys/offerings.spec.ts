@@ -35,8 +35,8 @@ test.describe('UC-OFFER-REQUEST', () => {
     await expect(choose).toHaveText('What you can choose');
     await choose.click(); await expect(view(page).locator('[data-ent="off:agent-sandbox"] details.ocard-ch .shape')).toBeVisible();
     await expect(view(page).locator('[data-not-available] > summary')).toHaveText(/^Not available to you: [\d,]+ offerings? \([\d,]+ declared(, [\d,]+ Pacto found running)?\)$/);
-    await open(page, '#/build/catalog');
-    // provenance is a filter, never a card's line (8ab60f0bd9): Build's card is the name and the offering's summary
+    await open(page, '#/build/catalog?table=1');
+    // provenance is a filter, never a row's line (8ab60f0bd9): Build's Search / table row is the name and its family
     const bk = view(page).locator('[data-bk-off="agent-sandbox"]');
     await expect(bk, 'Build lists it under its name').toContainText('agent-sandbox');
     await expect(bk, 'its card says no provenance').not.toContainText('starter catalog');

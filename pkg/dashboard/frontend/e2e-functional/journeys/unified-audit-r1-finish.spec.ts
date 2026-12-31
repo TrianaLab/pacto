@@ -166,8 +166,9 @@ test.describe('UC-ADD-CLUSTER', () => {
     await open(page, '#/build/new?goal=producer');
     await expect(page).toHaveURL(/#\/sources\/add-cluster/);
     await open(page, '#/build/catalog?import=producer');
-    await expect(view(page).locator('li[data-bk-focus="1"][data-bk-ref-kind="producer"]')).toBeVisible();
-    await expect(view(page).locator('[data-bk-import="producer"] a')).toHaveAttribute('href', '#/sources?focus=src:crossplane&install=1');
+    // W3 P3: the one Add from a reference opens on a producer with Install a producer
+    await expect(page.locator('[role=dialog] [data-bk-install-producer]')).toHaveAttribute('href', '#/sources?focus=src:crossplane&install=1');
+    await page.keyboard.press('Escape');
     await open(page, '#/build/path');
     await view(page).locator('[data-bk-plane-go="cluster"]').click();
     await expect(page).toHaveURL(/#\/sources\/add-cluster/);

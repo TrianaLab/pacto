@@ -74,14 +74,20 @@ export function sharedOffered<T extends { n: string }>(cands: readonly T[], regi
 // items reads the same rows, so no item is listed twice under two flows.
 export type FoundKindOf = 'xrd' | 'release' | 'template';
 // said: the kind the server read it from (foundKindOf), becomes: the interface it best implements (served candidates)
-export type FoundItem = { kind: FoundKindOf; n: string; key: string; flow: 'offer' | 'golden-path'; verb: string; acceptable: boolean; said: string; becomes: string };
+// real: the row's line in the real kind's words (glossary found-item): an XRD by the composite kind it defines, a Helm
+// release by its chart ('' when the served object names neither)
+export type FoundItem = { kind: FoundKindOf; n: string; key: string; flow: 'offer' | 'golden-path'; verb: string; acceptable: boolean; said: string; becomes: string; real: string };
+// the glossary's words for a found item's real kind (pkg/glossary found-item: Helm release, Defines)
+export const FOUND_WORDS = { release: 'Helm release', defines: 'Defines' } as const;
+export const realKindSaid = (o: { n: string; xrd: boolean; source?: string; defines?: string; chart?: string }): string =>
+  o.xrd ? (o.defines ? `${FOUND_WORDS.defines} ${o.defines}` : '') : o.chart ? `${FOUND_WORDS.release} ${o.source ? o.source.slice(o.source.lastIndexOf(' ') + 1) : o.n} (chart ${o.chart})` : '';
 // W3 P3 (#706 step 5): the kind of a served source object "<kind> <name>" (Fleet.InferredOfferingFacts.from): a name
 // holds no space, so the kind is every word before the last; one word alone is the kind
 export const foundKindOf = (from: string): string => (from.includes(' ') ? from.slice(0, from.lastIndexOf(' ')) : from);
 export function foundItems(p: Pick<CatalogParts, 'found' | 'foundGp'> | null): FoundItem[] {
   if (!p) return [];
   return [
-    ...p.found.map((o): FoundItem => ({ kind: o.xrd ? 'xrd' : 'release', n: o.n, key: o.key, flow: 'offer', verb: FOUND_VERB.offering, acceptable: true, said: foundKindOf(o.source ?? ''), becomes: o.candidates?.[0] ?? '' })),
-    ...p.foundGp.map((g): FoundItem => ({ kind: 'template', n: g.n, key: g.key, flow: 'golden-path', verb: FOUND_VERB['golden path'], acceptable: !!g.acceptable, said: `${g.pub ? `${g.pub} ` : ''}template`, becomes: '' })),
+    ...p.found.map((o): FoundItem => ({ kind: o.xrd ? 'xrd' : 'release', n: o.n, key: o.key, flow: 'offer', verb: FOUND_VERB.offering, acceptable: true, said: foundKindOf(o.source ?? ''), becomes: o.candidates?.[0] ?? '', real: realKindSaid(o) })),
+    ...p.foundGp.map((g): FoundItem => ({ kind: 'template', n: g.n, key: g.key, flow: 'golden-path', verb: FOUND_VERB['golden path'], acceptable: !!g.acceptable, said: `${g.pub ? `${g.pub} ` : ''}template`, becomes: '', real: '' })),
   ];
 }

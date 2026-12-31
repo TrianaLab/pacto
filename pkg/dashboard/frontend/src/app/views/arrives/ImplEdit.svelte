@@ -18,7 +18,7 @@
   import AgentPrompt from '../../AgentPrompt.svelte';
   import { openDialog } from '../../ui.svelte.ts';
   import { promptOf } from '../../kit/prompts.ts';
-  import { plural } from '../../kit/kit.ts';
+  import { stepDownHref } from '../../kit/kit.ts';
   import { readBlock } from '../../data/builder/reads.ts';
   import { session } from '../../../lib/session.svelte.ts';
   import { blockedWhy, PLATFORM, objRef } from '../../data/builder/perm.ts';
@@ -32,7 +32,6 @@
   import { movesSaid } from '../../data/builder/reads.ts';
   import { untrack } from 'svelte';
   import CanonEdit from './CanonEdit.svelte';
-  import IfaceFields from './IfaceFields.svelte';
   import { adapterChoices, bindingEdit, bindingValues, platformFields, providedBy, scopeWords, choiceWord, confWords, type AdapterChoice, type Binding, type Implementation } from '../../data/builder/reads.ts';
   import PlanFields from '../../kit/PlanFields.svelte';
   import SchemaForm, { flat, valuesOf, labelOf, leaves, type FormSlot, type JsonSchema } from '../../kit/SchemaForm.svelte';
@@ -46,8 +45,8 @@
   // through the one ownership rule (changeBlocked): who may not change it sees each control disabled with the reason
   // users: how many services use the offering, null when unread; envs: the environments it is available in (cold test 15
   // C14: the adapter choice says what it moves)
-  // lv: the level the page shows in place (U28), 2 to 5
-  let { impl, name, bind = '', asks = '', owner = PLATFORM, users = null, envs = [], lv = 2 }: { impl: Implementation; name: string; bind?: string | null; asks?: string; owner?: string; users?: number | null; envs?: string[]; lv?: number } = $props();
+  // lv: the level screen it edits on (W3 P3): 4 the adapters (adapter: only that one), 5 the producer and scope
+  let { impl, name, bind = '', owner = PLATFORM, users = null, envs = [], lv = 4, adapter = '' }: { impl: Implementation; name: string; bind?: string | null; owner?: string; users?: number | null; envs?: string[]; lv?: 4 | 5; adapter?: string } = $props();
   // the environments a binding applies in: its own, else every available one with no adapter of its own
   const appliesIn = (e: string) => (e ? [e] : envs.filter((x) => !impl.adapters.some((b) => b.environment === x)));
   // cold test 11 B5: who may not change it proposes the change instead (kit/propose.ts); only an agent sees them disabled.
@@ -200,7 +199,7 @@
   <PlanFields {fields} bind:values={extra} onchange={() => flow.reset()} />
   {#each loose as r, i (i)}<RefusalNote {r} />{/each}{/snippet}
   {#if prop && !done}<p class="callout" data-propose-why>{prop.why}</p>{/if}
-  <ChangeFlow {flow} kind="offering" {name} home="#/build/offer/{encodeURIComponent(name)}?tab=built" {sentences} edit={values} what={prop ? '' : `the ${what}`} next="Plan the change" blocked={why} owner={owner || PLATFORM} />
+  <ChangeFlow {flow} kind="offering" {name} home={stepDownHref(name, '', '', lv)} {sentences} edit={values} what={prop ? '' : `the ${what}`} next="Plan the change" blocked={why} owner={owner || PLATFORM} />
   {#if plan}{#if checks.length}<ul class="rows" data-plan-checks aria-label="What a person checks">{#each checks as c (c.code + (c.path ?? ''))}{@const nx = !c.person && c.next && !isCli(c.next) ? c.next : ''}<li data-plan-check={c.code}><span class="g g-warn" aria-hidden="true">▲</span> <!-- R18-11 lane x hand-off: the server's person sentence (refusal.PersonSentence) already says what to do, so it replaces the message and its Next --><span class="t1">{(c.person || c.message).replace(/\.?$/, '.')}</span><span class="s">{c.path ? fieldWords(c.path) : ''}{c.path && nx ? ' · ' : ''}{nx ? `Next: ${nx}` : ''}</span></li>{/each}</ul>{/if}
     <p class="more" role="status">{checks.length ? `Pacto could not pass ${checks.length === 1 ? 'this check' : 'these checks'} alone: a person decides ${checks.length === 1 ? 'it' : 'them'}.` : 'Pacto found no problem with it.'}{plan.impact?.length ? ` ${plan.impact.length === 1 ? 'One service moves' : 'The services it names move'}${picked ? ` to ${picked.label}` : ''}.` : ''} {prop ? (mine ? `Sending it adds it to your open draft (${mine}), so one draft holds every change you proposed here and publishing it never undoes another; it waits in team ${possessive(prop.team)} Review.` : `Sending it puts it in team ${possessive(prop.team)} Review; they publish it.`) : 'Publishing signs it as you.'}</p>
     {#if deltas.length}<h3 class="h4">{mine ? 'What your draft changes' : 'What changes'}</h3><Deltas d={deltas} />{/if}
@@ -211,14 +210,11 @@
   <div class="actions"><AgentPrompt {spec} /><button type="button" class="btn" data-dclose="1">Close</button></div>
 {/snippet}
 
-<!-- audit r3 W22 (RC26): the interface level has its own editable view, in place: what teams fill and Add a field, with
-     the breadcrumb back; the adapters and the producer below it are the next levels' views, never drawn under it -->
-{#if lv === 3}<div data-lv-view="interface">{#if impl.interface.read}<IfaceFields name={impl.interface.name} {owner} {asks} />{:else}<p class="more">Pacto does not hold the interface {impl.interface.name}, so what teams fill cannot be changed here: import it from the catalog first. <a href="#/build/catalog?import=interface">Import an interface</a></p>{/if}<p class="more"><CanonEdit kind="interface" name={impl.interface.name} /></p></div>
-{:else}<div data-lv-view={lv === 2 ? 'offering' : lv === 4 ? 'adapter' : 'producer'}>
-<Impl {impl} {name} {lv} pending={myDraft?.fields ?? []} {pendingTo}>
+<div data-lv-view={lv === 4 ? 'adapter' : 'producer'}>
+<Impl {impl} {name} {lv} {adapter} pending={myDraft?.fields ?? []} {pendingTo}>
   {#snippet act(a)}<span class="mt-acts" role="group" aria-label="Actions on {a.adapter ?? 'this binding'}">{#each a.envs as e (e)}{@const l = e ? `Change the override for ${e}` : 'Change the default adapter'}<button type="button" class="btn sm" data-bind-edit={e || 'default'} data-propose={prop ? '1' : undefined} disabled={!!blocked} aria-describedby={blocked ? `${uid}-blocked` : undefined} onclick={() => open(e, impl.adapters.find((b) => (b.environment ?? '') === e && !b.class))}>{l}</button>{' '}{/each}</span>{/snippet}
   {#snippet detail(a)}{#if a.adapter && firstOf[a.adapter] === a.key}<CanonEdit kind="adapter" name={a.adapter} />{/if}{/snippet}
   {#snippet none()}<button type="button" class="btn sm" data-bind-edit="default" data-propose={prop ? '1' : undefined} disabled={!!blocked} aria-describedby={blocked ? `${uid}-blocked` : undefined} onclick={() => open('')}>Change adapter</button>{/snippet}
   {#snippet accounts()}<button type="button" class="btn sm" data-accounts-edit="1" data-propose={prop ? '1' : undefined} disabled={!!blocked} aria-describedby={blocked ? `${uid}-blocked` : undefined} onclick={openAccounts}>Change allowed cloud accounts</button>{/snippet}
-  {#snippet foot()}{#if blocked}<span class="more" id="{uid}-blocked" data-blocked>{blocked}</span> {/if}{#if prop}<span class="more" data-propose-why>{prop.why}</span> {/if}<CanonEdit kind="interface" name={impl.interface.name} />{/snippet}
-</Impl></div>{/if}
+  {#snippet foot()}{#if blocked}<span class="more" id="{uid}-blocked" data-blocked>{blocked}</span> {/if}{#if prop}<span class="more" data-propose-why>{prop.why}</span>{/if}{/snippet}
+</Impl></div>

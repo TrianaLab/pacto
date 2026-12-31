@@ -8,7 +8,7 @@
   import ViewOffering from '../offerings/ViewOffering.svelte';
   import TodoRail from '../../kit/TodoRail.svelte';
   import { PLATFORM, canAct, objRef, when } from '../../data/builder/perm.ts';
-  import ImplEdit from './ImplEdit.svelte';
+  import OfferDefaults from './OfferDefaults.svelte';
   import AvailEdit from './AvailEdit.svelte';
   import Fold from '../../kit/Fold.svelte';
   import Act from '../../kit/Act.svelte';
@@ -46,11 +46,13 @@
 {#snippet primary()}{#if o && inferred}{#if waits}<p class="more" data-offer-waiting={name}>Proposed, not published: it {waits}. <a href="#pd-h-offering">See it in {W.pendingDrafts}</a></p>{:else}<!-- R17-12 (RC101): offering a found offering is the offer wizard, the found offering picked, its environments step included: one flow, never a drawer of its own --><Act action={{ ref: objRef('offering', name), verb: 'declare', what: name }} class="btn primary" href={cfAcceptHref('offer', name)} data-offer-accept={name}>Offer it</Act>{/if}{/if}{/snippet}
 {#snippet more()}{#if o && !inferred}<OwnerEdit kind="offering" name={o.n} summary={o.summary ?? ''} team={owner} contacts={page?.owner?.contacts} truncated={page?.owner?.contactsTruncated} menu />{/if}{/snippet}
 {#snippet drafts()}<PendingDrafts kind="offering" {name} />{/snippet}
-{#snippet impl(i: NonNullable<NonNullable<OfferingPage['d']>['entity']['implementation']>, asks: string, lv: number)}<ImplEdit impl={i} {lv} {name} bind={route.query.get('bind')} {asks} {owner} users={o && page?.d?.offering ? o.consumers : null} envs={envs} />{/snippet}
+<!-- D2 (#706 4.2): the offering's own level: its defaults and limits for teams; the adapters, the interface and the producer
+     and scope are the screens below it (W3 P3) -->
+{#snippet defaults(i: NonNullable<NonNullable<OfferingPage['d']>['entity']['implementation']>)}<OfferDefaults impl={i} {name} {owner} envs={envs.filter((e): e is string => !!e)} />{/snippet}
 <!-- its owner's slice of the to do list beside the drawing: what the offering, or a service's request of it, needs -->
 {#snippet todo(fig: Snippet)}<TodoRail of={{ name, scope: { service: name }, keep: (x) => x.svc === name || x.raw?.provider?.label === name }} drawing={fig} />{/snippet}
 {#snippet avail()}<div class="folds"><Fold id="off-avail" title="Where teams can use it">{#snippet summary()}{envs.length ? `${envs.slice(0, 3).join(', ')}${envs.length > 3 ? ' and more' : ''} now` : 'nowhere yet'}; changes go through the platform map draft{/snippet}<AvailEdit {name} {map} /></Fold></div>{/snippet}
 
 <!-- view only (flow audit C1): who may not change the offering gets no editor of its own, from the one permission check (canAct);
      Change owner and How it is built stay, as proposals to the owning team (cold test 11 B5) -->
-<ViewOffering {page} {name} {route} {mine} edit={may ? { dels, primary, more, drafts, impl, avail, todo } : { dels, more, drafts, impl, primary }} />
+<ViewOffering {page} {name} {route} {mine} edit={may ? { dels, primary, more, drafts, defaults, avail, todo } : { dels, more, drafts, defaults, primary }} />

@@ -4,7 +4,7 @@
 // journey literal, so a renamed test here fails the matrix.
 import { type Page, type Locator } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
-import { test, expect, open, view, api, settled, fx, inMore, publishes, acceptGates, signInAgain } from './lib';
+import { test, expect, open, view, api, settled, fx, inMore, publishes, acceptGates, signInAgain, offerFromInterface, LIVE } from './lib';
 
 const dlg = (page: Page) => page.locator('[role=dialog]:visible, dialog[open]').last();
 const closes = async (page: Page) => { await dlg(page).locator('[data-dclose]').last().click(); await expect(page.locator('[role=dialog]:visible, dialog[open]')).toHaveCount(0); };
@@ -117,7 +117,8 @@ test.describe('CRUD: interfaces and adapters', () => {
   const imports = async (page: Page, hash: string, kind: 'interface' | 'adapter') => {
     // Build's Create holds the one Import of each kind (#600 M15l D3); the catalog tab and the interface page link to it
     await open(page, hash, { as: 'pat' }); // team platform imports (flow audit C1)
-    await view(page).locator(`[data-cat-import="${kind}"], [data-icopen="${kind}"]`).first().click();
+    // W3 P3: the catalog's one Add from a reference opens each import, the address naming its kind
+    if (await view(page).locator(`[data-cat-import="${kind}"]`).count()) await view(page).locator(`[data-cat-import="${kind}"]`).first().click();
     // the link lands on Build > Offer something with ?import=<kind>, which opens the Import dialog itself (#600 M16 phase 9)
     const d = dlg(page);
     await expect(d).toContainText(`Import an ${kind}`);
@@ -131,14 +132,14 @@ test.describe('CRUD: interfaces and adapters', () => {
     await closes(page);
   };
   test('[UC-INTERFACES] happy: Import an interface plans the copy by digest from the catalog', async ({ page }) => {
-    await imports(page, '#/build/catalog', 'interface');
+    await imports(page, '#/build/catalog?import=interface', 'interface');
   });
   test('[UC-INTERFACES] edge: Import an adapter where an offering implements the interface plans the copy and names who signs it', async ({ page }) => {
-    await imports(page, '#/build/offer/postgresql?tab=built', 'adapter');
+    await imports(page, '#/build/offer/postgresql/interface', 'adapter');
   });
   // an interface and its adapters are edited where an offering implements them, in How it is built on Build's page of it
   // (#600 M16 phases 9 and 13b-2)
-  for (const [kind, hash] of [['interface', '#/build/offer/postgresql?tab=built'], ['adapter', '#/build/offer/postgresql?tab=built']] as const) {
+  for (const [kind, hash] of [['interface', '#/build/offer/postgresql/interface'], ['adapter', '#/build/offer/postgresql/adapter']] as const) {
     test(`[UC-INTERFACES] happy: Edit on an ${kind} plans its next version with the new summary`, async ({ page }) => {
       await open(page, hash, { as: 'pat' });
       // R18-17: an adapter's owner and lifecycle sit in its row's detail
@@ -1037,7 +1038,7 @@ const catalogDialog = async (page: Page, as = '') => {
   await open(page, '#/build/registry', { as });
   await view(page).locator('[data-cat-import="catalog"]').click();
   // the link lands on Offer something with ?import=catalog, which opens the dialog itself
-  if (!(await dlg(page).waitFor({ state: 'visible', timeout: 3000 }).then(() => true, () => false))) await view(page).locator('[data-catopen]').click();
+  await dlg(page).waitFor({ state: 'visible', timeout: 20_000 });
   const d = dlg(page);
   await expect(d).toContainText('Import a catalog');
   return d;
@@ -1065,5 +1066,37 @@ test.describe('CRUD: catalogs', () => {
     await d.locator('[data-cf-review]').click();
     await planShows(d, 'platform:1.5.0');
     await closes(page);
+  });
+});
+
+// ---- an offering's defaults and limits for teams (D2, #706 W3 P3): created in Offer to teams' Choices (offer-defaults.spec.ts),
+// read at the offering's own level, updated with Edit defaults and removed by clearing, each a plan of the offering's overlay ----
+test.describe('CRUD: an offering\'s defaults', () => {
+  test.skip(LIVE, 'the demo tab publishes into its own registry');
+  test('[UC-OFFER-AUTHOR] happy: Edit defaults on an offering plans its overlay, its level reads it and Clear defaults removes it', async ({ page }) => {
+    // create: an offering of its own with a default teams get, set in Offer to teams' Choices
+    await offerFromInterface(page, 'pg-crud', async () => { const f = view(page).locator('[data-ovc-default="storageGi"]'); await expect(f).toBeVisible({ timeout: 20_000 }); await f.fill('20'); await f.press('Tab'); });
+    await view(page).locator('[data-cf-publish]').click();
+    await signInAgain(page);
+    await expect(view(page).locator('[data-cf-result="Published"]')).toBeVisible({ timeout: 30_000 });
+    // read: at the offering's own level
+    await open(page, '#/build/offer/pg-crud?tab=built', { as: 'pat' });
+    await expect(view(page).locator('[data-od-line="storageGi"]'), 'read at the offering\'s level').toContainText('default 20', { timeout: 30_000 });
+    const edit = async (fill: () => Promise<void>, changes: RegExp) => {
+      const box = view(page).locator('[data-offer-defaults]');
+      await box.locator('[data-od-edit]').click({ timeout: 30_000 });
+      await fill();
+      await box.locator('[data-cf-review]').click();
+      await expect(box.locator('[data-cf-verdict]')).toBeVisible({ timeout: 30_000 });
+      await expect(box, 'the plan says what it changes').toContainText(changes);
+      await box.locator('[data-cf-publish]').click();
+      await signInAgain(page);
+      await expect(box.locator('[data-cf-result="Published"]')).toBeVisible({ timeout: 30_000 });
+    };
+    // update: Edit defaults plans the overlay's next value
+    await edit(async () => { const f = view(page).locator('[data-ovc-default="storageGi"]'); await f.fill('30'); await f.press('Tab'); }, /Storage: default 30/);
+    // delete: Clear defaults plans every narrowing dropped
+    await open(page, '#/build/offer/pg-crud?tab=built', { as: 'pat' });
+    await edit(async () => { await view(page).locator('[data-od-clear]').click({ timeout: 20_000 }); }, /Clear every default and limit of pg-crud/);
   });
 });

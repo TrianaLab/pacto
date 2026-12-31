@@ -151,7 +151,7 @@ export const OFFER: Story = {
       target: () => q<HTMLElement>('#app [data-bk-door="catalog"]'),
       done: () => path() === '/build/catalog' || onNew(),
       // the list the next step talks about, never the next step's control
-      result: () => q<HTMLElement>('#app .bk-offs'),
+      result: () => q<HTMLElement>('#app .iso-fig'),
     }),
     step({
       id: 'new', act: 'build', pace: 'hold', action: 'Offer something to teams.', detected: 'New offering opened',

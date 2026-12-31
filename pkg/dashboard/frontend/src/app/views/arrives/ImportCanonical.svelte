@@ -15,7 +15,8 @@
   import { FieldCheck, ruleCheck } from '../../kit/fieldCheck.svelte.ts';
   import { validation, required, form } from '../../kit/validation.ts';
   // iface: on an interface's page, the interface the imported adapter implements (the dialog says so)
-  let { kind, iface = '' }: { kind: 'interface' | 'adapter'; iface?: string } = $props();
+  // bare: no button of its own (Add from a reference opens it, its reference read already, through open)
+  let { kind, iface = '', bare = false }: { kind: 'interface' | 'adapter'; iface?: string; bare?: boolean } = $props();
   let ref = $state(''), name = $state('');
   const change = $derived({ kind, ...(name.trim() ? { name: name.trim() } : {}), start: { import: ref.trim() } });
   const cli = $derived(`pacto block plan ${kind}/${name.trim() || '<name>'} --start import:${ref.trim() || '<oci reference>@sha256:<digest>'}`);
@@ -33,7 +34,7 @@
   const sentences = $derived(ref.trim() && !refErr ? [{ text: `Import the ${kind} ${ref.trim()}${name.trim() ? ` as ${name.trim()}` : ''}${iface ? `, an adapter of ${iface}` : ''}: copied into your registry exactly as published, after Pacto checks who signed it and runs its checks here` }] : []);
   const shown = $derived(name.trim() || ref.trim().split(/[/@:]/).filter(Boolean).at(-2) || kind);
   $effect(() => { if (flow.published.length) forget(); });
-  function open() { ref = ''; name = ''; reset(); openDialog({ kind: 'custom', label: `Import an ${kind}`, body: dlg }); }
+  export function open(from = '') { ref = from; name = ''; reset(); openDialog({ kind: 'custom', label: `Import an ${kind}`, body: dlg }); }
   const spec = $derived(promptOf({ kind, name: name.trim() || `a new ${kind}`, goal: `Import the ${kind} ${ref.trim() || '(reference)'} into this platform${iface ? `, an adapter of ${iface}` : ''}`, cmd: cli, mcp: 'pacto_block_plan {start: {import}}, then pacto_block_publish', person: true, personAct: `import the ${kind}`,
     steps: ['Pin the reference to its digest and check who signed it.', 'Plan the import with pacto_block_plan and read its refusals and suite.', 'Stop before publishing: a person publishes the import with their own signature.'] }));
 </script>
@@ -49,4 +50,4 @@
   <div class="actions"><AgentPrompt {spec} /><button type="button" class="btn" data-dclose="1">Close</button></div>
 {/snippet}
 
-<button type="button" class="btn" data-icopen={kind} onclick={open}>Import an {kind}</button>
+{#if !bare}<button type="button" class="btn" data-icopen={kind} onclick={() => open()}>Import an {kind}</button>{/if}

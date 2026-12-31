@@ -20,3 +20,14 @@ it('thousands of found rows with long names keep their served kind', () => {
   expect(items).toHaveLength(3000);
   expect(new Set(items.map((x) => x.said))).toEqual(new Set(['Helm release']));
 });
+
+it('a found row reads its real kind: an XRD the composite kind it defines, a Helm release its chart, in the glossary words', async () => {
+  const { realKindSaid, FOUND_WORDS } = await import('./catalog.ts');
+  const NAMES = (await import('../../../lib/generated/names.json', { with: { type: 'json' } })).default as { labels: string[] };
+  for (const w of Object.values(FOUND_WORDS)) expect(NAMES.labels, `${w} is a glossary label (found-item)`).toContain(w);
+  expect(realKindSaid({ n: 'pg', xrd: true, source: 'CompositeResourceDefinition xpg.acme.io', defines: 'XPostgreSQLInstance' })).toBe('Defines XPostgreSQLInstance');
+  expect(realKindSaid({ n: 'redis', xrd: false, source: 'Helm release payments/redis', chart: 'bitnami-redis' })).toBe('Helm release payments/redis (chart bitnami-redis)');
+  expect(realKindSaid({ n: 'x', xrd: true })).toBe('');
+  const items = foundItems({ found: [{ ...(off('pg', 'CompositeResourceDefinition xpg.acme.io') as object), xrd: true, defines: 'XPostgreSQLInstance' } as never], foundGp: [] });
+  expect(items[0].real).toBe('Defines XPostgreSQLInstance');
+});

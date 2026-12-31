@@ -29,7 +29,7 @@ test.describe('UC-SERVICE-BUILD', () => {
     await expect(res.locator('.callout')).toContainText(`Published ${SVC} ${m![1]}.`, { timeout: 30_000 });
     await expect(res.locator('[data-cf-open-service]')).toHaveText('Open service');
     await expect(res.locator('[data-cf-deliver]')).toHaveText('Deliver it');
-    await expect(res.locator('[data-cf-deliver]')).toHaveAttribute('href', `#/services/${SVC}?deliver=1`);
+    await expect(res.locator('[data-cf-deliver]')).toHaveAttribute('href', `#/services/${SVC}?op=promote`);
     await res.locator('[data-cf-open-service]').click();
     await expect(view(page).locator('[data-pd-local] li'), 'the draft is gone once it is published').toHaveCount(0, { timeout: 15_000 });
   });

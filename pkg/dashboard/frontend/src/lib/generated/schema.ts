@@ -3106,6 +3106,8 @@ export interface components {
              * @enum {string}
              */
             action?: "create" | "edit" | "delete" | "retire";
+            /** @description On an offering, the environments the path to production change published in the same set offers it in: the plan then notes no OfferingAvailableNowhere */
+            availableIn?: string[] | null;
             /** @description The published version a draft was made on, as its page read it: a plan of an edit whose newest published version is another notes DraftMoved and plans against the newest */
             base?: string;
             /** @description The reference of the block the values fill, oci://repo:version@digest */
@@ -3522,6 +3524,8 @@ export interface components {
              * @enum {string}
              */
             action?: "create" | "edit" | "delete" | "retire";
+            /** @description On an offering, the environments the path to production change published in the same set offers it in: the plan then notes no OfferingAvailableNowhere */
+            availableIn?: string[] | null;
             /** @description The published version a draft was made on, as its page read it: a plan of an edit whose newest published version is another notes DraftMoved and plans against the newest */
             base?: string;
             /** @description The reference of the block the values fill, oci://repo:version@digest */
@@ -9051,8 +9055,12 @@ export interface components {
             asOf?: string;
             /** @description The canonical interfaces the source object may implement, best first: the one its pacto.trianalab.io/implements annotation names, then those whose required fields it declares, ranked by overlap (pacto block plan adapter/<name> --implements) */
             candidates?: string[] | null;
+            /** @description For a Helm release, the chart it installs (spec.chart, or spec.chart.spec.chart of a Flux HelmRelease) */
+            chart?: string;
             /** @description The classes its configuration schema offers */
             classes?: string[] | null;
+            /** @description For an XRD, the composite kind it defines (its spec.names.kind), such as XPostgreSQLInstance */
+            defines?: string;
             /** @description The source object, <kind> <name>, as the bundle's source/object.yaml names it */
             from?: string;
             /**
@@ -10075,7 +10083,17 @@ export interface components {
             adapters: components["schemas"]["Fleet.AdapterBinding"][];
             /** @description The cloud accounts the offering's claims may reach; absent is every account a producer's identity names */
             allowedAccounts?: string[] | null;
+            /** @description Per environment, the overlay that narrows the offering's overlay further there (producers.yaml adapters.<env>.overlay) */
+            envOverlays?: {
+                [key: string]: {
+                    [key: string]: unknown;
+                };
+            };
             interface: components["schemas"]["Fleet.ImplementedInterface"];
+            /** @description The defaults, limits and hidden fields (x-pacto-hidden) the offering sets on its interface's fields in every environment (producers.yaml overlay) */
+            overlay?: {
+                [key: string]: unknown;
+            };
             portability: components["schemas"]["Fleet.ImplementationPortability"];
             resources: components["schemas"]["Fleet.JoinedResources"];
             /** @description Why the offering's producers file could not be read; the adapters are then unknown */

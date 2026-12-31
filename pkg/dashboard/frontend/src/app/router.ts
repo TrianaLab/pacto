@@ -16,7 +16,7 @@ export type Route = { path: string; seg: string[]; query: URLSearchParams };
 // acts as, the scale, the demo switches) and the shell's (SHELL_KEYS), which keep one meaning on every page. urlkeys.test.ts
 // fails a view that reads a key its area does not declare here, and a declared key that is a host or shell key.
 const P = {
-  arrives: ['accept', 'add', 'adopt', 'badges', 'bind', 'combine', 'cpage', 'cve', 'declare', 'do', 'draft', 'edit', 'env', 'exc', 'field', 'find', 'find-focus', 'focus', 'goal', 'gp', 'import', 'lq', 'lv', 'mode', 'name', 'new', 'open', 'owner', 'page', 'preview', 'q', 'set', 'share', 'step', 'tab', 'through', 'try', 'upgrade', 'use', 'uses', 'via', 'view', 'why'],
+  arrives: ['accept', 'add', 'adopt', 'badges', 'bind', 'combine', 'cpage', 'cve', 'declare', 'do', 'draft', 'edit', 'env', 'exc', 'field', 'find', 'find-focus', 'focus', 'fold', 'fp', 'goal', 'gp', 'import', 'lq', 'lv', 'mode', 'name', 'new', 'open', 'owner', 'page', 'preview', 'q', 'set', 'share', 'step', 'tab', 'through', 'try', 'upgrade', 'use', 'uses', 'via', 'view', 'why'],
   changes: ['a', 'b', 'ca', 'cb', 'compare', 'event', 'external', 'fb', 'fs', 'gx', 'hc', 'hl', 'hw', 'j', 'offering', 'proposal', 'rev', 'svc'],
   delivery: ['act', 'focus', 'ladder', 'op', 'page'],
   entity: ['accept', 'ask', 'cff', 'chg', 'compare', 'configuration', 'cpage', 'dep', 'dpage', 'dpf', 'drafts', 'edit', 'env', 'envf', 'focus', 'fpv', 'lcp', 'more', 'op', 'opi', 'opm', 'opq', 'page', 'sec', 'tab', 'tfg', 'tg', 'tgc', 'tgf', 'tq', 'ts'],
@@ -228,6 +228,11 @@ function queryMove(path: string, q: URLSearchParams): string | null {
   // (?accept=1 offers a found one, ?bind=<env> opens a binding) lands on Build's page of the same offering
   const oe = path.match(/^\/offerings\/([^/]+)\/?$/);
   if (oe && oe[1] !== 'requests' && (q.has('accept') || q.has('bind'))) { if (q.has('bind')) q.set('tab', 'built'); return '#/build/offer/' + oe[1] + '?' + q; }
+  // W3 P3 (#706 4.2): each level of an offering's How it is built is its own screen; the old one-page address (?tab=built&lv=3
+  // to 5) and a binding it opened (?bind=<env>, an adapter's) land on that level's screen, their other keys kept
+  const bo = path.match(/^\/build\/offer\/([^/]+)\/?$/), lvq = Math.floor(+(q.get('lv') ?? '')) || 0;
+  if (bo && (q.has('bind') || (q.get('tab') === 'built' && lvq >= 3))) { const n = q.has('bind') ? 4 : Math.min(lvq, 5); q.delete('lv'); q.delete('tab'); return `#/build/offer/${bo[1]}/${['interface', 'adapter', 'producer'][n - 3]}${q.size ? '?' + q : ''}`; }
+  if (bo && q.has('lv')) { q.delete('lv'); return `#/build/offer/${bo[1]}${q.size ? '?' + q : ''}`; }
   // Request is the service builder (cold test 1, R3): one flow adds an offering to a service, with one review, one preview
   // and what the app receives; the request's old address opens it with the offering added (for=, svc= the service)
   const rq = path.match(/^\/offerings\/([^/]+)\/request\/?$/);

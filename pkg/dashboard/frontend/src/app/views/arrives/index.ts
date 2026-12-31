@@ -8,6 +8,9 @@ import BuildPath from './BuildPath.svelte';
 import ServiceBuilder from './ServiceBuilder.svelte';
 import BuildCatalog from './BuildCatalog.svelte';
 import BuildOfferPage from './BuildOfferPage.svelte';
+import LevelInterface from './LevelInterface.svelte';
+import LevelAdapter from './LevelAdapter.svelte';
+import LevelProducer from './LevelProducer.svelte';
 import BuildGoldenPage from './BuildGoldenPage.svelte';
 import BuildAdvanced from './BuildAdvanced.svelte';
 import CfView from './CfView.svelte';
@@ -26,13 +29,19 @@ const cat = () => soft(catalogWithFacts());
 // the page of one offering or golden path: build/<page>/<name>
 const one = (b: string) => (r: Route) => build(b)(r) && !!r.seg[2];
 const nm = (r: Route) => r.seg[2] ?? '';
+// W3 P3 (#706 4.2): one level below an offering, its own screen: build/offer/<name>/<interface|adapter|producer>
+const level = (l: string) => (r: Route) => one('offer')(r) && r.seg[3] === l && (l === 'adapter' ? r.seg.length <= 5 : r.seg.length === 4);
+const offerLoad = async (r: Route) => ({ page: await offeringPage(nm(r)), name: nm(r) });
 
 export const pages = [
   page({ match: (r) => build('new')(r) && !!goalOf(r.query), view: CfView, load: readCreatePage }),
   page({ match: build('registry'), view: ViewRegistry, load: readRegistryPage }),
   page({ match: build('service'), view: ServiceBuilder, load: async (r) => ({ svc: nm(r) }) }),
   page({ match: build('path'), view: BuildPath, load: async () => { const [map, c, inbox] = await Promise.all([readMap(), cat(), soft(readInbox({}))]); return { map, cat: c, ladder: inbox?.ladder ?? null }; } }),
-  page({ match: one('offer'), view: BuildOfferPage, load: async (r) => { const [p, map, mine] = await Promise.all([offeringPage(nm(r)), readMap(), myServices()]); return { page: p, map, mine, name: nm(r) }; } }),
+  page({ match: level('interface'), view: LevelInterface, load: offerLoad }),
+  page({ match: level('adapter'), view: LevelAdapter, load: offerLoad }),
+  page({ match: level('producer'), view: LevelProducer, load: offerLoad }),
+  page({ match: (r) => one('offer')(r) && r.seg.length === 3, view: BuildOfferPage, load: async (r) => { const [p, map, mine] = await Promise.all([offeringPage(nm(r)), readMap(), myServices()]); return { page: p, map, mine, name: nm(r) }; } }),
   page({ match: one('golden-paths'), view: BuildGoldenPage, load: async (r) => { const [gp, map] = await Promise.all([goldenPathPage(nm(r)), readMap()]); return { gp, map, name: nm(r) }; } }),
   page({ match: build('catalog'), view: BuildCatalog, load: async () => { const [c, ifaces] = await Promise.all([cat(), readInterfaces()]); return { cat: c, ifaces }; } }),
   page({ match: build('advanced'), view: BuildAdvanced, load: readBuildPage }),

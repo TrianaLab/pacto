@@ -251,3 +251,27 @@ export async function offerFound(page: Page, name: string, { as = '', owner = ''
   await view(page).locator('[data-cfnext="3"]').click(); await settled(page);
   return view(page).locator('[data-cf-publish]');
 }
+
+// offerFromInterface(page, name, choices?): Offer to teams from the demo's postgresql interface, walked to its signed
+// Publish with cloudnativepg (it needs no platform value) and every environment: choices runs on the Choices step
+// (W3 P3, D2). The pick names the draft after it, moved to a free name once Pacto read it is taken: the name is typed
+// once that settled.
+export async function offerFromInterface(page: Page, name: string, choices?: () => Promise<void>, { envs = true }: { envs?: boolean } = {}): Promise<string[]> {
+  await open(page, '#/build/new?goal=offer&step=1', { as: 'pat' });
+  await view(page).locator('[data-cftab="iface"]').click();
+  await view(page).locator('[data-cfpick="iface|postgresql"]').click();
+  const f = view(page).locator('[data-cff="name"]');
+  await expect(f).not.toHaveValue('', { timeout: 20_000 }); await settled(page);
+  await expect(async () => { await f.fill(name); await f.press('Tab'); await settled(page); await expect(f).toHaveValue(name, { timeout: 1500 }); }).toPass({ timeout: 20_000 });
+  const next = async (n: number) => expect(async () => { await view(page).locator('[data-cfnext]').click(); await expect(page).toHaveURL(new RegExp(`step=${n}`), { timeout: 1500 }); }).toPass({ timeout: 30_000 });
+  await next(2);
+  await choices?.();
+  await next(3);
+  const ad = view(page).locator('[data-cfadapter="default"]');
+  await expect.poll(() => ad.locator('option').count(), { timeout: 20_000 }).toBeGreaterThan(1);
+  await ad.selectOption((await ad.locator('option', { hasText: /cloudnativepg/ }).first().getAttribute('value'))!, { force: true });
+  const picked: string[] = [];
+  if (envs) for (const b of await view(page).locator('[data-avail-on]:not([disabled])').all()) { picked.push((await b.textContent())!.replace(/^✓ /, '').trim()); if ((await b.getAttribute('aria-pressed')) !== 'true') await b.click(); }
+  await next(4);
+  return picked;
+}

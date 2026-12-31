@@ -41,9 +41,9 @@ test.describe('unified audit round 3: builder, levels and drawings', () => {
   test('[UC-INTERFACES] edge: W22 the interface level is a view of its own where a field is added, named on the trail', async ({ page }) => {
     await open(page, '#/build/offer/postgresql?tab=built');
     await view(page).locator('[data-cb-stepdown-go]').first().click();
-    await expect(page).toHaveURL(/lv=3/);
+    await expect(page).toHaveURL(/#\/build\/offer\/postgresql\/interface/);
     await expect(view(page).locator('[data-bk-level]')).toHaveText('Here: the interface');
-    await expect(view(page).locator('[data-lv-view="interface"] [data-iface-fields]'), 'Add a field, in place').toBeVisible();
+    await expect(view(page).locator('[data-level="3"] [data-iface-fields]'), 'Add a field, on its own screen').toBeVisible();
     await expect(view(page).locator('[data-impl-adapters]'), 'the adapters are the next level').toHaveCount(0);
     await view(page).locator('[data-iff="name"]').fill('retentionDays');
     await view(page).locator('[data-iff="default"]').fill('7');

@@ -10,7 +10,6 @@
   // this map does not know fails levels.test.ts.
   export type RouteLevel = LevelKind | 'platform' | null;
   const GOAL_LEVEL: Record<string, RouteLevel> = { service: 'service', offer: 'offering', 'golden-path': 'golden-path', interface: 'interface', adapter: 'adapter', producer: 'producer', catalog: 'offering', environment: 'platform', ladder: 'platform', gate: 'platform', source: 'platform', cluster: 'platform', agent: 'platform' };
-  const BUILT_LEVEL: RouteLevel[] = ['offering', 'interface', 'adapter', 'producer'];
   export const ROUTE_LEVELS: [RegExp, (q: URLSearchParams) => RouteLevel | undefined][] = [
     [/^\/build\/?$/, () => null],
     [/^\/build\/(advanced|registry)\/?$/, () => null],
@@ -19,7 +18,11 @@
     // R6-24: the catalog lists every offering, golden path and import, so it sits at no level; an import names its own
     [/^\/build\/catalog\/?$/, (q) => (q.get('import') === 'producer' ? 'producer' : q.get('import') === 'interface' ? 'interface' : q.get('import') === 'adapter' ? 'adapter' : null)],
     [/^\/build\/new\/?$/, (q) => GOAL_LEVEL[q.get('goal') ?? '']],
-    [/^\/build\/offer\/[^/]+\/?$/, (q) => (q.get('tab') === 'built' ? BUILT_LEVEL[Math.min(5, Math.max(2, Math.floor(+(q.get('lv') ?? '')) || 2)) - 2] : 'offering')],
+    // W3 P3 (#706 4.2): each level below the offering is its own screen, its address naming it
+    [/^\/build\/offer\/[^/]+\/?$/, () => 'offering'],
+    [/^\/build\/offer\/[^/]+\/interface\/?$/, () => 'interface'],
+    [/^\/build\/offer\/[^/]+\/adapter(\/[^/]+)?\/?$/, () => 'adapter'],
+    [/^\/build\/offer\/[^/]+\/producer\/?$/, () => 'producer'],
     [/^\/build\/golden-paths\/[^/]+\/?$/, () => 'golden-path'],
     [/^\/services\/[^/]+\/?$/, (q) => (q.get('edit') === '1' ? 'service' : undefined)],
     // R5-27: Your requests (#/offerings/requests) is a list of the person's requests, at no level, never 'the offering'

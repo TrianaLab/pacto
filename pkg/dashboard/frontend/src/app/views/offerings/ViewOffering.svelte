@@ -41,18 +41,20 @@
   import Metrics from '../../kit/Metrics.svelte';
   import KdHist from './KdHist.svelte';
   import Versions from '../changes/Versions.svelte';
-  import { settingsWords, providedBy, type Implementation, offeringCode, offeringOwner, offeringDecides, requestHref, requestResultHref, usedByText, withFacts, worksIn, worksInText, type OfferingPage, starterNote } from '../../data/flows/reads.ts';
+  import { settingsWords, type Implementation, offeringCode, offeringOwner, offeringDecides, requestHref, requestResultHref, usedByText, withFacts, worksIn, worksInText, type OfferingPage, starterNote } from '../../data/flows/reads.ts';
   import SetupPanel from '../../kit/SetupPanel.svelte';
   import Impl from './Impl.svelte';
   import { labelOf } from '../../kit/SchemaForm.svelte';
   import StepDown from '../../kit/StepDown.svelte';
   import type { DelItem } from '../../kit/del.ts';
-  import { plural, withQ, detailHref, asOfText, complianceTone, complianceWord, pageParam, stepDownCrumb, stepDownHref, levelOf } from '../../kit/kit.ts';
+  import { plural, withQ, detailHref, asOfText, complianceTone, complianceWord, pageParam, stepDownCrumb, stepDownHref } from '../../kit/kit.ts';
   import { copyText, type CodeSpec } from '../../ui.svelte.ts';
   import type { Route } from '../../router.ts';
 
   // Build's editors, drawn in this shell's places (absent on the Offerings page)
-  type Edit = { dels: DelItem[]; primary?: Snippet; more?: Snippet; drafts?: Snippet; impl?: Snippet<[Implementation, string, number]>; avail?: Snippet; todo?: Snippet<[Snippet]> };
+  // defaults: the offering's defaults and limits for teams (D2), its level's own editor; the levels below it are screens of
+  // their own (W3 P3: the interface, the adapters and the producer and scope, one step down at a time)
+  type Edit = { dels: DelItem[]; primary?: Snippet; more?: Snippet; drafts?: Snippet; defaults?: Snippet<[Implementation]>; avail?: Snippet; todo?: Snippet<[Snippet]> };
   let { page, name, route, mine = null, edit = null }: { page: OfferingPage | null; name: string; route: Route; mine?: Set<string> | null; edit?: Edit | null } = $props();
   const tab = $derived(route.query.get('tab') === 'built' ? 'built' : route.query.get('tab') === 'history' ? 'history' : 'overview');
   const seeHref = $derived(`#/offerings/${encodeURIComponent(name)}`), editHref = $derived(`#/build/offer/${encodeURIComponent(name)}`);
@@ -98,12 +100,8 @@
   const mayEdit = $derived(!!o && door(may({ owner: offeringOwner(o) || '\u0000', verb: 'publish' })));
   const starter = $derived(o ? starterNote(o) : '');
   const pageN = $derived(pageParam('page', Infinity, route.query));
-  // U28: Build's How it is built is levels 2 to 5 in place, one at a time (?lv=): the trail, the level's tag and its step
-  // down read the one level of the address
-  const lv = $derived(edit && tab === 'built' ? levelOf(route.query) : 2);
   const back = $derived(route.query.get('back') ?? ''), from = $derived(route.query.get('from') ?? '');
   const impl0 = $derived(page?.d?.entity.implementation);
-  const lvWhat = $derived(lv === 2 ? name : lv === 3 ? impl0?.interface.name ?? '' : lv === 4 ? (impl0 ? providedBy(impl0)[0]?.adapter ?? '' : '') : '');
 
 </script>
 
@@ -119,19 +117,19 @@
        draft opens (data/draftPage.ts ownPage), never only "not live yet" -->
   {@render edit?.drafts?.()}
 {:else}
-  <Crumb parts={edit ? [['Build', '#/build'], ...stepDownCrumb(route.query, name)] : [['Offerings', '#/offerings'], [name]]} level={edit ? lv : undefined} />
-  {#if edit && tab !== 'history' && !inferred && impl0}<!-- R12-33 (RC90): the one How is this made? step down on the offering's overview too, never only behind its tab --><!-- the level shown and its step down stay in view while its part is scrolled to --><div class="lv-bar" data-lv-bar={lv}><StepDown n={lv} what={lvWhat} href={lv < 5 ? stepDownHref(name, back, from, lv + 1) : ''} /></div>{/if}
+<div data-level="2">
+  <Crumb parts={edit ? [['Build', '#/build'], ...stepDownCrumb(route.query, name)] : [['Offerings', '#/offerings'], [name]]} />
+  {#if edit && tab !== 'history' && !inferred && impl0}<!-- R12-33 (RC90): the one How is this made? step down on the offering's overview too, never only behind its tab --><!-- the level shown and its step down stay in view while its part is scrolled to --><div class="lv-bar" data-lv-bar="2"><StepDown n={2} what={name} href={stepDownHref(name, back, from, 3)} /></div>{/if}
   <PageHeader title={name} hClass={inferred ? 'inferred-h' : undefined} drafts={edit ? undefined : false} owner={inferred ? undefined : offeringOwner(o)} claims={inferred ? undefined : o.owners} decides={offeringDecides(o)} verdict={inferred ? 'Not available to request until a person accepts it.' : d ? usedVerdict : undefined} {code} dels={edit?.dels ?? []} tabs={{ items: [['Overview', withQ(base, { tab: '' }), null, 'overview'], ['How it is built', withQ(base, { tab: 'built' }), null, 'built'], ['History', withQ(base, { tab: 'history' }), null, 'history']], cur: tab }}>{#snippet status()}<PubChip {o} />{/snippet}{#snippet sub()}offering{/snippet}{#snippet primary()}{#if edit}{@render edit.primary?.()}{:else if !inferred && o.requestable}<Act action={ownWant('edit', `request ${name}`)} class="btn primary" href={requestHref(name, route.query.get('for') ?? route.query.get('svc') ?? '')} data-request={name} title="Adds {name} to one of your services">Request</Act>{:else if !inferred}<!-- R8-11 (RC02): the ask is a working one, a request to a named member of the owning team (WhoCan), never a page that says nothing was sent --><span class="more" data-ask-why data-ask-access={name}>You cannot request {name} yet: team {offeringOwner(o)} grants access.</span> <WhoCan owner={offeringOwner(o)} what="grant me access to {name}" bare />{/if}{/snippet}{#snippet actions()}{#if edit}<a class="btn" href={seeHref} data-see-teams={name}>See it as teams see it</a>{:else if inferred}<!-- R11-29 (RC37): a found offering is offered where every found item is brought in (data/flows/found.ts foundHome), from its own page for every reader: off team platform the offer is a draft they sign --><Act action={writeDoor({ owner: PLATFORM, verb: 'publish', what: name })} class="btn" href={foundHome('offering', name)} data-edit-build={name}>{FOUND_VERB.offering} in Build</Act>{:else if mayEdit}<a class="btn" href={editHref} data-edit-build={name}>Edit in Build</a>{/if}{/snippet}{#snippet more()}{#if !inferred}<a class="ovm-i" href="#/changes?offering={encodeURIComponent(name)}&event=unavailable" title="Who breaks if every provider of {name} goes down at once">Impact if unavailable</a>{/if}{@render edit?.more?.()}{#if ref}<button type="button" class="ovm-i" data-copyref={ref} onclick={() => copyText(ref, 'Reference copied')}>Copy reference</button>{/if}{/snippet}</PageHeader>
   {#if starter}<p class="more" data-starter-note={name}>{starter}</p>{/if}
   {@render edit?.drafts?.()}
   {#if tab === 'built'}
-    {#if page?.d?.entity.implementation}{@const impl = page.d.entity.implementation}{@const asks = o.tune.map((t) => labelOf(t.k).toLowerCase()).join(', ')}{#if edit?.impl}{@render edit.impl(impl, asks, lv)}{:else}<Impl {impl} {name} />{/if}
+    {#if page?.d?.entity.implementation}{@const impl = page.d.entity.implementation}{#if edit}{@render edit.defaults?.(impl)}{:else}<Impl {impl} {name} />{/if}
     {:else}<p class="more" data-impl-none="1">{inferred ? `${name} was found running: how it is built is known once a person accepts it.` : `${name} implements no interface Pacto holds, so what teams ask for is its own parameters.`}</p>{/if}
-    <!-- audit r3 W22 (RC26): below the offering's level (?lv=3 to 5) the page shows that level's own view alone -->
-    {#if lv === 2}{#if engine}<p class="more off-who">Pacto creates the request; {possessive(engine.name)} <Term k="producer" text="producer" /> creates the resource with its own cloud identity, limited to what this offering allows: the <a href="#off-accounts" data-accounts-link>cloud accounts it may reach</a>{edit ? ', which you change here' : ''}. <a href="#/sources?focus=src:crossplane&offering={encodeURIComponent(name)}" data-identity-link>Each producer's cloud identity</a></p>{/if}
+    {#if engine}<p class="more off-who">Pacto creates the request; {possessive(engine.name)} <Term k="producer" text="producer" /> creates the resource with its own cloud identity, limited to what this offering allows: the <a href={edit ? stepDownHref(name, back, from, 5) : '#off-accounts'} data-accounts-link>cloud accounts it may reach</a>{edit ? ', which you change here' : ''}. <a href="#/sources?focus=src:crossplane&offering={encodeURIComponent(name)}" data-identity-link>Each producer's cloud identity</a></p>{/if}
     {#if !inferred}{#if edit?.avail}{@render edit.avail()}{:else}<p class="more" data-works-in={name}>{o ? worksInText(o) : 'Where it works is unknown'}.</p>{/if}
     <section class="card off-gone" aria-labelledby="og-h" data-arrives="510-S10"><h2 class="h4" id="og-h">Fields the next <Term k="producer" text="producer" /> version drops</h2><p class="more">No next version is published yet. Once one is, Pacto compares it with the installed one and lists the fields it drops. Requests keep working on the installed version.</p></section>
-    {#if ref}<SetupPanel {ref} tool={name} />{/if}{/if}{/if}
+    {#if ref}<SetupPanel {ref} tool={name} />{/if}{/if}
   {:else if tab === 'history'}
     <!-- R12-17 (RC33): the offering's Metrics strip in the slot every object page draws it, before its Audit log: the changes of the services that use it -->
     <Metrics services={cs.map((c) => c.consumer.label)} label={name} /><AuditSection page={page!.audit} objs={[name]} ref="offering/{name}" />
@@ -152,6 +150,7 @@
     <div class="folds"><Fold title="What a service may set">{#snippet summary()}{o.tune.length ? 'the parameters below; anything else is refused' : 'nothing: the platform fixes every value'}{/snippet}<Shape {o} big /></Fold></div>
     {#if !inferred}<CostSection scope={name} by="offering" />{/if}
   {/if}
+</div>
 {/if}
 
 <style>

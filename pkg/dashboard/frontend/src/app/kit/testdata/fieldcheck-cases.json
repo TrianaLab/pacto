@@ -208,6 +208,28 @@
     "message": "The default of retentionDays is no integer: give a whole number."
   },
   {
+    "name": "a default past the interface's limit",
+    "form": "overlay",
+    "input": {
+      "default": "2000",
+      "field": "storageGi"
+    },
+    "code": "OverlayWidens",
+    "path": "overlay.properties.storageGi.default",
+    "message": "The overlay field overlay.properties.storageGi.default would widen what the interface accepts: an overlay only narrows it."
+  },
+  {
+    "name": "a default past the interface's limit, edited on the offering",
+    "form": "defaults",
+    "input": {
+      "default": "2000",
+      "field": "storageGi"
+    },
+    "code": "OverlayWidens",
+    "path": "overlay.properties.storageGi.default",
+    "message": "The overlay field overlay.properties.storageGi.default would widen what the interface accepts: an overlay only narrows it."
+  },
+  {
     "name": "a cluster name that is no name",
     "form": "addcluster",
     "input": {

@@ -1,4 +1,5 @@
 import { describe, it, expect, afterEach, beforeEach, vi, onTestFinished } from 'vitest';
+import { stepDownHref } from '../../kit/kit.ts';
 import { session } from '../../../lib/session.svelte.ts';
 import Frame from '../../Frame.svelte';
 import { mount, unmount, flushSync, tick } from 'svelte';
@@ -381,23 +382,23 @@ describe('the catalog pages', () => {
     expect([...document.querySelectorAll('.ovm-l .ovm-i')].map((x) => x.textContent)).toEqual(['Impact if unavailable', 'Change owner', 'Copy reference', 'Retire offering', 'Delete offering']);
   });
 
-  // U28: from a builder box, How is this made? steps down in place, one level at a time, to the interface, the adapter and
-  // the producer and scope of the offering, each named in plain words with the trail back to the service
-  it('steps down from the offering to its interface, adapter and producer and scope in place, with the trail back to the service', async () => {
+  // U28, W3 P3 (#706 4.2): from a builder box, How is this made? steps down one level at a time, each its own screen, to the
+  // interface, the adapter and the producer and scope of the offering, each named in plain words with the trail back
+  it('steps down from the offering to its interface, adapter and producer and scope, each its own screen, with the trail back to the service', async () => {
     const impl = { interface: { ref: 'oci://r/postgresql:1.0.0', name: 'postgresql', read: true, version: '1.0.0' }, adapters: [{ adapter: 'cloudnativepg', at: 'adapter', ref: 'oci://r/cnpg@sha256:a', conformance: { state: 'conformant' } }], resources: { total: 0, items: [] }, portability: { portable: 0, nonPortable: 0, items: [] } };
     const d = { ...detail, entity: { ...detail.entity, implementation: impl } };
     const back = '#/services/pay?edit=1&env=test';
-    const go = (lv: number) => `#/build/offer/postgresql?tab=built${lv > 2 ? `&lv=${lv}` : ''}&back=${encodeURIComponent(back)}&from=pay`;
+    const go = (lv: number) => stepDownHref('postgresql', back, 'pay', lv);
     const seen: [string[], string | null, string, string | null][] = [];
     for (const lv of [2, 3, 4, 5]) {
       show(go(lv), { page: page({}, d) });
       await settle();
       const trail = [...document.querySelectorAll('.crumb a, .crumb span[aria-current]')].map((x) => x.textContent ?? '');
       seen.push([trail, document.querySelector('.crumb [data-bk-level]')?.textContent ?? null, document.querySelector('[data-cb-stepdown]')?.textContent ?? '', document.querySelector('[data-cb-stepdown-go]')?.getAttribute('href') ?? null]);
-      // audit r3 W22: the interface level is a view of its own (what teams fill), the levels below mark their part
-      if (lv === 3) expect(document.querySelector('[data-lv-view="interface"] [data-iface-fields]'), 'level 3 is its own view').not.toBeNull();
-      if (lv > 3) expect(document.querySelector(`[data-lv-part="${lv}"]`)?.classList.contains('lv-on'), `level ${lv} marks its part`).toBe(true);
-      if (lv === 4) expect(document.querySelector<HTMLDetailsElement>('[data-impl-adapters] details')?.open, 'the adapter opens its detail').toBe(true);
+      // each level its own screen: one level root, its own view
+      expect([...document.querySelectorAll('[data-level]')].map((x) => x.getAttribute('data-level')), `level ${lv}`).toEqual([String(lv)]);
+      if (lv === 3) expect(document.querySelector('[data-lv-view="interface"]'), 'level 3 is the interface').not.toBeNull();
+      if (lv > 3) expect(document.querySelector(`[data-lv-view="${lv === 4 ? 'adapter' : 'producer'}"]`), `level ${lv} is its own view`).not.toBeNull();
       expect(document.body.textContent, 'no level number').not.toMatch(/Level \d/);
       unmount(app!); app = undefined; document.body.innerHTML = '';
     }

@@ -1,1 +1,0 @@
-import{t}from"./EntityPage-CaMgligU.js";import{_a as e}from"./index-DOIKOKNQ.js";import{o as n}from"./entity-lP_wmfyp.js";var r=[e({match:()=>!0,load:n,view:t})];export{r as pages};

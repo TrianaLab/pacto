@@ -167,6 +167,11 @@
       catches: ["the offering backend", "offering implementations"]
       spares: ["the producer", "the offering's producer"]
 
+- id: found-item
+  concept: "What Pacto found running that nobody offers yet, named by the kind it was read from"
+  name: found item
+  dashboard: [Not offered yet, Helm release, Defines]
+
 - id: provisioning-reporter
   concept: "The program that reports what it provisioned for an offering's claims"
   name: provisioning reporter
@@ -692,7 +697,7 @@
 - id: catalog
   concept: Signed offerings and golden paths you can import
   name: catalog
-  dashboard: [The catalog, Import a catalog]
+  dashboard: [The catalog, Import a catalog, Add from a reference]
   mcp: [pacto_catalog_revision]
   kinds: [catalog]
 

@@ -385,6 +385,6 @@ describe('R5-03 / R5-04: one planned change, one result', () => {
     props.name = 'orders'; props.home = '#/services/orders'; props.done = 'orders is owned by billing.'; await settle();
     expect(d.querySelector('[data-cf-result] .callout')!.textContent).toContain('pay is owned by billing.');
     expect(d.querySelector('[data-cf-home]')!.textContent, '#706 B2: a published service offers Open service').toBe('Open service');
-    expect(d.querySelector('[data-cf-deliver]')!.getAttribute('href')).toBe('#/services/pay?deliver=1');
+    expect(d.querySelector('[data-cf-deliver]')!.getAttribute('href')).toBe('#/services/pay?op=promote');
   });
 });

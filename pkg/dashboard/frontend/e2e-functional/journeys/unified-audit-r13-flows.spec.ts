@@ -57,7 +57,7 @@ test.describe('unified audit round 13: drafts, registry, guard and doors', () =>
     if (await door.count()) {
       await expect(door).toHaveAttribute('href', '#/build/catalog?import=catalog');
       await door.click();
-      await expect(view(page).locator('[data-bk-import="catalog"]')).toBeVisible({ timeout: 20_000 });
+      await expect(page.locator('[role=dialog]')).toContainText('Import a catalog', { timeout: 20_000 });
     }
   });
 });

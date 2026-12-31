@@ -45,6 +45,9 @@ type ChangeArgs struct {
 	AcceptVulnerability *AcceptVulnerability `json:"accept_vulnerability"`
 	// Origin is the surface that drew the change: canvas, or empty.
 	Origin string `json:"origin"`
+	// AvailableIn is the environments the same set's platform map change
+	// offers an offering in.
+	AvailableIn []string `json:"available_in"`
 }
 
 // startArgs is a change's start: exactly one key, each the
@@ -160,7 +163,7 @@ func (a ChangeArgs) goldenPathOptions(start *Start) error {
 // no known key or more than one.
 func (a ChangeArgs) Change() (Change, error) {
 	c := Change{Kind: Kind(a.Kind), Name: a.Name, Registry: a.Registry, Version: a.Version, Owner: a.Owner,
-		Action: Action(a.Action), OnBehalfOf: a.OnBehalfOf, Origin: a.Origin}
+		Action: Action(a.Action), OnBehalfOf: a.OnBehalfOf, Origin: a.Origin, AvailableIn: a.AvailableIn}
 	if a.Origin != "" && a.Origin != OriginCanvas {
 		return c, refusal.New(refusal.ArgumentInvalid, "origin", "The field origin is "+OriginCanvas+" or empty, never "+a.Origin)
 	}

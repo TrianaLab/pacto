@@ -53,36 +53,37 @@ const (
 // demoXRD is one XRD as the operator mapped it.
 type demoXRD struct {
 	slug, kind, name, summary string
+	defines                   string // the composite kind it defines (spec.names.kind)
 	generation                int64
 	classes                   []string // sorted Composition names
 	properties                string   // the JSON of the spec's properties, closed
 }
 
 var (
-	demoXBucket = demoXRD{slug: "s3-bucket", kind: "CompositeResourceDefinition", name: "xbuckets.storage.acme.io", generation: 2,
+	demoXBucket = demoXRD{slug: "s3-bucket", kind: "CompositeResourceDefinition", defines: "XBucket", name: "xbuckets.storage.acme.io", generation: 2,
 		summary: "S3 bucket, policy and IAM role", classes: []string{"large", "small"},
 		properties: `"region": {"type": "string", "enum": ["eu-west-1", "us-east-1"], "x-pacto-tier": "contract"},
     "storageGB": {"type": "integer", "minimum": 1, "maximum": 500, "x-pacto-tier": "contract"}`}
-	demoObjectstore3 = demoXRD{slug: "objectstore", kind: "CompositeResourceDefinition", name: "xobjectstores.storage.acme.io", generation: 3,
+	demoObjectstore3 = demoXRD{slug: "objectstore", kind: "CompositeResourceDefinition", defines: "XObjectStore", name: "xobjectstores.storage.acme.io", generation: 3,
 		summary: "A shared object store.", classes: []string{"archive", "standard"},
 		properties: `"region": {"type": "string", "enum": ["eu-west-1"], "x-pacto-tier": "contract"}`}
 	// The other XRDs the operator found on the hub, offered by nobody yet:
 	// the Found in your clusters candidates of Create an offering.
-	demoXPostgres = demoXRD{slug: "rds-postgres", kind: "CompositeResourceDefinition", name: "xpostgresinstances.db.acme.io", generation: 3,
+	demoXPostgres = demoXRD{slug: "rds-postgres", kind: "CompositeResourceDefinition", defines: "XPostgreSQLInstance", name: "xpostgresinstances.db.acme.io", generation: 3,
 		summary: "RDS PostgreSQL with backups", classes: []string{"production", "standard"},
 		properties: `"region": {"type": "string", "enum": ["eu-west-1", "us-east-1"], "x-pacto-tier": "contract"},
     "storageGB": {"type": "integer", "minimum": 20, "maximum": 1000, "x-pacto-tier": "contract"}`}
-	demoXGCSBucket = demoXRD{slug: "gcs-bucket", kind: "CompositeResourceDefinition", name: "xgcsbuckets.storage.acme.io", generation: 1,
+	demoXGCSBucket = demoXRD{slug: "gcs-bucket", kind: "CompositeResourceDefinition", defines: "XGCSBucket", name: "xgcsbuckets.storage.acme.io", generation: 1,
 		summary: "GCS bucket and service account", classes: []string{"standard"},
 		properties: `"region": {"type": "string", "enum": ["europe-west1"], "x-pacto-tier": "contract"}`}
-	demoXRedis = demoXRD{slug: "elasticache-redis", kind: "CompositeResourceDefinition", name: "xredis.cache.acme.io", generation: 1,
+	demoXRedis = demoXRD{slug: "elasticache-redis", kind: "CompositeResourceDefinition", defines: "XRedis", name: "xredis.cache.acme.io", generation: 1,
 		summary: "Redis replication group", classes: []string{"small"},
 		properties: `"region": {"type": "string", "enum": ["eu-west-1"], "x-pacto-tier": "contract"}`}
-	demoXQueue = demoXRD{slug: "sqs-queue", kind: "CompositeResourceDefinition", name: "xqueues.messaging.acme.io", generation: 1,
+	demoXQueue = demoXRD{slug: "sqs-queue", kind: "CompositeResourceDefinition", defines: "XQueue", name: "xqueues.messaging.acme.io", generation: 1,
 		summary: "SQS queue and its policy", classes: []string{"standard"},
 		properties: `"region": {"type": "string", "enum": ["eu-west-1"], "x-pacto-tier": "contract"}`}
 	// demoObjectstore4 is the XRD after a region was added: what drifted.
-	demoObjectstore4 = demoXRD{slug: "objectstore", kind: demoObjectstore3.kind, name: demoObjectstore3.name, generation: 4,
+	demoObjectstore4 = demoXRD{slug: "objectstore", kind: demoObjectstore3.kind, defines: demoObjectstore3.defines, name: demoObjectstore3.name, generation: 4,
 		summary: demoObjectstore3.summary, classes: demoObjectstore3.classes,
 		properties: `"region": {"type": "string", "enum": ["eu-west-1", "us-east-1"], "x-pacto-tier": "contract"}`}
 )
@@ -110,7 +111,7 @@ func (x demoXRD) schema() string {
 func (x demoXRD) files() fstest.MapFS {
 	pacto := fmt.Sprintf("pactoVersion: %q\nservice:\n  name: %s\n  version: %s\n  offering: %s\n  summary: %s\nconfigurations:\n- name: provisioning\n  schema: %s\n  required: true\n",
 		contract.Current(), x.slug, x.version(), x.slug, x.summary, demoOfferingSchema)
-	object := fmt.Sprintf("apiVersion: apiextensions.crossplane.io/v1\nkind: %s\nmetadata:\n  name: %s\n  generation: %d\n", x.kind, x.name, x.generation)
+	object := fmt.Sprintf("apiVersion: apiextensions.crossplane.io/v1\nkind: %s\nmetadata:\n  name: %s\n  generation: %d\nspec:\n  names:\n    kind: %s\n", x.kind, x.name, x.generation, x.defines)
 	var classes strings.Builder
 	classes.WriteString("compositions:\n")
 	for _, c := range x.classes {

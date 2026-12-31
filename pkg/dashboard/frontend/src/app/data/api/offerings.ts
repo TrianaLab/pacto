@@ -33,6 +33,8 @@ export type Off = {
   producer?: string; summary?: string;
   // an inferred offering's served source object "<kind> <name>" and the canonical interfaces it may implement, best first
   source?: string; candidates?: string[];
+  // W3 P3: an XRD's composite kind (spec.names.kind) and a Helm release's chart, as served
+  defines?: string; chart?: string;
   // a declared offering's owner team (Edit starts from it and its summary); owners: each team its providers claim when
   // they disagree, and owner is then absent (the fleet's 'N owners claim it' label is no team)
   owner?: string; owners?: string[];
@@ -367,7 +369,7 @@ export function inferredOf(r: ProductEntityRef): Off {
     src: /^CompositeResourceDefinition /.test(from) ? from.replace(/^CompositeResourceDefinition /, '') : from,
     xrd: /^CompositeResourceDefinition /.test(from), fixed: [], tune: (f?.classes ?? []).length ? [{ k: 'class', kind: 'enum', vals: f!.classes! }] : [],
     life: 'unknown', consumers: 0, hidden: undefined, requestable: false, ref: f?.ref, producer: f?.producer, summary: r.summary || undefined, _muted: true,
-    source: from || undefined, candidates: f?.candidates ?? undefined,
+    source: from || undefined, candidates: f?.candidates ?? undefined, defines: f?.defines || undefined, chart: f?.chart || undefined,
   };
 }
 
