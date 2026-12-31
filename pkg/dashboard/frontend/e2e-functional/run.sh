@@ -102,13 +102,13 @@ J+=("bench|t bench node bench.mjs") # the 2D fleet map draws within its p95 budg
 # before it, so a deadline above the cap can never kill a part that would have reported (ten paths parts, run 52817273358)
 export JOB_TIMEOUT=${JOB_TIMEOUT:-2400}; JOBCAP=; command -v timeout >/dev/null && JOBCAP="timeout -k 30 $JOB_TIMEOUT"
 # the shards are dealt by time, never by position: the longest job first, each to the shard with the least time so far,
-# from the seconds each job took on CI (job-times; one not recorded yet counts 120 s, a guess the next recorded run
-# replaces: detector artifacts upload on every run). Dealt every n-th job, one detectors shard drew 60 minutes of passing jobs and ran out of its step's 65 (run 52817273358)
+# from the seconds each job took on CI (job-times, written by job-times.mjs from a run's detector artifacts, which upload
+# on every run; tests/ciselect fails a job with no recorded time, so the 120 s here only keeps a local run going). Dealt every n-th job, one detectors shard drew 60 minutes of passing jobs and ran out of its step's 65 (run 52817273358)
 deal() { for j in "${J[@]}"; do printf '%s\n' "${j%%|*}"; done | awk -v of="$1" 'FNR==NR { if ($0 !~ /^#/ && NF == 2) t[$1] = $2; next }
   { n[++N] = $1 } END { for (i = 1; i <= N; i++) { s[i] = (n[i] in t) ? t[n[i]] : 120; done[i] = 0 }
     for (r = 1; r <= N; r++) { b = 0; for (i = 1; i <= N; i++) if (!done[i] && (!b || s[i] + 0 > s[b] + 0)) b = i; done[b] = 1
       w = 1; for (k = 2; k <= of; k++) if (load[k] < load[w]) w = k; load[w] += s[b]; print w, n[b], s[b] } }' job-times -; }
-[ -n "$DEAL" ] && { deal "$DEAL"; exit 0; }
+[ -n "$DEAL" ] && { deal "$DEAL"; rmdir "$D"; exit 0; }
 MINE=; [ -n "$JOB_SHARD" ] && MINE=" $(deal "${JOB_SHARD#*/}" | awk -v me="${JOB_SHARD%/*}" '$1 == me { printf "%s ", $2 }')"
 i=0; for j in "${J[@]}"; do n=${j%%|*}; cmd=${j#*|}
   if [ -n "$ONLY" ]; then hit=; for w in $ONLY; do case "$n" in "$w"|"$w"-*|"$w"[a-z]*) hit=1;; esac; done; [ -z "$hit" ] && continue; fi

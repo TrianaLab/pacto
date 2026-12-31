@@ -462,12 +462,13 @@ type fnLeg struct {
 // crawl's slice is every Of-th route width (crawl.mjs), so each of its 48
 // shards is two of the old 96: about 26 minutes at the heaviest, inside the
 // step's 35. The journeys' shards are the map's (JourneyShards: spec files
-// dealt by their recorded times), PR of them in a sample. The detectors stay on
-// 16, where the heaviest shard already takes 40 minutes. facts is the behavioural
+// dealt by their recorded times), PR of them in a sample. The detectors take 20:
+// their jobs, dealt by recorded time (run.sh, job-times), sum to 805 minutes,
+// and journeyFill of the step's 65 is 42 a shard (TestDetectorShardsFitTheirTimeout). facts is the behavioural
 // divergence detector (e2e-functional/fact-divergence.mjs): two fixture-persona
 // combos a shard, every shard on a pull request too, since no sample of it holds
 // one figure to every surface.
-var functionalLegs = []fnLeg{{"gate", 1, 1}, {"crawl", 48, 6}, {"journeys", 0, 3}, {"detectors", 16, 2}, {"facts", 4, 4}}
+var functionalLegs = []fnLeg{{"gate", 1, 1}, {"crawl", 48, 6}, {"journeys", 0, 3}, {"detectors", 20, 2}, {"facts", 4, 4}}
 
 // pathsLeg is path-graph (unified audit plan, amendment 2026-12-18): every edge
 // of every flow in 192 parts of its own job (with the legs above they would pass

@@ -663,7 +663,7 @@ jobs:
   # on two shards (on 48 shards of whole routes, the heaviest routes ran past the 35 minutes), the journey
   # specs (a happy and an edge path per use case, and the CLI/MCP parity journeys) with two workers each (three workers to a runner slowed the engine's boot past a test's 90 s), their spec files dealt over the shards by their recorded times (e2e-functional/journey-times.json, tests/ciselect journeyShards; Playwright's --shard cut equal test counts and the slow shard ran past the 35 minutes), and the detector suite
   # (e2e-functional/run.sh: the route landmarks, the domain model, the vqa matrix in its FAST tier of 390 and 1440, axe,
-  # the taint and CSP jobs; the full widths and the collapsed-sidebar pass run in layout-full.yml) on 16, one job at a time
+  # the taint and CSP jobs; the full widths and the collapsed-sidebar pass run in layout-full.yml) on 20, one job at a time, dealt by their recorded times (e2e-functional/job-times, written by job-times.mjs from the detector artifacts)
   # (on 8 with two jobs at a time, reads on a two-core runner outlasted the jobs' waits). The journeys run the use cases the change can alter
   # (tests/ciselect from e2e-functional/use-cases.yaml: dashboard_journeys, a --grep over their titles; empty runs
   # every journey). The matrix comes from tests/ciselect (functionalLegs): every shard in the merge queue and the

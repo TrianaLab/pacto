@@ -579,7 +579,7 @@ func TestDeclarativeScenariosAreSelected(t *testing.T) {
 // of every leg when a dashboard input changes, and nothing otherwise.
 func TestFunctionalRunsOnADashboardChange(t *testing.T) {
 	idx, m, pr := realIndex(t), realMap(t), event{Name: "pull_request"}
-	full := 1 + 48 + len(m.Dashboard.JourneyShards) + 16 + 4
+	full := 1 + 48 + len(m.Dashboard.JourneyShards) + 20 + 4
 	for _, c := range []struct {
 		changed []string
 		ev      event
