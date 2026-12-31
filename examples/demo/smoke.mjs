@@ -182,8 +182,11 @@ check("orders newest revision readiness passes", ordRev.readiness && ordRev.read
 // demo that is rich in the snapshot and thin here shows an empty product, so the
 // richness is asserted where the user actually sees it.
 const ov = json(call("GET", "/api/fleet/overview"));
-const ovs = ov.summary || {};
-check("product overview reports the full estate", ovs.services >= 7 && ovs.targets >= 8, `${ovs.services} services / ${ovs.targets} targets`);
+// A field the overview no longer serves fails loudly here, never as an undefined compared as a figure.
+const ovs = new Proxy(ov.summary || {}, { get: (o, k) => { if (typeof k === "string" && !(k in o)) throw new Error(`the overview summary serves no ${k}`); return o[k]; } });
+// The overview carries no service count of its own: services are the fact services.declared (pkg/facts).
+const declared = () => (json(call("GET", "/api/facts?keys=services.declared")).facts || [])[0]?.total;
+check("product overview reports the full estate", declared() >= 7 && ovs.targets >= 8, `${declared()} services / ${ovs.targets} targets`);
 // Every posture bar needs more than one non-zero bucket or it renders as one block.
 check("compliance is a real distribution", ovs.compliantTargets > 0 && ovs.nonCompliantTargets > 0 && ovs.unknownTargets > 0,
   `${ovs.compliantTargets}/${ovs.nonCompliantTargets}/${ovs.unknownTargets}`);
@@ -357,10 +360,16 @@ const movedAt = moved ? atOf(moved.key) : {};
 check("at T the Stage that moved after T still ran its older revision",
   !!moved && movedAt.digest === moved.moves[0].to && movedAt.state === (moved.verified && moved.complete ? "known" : "partial")
     && (moved.verified || /signature not checked/.test(movedAt.reason || "")), `${moved?.key} at ${atT}: ${movedAt.state} ${movedAt.reason || ""}`);
-const notYet = storyMoves.filter((s) => moved && !s.moves.some((m) => m.at <= Date.parse(atT)));
+// Before every Stage's first record no Stage has one, whatever order the story's
+// Stages first moved in (they may all start at the story's first publish).
+const firstMove = Math.min(...storyMoves.flatMap((s) => s.moves.map((m) => m.at)));
+const beforeT = Number.isFinite(firstMove) ? new Date(firstMove - 60000).toISOString().replace(/\.\d+Z$/, "Z") : "";
+const before = beforeT ? json(call("GET", `/api/delivery/history?${storyQ}&at=${beforeT}`)).at || {} : {};
+const beforeOf = (key) => (before.stages || []).find((s) => `${s.namespace}/${s.stage}` === key) || {};
 check("at T a Stage with no record before T is unknown",
-  notYet.length > 0 && notYet.every((s) => atOf(s.key).state === "unknown" && !atOf(s.key).digest), notYet.map((s) => `${s.key}=${atOf(s.key).state}`).join(","));
-check("an at answer with an unknown Stage is partial", atAnswer.completeness === "partial", atAnswer.completeness);
+  storyMoves.length > 0 && storyMoves.every((s) => beforeOf(s.key).state === "unknown" && !beforeOf(s.key).digest),
+  `${beforeT}: ` + storyMoves.map((s) => `${s.key}=${beforeOf(s.key).state}`).join(","));
+check("an at answer with an unknown Stage is partial", before.completeness === "partial", before.completeness);
 
 // ── Metrics (#493): the story's run records, generated in the tab, no registry ──
 check("capabilities: stats enabled", caps.stats === true, JSON.stringify(caps.stats));
@@ -369,12 +378,12 @@ const st = statsRes.status === 200 ? json(statsRes) : {};
 check("GET /api/stats 200 with records, unsigned statistics and completeness",
   statsRes.status === 200 && st.recordsRead > 0 && st.provenance === "unsigned statistics" && typeof st.completeness === "string" && st.completeness !== "",
   `status=${statsRes.status} recordsRead=${st.recordsRead} provenance=${st.provenance} completeness=${st.completeness}`);
-// The trend's newest coverage point is the page's "now" value and the Overview's
-// service count: all three come from the demo's one fleet query.
-const ovServices = json(call("GET", "/api/fleet/overview")).summary?.services;
-check("the newest coverage point counts the Overview's services",
+// The trend's newest coverage point is the page's "now" value and the fact
+// services.declared: all three come from the demo's one fleet query.
+const ovServices = declared();
+check("the newest coverage point counts the declared services (services.declared)",
   typeof ovServices === "number" && st.coverage?.services === ovServices && st.coverageNow?.services === ovServices,
-  `coverage=${st.coverage?.services} coverageNow=${st.coverageNow?.services} overview=${ovServices}`);
+  `coverage=${st.coverage?.services} coverageNow=${st.coverageNow?.services} services.declared=${ovServices}`);
 
 // ── Environments built from offerings (#633): no new bundle ──
 const pr482 = entity("environment", "pr-482").environment || {};
