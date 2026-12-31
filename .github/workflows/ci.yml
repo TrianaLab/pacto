@@ -780,7 +780,7 @@ jobs:
           PG_WALKERS: '2' # pages that take one walk's edges from one queue
           # The parts that walk one family of flows in one mode share its edges: each edge has one owner among the parts
           # that run (the matrix), which takes it first, and an edge a part left is the merge's to judge (the required
-          # aggregate runs paths-merge.mjs over every part's paths-edges record and fails on any edge no part took)
+          # aggregate runs paths-merge.mjs over every part's paths-edges record)
           PG_MERGE: '1'
           PG_PEERS: ${{ join(fromJSON(needs.changes.outputs.paths).*.shard, ',') }}
         run: make test-browser-functional FN_LEG=paths FN_SHARD=${{ matrix.shard }}/${{ matrix.of }}
@@ -1502,19 +1502,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - name: Verify no required leg failed
-        run: |
-          results='${{ join(needs.*.result, ' ') }}'
-          echo "leg results: $results"
-          for r in $results; do
-            if [ "$r" = "failure" ] || [ "$r" = "cancelled" ]; then
-              echo "a required CI leg did not pass"
-              exit 1
-            fi
-          done
-          echo "all required CI legs passed"
       # path-graph's coverage over every part that ran: an edge one part left at its deadline is covered when another part
-      # took it, and the merge fails on any edge no part took and on any part with no record (paths-merge.mjs).
+      # took it; the merge fails on any part with no record and on any edge no part took (on a pull request's sample, on
+      # one whose owner registered it, the rest judged by the merge queue's whole run) (paths-merge.mjs).
       - name: Check out path-graph's merge
         if: needs.dashboard-functional-paths.result == 'success' || needs.dashboard-functional-paths.result == 'failure'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -1531,3 +1521,15 @@ jobs:
       - name: Every edge of every flow, taken by some part
         if: needs.dashboard-functional-paths.result == 'success' || needs.dashboard-functional-paths.result == 'failure'
         run: node pkg/dashboard/frontend/e2e-functional/paths-merge.mjs paths-edges '${{ join(fromJSON(needs.changes.outputs.paths).*.shard, ',') }}'
+      - name: Verify no required leg failed
+        if: always()
+        run: |
+          results='${{ join(needs.*.result, ' ') }}'
+          echo "leg results: $results"
+          for r in $results; do
+            if [ "$r" = "failure" ] || [ "$r" = "cancelled" ]; then
+              echo "a required CI leg did not pass"
+              exit 1
+            fi
+          done
+          echo "all required CI legs passed"
