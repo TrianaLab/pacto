@@ -28,6 +28,7 @@ import os from 'os';
 import path from 'path';
 import * as ENV from './env.mjs';
 import { browser, pool, finish, routes, shardOf, parts, FLOW, KD } from './paths-lib.mjs';
+import { owner, record } from './paths-merge.mjs';
 
 const MODES = (process.env.MODES || 'settled0,settled1,early0,early1').split(',');
 const [SH, SN] = shardOf();
@@ -169,6 +170,9 @@ const actsOf = (s) => { if (s.sign) return [{ kind: 'signin', key: 'signin', nth
   if (s.fields) out.push({ kind: 'fill', key: 'fill', nth: 0, label: 'fill' }); return out; };
 async function walk(B, seed, mode) {
   const live = mode.endsWith('1'); const early = mode.startsWith('early'); const tag = `${live ? 'live' : 'live=0'} ${early ? 'early' : 'settled'}`;
+  // the edges this part owns among the parts walking this family of flows in this mode (paths-merge.mjs): taken before
+  // the rest, so what a part leaves at its deadline is another part's to take
+  const peers = peersOf(seed, mode), owns = (x) => peers.length < 2 || owner(`${mode}|${x.k}`, peers) === SH + 1;
   const E = edgesOf(mode); const mine = []; let states = 0; let softMiss = 0; let softHit = 0; let reused = 0; let jumped = 0;
   // a state's address is its key where the app keeps the state in it: the walker opens the edge's state by its hash (the same
   // document by p.soft, a fresh one after a write) and takes the edge there when the page lands on the same signature and
@@ -191,11 +195,13 @@ async function walk(B, seed, mode) {
   const walker = async () => { let p = prof(await B.page({ live })); let start = null;
   // a write leaves this page's engine no longer the seed's, so its next replay needs a fresh document (18 to 24 s to boot on a
   // runner; 223 of them in one builder part): a walker that wrote swaps in a spare document booted at the seed in the
-  // background, and boots the next one. An early walk never does: a spare has settled, and an early edge is taken before
-  // the data settles. The spare is the fresh document the replay would open, opened sooner
+  // background, and boots the next one while the runner has a core to spare (its load under its cores: a Path to production
+  // walk, CPU-bound, took fewer edges with spares booting beside it, a builder walk 20% more). An early walk never does: a
+  // spare has settled, and an early edge is taken before the data settles. The spare is the fresh document the replay would
+  // open, opened sooner
   let spare = null;
   const boot = () => { const sp = (async () => { const q = await B.page({ live }); await q.open(seed); return q; })(); sp.catch(() => {}); return sp; };
-  const refresh = async () => { if (early || !(await p.writes())) return; const q = spare && (await spare.catch(() => null)); spare = boot(); if (!q) return; const o = p; p = prof(q); tally('spare', 0); await o.close2().catch(() => {}); };
+  const refresh = async () => { if (early || !(await p.writes())) return; const q = spare && (await spare.catch(() => null)); spare = os.loadavg()[0] < os.cpus().length ? boot() : null; if (!q) return; const o = p; p = prof(q); tally('spare', 0); await o.close2().catch(() => {}); };
   const close = async () => { await p.close2().catch(() => {}); const q = spare && (await spare.catch(() => null)); spare = null; await q?.close2().catch(() => {}); };
   const replay = async (pth, fresh0 = false, slow = false) => { let fresh = fresh0 || !start || !SOFT;
     if (!fresh && (await p.writes())) { fresh = true; softMiss++; } /* the last walk wrote to the engine: its registry is no longer the seed's */
@@ -296,9 +302,9 @@ async function walk(B, seed, mode) {
       // message is its visible effect, judged above, even when the page text around it is the same
       else if (a.kind !== 'fold' && !newErr.length) { outs.push('FAIL nothing happened'); F(`${w2} @ ${b.hash}`, `${a.kind} "${a.label}" did nothing`); }
       e.out = outs.join(' · ') || 'in place'; lines.push(`${seed} | ${tag} | ${w2} | ${e.out}`); };
-    const ws = [w0, ...(await Promise.all(Array.from({ length: Math.max(0, (+process.env.PG_WALKERS || 2) + (heavy(ROUTE(seed), mode) ? +(process.env.PG_HEAVY_EXTRA ?? 4) : 0) - 1) }, walker)))]; /* a heavy walk takes four pages more (PG_HEAVY_EXTRA): a builder walk with its preview and catalog branches ran past the deadline on three pages, and a Path to production walk (about 3900 edges) on four; on six it ended in 38 minutes, the four-core runner at a mean load of 6.7 */ let next = 0, busy = 0;
+    const ws = [w0, ...(await Promise.all(Array.from({ length: Math.max(0, (+process.env.PG_WALKERS || 2) + (heavy(ROUTE(seed), mode) ? +(process.env.PG_HEAVY_EXTRA ?? 2) : 0) - 1) }, walker)))]; /* a heavy walk takes two pages more (PG_HEAVY_EXTRA): a builder walk with its preview and catalog branches ran past the deadline on three. Six held the four-core runner at a load of 7 to 14, and its late reads failed leaves that pass on four (an alike pair, a write's read-back notice), and a live walk took fewer edges than on four */ let next = 0, busy = 0;
     // a walker that stands on a state takes that state's next edge first (no replay); every other edge in queue order
-    const take = (w) => { if (w.here) { const j = mine.findIndex((x, i) => i >= next && !x.claimed && PK(x.path) === w.here); if (j >= 0) { mine[j].claimed = true; return mine[j]; } } while (next < mine.length && mine[next].claimed) next++; return next < mine.length ? mine[next++] : null; };
+    const take = (w) => { if (w.here) { const j = mine.findIndex((x, i) => i >= next && !x.claimed && PK(x.path) === w.here); if (j >= 0) { mine[j].claimed = true; return mine[j]; } } if (peers.length > 1) { const j = mine.findIndex((x, i) => i >= next && !x.claimed && owns(x)); if (j >= 0) { mine[j].claimed = true; return mine[j]; } } while (next < mine.length && mine[next].claimed) next++; return next < mine.length ? mine[next++] : null; };
     await Promise.all(ws.map(async (w) => { for (;;) { const e = take(w); if (e) { busy++; try { await step(w, e); } catch (err) { e.st = 'unvisited'; e.why = 'the walker crashed: ' + err.message.split('\n')[0].slice(0, 80); } busy--; continue; } if (!busy) return; await new Promise((r) => setTimeout(r, 100)); tally('idle', 100); } }));
     for (const w of ws) await w.close();
     // the proof that an alike control's copies are one edge: its first and its last copy reach the same signature
@@ -335,7 +341,11 @@ const HEAVY_SEEDS = 2;
 // (each environment and gate it focuses draws its own controls) passed 60 on a walk that ended in 11 minutes; a runaway
 // signature brings thousands. Each walk's summary in paths.txt says its busiest signature's count
 const SIG_BOUND = +process.env.PG_SIG_BOUND || 300;
-const mine = parts(SEEDS, MODES, SN, ROUTE, heavy, HEAVY_SEEDS)[SH];
+const ALL = parts(SEEDS, MODES, SN, ROUTE, heavy, HEAVY_SEEDS); const mine = ALL[SH];
+// the parts that walk a heavy seed's family of flows (its route's path: /build/path, /build/service) in its mode, of those
+// running (PG_PEERS: their 1-based numbers, CI's matrix; all parts when unset): they share its edges (paths-merge.mjs)
+const RUNNING = (process.env.PG_PEERS || '').split(',').filter(Boolean).map(Number); const fam = (f) => f.split('?')[0];
+const peersOf = (seed, m) => { const f = ROUTE(seed); if (!heavy(f, m)) return []; return (RUNNING.length ? RUNNING : ALL.map((_, k) => k + 1)).filter((k) => (ALL[k - 1] || []).some(([g, mm]) => mm === m && heavy(g, mm) && fam(g) === fam(f))); };
 const units = mine.flatMap(([, m, g]) => g.map((s) => [s, m]));
 let walked = 0; const LOAD = []; const beat = setInterval(() => { LOAD.push(os.loadavg()[0]); process.stderr.write(`path-graph: ${walked}/${units.length} walks, ${transitions} transitions, load ${LOAD.at(-1).toFixed(1)}\n`); }, 60000);
 const walk1 = (s, m) => { const t0 = Date.now(); process.stderr.write(`path-graph: walk ${s} ${m}\n`); return walk(B, s, m).finally(() => { walked++; process.stderr.write(`path-graph: walked ${s} ${m} in ${Math.round((Date.now() - t0) / 1000)}s\n`); }); };
@@ -355,11 +365,16 @@ const OWNED = new RegExp((KD.jobs || []).find((j) => j.job === 'path-graph')?.ow
 const ownedU = unvisited.filter((e) => OWNED.test(e.sig.split(' # ')[0])); const hardU = unvisited.filter((e) => !ownedU.includes(e));
 const leaves = [...FAILS.values()].sort(); const ownedL = leaves.filter((f) => OWNED.test(f.split(' | ')[1])); const hardL = leaves.filter((f) => !ownedL.includes(f));
 const out = path.join(ENV.ART, SN > 1 ? `paths-${SH}of${SN}.txt` : 'paths.txt');
+// every edge this part registered, for the merge over all parts (paths-merge.mjs)
+fs.writeFileSync(path.join(ENV.ART, `paths-edges-${SH}of${SN}.tsv`), record(SH + 1, all.map((e) => [e.m, e.st === 'taken' ? 'taken' : ownedU.includes(e) ? 'owned' : 'unvisited', e.k])));
+// PG_MERGE=1 (CI): an edge this part left is the merge's to judge, over every part that ran; a part fails on its failing leaves
+const MERGE = process.env.PG_MERGE === '1';
 fs.writeFileSync(out, [`# path-graph ${new Date().toISOString()} · ${SEEDS.length} seeds, part ${SH + 1} of ${SN}: ${[...new Set(units.map(([s]) => s))].map((s) => `${s} from ${seeds.get(s)}`).join('; ')}`, `# modes ${MODES.join(',')} · edge coverage: every (state signature × control) once per mode, no caps`,
   `# edges: ${all.length}, taken ${all.length - unvisited.length}`, `# runner: ${os.cpus().length} cpus, load (1 min, sampled each minute) mean ${(LOAD.reduce((a, b) => a + b, 0) / (LOAD.length || 1)).toFixed(1)} max ${Math.max(0, ...LOAD).toFixed(1)}`, `# page time (s/calls): ${[...PROF].map(([k, [t, n]]) => `${k} ${Math.round(t / 1000)}/${n}`).join(', ')}`, `# unvisited edges: ${hardU.length}`, `# unvisited edges in owned states (counted findings): ${ownedU.length}`, '# seed | mode | path | outcome', ...lines, '',
   '# unvisited edges (mode | state | control | why | seed path)', ...unvisited.map((e) => `${e.m} | ${e.sig} | ${desc(e.a)} | ${e.why} | ${e.seed} ${e.path.map(desc).join(' > ')}`), '',
   '# failing leaves (mode | state | action | what | via seed path)', ...[...FAILS.values()].sort()].join('\n') + '\n');
 console.log(`paths: ${out} (${all.length} edges, ${transitions} transitions, ${unvisited.length} unvisited)`);
-if (hardU.length) { for (const e of hardU.slice(0, 40)) console.log(`FAIL unvisited edge: ${e.m} | ${e.sig} | ${desc(e.a)} | ${e.why}`); console.log(`FAIL path-graph: ${hardU.length} unvisited edges (coverage is whole at 0)`); }
+if (hardU.length && MERGE) console.log(`path-graph: ${hardU.length} edges left to the merge over every part (paths-merge.mjs fails on any no part took)`);
+else if (hardU.length) { for (const e of hardU.slice(0, 40)) console.log(`FAIL unvisited edge: ${e.m} | ${e.sig} | ${desc(e.a)} | ${e.why}`); console.log(`FAIL path-graph: ${hardU.length} unvisited edges (coverage is whole at 0)`); }
 for (const f of hardL) console.log(`FAIL failing leaf outside the owned states: ${f}`);
-finish('path-graph', [...ownedL, ...ownedU.map((e) => `${e.m} | ${e.sig} | ${desc(e.a)} | unvisited: ${e.why}`)], `${units.length} seed walks, ${all.length} edges, ${transitions} transitions, ${hardU.length} unvisited (${ownedU.length} in owned states), ${hardL.length} failing leaves outside them`, SH, hardU.length > 0 || hardL.length > 0);
+finish('path-graph', [...ownedL, ...ownedU.map((e) => `${e.m} | ${e.sig} | ${desc(e.a)} | unvisited: ${e.why}`)], `${units.length} seed walks, ${all.length} edges, ${transitions} transitions, ${hardU.length} unvisited (${ownedU.length} in owned states), ${hardL.length} failing leaves outside them`, SH, (!MERGE && hardU.length > 0) || hardL.length > 0);

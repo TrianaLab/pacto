@@ -43,3 +43,29 @@ test('a heavy pair walks alone in its part while there are parts enough, in grou
   const seeds = seedsOf(11); const ps = parts(seeds, MODES, 192, route, heavy, 2);
   for (const p of ps) if (p.some(([f, m]) => heavy(f, m))) { assert.equal(p.length, 1); assert.ok(p[0][2].length <= 2); }
 });
+
+// the parts that walk one family of flows in one mode share its edges (paths-merge.mjs): every edge has exactly one owner
+// among them, the same on every run and whatever order the parts are listed in, the owners spread the edges, and the
+// merge fails on an edge no part took and on a part with no record, and passes an edge any part took
+import { owner, merge, record, parse } from './paths-merge.mjs';
+
+test('every edge has exactly one owner among its peers, whatever their order, and the owners spread the edges', () => {
+  const keys = Array.from({ length: 4000 }, (_, i) => `settled1|/build/path?focus=env # page # choice :: secondary|Gate ${i}|data-g=${i % 37}`);
+  for (const peers of [[42], [42, 50], [2, 10, 18, 26, 34, 42, 50, 58, 66, 74, 82, 90, 98, 106, 114, 122, 130, 138]]) {
+    const own = keys.map((k) => owner(k, peers));
+    assert.ok(own.every((p) => peers.includes(p)));
+    assert.deepEqual(keys.map((k) => owner(k, [...peers].reverse())), own, 'the owner moved with the peers\' order');
+    const per = peers.map((p) => own.filter((x) => x === p).length);
+    assert.equal(per.reduce((a, b) => a + b, 0), keys.length, 'an edge with no owner or two');
+    assert.ok(Math.min(...per) > (keys.length / peers.length) * 0.7, `one owner holds too few edges: ${per}`);
+  }
+});
+
+test('the merge passes an edge any part took and fails one no part took or a part with no record', () => {
+  const a = parse(record(42, [['settled1', 'taken', 'S :: x'], ['settled1', 'unvisited', 'S :: y'], ['settled1', 'owned', 'O :: z']]));
+  const b = parse(record(50, [['settled1', 'taken', 'S :: y'], ['settled1', 'unvisited', 'T :: w'], ['settled0', 'taken', 'T :: w']]));
+  assert.equal(a.part, 42); assert.deepEqual(a.edges[1], ['settled1', 'unvisited', 'S :: y']);
+  assert.deepEqual(merge([a, b], [42, 50]), { missing: [], unvisited: ['settled1 | T :: w | left by part 50'] }, 'an edge is per mode: settled0 taking it covers no settled1 edge');
+  assert.deepEqual(merge([a], [42, 50]).missing, [50]);
+  assert.deepEqual(merge([a, b, parse(record(58, [['settled1', 'taken', 'T :: w']]))], [42, 50, 58]), { missing: [], unvisited: [] });
+});
