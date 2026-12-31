@@ -1,5 +1,6 @@
 <script lang="ts">
   import { samePage } from '../router.ts';
+  import { modal } from './modal.ts';
   import { fact } from '../data/facts.registry.ts';
   import { callerOfRow } from '../data/factRows.ts';
   // changeFlow() (#600 M16 phase 5): every change ends the same way. Edit, then Review and publish (the drawer: the change in
@@ -224,5 +225,5 @@
   {#snippet pendList(rs: Judged[])}{#each rs as r (r.code + '\u0000' + r.path + '\u0000' + r.message)}{#if pendingLi}{@render pendingLi(r)}{:else}<li>{r.message}</li>{/if}{/each}{/snippet}
   {#if pp.alert.length}<ul class="rows" role="alert" data-cf-pending-alert>{@render pendList(pp.alert)}</ul>{/if}{#if pp.hint.length}<ul class="rows" role="status" data-pending>{@render pendList(pp.hint)}</ul>{/if}
   <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-  {#if step === 1 && drawer}<div class="cf-portal" use:toBody><div class="drawer-bg" onclick={() => flow.reset()}></div><div class="drawer" role="dialog" aria-modal="true" aria-label={rev} data-cf-drawer="1"><header><h2 data-cf-n={n}>{rev}</h2><button type="button" class="icon-btn" aria-label="Close" onclick={() => flow.reset()}>✕</button></header><div class="body">{@render review()}</div></div></div>{/if}
+  {#if step === 1 && drawer}<div class="cf-portal" use:toBody><div class="drawer-bg" onclick={() => flow.reset()}></div><div class="drawer" role="dialog" aria-modal="true" use:modal aria-label={rev} data-cf-drawer="1"><header><h2 data-cf-n={n}>{rev}</h2><button type="button" class="icon-btn" aria-label="Close" onclick={() => flow.reset()}>✕</button></header><div class="body">{@render review()}</div></div></div>{/if}
 {/if}
