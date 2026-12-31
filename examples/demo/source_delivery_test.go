@@ -1064,11 +1064,18 @@ func TestDemoLadderProposal(t *testing.T) {
 	if l.CanConfirm {
 		t.Error("the agent persona may confirm the installation ladder")
 	}
+	// the ladder is the platform team's (ladderFor): pat of platform confirms it, alice of payments does not
 	if err := d.SetPersona(story.Alice.Name, true); err != nil {
 		t.Fatal(err)
 	}
+	if ladder().CanConfirm {
+		t.Error("alice of payments may confirm the platform's installation ladder")
+	}
+	if err := d.SetPersona(story.Pat.Name, true); err != nil {
+		t.Fatal(err)
+	}
 	if !ladder().CanConfirm {
-		t.Error("alice may not confirm the installation ladder")
+		t.Error("pat of platform may not confirm the installation ladder")
 	}
 }
 
@@ -1284,7 +1291,7 @@ func TestOrgStagesRideTheLadders(t *testing.T) {
 }
 
 // TestDemoConfirmLadder: an agent may not confirm the ladder proposal; a
-// person confirms exactly the proposal they read, its rungs become
+// person of the platform team, who owns the ladder, confirms exactly the proposal they read, its rungs become
 // confirmed and the proposal closes; a stale digest is refused.
 func TestDemoConfirmLadder(t *testing.T) {
 	d, h := demoServer(t)
@@ -1298,7 +1305,7 @@ func TestDemoConfirmLadder(t *testing.T) {
 	if code := call(t, h, "POST", "/api/delivery/ladder/confirmation", body, nil); code != 403 {
 		t.Fatalf("an agent confirmed the ladder: %d", code)
 	}
-	if err := d.SetPersona("alice", true); err != nil {
+	if err := d.SetPersona(story.Pat.Name, true); err != nil {
 		t.Fatal(err)
 	}
 	stale := `{"proposalDigest":"sha256:` + strings.Repeat("0", 64) + `"}`
@@ -1309,10 +1316,10 @@ func TestDemoConfirmLadder(t *testing.T) {
 		Record string `json:"record"`
 	}
 	if code := call(t, h, "POST", "/api/delivery/ladder/confirmation", body, &out); code != 201 || out.Record == "" {
-		t.Fatalf("alice: %d %+v", code, out)
+		t.Fatalf("pat: %d %+v", code, out)
 	}
 	v, _, _, _ := d.Environments(t.Context())
-	if v.ProposalDigest != "" || v.ConfirmedBy != story.Alice.User || !slices.ContainsFunc(v.Confirmed, func(r delivery.LadderRung) bool { return r.Name == in.Ladder.Proposal[0].Name }) {
+	if v.ProposalDigest != "" || v.ConfirmedBy != story.Pat.User || !slices.ContainsFunc(v.Confirmed, func(r delivery.LadderRung) bool { return r.Name == in.Ladder.Proposal[0].Name }) {
 		t.Fatalf("after the confirmation: %+v", v)
 	}
 }
