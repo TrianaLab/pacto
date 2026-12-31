@@ -73,7 +73,9 @@ export const byGroup = <G extends { group?: string }>(gs: readonly G[]) => {
 // One place an environment runs (a cluster, or a namespace on a host with none), worst state first.
 // place: where the read says the service runs there and why (absent where the promoter publishes no installation ladder).
 // labels: the cluster's labels as the hub's GitOps or cluster manager states them (inferred); absent when Pacto read none for it.
-export type Target = { name: string; group: string; st: 'current' | 'rolling' | 'held' | 'unknown'; why: string; labels?: Record<string, string>; place?: { provenance: string; source: string; evidence: string; confirmedBy: string } };
+// at: the places it stands for, each as the served delivery.targets fact names it (pkg/facts envTargets: <cluster, else "this
+// cluster">/<namespace>), the identity data/factRows.ts placesOf joins the fact's rows on
+export type Target = { name: string; group: string; st: 'current' | 'rolling' | 'held' | 'unknown'; why: string; at?: string[]; labels?: Record<string, string>; place?: { provenance: string; source: string; evidence: string; confirmedBy: string } };
 // One environment of the graph: its upstreams over every ladder, its targets and where it was read from.
 // places: where it runs, each <cluster>/<namespace> its Stages run in (the dashboard's own cluster when they name none)
 // the services with a Stage in it are the served fact services.staged (pkg/facts), never a list kept here
@@ -96,8 +98,9 @@ export type Tok = {
   // the next step up to ask (the autonomy read's proposal for the next Stage); whether the change goes on its own past its
   // step is the served step evaluation's person gate (next: the environment that step goes into), never worked out here
   step: { id: string; label: string } | null; next?: string;
-  // what keeps that next Stage from the next level, said before any step is offered (the autonomy read's blockers)
-  stops?: string[];
+  // what keeps that next Stage from the next level, said before any step is offered (the autonomy read's blockers), each
+  // keyed by its blocker's identity (kind and subject, as pkg/dashboard autonomy merges them): two blockers can share a sentence
+  stops?: Stop[];
   // the drill that explains a hold a finding causes (a gate that reads one), opened by Why?
   drill?: string;
   // a held change that failed (an errored operation) draws ✕; any other hold draws ▲
@@ -192,10 +195,11 @@ export function targetOf(r: Row, L: ClusterLabels = null, hub = '', held: readon
   const st: Target['st'] = is('target.state', r.state, 'held') ? 'held' : is('target.state', r.state, 'unknown') ? 'unknown' : 'current';
   const why = said || wordOf('target.state', r.state);
   const pl = r.placement; const cl = r.cluster || hub; const labels = cl ? L?.get(cl) : undefined;
-  return { name: cl || r.namespace, group: cl ? `cluster ${cl}` : `namespace ${r.namespace}`, st, why, ...(labels ? { labels } : {}), ...(pl ? { place: { provenance: pl.provenance, source: pl.source ?? '', evidence: pl.evidence ?? '', confirmedBy: pl.confirmedBy ?? '' } } : {}) };
+  return { name: cl || r.namespace, at: [`${r.cluster || 'this cluster'}/${r.namespace}`], group: cl ? `cluster ${cl}` : `namespace ${r.namespace}`, st, why, ...(labels ? { labels } : {}), ...(pl ? { place: { provenance: pl.provenance, source: pl.source ?? '', evidence: pl.evidence ?? '', confirmedBy: pl.confirmedBy ?? '' } } : {}) };
 }
 
 export { envOrder, envOrderOf, byEnvOrder } from './envOrder.ts';
+
 
 // The environment graph: every ladder's stations in order, then any environment no ladder passes through.
 // gateHolds: what each gate type holds now over every step, the server's figure (never summed here)
@@ -220,7 +224,8 @@ export function graphOf(env: Env, L: ClusterLabels = null, hub = '', held: reado
     const byName = new Map<string, Target>();
     for (const r of rows.filter((x) => x.environment === id)) {
       const t = targetOf(r, L, hub, held); const o = byName.get(t.name);
-      if (!o || ORDER.indexOf(t.st) < ORDER.indexOf(o.st)) byName.set(t.name, t);
+      const at = [...new Set([...(o?.at ?? []), ...t.at!])];
+      byName.set(t.name, !o || ORDER.indexOf(t.st) < ORDER.indexOf(o.st) ? { ...t, at } : { ...o, at });
     }
     return {
       id, name: id, source: first?.provenance ?? 'declared', prov: first?.source ?? 'declared by the Stages that run in it',
@@ -290,8 +295,9 @@ const onItsOwn = (r: Row) => LEVELS.indexOf(r.level ?? '') >= 2;
 // The next step up is the level the autonomy read proposes for that Stage; with the autonomy read given and no proposal there is
 // no step to ask for (never a guessed level). Without it, the next level up is offered. A proposal's blockers come first:
 // while one stands there is no step to ask for, and stops says each.
-export type Proposal = { level: string; stops: string[] };
-export function reachOf(svc: string, path: string[], rows: Row[], proposals?: Map<string, Proposal>): { reach: number; step: Tok['step']; stops?: string[] } {
+export type Stop = { key: string; text: string };
+export type Proposal = { level: string; stops: Stop[] };
+export function reachOf(svc: string, path: string[], rows: Row[], proposals?: Map<string, Proposal>): { reach: number; step: Tok['step']; stops?: Stop[] } {
   const at = (e: string) => rows.filter((r) => r.service === svc && r.environment === e);
   let reach = -1;
   while (reach + 1 < path.length) { const rs = at(path[reach + 1]); if (!rs.length || !rs.every(onItsOwn)) break; reach++; }
@@ -468,7 +474,7 @@ export function withAsk(toks: Tok[], held: Held[], steps: readonly StepEvaluatio
   });
 }
 export function modelOf(env: Env, inbox: DeliveryInbox | null, more: { inflight?: DeliveryInflight | null; autonomy?: DeliveryAutonomy | null; clusters?: ClusterJoinList | null; decl?: string; blocked?: Blocked[]; held?: StepEvaluation[]; all?: Row[] } = {}): DlvModel {
-  const proposals = more.autonomy ? new Map((more.autonomy.stages ?? []).filter((s) => s.proposal?.level || s.proposal?.blockers?.length).map((s) => [`${s.namespace}/${s.stage}`, { level: s.proposal!.level ?? '', stops: (s.proposal!.blockers ?? []).map((b) => b.message || `${b.subject}: ${b.kind.replaceAll('-', ' ')}`) }])) : undefined;
+  const proposals = more.autonomy ? new Map((more.autonomy.stages ?? []).filter((s) => s.proposal?.level || s.proposal?.blockers?.length).map((s) => [`${s.namespace}/${s.stage}`, { level: s.proposal!.level ?? '', stops: (s.proposal!.blockers ?? []).map((b) => ({ key: `${b.kind}\u0000${b.subject}`, text: b.message || `${b.subject}: ${b.kind.replaceAll('-', ' ')}` })) }])) : undefined;
   const { rungs, ladders } = graphOf(env, clusterLabels(more.clusters ?? null), more.clusters?.hub?.name ?? '', more.held ?? []);
   for (const m of env.moving ?? []) { envAt.set(decisionKey(m.namespace, m.name), m.environment); nsOf.set(m.name, m.namespace); }
   const mine = new Set(needsOf(inbox?.held ?? []).map((n) => n.key));

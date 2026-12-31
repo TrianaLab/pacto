@@ -1,6 +1,6 @@
 // Shared steps for the M12b journey specs (#600). Every test is titled "[<use case id>] happy: ..." or
 // "[<use case id>] edge: ..." so e2e-functional/gate.mjs can prove each use case has both.
-import { expect, test as base, type Page, type Locator } from '@playwright/test';
+import { expect, test as base, type Page, type Locator } from '../../e2e/fatal';
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';

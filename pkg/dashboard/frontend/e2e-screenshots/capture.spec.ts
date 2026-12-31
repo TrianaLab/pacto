@@ -1,4 +1,4 @@
-import { test, type Page } from '@playwright/test';
+import { test, type Page } from '../e2e/fatal';
 import { appReady, settle, loaded } from '../e2e/page';
 
 // One screenshot per documented view and theme, at 1600x1000 in the bundled fonts (IBM Plex

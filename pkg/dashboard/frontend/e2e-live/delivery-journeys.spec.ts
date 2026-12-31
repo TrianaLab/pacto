@@ -1,4 +1,4 @@
-import { test, expect, type Page, type Locator } from '@playwright/test';
+import { test, expect, type Page, type Locator } from '../e2e/fatal';
 import AxeBuilder from '@axe-core/playwright';
 import { W } from '../src/app/kit/words.ts';
 

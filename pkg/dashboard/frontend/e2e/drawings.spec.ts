@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect } from './fatal';
 import { appReady, loaded } from './page';
 
 // Every drawing the redesign kept (#600 M16, maintainer 2026-12-11: no 3D model, fleet map or dynamic ladder is given up)

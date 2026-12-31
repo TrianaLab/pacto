@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect } from './fatal';
 import { DOC_ORIGIN } from './ports';
 
 // The offline `pacto doc` export opens on the dashboard (#600 M11): its index.html is the dashboard's page with the

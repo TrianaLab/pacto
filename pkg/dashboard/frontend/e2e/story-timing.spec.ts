@@ -1,4 +1,4 @@
-import { test, expect, type Browser, type Page } from '@playwright/test';
+import { test, expect, type Browser, type Page } from './fatal';
 import { machineFactor, walkDemo } from './page';
 
 // The demo story's timing budget (#640, P10): from opening the demo to the first frame a

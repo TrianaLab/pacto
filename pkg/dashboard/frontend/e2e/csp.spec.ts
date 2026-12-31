@@ -1,4 +1,4 @@
-import { test, expect, type Page } from '@playwright/test';
+import { test, expect, type Page } from './fatal';
 import { appReady, loaded } from './page';
 
 // The demo carries the dashboard's Content-Security-Policy as a <meta> tag (see

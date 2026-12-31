@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect } from './fatal';
 import { appReady } from './page';
 import { whitespaceCheck, oneOfEachFamily } from './whitespace';
 import { familyOf, itemPk } from '../src/app/data/api/findings';

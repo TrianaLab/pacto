@@ -9,4 +9,4 @@
   $effect(() => { const m = at; let on = true; void import('../data/api/delivery.ts').then((d) => d.summaryOfHeld(m)).then((l) => { if (on) lines = l; }, () => {}); return () => { on = false; }; });
 </script>
 
-{#if lines.length}{#if head}<section class="sec" aria-label={head} data-dec-sum><h2 class="h4">{head}</h2><ul class="rows" data-change-sum={lines.length}>{#each lines as l (l)}<li><span class="t1">{l}</span></li>{/each}</ul></section>{:else}<span class="mq-why" data-change-sum={lines.length}>{lines.join('. ')}.</span>{/if}{/if}
+{#if lines.length}{#if head}<section class="sec" aria-label={head} data-dec-sum><h2 class="h4">{head}</h2><ul class="rows" data-change-sum={lines.length}>{#each lines as l, i (i)}<li><span class="t1">{l}</span></li>{/each}</ul></section>{:else}<span class="mq-why" data-change-sum={lines.length}>{lines.join('. ')}.</span>{/if}{/if}

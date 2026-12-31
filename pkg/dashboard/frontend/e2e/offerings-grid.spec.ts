@@ -1,4 +1,4 @@
-import { test, expect, type Page } from '@playwright/test';
+import { test, expect, type Page } from './fatal';
 import { loaded } from './page';
 
 // Offerings uses the space (#600 M16 phase 13c, maintainer 2026-12-14): one dense grid of cards across every category,

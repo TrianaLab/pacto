@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect } from './fatal';
 import { openPort, view, api, noErrors } from './vulnPort';
 
 // Data sources' evidence health (515-S15 P10, #600 M10c): whether revisions carry a signed SBOM and scan, and why some
