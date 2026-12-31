@@ -22,18 +22,24 @@ const ZSEL = '[data-chz], [data-ev], .ch-blk, a[href*="focus="], .mt-st button, 
 const PSEL = ['[aria-haspopup]', '[aria-expanded="false"]', 'summary'].map((x) => `#app ${x}:not([aria-disabled=true]):not(.apb):not(.code-btn)`).join(', ');
 // in the page: mark what is open, tick, check
 const NRM = `window.__nrmTick = (ch) => { if (window.__liveTick) return window.__liveTick(ch); const p = LIVE.paused; LIVE.paused = false; if (ch) { liveTick(); lmTick(); } else { for (const el of document.querySelectorAll('[data-live]')) if (LIVE_R[el.dataset.live]) applyRegion(el); lmRefresh(); } LIVE.paused = p; };
-window.__nrmMark = () => { const S = window.__OPEN_SEL + ', details[open], .drill, [aria-expanded=true]';
+window.__nrmMark = async () => { const S = window.__OPEN_SEL + ', details[open], .drill, [aria-expanded=true]';
   const els = [...document.querySelectorAll(S)].filter((x) => x.checkVisibility() && x.getBoundingClientRect().height > 4 && !x.closest('.side, header.topbar, #toast, .upd-bar')).slice(0, 40);
   if (!els.length) return 0; const a = document.activeElement; if (!a || a === document.body) els.map((e) => e.querySelector('button:not([disabled]), [href], input, select, textarea, summary')).find((x) => x && x.checkVisibility())?.focus({ preventScroll: true });
   for (const e of els) if (e.scrollHeight > e.clientHeight + 20 && /auto|scroll/.test(getComputedStyle(e).overflowY)) e.scrollTop = 12;
+  // the scroll set here is dispatched on the next frames, and what follows its scroller (a popover placed on its trigger) moves
+  // then: the boxes are recorded after it lands, so the mark's own scroll is never read as a move made by the tick
+  await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
   const st = (e) => { const r = e.getBoundingClientRect(); const cs = getComputedStyle(e); return { x: r.x, y: r.y, w: r.width, h: r.height, op: cs.opacity, vis: cs.visibility, txt: e.textContent.replace(/\\s+/g, ' ').trim(), sc: e.scrollTop }; };
-  window.__NRM = { els, st, before: els.map(st), sub: els.flatMap((e) => [...e.querySelectorAll('*')].filter((x) => !x.closest('svg') || x.tagName === 'svg')).slice(0, 6000), act: document.activeElement, y: scrollY, anim: new Set(document.getAnimations()) }; return els.length; };
+  const hs = [...document.querySelectorAll('#app *')].filter((x) => !x.closest('svg')).slice(0, 8000).map((x) => { const r = x.getBoundingClientRect(); return [x, r.y, r.height]; });
+  window.__NRM = { els, st, hs, before: els.map(st), sub: els.flatMap((e) => [...e.querySelectorAll('*')].filter((x) => !x.closest('svg') || x.tagName === 'svg')).slice(0, 6000), act: document.activeElement, y: scrollY, anim: new Set(document.getAnimations()) }; return els.length; };
 window.__nrmCheck = (changed) => { const N = window.__NRM, out = []; const nm = (e) => e.tagName.toLowerCase() + (e.id ? '#' + e.id : '') + '.' + String(e.className?.baseVal ?? e.className).trim().split(/\\s+/).slice(0, 2).join('.');
   const tick = changed ? 'changed' : 'unchanged';
+  // why(e, y): what above e changed height and pushed it, the innermost such element (none when e moved on its own)
+  const why = (e, y) => { const g = N.hs.filter(([x, y0, h]) => x.isConnected && y0 < y && !x.contains(e) && !e.contains(x) && Math.abs(x.getBoundingClientRect().height - h) > 0.5).pop(); return g ? ', pushed by ' + nm(g[0]) + ' height ' + g[2].toFixed(1) + ' -> ' + g[0].getBoundingClientRect().height.toFixed(1) + ' "' + g[0].textContent.replace(/\\s+/g, ' ').trim().slice(0, 60) + '"' : ''; };
   N.els.forEach((e, i) => { if (!e.isConnected) { out.push('remount: ' + nm(e) + ' was detached and re-created by the ' + tick + ' tick'); return; } const a = N.before[i], b = N.st(e);
     if (a.op !== b.op || a.vis !== b.vis) out.push('flash: ' + nm(e) + ' opacity/visibility ' + a.op + '/' + a.vis + ' -> ' + b.op + '/' + b.vis + ' (' + tick + ' tick)');
     if (Math.abs(a.sc - b.sc) > 1) out.push('scroll: ' + nm(e) + ' scrollTop ' + a.sc + ' -> ' + b.sc + ' (' + tick + ' tick)');
-    if ((!changed || a.txt === b.txt) && (Math.abs(a.x - b.x) > 1 || Math.abs(a.y - b.y) > 1 || Math.abs(a.w - b.w) > 1 || Math.abs(a.h - b.h) > 1)) out.push('moved: ' + nm(e) + ' box ' + [a.x, a.y, a.w, a.h].map(Math.round) + ' -> ' + [b.x, b.y, b.w, b.h].map(Math.round) + ' with unchanged data (' + tick + ' tick)'); });
+    if ((!changed || a.txt === b.txt) && (Math.abs(a.x - b.x) > 1 || Math.abs(a.y - b.y) > 1 || Math.abs(a.w - b.w) > 1 || Math.abs(a.h - b.h) > 1)) out.push('moved: ' + nm(e) + ' box ' + [a.x, a.y, a.w, a.h].map(Math.round) + ' -> ' + [b.x, b.y, b.w, b.h].map(Math.round) + ' with unchanged data (' + tick + ' tick)' + why(e, a.y)); });
   if (N.act && N.act !== document.body && document.activeElement !== N.act) out.push('focus: ' + nm(N.act) + (N.act.isConnected ? ' lost focus' : ' was re-created') + ' on the ' + tick + ' tick');
   if (Math.abs(scrollY - N.y) > 1) out.push('scroll: the page scrolled ' + N.y + ' -> ' + scrollY + ' (' + tick + ' tick)');
   if (!changed) { const gone = N.sub.filter((x) => !x.isConnected); if (gone.length) out.push('remount: ' + gone.length + ' element(s) inside the open state re-created by the unchanged tick, e.g. ' + nm(gone[0])); }
@@ -64,6 +70,8 @@ async function worker(list, base = BASE, pre = false) { const { ctx, p } = await
         await p.evaluate(() => window.__openMark());
         try { await p.locator('[data-nrm]').first().click({ timeout: 2000 }); } catch { continue; } await p.waitForTimeout(400); await p.evaluate(() => window.__settle(150, 2000)); /* what the open reads, and a face its text asks for, land before the tick */
         const o = await p.evaluate(() => window.__opened()).catch(() => null); if (!o) continue; nr++;
+        // what opened may still read (a dialog that shows Reading… first): its content lands before the ticks, never during them
+        await p.waitForFunction(() => ![...document.querySelectorAll('[role=dialog], .dlg, .mt-card, .drawer')].some((d) => d.querySelector('[aria-busy="true"], [data-waiting]')), null, { timeout: 10000 }).catch(() => {}); await p.evaluate(() => window.__settle(150, 3000));
         if (/#\/delivery/.test(await p.evaluate(() => location.hash)) && (await p.locator('.mt-wrap.zoomed .mt-card').count())) dlvZoom++;
         const x = await probe(p); states += x.n; for (const f of x.out) found.push(`${r} [${kindOf}: ${pick.label}] ${f}`); } }
     if (perr.size) { found.push(`${r} pageerror: ${[...perr].join(' | ')}`); perr.clear(); } }

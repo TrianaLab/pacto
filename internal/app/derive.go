@@ -26,6 +26,7 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/ignore"
 	"github.com/trianalab/pacto/v5/pkg/oci"
 	"github.com/trianalab/pacto/v5/pkg/publish"
+	"github.com/trianalab/pacto/v5/pkg/refusal"
 	"github.com/trianalab/pacto/v5/pkg/schemax"
 	"github.com/trianalab/pacto/v5/pkg/validation"
 )
@@ -314,7 +315,8 @@ func deriveRegistry(opts PublishOptions, bp discover.BuildPlan) (string, error) 
 	}
 	v, notes := ci.ResolveRegistry(flag, ci.Value{}, ci.Detect(opts.Getenv), images)
 	if v.Value == "" {
-		return "", fmt.Errorf("no registry to publish to%s: pass --registry", strings.Join(append([]string{""}, notes...), "; "))
+		// The words name no flag: each surface adds its own next step (the CLI's --registry, an MCP tool's registry).
+		return "", refusal.New(refusal.NoRegistry, "--registry", "no registry to publish to"+strings.Join(append([]string{""}, notes...), "; "))
 	}
 	return v.Value, nil
 }

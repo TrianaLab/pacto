@@ -20,6 +20,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	"github.com/trianalab/pacto/v5/pkg/delivery"
+	"github.com/trianalab/pacto/v5/pkg/words"
 )
 
 // stateStore is the private state in PlacementsConfigMap and the objects it records Pacto created: it reads and
@@ -88,7 +89,7 @@ func (ps stateStore) createOwned(ctx context.Context, s *managedState, o client.
 	case !apierrors.IsNotFound(err):
 		return "the " + what + " could not be read: " + err.Error()
 	case len(s.Objects) >= maxManagedObjects:
-		return fmt.Sprintf("Pacto keeps at most %d objects it created; it creates no more", maxManagedObjects)
+		return fmt.Sprintf("Pacto keeps at most %s it created; it creates no more", words.Count(maxManagedObjects, "object", "objects"))
 	}
 	labels := pactoLabels(svc, environment)
 	maps.Copy(labels, o.GetLabels())

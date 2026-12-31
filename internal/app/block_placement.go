@@ -165,7 +165,7 @@ func (s *Service) listNamed(ctx context.Context, q block.ListQuery, kind block.K
 	repo := installationRepo(registry, repository)
 	word := string(kind) + "s"
 	if repo == "" {
-		return block.ListPage{}, refusal.New(refusal.NoRegistry, "--registry", "the "+word+" are read from <registry>/"+repository+": pass --registry <host/path>")
+		return block.ListPage{}, refusal.New(refusal.NoRegistry, "--registry", "the "+word+" are read from <registry>/"+repository+": "+refusal.NameRegistry)
 	}
 	r, err := s.writeRepo(nil, repo)
 	var tags []string
@@ -178,7 +178,7 @@ func (s *Service) listNamed(ctx context.Context, q block.ListQuery, kind block.K
 	names, newest := newestDeclarations(tags)
 	start, err := strconv.Atoi(cmp.Or(q.Cursor, "0"))
 	if err != nil || start < 0 || start > len(names) {
-		return block.ListPage{}, refusal.New(refusal.ArgumentInvalid, "cursor", fmt.Sprintf("cursor %q is no position in these %d %s: pass the next a page answered", q.Cursor, len(names), word))
+		return block.ListPage{}, refusal.New(refusal.ArgumentInvalid, "cursor", fmt.Sprintf("The argument cursor %q is no position in these %d %s: pass the next a page answered", q.Cursor, len(names), word))
 	}
 	var page block.ListPage
 	for i := start; i < len(names); i++ {

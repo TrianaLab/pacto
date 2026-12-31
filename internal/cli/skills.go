@@ -15,16 +15,18 @@ import (
 // same text as one document.
 func newSkillsCommand(v *viper.Viper) *cobra.Command {
 	var transport string
+	var withFleet, withDelivery bool
 	cmd := &cobra.Command{
 		Use:   "skills",
 		Short: "Print what an agent needs to know to work with Pacto",
 		Long: "Prints the agent context: the model, the rules every answer follows, the MCP tools, prompts and resources, " +
-			"small answers, the write pattern and the refusal codes. The docs site hosts the same text as llms.txt, and an MCP " +
+			"small answers, the write pattern and the refusal codes, for the tools the pacto mcp its flags name serves: with no flag, pacto mcp " +
+			"over stdio, and one line names the flags that add the rest. The docs site hosts the text of --fleet --delivery as llms.txt, and an MCP " +
 			"server serves it for its own tools as the resource pacto://agent-context.",
-		Example: "  pacto skills\n  pacto skills --for http > AGENTS.md",
+		Example: "  pacto skills\n  pacto skills --fleet --delivery\n  pacto skills --for http --fleet > AGENTS.md",
 		Args:    cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			served, err := pactomcp.ServedOver(transport)
+			served, err := pactomcp.ServedOver(transport, withFleet, withDelivery)
 			if err != nil {
 				return err
 			}
@@ -36,6 +38,8 @@ func newSkillsCommand(v *viper.Viper) *cobra.Command {
 			return err
 		},
 	}
-	cmd.Flags().StringVar(&transport, "for", "stdio", "the server the context describes: stdio (every tool) or http (the tools a server over HTTP serves)")
+	cmd.Flags().StringVar(&transport, "for", "stdio", "the server the context describes: stdio (pacto mcp beside the agent) or http (pacto mcp --transport http)")
+	cmd.Flags().BoolVar(&withFleet, "fleet", false, "describe a server started with --fleet (the fleet reads and pacto_impact)")
+	cmd.Flags().BoolVar(&withDelivery, "delivery", false, "describe a server started with --delivery (the delivery tools)")
 	return cmd
 }

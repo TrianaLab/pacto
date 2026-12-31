@@ -81,10 +81,11 @@ func TestPromotionOrderFromManagedLinks(t *testing.T) {
 // member request (memberrequest.go) carries the placement a person signed
 // as provenance only: the member raises a plain promote from it; the hub
 // places a member request over its members (memberplacement.go), which no
-// gate reads either.
+// gate reads either. An ingest's trust (ingesttrust.go) writes the signed
+// policy's rules into the claim values a person approves; no gate reads it.
 func TestNoGateReadsLadderOrPlacement(t *testing.T) {
 	files, _ := filepath.Glob("*.go")
-	allowed := []string{"environments.go", "placement.go", "ladderrecord.go", "memberrequest.go", "memberplacement.go"}
+	allowed := []string{"environments.go", "placement.go", "ladderrecord.go", "memberrequest.go", "memberplacement.go", "ingesttrust.go"}
 	words := []string{"Placement", "LadderRung", "ManagedLabel", "delivery.pacto.trianalab.io/managed-by"}
 	scanned := 0
 	for _, f := range files {

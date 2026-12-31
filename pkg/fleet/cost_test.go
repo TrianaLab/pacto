@@ -3,6 +3,7 @@ package fleet
 import (
 	"context"
 	"math"
+	"slices"
 
 	"github.com/trianalab/pacto/v5/pkg/contract"
 	"testing"
@@ -48,11 +49,15 @@ func TestCostNeverSumsAcrossCurrencies(t *testing.T) {
 		t.Fatalf("answer %+v", res)
 	}
 	orders := res.Items[0]
-	if len(orders.Amounts) != 2 || orders.Amounts[0] != (CostAmount{"EUR", 35}) || orders.Amounts[1] != (CostAmount{"USD", 40}) {
+	if !slices.Equal(orders.Amounts, []CostAmount{{"EUR", 35}, {"USD", 40}}) {
 		t.Errorf("orders = %+v, want EUR 35 and USD 40 apart", orders)
 	}
-	if len(res.Unattributed) != 1 || res.Unattributed[0] != (CostAmount{"EUR", 7}) || len(res.Idle) != 1 || res.Idle[0].Amount != 9 {
+	if !slices.Equal(res.Unattributed, []CostAmount{{"EUR", 7}}) || len(res.Idle) != 1 || res.Idle[0].Amount != 9 {
 		t.Errorf("unattributed %+v idle %+v", res.Unattributed, res.Idle)
+	}
+	// the allocated total covers every row, never one page, one figure per currency
+	if one, _ := NewQuery(snap).Cost(CostQuery{Limit: 1}); len(one.Items) != 1 || !slices.Equal(one.Allocated, []CostAmount{{"EUR", 47}, {"USD", 40}}) {
+		t.Errorf("allocated %+v over a page of %d", one.Allocated, len(one.Items))
 	}
 }
 

@@ -79,7 +79,7 @@ func TestAcceptExecuteNeedsUpdate(t *testing.T) {
 	h.allow = func(_, verb string) (bool, error) { return verb != "update", nil }
 	p := h.plan(t, "")
 	out := h.execute(t, dashboard.AcceptExecuteInput{IntentDigest: p.Plan.IntentDigest, Mode: "draft"})
-	expect(t, out.Refusal != nil && out.Refusal.Code == "NotAllowed" && strings.Contains(out.Refusal.Message, "accepting ranges for reports needs update") &&
+	expect(t, out.Refusal != nil && out.Refusal.Code == "NotAllowed" && strings.Contains(out.Refusal.Message, "Accepting ranges for reports needs update") &&
 		len(h.written(t)) == 0, "answer %+v", out)
 	expect(t, slices.Equal(h.reviews, []string{"/billing/deployments/update/reports-api"}), "reviews %v", h.reviews)
 	// Without a known workload the Pacto resource is reviewed; a service

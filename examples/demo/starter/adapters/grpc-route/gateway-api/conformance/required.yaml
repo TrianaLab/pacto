@@ -1,0 +1,52 @@
+# The installation objects the Compositions read, as the render leg renders
+# with them: the allowed lists, which allow the conformance domain, issuer
+# and identity provider.
+apiVersion: v1
+kind: ConfigMap
+metadata: {name: pacto-operator-idp-allowed, namespace: pacto-operator-system}
+data:
+  domains: |
+    - conformance.test
+  issuers: |
+    - conformance-ca
+  identityProviders: |
+    []
+  models: |
+    []
+---
+# The shared Gateway resource a route that names a gateway service waits for
+# (spec.gateway): the gateway offering's composite of that service, in the
+# fixture's environment.
+apiVersion: catalog.pacto.trianalab.io/v1
+kind: Gateway
+metadata:
+  name: shared-a
+  namespace: fixture
+  labels: {pacto.trianalab.io/service: a, pacto.trianalab.io/environment: ""}
+spec: {}
+---
+apiVersion: catalog.pacto.trianalab.io/v1
+kind: Gateway
+metadata:
+  name: shared-max
+  namespace: fixture
+  labels: {pacto.trianalab.io/service: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa, pacto.trianalab.io/environment: ""}
+spec: {}
+---
+# The Service a part route sends to (spec.backend): the head's, labelled
+# with its claim and the name it serves, in the route's namespace.
+apiVersion: v1
+kind: Service
+metadata:
+  name: backend-a
+  namespace: fixture
+  labels: {pacto.trianalab.io/claim: a, pacto.trianalab.io/serves: a}
+spec: {ports: [{port: 1}]}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: backend-max
+  namespace: fixture
+  labels: {pacto.trianalab.io/claim: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa, pacto.trianalab.io/serves: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa}
+spec: {ports: [{port: 65535}]}

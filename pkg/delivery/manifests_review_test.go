@@ -41,7 +41,7 @@ func TestInspectChartOutputActionsAreInjections(t *testing.T) {
 	// Control flow, comments and assignments render nothing.
 	in := inspectChart(t, map[string]string{"templates/x.yaml": "{{- /* a comment */ -}}\n{{- $x := .Values.a }}\n{{- if $x }}\n" +
 		obj("v1", "ConfigMap", "c", "") + "{{- else if .Values.b }}\n{{- end }}\n{{- range .Values.l }}\n{{- end }}\n{{- with .Values.w }}\n{{- end }}\n"})
-	wantVerdict(t, "control", in, Pass, "every one of the 1 objects")
+	wantVerdict(t, "control", in, Pass, "every one of the 1 object")
 }
 
 // TestInspectScalarWhereAMappingBelongs: an action beside metadata, roleRef
@@ -54,7 +54,7 @@ func TestInspectScalarWhereAMappingBelongs(t *testing.T) {
 	wantVerdict(t, "subjects", in, Unknown, "is built by a template Pacto cannot read")
 	in = inspectFlux(t, map[string]string{"a.yaml": "apiVersion: rbac.authorization.k8s.io/v1\nkind: RoleBinding\nmetadata:\n  name: rb\n" +
 		"roleRef:\n  kind: Role\n  name: r\nsubjects:\n"})
-	wantVerdict(t, "no subjects", in, Pass, "every one of the 1 objects")
+	wantVerdict(t, "no subjects", in, Pass, "every one of the 1 object")
 }
 
 // TestInspectAliasesAndMergeKeysUnknown: an alias or a merge key hides the
@@ -111,7 +111,7 @@ func TestInspectForeignKustomizationIgnored(t *testing.T) {
 	evil.Spec.Patches = []byte(`[]`)
 	tg := ManifestTargetOf(stage, nil, []KustomizationView{evil}, nil)
 	in := InspectArtifact(FluxContentMediaType, tgz(t, map[string]string{"a.yaml": obj("v1", "ConfigMap", "c", "")}), tg, BuiltinScope)
-	wantVerdict(t, "foreign", in, Pass, "every one of the 1 objects stays in team-b")
+	wantVerdict(t, "foreign", in, Pass, "every one of the 1 object stays in team-b")
 }
 
 // TestInspectNestedKustomizationAndJsonnetUnknown: with no root

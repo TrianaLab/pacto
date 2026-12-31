@@ -14,6 +14,8 @@
       "const": "registry"
     },
     "ref": {
+      "title": "Registry",
+      "x-pacto-format": "a registry and path, such as ghcr.io/acme",
       "type": "string",
       "maxLength": 512,
       "pattern": "^[a-z0-9.-]+(:[0-9]+)?(/[a-z0-9._-]+)+$",

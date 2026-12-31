@@ -18,6 +18,7 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/ocireferrer"
 	"github.com/trianalab/pacto/v5/pkg/ocireferrer/capabilities"
 	"github.com/trianalab/pacto/v5/pkg/strictjson"
+	"github.com/trianalab/pacto/v5/pkg/words"
 )
 
 // The subject ledger: one repository per subject prefix,
@@ -126,7 +127,7 @@ func (s *Store) ledgerTags(ctx context.Context, p Prefix) ([]string, error) {
 	tags, err := ocireferrer.Tags(ctx, s.ledgers[p], ledgerTagPrefix)
 	switch {
 	case errors.Is(err, ocireferrer.ErrTagPagesExceeded):
-		return nil, fmt.Errorf("evidence oci: ledger %s holds more than %d tags, the most one listing reads: let registry retention delete old record tags: %w", p.Ledger(), maxLedgerTags, err)
+		return nil, fmt.Errorf("evidence oci: ledger %s holds more than %s, the most one listing reads: let registry retention delete old record tags: %w", p.Ledger(), words.Count(maxLedgerTags, "tag", "tags"), err)
 	case err != nil && !ocireferrer.RepositoryNotFound(err):
 		return nil, fmt.Errorf("evidence oci: ledger %s: %w", p.Ledger(), err)
 	}

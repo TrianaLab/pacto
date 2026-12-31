@@ -6,6 +6,7 @@ package evidence
 import (
 	"bytes"
 	"encoding/json"
+	"encoding/pem"
 	"errors"
 	"fmt"
 	"regexp"
@@ -18,6 +19,7 @@ import (
 
 	"github.com/trianalab/pacto/v5/pkg/k8sname"
 	"github.com/trianalab/pacto/v5/pkg/strictjson"
+	"github.com/trianalab/pacto/v5/pkg/words"
 )
 
 // SubjectRef identifies the specific entity an observation is about. For per-assertion kinds it names the
@@ -108,7 +110,7 @@ const MaxCapabilityDetailsBytes = 2048
 // a JSON object of at most MaxCapabilityDetailsBytes.
 func ValidCapabilityDetails(raw json.RawMessage) error {
 	if len(raw) > MaxCapabilityDetailsBytes {
-		return fmt.Errorf("details exceed %d bytes", MaxCapabilityDetailsBytes)
+		return fmt.Errorf("details exceed %s", words.Count(MaxCapabilityDetailsBytes, "byte", "bytes"))
 	}
 	var obj map[string]json.RawMessage
 	if err := json.Unmarshal(raw, &obj); err != nil || obj == nil {
@@ -225,6 +227,26 @@ type ProvisionedObservation struct {
 	// Objects are the native objects the resource composed, each with one
 	// condition, at most [MaxProvisionObjects].
 	Objects []ProvisionedObject `json:"objects,omitempty"`
+	// Status are the values the resource's status holds at the paths its
+	// interface declares in outputs.status, by core status path: never a
+	// path its schema marks secret, at most [MaxProvisionStatus] values of
+	// at most [MaxProvisionStatusBytes] bytes each. A use's x-pacto-fills
+	// reads them.
+	Status map[string]string `json:"status,omitempty"`
+}
+
+// Bounds on the status values of one provisioning report.
+const (
+	MaxProvisionStatus      = 16
+	MaxProvisionStatusBytes = 512
+)
+
+// ValidStatusValue reports whether v fits in a provisioning report's
+// status: printable, at most MaxProvisionStatusBytes bytes and never a URL
+// with credentials.
+func ValidStatusValue(v string) bool {
+	return len(v) <= MaxProvisionStatusBytes && !credentialURL.MatchString(v) &&
+		!strings.ContainsFunc(v, func(r rune) bool { return !unicode.IsPrint(r) })
 }
 
 // MaxProvisionComposed bounds the composed objects of one provisioning
@@ -333,16 +355,23 @@ var objectName = regexp.MustCompile(`^([a-z0-9]([a-z0-9-]*[a-z0-9])?/)?[a-z0-9](
 // its service account tokens, the id of the key its member Pacto signs with
 // and the namespace/name of the Secret holding its kubeconfig, which Pacto
 // names and never reads. Each field is at most [MaxProducedClusterBytes]
-// printable bytes, never a URL with credentials.
+// printable bytes, never a URL with credentials. IssuerCA, when the
+// offering reports it, is the PEM certificate authority the issuer serves
+// its discovery document and JWKS with, at most [MaxIssuerCABytes]: what a
+// stack's ingest verifies the issuer with.
 type ProducedCluster struct {
 	UID              string `json:"uid"`
 	OIDCIssuer       string `json:"oidcIssuer"`
 	MemberKeyID      string `json:"memberKeyID"`
 	KubeconfigSecret string `json:"kubeconfigSecret"`
+	IssuerCA         string `json:"issuerCA,omitempty"`
 }
 
 // MaxProducedClusterBytes bounds each field of a produced cluster.
 const MaxProducedClusterBytes = 253
+
+// MaxIssuerCABytes bounds a produced cluster's issuer CA bundle.
+const MaxIssuerCABytes = 16384
 
 // Validate checks every field of c is set, bounded, printable and free of
 // URL credentials, and that the kubeconfig Secret is namespace/name.
@@ -353,7 +382,7 @@ func (c ProducedCluster) Validate() error {
 		case f.v == "":
 			return fmt.Errorf("cluster.%s is empty", f.name)
 		case len(f.v) > MaxProducedClusterBytes:
-			return fmt.Errorf("cluster.%s exceeds %d bytes", f.name, MaxProducedClusterBytes)
+			return fmt.Errorf("cluster.%s exceeds %s", f.name, words.Count(MaxProducedClusterBytes, "byte", "bytes"))
 		case strings.ContainsFunc(f.v, func(r rune) bool { return !unicode.IsPrint(r) || unicode.IsSpace(r) }):
 			return fmt.Errorf("cluster.%s must be printable text with no space", f.name)
 		case credentialURL.MatchString(f.v):
@@ -362,6 +391,9 @@ func (c ProducedCluster) Validate() error {
 	}
 	if ns, name, ok := strings.Cut(c.KubeconfigSecret, "/"); !ok || !k8sname.Label(ns) || name == "" || strings.Contains(name, "/") {
 		return fmt.Errorf("cluster.kubeconfigSecret %q must be namespace/name", c.KubeconfigSecret)
+	}
+	if c.IssuerCA != "" && (len(c.IssuerCA) > MaxIssuerCABytes || !pemCertificates(c.IssuerCA)) {
+		return fmt.Errorf("cluster.issuerCA must be PEM certificates of at most %s", words.Count(MaxIssuerCABytes, "byte", "bytes"))
 	}
 	return nil
 }
@@ -376,6 +408,23 @@ const (
 	WrapReadyToManage      = "ready-to-manage"
 	WrapValuesUnobservable = "values-unobservable"
 )
+
+// pemCertificates reports whether s holds only PEM CERTIFICATE blocks, at
+// least one.
+func pemCertificates(s string) bool {
+	rest, n := []byte(s), 0
+	for {
+		var b *pem.Block
+		b, rest = pem.Decode(rest)
+		if b == nil {
+			return n > 0 && strings.TrimSpace(string(rest)) == ""
+		}
+		if b.Type != "CERTIFICATE" {
+			return false
+		}
+		n++
+	}
+}
 
 // MaxProvisionMismatches bounds the mismatch paths of one provisioning report.
 const MaxProvisionMismatches = 20
@@ -452,18 +501,21 @@ func (o Observation) UsageEnvironment() string {
 func ValidateProvisioned(p ProvisionedObservation) error {
 	switch {
 	case !k8sname.Label(p.Provider):
-		return fmt.Errorf("provider %q must be a lowercase slug of at most %d bytes", p.Provider, maxSlugBytes)
+		return fmt.Errorf("provider %q must be a lowercase slug of at most %s", p.Provider, words.Count(maxSlugBytes, "byte", "bytes"))
 	case !p.Phase.valid():
 		return fmt.Errorf("unknown phase %q", p.Phase)
 	case p.Wrap != "" && p.Wrap != WrapObserve && p.Wrap != WrapReadyToManage && p.Wrap != WrapValuesUnobservable:
 		return fmt.Errorf("unknown wrap state %q", p.Wrap)
 	case p.ConnectionSecret != "" && !validSecretName(p.ConnectionSecret):
-		return fmt.Errorf("connectionSecret %q must be a Kubernetes object name of at most %d bytes", p.ConnectionSecret, maxExternalRefBytes)
+		return fmt.Errorf("connectionSecret %q must be a Kubernetes object name of at most %s", p.ConnectionSecret, words.Count(maxExternalRefBytes, "byte", "bytes"))
 	}
 	if err := validProvisionLists(p.Mismatches, p.Composed); err != nil {
 		return err
 	}
 	if err := validProvisionedObjects(p.Objects); err != nil {
+		return err
+	}
+	if err := validProvisionStatus(p.Status); err != nil {
 		return err
 	}
 	if err := validProvisionReason(p.Reason); err != nil {
@@ -481,7 +533,7 @@ func ValidateProvisioned(p ProvisionedObservation) error {
 // objects and checks the shape of each.
 func validProvisionLists(mismatches, composed []string) error {
 	if len(mismatches) > MaxProvisionMismatches {
-		return fmt.Errorf("%d mismatches exceed the limit of %d", len(mismatches), MaxProvisionMismatches)
+		return fmt.Errorf("%s exceed the limit of %d", words.Count(len(mismatches), "mismatch", "mismatches"), MaxProvisionMismatches)
 	}
 	if len(composed) > MaxProvisionComposed {
 		return fmt.Errorf("%d composed objects exceed the limit of %d", len(composed), MaxProvisionComposed)
@@ -503,11 +555,28 @@ func validProvisionLists(mismatches, composed []string) error {
 // at most MaxProvisionObjects, each valid.
 func validProvisionedObjects(objs []ProvisionedObject) error {
 	if len(objs) > MaxProvisionObjects {
-		return fmt.Errorf("%d objects exceed the limit of %d", len(objs), MaxProvisionObjects)
+		return fmt.Errorf("%s exceed the limit of %d", words.Count(len(objs), "object", "objects"), MaxProvisionObjects)
 	}
 	for _, o := range objs {
 		if err := o.Validate(); err != nil {
 			return err
+		}
+	}
+	return nil
+}
+
+// validProvisionStatus bounds a provisioning report's status values: at
+// most MaxProvisionStatus, each at a dot path and a ValidStatusValue.
+func validProvisionStatus(status map[string]string) error {
+	if len(status) > MaxProvisionStatus {
+		return fmt.Errorf("%d status values exceed the limit of %d", len(status), MaxProvisionStatus)
+	}
+	for k, v := range status {
+		switch {
+		case !mismatchPath.MatchString(k):
+			return fmt.Errorf("status path %q must be a dot path of at most 253 bytes", k)
+		case !ValidStatusValue(v):
+			return fmt.Errorf("status %s must be printable text of at most %s with no URL credentials", k, words.Count(MaxProvisionStatusBytes, "byte", "bytes"))
 		}
 	}
 	return nil
@@ -518,7 +587,7 @@ func validProvisionedObjects(objs []ProvisionedObject) error {
 func validProvisionReason(reason string) error {
 	switch {
 	case len(reason) > MaxProvisionReasonBytes:
-		return fmt.Errorf("reason exceeds %d bytes", MaxProvisionReasonBytes)
+		return fmt.Errorf("reason exceeds %s", words.Count(MaxProvisionReasonBytes, "byte", "bytes"))
 	case strings.ContainsFunc(reason, func(r rune) bool { return !unicode.IsPrint(r) }):
 		return errors.New("reason must be printable text")
 	case credentialURL.MatchString(reason):
@@ -532,13 +601,13 @@ func validProvisionReason(reason string) error {
 func validResourceRef(externalRef, environment string) error {
 	switch {
 	case len(externalRef) > maxExternalRefBytes:
-		return fmt.Errorf("externalRef exceeds %d bytes", maxExternalRefBytes)
+		return fmt.Errorf("externalRef exceeds %s", words.Count(maxExternalRefBytes, "byte", "bytes"))
 	case strings.ContainsFunc(externalRef, func(r rune) bool { return !unicode.IsPrint(r) }):
 		return errors.New("externalRef must be printable text")
 	case credentialURL.MatchString(externalRef):
 		return errors.New("externalRef must not carry URL credentials")
 	case environment != "" && !k8sname.Label(environment):
-		return fmt.Errorf("environment %q must be a lowercase slug of at most %d bytes", environment, maxSlugBytes)
+		return fmt.Errorf("environment %q must be a lowercase slug of at most %s", environment, words.Count(maxSlugBytes, "byte", "bytes"))
 	}
 	return nil
 }
@@ -593,11 +662,11 @@ var periodDays = map[string]int{"D": 1, "W": 7, "M": 30, "Y": 365}
 func ValidateUsage(p UsageObservation) error {
 	switch {
 	case !k8sname.Label(p.Provider):
-		return fmt.Errorf("provider %q must be a lowercase slug of at most %d bytes", p.Provider, maxSlugBytes)
+		return fmt.Errorf("provider %q must be a lowercase slug of at most %s", p.Provider, words.Count(maxSlugBytes, "byte", "bytes"))
 	case len(p.Metrics) == 0 && p.Cost == nil:
 		return errors.New("a usage report carries at least one metric or a cost")
 	case len(p.Metrics) > maxUsageMetrics:
-		return fmt.Errorf("a usage report carries at most %d metrics", maxUsageMetrics)
+		return fmt.Errorf("a usage report carries at most %s", words.Count(maxUsageMetrics, "metric", "metrics"))
 	}
 	if err := validResourceRef(p.ExternalRef, p.Environment); err != nil {
 		return err
@@ -621,7 +690,7 @@ func ValidateUsage(p UsageObservation) error {
 func validateMetric(m UsageMetric) error {
 	switch {
 	case !k8sname.Label(m.Name):
-		return fmt.Errorf("metric name %q must be a lowercase slug of at most %d bytes", m.Name, maxSlugBytes)
+		return fmt.Errorf("metric name %q must be a lowercase slug of at most %s", m.Name, words.Count(maxSlugBytes, "byte", "bytes"))
 	case m.Unit != "" && !unitPattern.MatchString(m.Unit):
 		return fmt.Errorf("metric %q unit must be at most 16 printable ASCII bytes", m.Name)
 	// The negated range also refuses NaN, which fails every comparison.
@@ -738,7 +807,7 @@ func (o Observation) validate() error {
 		return fmt.Errorf("outcome %s must not carry a value payload", o.Outcome)
 	}
 	if len(o.Detail) > MaxObservationDetail {
-		return fmt.Errorf("detail exceeds %d bytes", MaxObservationDetail)
+		return fmt.Errorf("detail exceeds %s", words.Count(MaxObservationDetail, "byte", "bytes"))
 	}
 	return nil
 }
@@ -754,7 +823,7 @@ func (o Observation) checkSubjectEnvironment() error {
 	case o.Outcome == Observed:
 		return fmt.Errorf("an Observed %s observation names its environment in the payload", o.Kind)
 	case !ValidEnvironment(env):
-		return fmt.Errorf("subject environment %q must be a lowercase slug of at most %d bytes", env, maxSlugBytes)
+		return fmt.Errorf("subject environment %q must be a lowercase slug of at most %s", env, words.Count(maxSlugBytes, "byte", "bytes"))
 	}
 	return nil
 }

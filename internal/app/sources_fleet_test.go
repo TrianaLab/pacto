@@ -95,7 +95,7 @@ func TestInstalledSourcesRowsOverlapAndCost(t *testing.T) {
 		if overlapped != (p.Status == fleet.SourcePartial) || overlapped != (len(p.Limitations) == 1) || !strings.Contains(p.Evidence, repo) {
 			t.Errorf("%s: %+v", p.ID, p)
 		}
-		if overlapped && (p.Limitations[0].Code != "ApplierOverlap" || !strings.Contains(p.Limitations[0].Message, "argocd argo-prod and flux flux-all")) {
+		if overlapped && (p.Limitations[0].Code != "ApplierOverlap" || !strings.Contains(p.Limitations[0].Message, "The argocd source argo-prod and the flux source flux-all")) {
 			t.Errorf("%s: %+v", p.ID, p.Limitations)
 		}
 	}

@@ -550,7 +550,7 @@ macros:
         timeout: 90s
         check:
           get: {kind: stage, name: payments, namespace: test}
-          expect: {json: [{path: "{.status.applier.manager}/{.status.applier.state}/{.status.applier.owner}/{.status.applier.evidence}", equals: flux/Adopted/Kustomization test/payments/kustomize-controller labels}]}
+          expect: {json: [{path: "{.status.applier.manager}/{.status.applier.state}/{.status.applier.owner}/{.status.applier.evidence}", equals: flux/Adopted/Kustomization payments in namespace test/kustomize-controller labels}]}
           because: test/payments adopts its Kustomization
   core-stale-check:
     # The operator is stopped before B ships, so the Pacto status still

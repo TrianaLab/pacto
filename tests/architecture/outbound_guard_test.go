@@ -35,6 +35,7 @@ var outboundFetches = map[string]string{
 	"internal/app/evidence.go":                 "posts an envelope to the ingestion URL the person passes; 30 s client timeout, answer capped at maxSendResponse",
 	"internal/authn/authn.go":                  "OIDC discovery and token exchange, the plan's listed exception: issuer, internal URL and CA file are dashboard settings a person sets; 30 s client timeout",
 	"internal/ci/comment.go":                   "reads /api/capabilities from the --dashboard-url the person passes; body capped at 1 MiB",
+	"internal/cli/dashboard_logs.go":           "reads a pod's log from the API server of the caller's own kubeconfig (an endpoint the person sets); logTimeout 30 s, body capped at maxLogBytes",
 	"internal/ci/github.go":                    "GitHub REST API at GITHUB_API_URL, set by the runner (default api.github.com); 30 s client timeout, error body capped at 4 KiB",
 	"internal/cli/mcp_delivery_reads.go":       "in-process request served by the dashboard's delivery handler; nothing leaves the process",
 	"internal/fleetsrc/backstage.go":           "the Backstage URL a source setting names; redirects refused, 10 s timeout, body capped; dial-time guard is S-01's re-check after 515-S14",

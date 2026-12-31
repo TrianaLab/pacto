@@ -17,6 +17,7 @@ import (
 
 	"github.com/trianalab/pacto/v5/pkg/contract"
 	"github.com/trianalab/pacto/v5/pkg/k8sname"
+	"github.com/trianalab/pacto/v5/pkg/words"
 )
 
 // The bounds of a trust list, charged before anything reads it.
@@ -91,7 +92,7 @@ func (r HelmRepository) addr() (string, error) {
 	u, err := url.Parse(r.URL)
 	switch {
 	case err != nil || len(r.URL) > maxTrustField:
-		return "", fmt.Errorf("url %q is not a URL of at most %d bytes", r.URL, maxTrustField)
+		return "", fmt.Errorf("url %q is not a URL of at most %s", r.URL, words.Count(maxTrustField, "byte", "bytes"))
 	case u.Scheme != "https" || u.Hostname() == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "":
 		return "", fmt.Errorf("url %q is not an https URL with a host and no user, query or fragment", r.URL)
 	}
@@ -114,6 +115,38 @@ func (t *Trust) PrivateHelmAddrs() []string {
 	return out
 }
 
+// Budget is the installation's monthly ceiling (the chart's budget values):
+// Monthly nil is no ceiling. With a ceiling, Currency defaults to USD and
+// Mode to warn (a person confirms a plan past it; refuse holds it for
+// everyone). Only a person changes it.
+type Budget struct {
+	Monthly  *float64 `json:"monthly,omitempty" yaml:"monthly,omitempty"`
+	Currency string   `json:"currency,omitempty" yaml:"currency,omitempty"`
+	Mode     string   `json:"mode,omitempty" yaml:"mode,omitempty"`
+}
+
+// The budget modes.
+const (
+	BudgetWarn   = "warn"
+	BudgetRefuse = "refuse"
+)
+
+func (b Budget) validate() error {
+	switch {
+	case b.Monthly != nil && !(*b.Monthly >= 0): // !(>=) also refuses NaN
+		return fmt.Errorf("budget: monthly %v is not a number of at least 0", *b.Monthly)
+	case b.Currency != "" && !isCurrency(b.Currency):
+		return fmt.Errorf("budget: currency %q is not an ISO 4217 code such as USD", b.Currency)
+	case b.Mode != "" && b.Mode != BudgetWarn && b.Mode != BudgetRefuse:
+		return fmt.Errorf("budget: mode %q is not warn or refuse", b.Mode)
+	}
+	return nil
+}
+
+func isCurrency(s string) bool {
+	return len(s) == 3 && !strings.ContainsFunc(s, func(r rune) bool { return r < 'A' || r > 'Z' })
+}
+
 // ParseTrust reads a trust list (the chart's blocks values, the operator's
 // blocks.yaml, --trust-file): strict, so an unknown key is refused, and
 // bounded. An empty document is an empty list, which trusts nobody.
@@ -127,6 +160,10 @@ func ParseTrust(raw []byte) (Trust, error) {
 	if err := t.Validate(); err != nil {
 		return Trust{}, err
 	}
+	if t.Budget.Monthly != nil {
+		t.Budget.Currency = cmp.Or(t.Budget.Currency, "USD")
+		t.Budget.Mode = cmp.Or(t.Budget.Mode, BudgetWarn)
+	}
 	return t, nil
 }
 
@@ -136,10 +173,10 @@ func ParseTrust(raw []byte) (Trust, error) {
 // an OCI reference, an identity and an issuer, or a name twice.
 func (t Trust) Validate() error {
 	if len(t.Publishers) > MaxPublishers {
-		return fmt.Errorf("trust list: %d publishers, more than %d", len(t.Publishers), MaxPublishers)
+		return fmt.Errorf("trust list: %s, more than %d", words.Count(len(t.Publishers), "publisher", "publishers"), MaxPublishers)
 	}
 	if len(t.Catalogs) > MaxCatalogs {
-		return fmt.Errorf("trust list: %d catalogs, more than %d", len(t.Catalogs), MaxCatalogs)
+		return fmt.Errorf("trust list: %s, more than %d", words.Count(len(t.Catalogs), "catalog", "catalogs"), MaxCatalogs)
 	}
 	if len(t.HelmRepositories) > MaxHelmRepositories {
 		return fmt.Errorf("trust list: %d helm repositories, more than %d", len(t.HelmRepositories), MaxHelmRepositories)
@@ -148,6 +185,9 @@ func (t Trust) Validate() error {
 		if _, err := h.addr(); err != nil {
 			return fmt.Errorf("trust list: helmRepositories[%d]: %w", i, err)
 		}
+	}
+	if err := t.Budget.validate(); err != nil {
+		return fmt.Errorf("trust list: %w", err)
 	}
 	if err := t.Sources.validate(); err != nil {
 		return fmt.Errorf("trust list: %w", err)
@@ -191,7 +231,7 @@ func (p Publisher) validate() error {
 		return errors.New("names both a keyless identity and a key: give one")
 	case p.Key != "":
 		if len(p.Key) > maxTrustKey {
-			return fmt.Errorf("key is longer than %d bytes", maxTrustKey)
+			return fmt.Errorf("key is longer than %s", words.Count(maxTrustKey, "byte", "bytes"))
 		}
 		if b, _ := pem.Decode([]byte(p.Key)); b == nil || b.Type != "PUBLIC KEY" {
 			return errors.New("key is not a PEM public key")
@@ -232,7 +272,7 @@ func fields(m map[string]string) error {
 		case v == "":
 			return fmt.Errorf("%s is empty", k)
 		case len(v) > maxTrustField:
-			return fmt.Errorf("%s is longer than %d bytes", k, maxTrustField)
+			return fmt.Errorf("%s is longer than %s", k, words.Count(maxTrustField, "byte", "bytes"))
 		case strings.ContainsFunc(v, unicode.IsControl):
 			return fmt.Errorf("%s holds a control character", k)
 		}

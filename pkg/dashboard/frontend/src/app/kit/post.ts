@@ -2,11 +2,14 @@
 // Truncated text gets its full text as a title, every <select> and <input list> gets the themed popup, rows that scroll
 // sideways fade at the cut edge, every problem mark becomes a way in, and actions the page did not wire get an Agent
 // prompt. installPost runs them whenever the page's DOM changes, so a component needs to do nothing for them.
-import { mount } from 'svelte';
-import AgentPrompt from '../AgentPrompt.svelte';
+import { drillKey } from '../data/shell/keys.ts';
 import { curSel } from './selection.ts';
+import { popRoom } from './ovm.ts';
 import { withQ, pathOf } from './kit.ts';
-import { btnSpec, emptySpec, writeSpec, promptOf, WRITE_SEL, type Spec } from './prompts.ts';
+import { humanText, human } from './human.ts';
+import { rawFormIn } from './rawforms.ts';
+import { settingSaid } from '../data/refusal.ts';
+import { afterPress } from '../../lib/afterPress.ts';
 
 // Any text the CSS cuts with an ellipsis gets its full text as a title, at whatever width it renders (one rule for every list, card and table)
 let ELLIPSIS_SEL: string | null = null;
@@ -36,6 +39,7 @@ const option = (id: string, i: number, text: string, selected: boolean, disabled
 };
 
 // One themed dropdown for every <select>: the native select stays in the DOM as the value holder (its input/change events still fire),
+// an option's data-more (an adapter's catalog summary, cold test 12 M14) shows under its name in the list,
 // and a select-only combobox with a listbox popup replaces its OS popup (APG select-only combobox pattern).
 export function enhanceSelects(root: ParentNode = document) {
   for (const sel of root.querySelectorAll<HTMLSelectElement>('select:not([data-dd])')) {
@@ -48,20 +52,33 @@ export function enhanceSelects(root: ParentNode = document) {
     const cb = wrap.firstElementChild as HTMLElement, lb = wrap.lastElementChild as HTMLElement; (sel.closest('main') ?? document.body).appendChild(lb); // the popup lives on its own layer at the end of the page (fixed), not inside the card it serves; in the page's main landmark when the field is, so its options are never content outside every landmark
     const lby = sel.getAttribute('aria-labelledby');
     if (lby) { cb.setAttribute('aria-labelledby', lby); lb.setAttribute('aria-labelledby', lby); } else { cb.setAttribute('aria-label', name || 'Choose'); lb.setAttribute('aria-label', name || 'Choose'); }
-    if (sel.matches(':disabled')) cb.setAttribute('aria-disabled', 'true'); // also inside a disabled fieldset
     sel.after(wrap); sel.classList.add('dd-native'); sel.tabIndex = -1; sel.setAttribute('aria-hidden', 'true');
+    // the select is hidden now, so focusing it focuses its combobox: every caller's sel.focus() (a "pick another" button, a
+    // deep link to the field) reaches the control the person sees, and a select focused before it was drawn over hands on
+    sel.focus = (o?: FocusOptions) => cb.focus(o); if (document.activeElement === sel) cb.focus();
     let act = -1, typed = '', typedT: ReturnType<typeof setTimeout> | undefined;
     const opts = () => [...sel.options];
-    const sync = () => { cb.querySelector('.dd-v')!.textContent = sel.options[sel.selectedIndex]?.text || ''; const inv = sel.getAttribute('aria-invalid'); if (inv) cb.setAttribute('aria-invalid', inv); else cb.removeAttribute('aria-invalid'); };
-    const vd = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value')!;
-    Object.defineProperty(sel, 'value', { configurable: true, get() { return vd.get!.call(this); }, set(v) { vd.set!.call(this, v); sync(); } });
+    // cold test 12 B2: the trigger renders from the selected option, always: a value set in code, options the page replaces
+    // (a list that finishes loading), an option it selects, a field it disables or marks invalid. Nothing else keeps a label.
+    const sync = () => { cb.querySelector('.dd-v')!.textContent = sel.options[sel.selectedIndex]?.text || ''; const inv = sel.getAttribute('aria-invalid'); if (inv) cb.setAttribute('aria-invalid', inv); else cb.removeAttribute('aria-invalid'); if (sel.matches(':disabled')) cb.setAttribute('aria-disabled', 'true'); else cb.removeAttribute('aria-disabled'); };
+    for (const k of ['value', 'selectedIndex'] as const) {
+      const d = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, k)!;
+      Object.defineProperty(sel, k, { configurable: true, get() { return d.get!.call(this); }, set(v) { d.set!.call(this, v); sync(); } });
+    }
+    // an option the page selects in code (a framework's bound value) says so too
+    const od = Object.getOwnPropertyDescriptor(HTMLOptionElement.prototype, 'selected')!;
+    const watch = () => { for (const o of sel.options) if (!Object.prototype.hasOwnProperty.call(o, 'selected')) Object.defineProperty(o, 'selected', { configurable: true, get() { return od.get!.call(this); }, set(v) { od.set!.call(this, v); sync(); } }); };
+    watch();
+    sel.addEventListener('change', sync);
+    new MutationObserver(() => { watch(); sync(); }).observe(sel, { childList: true, subtree: true, characterData: true, attributes: true });
+    const fs = sel.closest('fieldset'); if (fs) new MutationObserver(sync).observe(fs, { attributes: true, attributeFilter: ['disabled'] });
     const mark = () => { [...lb.children].forEach((o, i) => o.classList.toggle('act', i === act)); const o = lb.children[act] as HTMLElement | undefined; if (o) { cb.setAttribute('aria-activedescendant', o.id); const ot = o.offsetTop, ob = ot + o.offsetHeight; if (ot < lb.scrollTop) lb.scrollTop = ot; else if (ob > lb.scrollTop + lb.clientHeight) lb.scrollTop = ob - lb.clientHeight; } }; // scroll the list only, never the page
     // the popup opens above only into the room the sticky top bar leaves, so no option sits under it
-    const place = () => { const r = cb.getBoundingClientRect(); const vh = innerHeight, vw = document.documentElement.clientWidth; const top = Math.max(0, document.querySelector('header.topbar')?.getBoundingClientRect().bottom ?? 0); const below = vh - r.bottom - 8, above = r.top - top - 8; const up = below < 200 && above > below; const mh = Math.max(120, Math.min(320, up ? above : below));
-      lb.style.maxBlockSize = mh + 'px'; lb.style.minInlineSize = r.width + 'px'; lb.style.maxInlineSize = Math.min(vw - 16, 480) + 'px'; const w = Math.min(Math.max(r.width, lb.scrollWidth), vw - 16); lb.style.left = Math.max(8, Math.min(r.left, vw - 8 - w)) + 'px';
-      if (up) { lb.style.top = ''; lb.style.bottom = vh - r.top + 4 + 'px'; } else { lb.style.bottom = ''; lb.style.top = r.bottom + 4 + 'px'; } };
+    const place = () => { const r = cb.getBoundingClientRect(); const vw = document.documentElement.clientWidth; const p = popRoom(r, lb.scrollHeight, 320);
+      lb.style.maxBlockSize = p.maxH + 'px'; lb.style.minInlineSize = r.width + 'px'; lb.style.maxInlineSize = Math.min(vw - 16, 480) + 'px'; const w = Math.min(Math.max(r.width, lb.scrollWidth), vw - 16); lb.style.left = Math.max(8, Math.min(r.left, vw - 8 - w)) + 'px';
+      lb.style.bottom = ''; lb.style.top = p.top + 'px'; };
     const close = (focus = true) => { lb.hidden = true; cb.setAttribute('aria-expanded', 'false'); cb.removeAttribute('aria-activedescendant'); if (DD_OPEN === close) DD_OPEN = null; if (focus && document.contains(cb)) cb.focus(); };
-    const open = () => { if (cb.getAttribute('aria-disabled')) return; lb.replaceChildren(...opts().map((o, i) => option(id, i, o.text, i === sel.selectedIndex, o.disabled))); lb.hidden = false; cb.setAttribute('aria-expanded', 'true'); act = Math.max(0, sel.selectedIndex); place(); mark(); DD_OPEN = close; DD_PLACE = () => { const r = cb.getBoundingClientRect(); if (r.bottom < 0 || r.top > innerHeight) close(false); else place(); }; };
+    const open = () => { if (cb.getAttribute('aria-disabled')) return; lb.replaceChildren(...opts().map((o, i) => option(id, i, o.text, i === sel.selectedIndex, o.disabled, o.dataset.more ?? ''))); lb.hidden = false; cb.setAttribute('aria-expanded', 'true'); act = Math.max(0, sel.selectedIndex); place(); mark(); DD_OPEN = close; DD_PLACE = () => { const r = cb.getBoundingClientRect(); if (r.bottom < 0 || r.top > innerHeight) close(false); else place(); }; };
     const choose = (i: number) => { const o = sel.options[i]; if (!o || o.disabled) return; close(); if (i !== sel.selectedIndex) { sel.selectedIndex = i; sync(); sel.dispatchEvent(new Event('input', { bubbles: true })); sel.dispatchEvent(new Event('change', { bubbles: true })); } };
     const typeAhead = (ch: string) => { clearTimeout(typedT); typed += ch.toLowerCase(); typedT = setTimeout(() => (typed = ''), 600); const os = opts(); const start = typed.length === 1 ? act + 1 : act; for (let j = 0; j < os.length; j++) { const i = (start + j) % os.length; if (os[i].text.toLowerCase().startsWith(typed)) { act = i; mark(); return; } } };
     const at = (e: Event) => (e.target as Element).closest('.dd-o');
@@ -69,7 +86,7 @@ export function enhanceSelects(root: ParentNode = document) {
     lb.addEventListener('mousedown', (e) => e.preventDefault()); // keep focus on the combobox
     lb.addEventListener('click', (e) => { const o = at(e); if (o) choose([...lb.children].indexOf(o)); });
     lb.addEventListener('mousemove', (e) => { const o = at(e); if (o) { act = [...lb.children].indexOf(o); mark(); } });
-    cb.addEventListener('blur', () => { if (!lb.hidden) close(false); });
+    cb.addEventListener('blur', () => afterPress(() => { if (!lb.hidden) close(false); }));
     cb.addEventListener('keydown', (e) => {
       const n = sel.options.length, isOpen = !lb.hidden; const k = e.key; let done = true;
       if (!isOpen) { if (k === 'ArrowDown' || k === 'ArrowUp' || k === 'Enter' || k === ' ') open(); else if (k === 'Home') { open(); act = 0; mark(); } else if (k === 'End') { open(); act = n - 1; mark(); } else if (k.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey) { open(); typeAhead(k); } else done = false; }
@@ -79,7 +96,7 @@ export function enhanceSelects(root: ParentNode = document) {
       else if (k.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey) typeAhead(k); else done = false;
       if (done) { e.preventDefault(); e.stopPropagation(); }
     });
-    lab?.addEventListener('click', (e) => { if (!(e.target as Element).closest('.dd')) { e.preventDefault(); cb.focus(); } });
+    lab?.addEventListener('click', (e) => { if (!(e.target as Element).closest('.dd, a[href], button, input, textarea')) { e.preventDefault(); cb.focus(); } });
     sync();
   }
   enhanceDatalists(root);
@@ -94,7 +111,7 @@ export function enhanceDatalists(root: ParentNode = document) {
     const lb = document.createElement('span'); lb.className = 'dd-lb'; lb.id = id + '-lb'; lb.setAttribute('role', 'listbox'); lb.setAttribute('aria-label', inp.getAttribute('aria-label') || inp.labels?.[0]?.textContent?.trim() || 'Suggestions'); lb.hidden = true; (inp.closest('main') ?? document.body).appendChild(lb);
     let act = -1, shown: { v: string; t: string }[] = [];
     const all = () => [...dl.options].map((o) => ({ v: o.value, t: (o.textContent || '').trim() }));
-    const place = () => { const r = inp.getBoundingClientRect(); const vw = document.documentElement.clientWidth; const below = innerHeight - r.bottom - 8; lb.style.maxBlockSize = Math.max(120, Math.min(320, below)) + 'px'; lb.style.minInlineSize = r.width + 'px'; lb.style.maxInlineSize = Math.min(vw - 16, 480) + 'px'; lb.style.left = Math.max(8, Math.min(r.left, vw - 8 - Math.max(r.width, lb.scrollWidth))) + 'px'; lb.style.top = r.bottom + 4 + 'px'; lb.style.bottom = ''; };
+    const place = () => { const r = inp.getBoundingClientRect(); const vw = document.documentElement.clientWidth; const p = popRoom(r, lb.scrollHeight, 320); lb.style.maxBlockSize = p.maxH + 'px'; lb.style.minInlineSize = r.width + 'px'; lb.style.maxInlineSize = Math.min(vw - 16, 480) + 'px'; lb.style.left = Math.max(8, Math.min(r.left, vw - 8 - Math.max(r.width, lb.scrollWidth))) + 'px'; lb.style.top = p.top + 'px'; lb.style.bottom = ''; };
     const mark = () => { [...lb.children].forEach((o, i) => o.classList.toggle('act', i === act)); const o = lb.children[act]; if (o) { inp.setAttribute('aria-activedescendant', o.id); o.scrollIntoView?.({ block: 'nearest' }); } else inp.removeAttribute('aria-activedescendant'); };
     const close = () => { lb.hidden = true; inp.setAttribute('aria-expanded', 'false'); inp.removeAttribute('aria-activedescendant'); if (DD_OPEN === close) DD_OPEN = null; };
     const open = (filter: boolean) => { const s2 = filter ? inp.value.trim().toLowerCase() : ''; shown = all().filter((o) => !s2 || `${o.v} ${o.t}`.toLowerCase().includes(s2)).slice(0, 200);
@@ -103,11 +120,13 @@ export function enhanceDatalists(root: ParentNode = document) {
     const choose = (i: number) => { const o = shown[i]; if (!o) return; close(); inp.value = o.v; inp.dispatchEvent(new Event('input', { bubbles: true })); inp.dispatchEvent(new Event('change', { bubbles: true })); };
     inp.addEventListener('focus', () => open(false)); inp.addEventListener('click', () => lb.hidden && open(false));
     inp.addEventListener('input', (e) => { if (e.isTrusted) open(true); });
-    inp.addEventListener('blur', () => close());
+    inp.addEventListener('blur', () => afterPress(() => close()));
     lb.addEventListener('mousedown', (e) => e.preventDefault()); lb.addEventListener('click', (e) => { const o = (e.target as Element).closest('.dd-o'); if (o) choose([...lb.children].indexOf(o)); });
     inp.addEventListener('keydown', (e) => { const k = e.key, n = shown.length, isOpen = !lb.hidden; let done = true;
       if (k === 'ArrowDown') { if (!isOpen) open(false); else { act = Math.min(n - 1, act + 1); mark(); } } else if (k === 'ArrowUp' && isOpen) { act = Math.max(0, act - 1); mark(); }
-      else if (k === 'Enter' && isOpen && act >= 0) choose(act); else if (k === 'Escape' && isOpen) close(); else done = false;
+      // R5-12: Enter takes the marked suggestion, else keeps what was typed and closes the list, so it never stays open over
+      // the next action (Continue); Enter then does what it does in the field
+      else if (k === 'Enter' && isOpen && act >= 0) choose(act); else if (k === 'Enter' && isOpen) { close(); done = false; } else if (k === 'Escape' && isOpen) close(); else done = false;
       if (done) { e.preventDefault(); e.stopPropagation(); } });
   }
 }
@@ -127,12 +146,17 @@ export function markProblems(root: ParentNode = document) {
   // a model's state badge draws a few pixels wide at the drawing's scale: under a finger it is no touch target (24 px), so
   // on a coarse pointer the model itself and the list beside the drawing open the cause instead (#600 M15r)
   const finger = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
-  for (const el of root.querySelectorAll<HTMLElement>(finger ? '[data-drill], .fn-gp, .pill, .g-err, .g-warn, .g-unknown' : '[data-drill], .fn-gp, .pill, .g-err, .g-warn, .g-unknown, .iso-n .bdg')) {
+  // a mark an earlier pass drew is read again even when its component redrew it out of these selectors (its glyph turned
+  // ok, its data-drill gone), so a mark that no longer opens a cause loses its role and label
+  const drawn = ', .pmark, [aria-label$="explain cause"]';
+  for (const el of root.querySelectorAll<HTMLElement>((finger ? '[data-drill], .fn-gp, .pill, .g-err, .g-warn, .g-unknown' : '[data-drill], .fn-gp, .pill, .g-err, .g-warn, .g-unknown, .iso-n .bdg') + drawn)) {
     if (el.closest('.drill-head, .howto, .keys, .legend2, #gloss-tip')) continue; if (el.closest('a, button, summary')) { el.classList.add('pmark-in'); continue; }
-    if (!el.dataset.drill && !el.classList.contains('fn-gp') && !el.classList.contains('pill') && !el.closest('[data-ent]') && !isoProblem(el)) continue;
     // a glyph with no cause to open stays a plain glyph: a mark that opens nothing is a dead control. A mark that is its own
-    // button (a drill's finding, which zooms to its cause) opens something.
-    if (!problemFor(el) && !el.hasAttribute('data-zoom')) { if (el.classList.contains('pmark')) { el.classList.remove('pmark'); el.removeAttribute('role'); el.removeAttribute('tabindex'); el.removeAttribute('aria-label'); } continue; }
+    // button (a drill's finding, which zooms to its cause) opens something. A mark drawn on an earlier pass is known by
+    // the label it wrote, never by its pmark class alone: a component that redraws its class (a card whose state turned
+    // ok) drops pmark and leaves the role and label, a dead "explain cause" button (UC-EXPLAIN-CAUSE owner)
+    const candidate = !!el.dataset.drill || el.classList.contains('fn-gp') || el.classList.contains('pill') || !!el.closest('[data-ent]') || !!isoProblem(el);
+    if (!candidate || (!problemFor(el) && !el.hasAttribute('data-zoom'))) { if (el.classList.contains('pmark') || /(^| )explain cause$/.test(el.getAttribute('aria-label') ?? '')) { el.classList.remove('pmark'); el.removeAttribute('role'); el.removeAttribute('tabindex'); el.removeAttribute('aria-label'); } continue; }
     el.removeAttribute('aria-hidden'); if (!el.hasAttribute('tabindex')) el.setAttribute('tabindex', '0'); el.setAttribute('role', 'button'); el.classList.add('pmark');
     const vis = (el.textContent || '').trim(); const why = el.dataset.reason || (el.closest<HTMLElement>('[data-ent]')?.dataset.ent || isoEnt(el) || '').split(':').slice(1).join(':');
     el.setAttribute('aria-label', `${vis} ${why ? why + ': ' : ''}explain cause`.trim());
@@ -140,7 +164,7 @@ export function markProblems(root: ParentNode = document) {
 }
 // Which drill a problem mark opens: its own data-drill, else the data layer's answer for the entity it sits on (or the
 // page's selection). Unanswered, it opens none.
-export const problems: { of: (ent: string) => string | null } = { of: (ent) => (ent.startsWith('svc:') ? 'checks:' + ent.slice(4) : null) };
+export const problems: { of: (ent: string) => string | null } = { of: (ent) => (ent.startsWith('svc:') ? drillKey(ent.slice(4)) : null) };
 // a model's drill: its problem key, else the data layer's answer for the entity it draws
 const isoProblem = (el: Element) => { const o = isoOf(el); return o ? o.pk || (o.ent ? problems.of(o.ent) : null) : null; };
 export function problemFor(el: HTMLElement) {
@@ -151,31 +175,8 @@ export function problemFor(el: HTMLElement) {
   return ek ? problems.of(ek) : null;
 }
 
-// Decorate actions that templates do not wire explicitly: same affordance, built from the button and its context. act
-// answers a data-act button's prompt from the server's plan (actSpec); unanswered, the label and context build it.
-export const decorate: { act: (id: string) => Spec | null } = { act: () => null };
-const AP_SKIP = /^(Open|Contract v|Compare|Back|Close|Cancel|See |Explain|Show|Check impact of|Save draft|Download|Get |Copy|Decline|Details|Message|keys|environments|‹|›|\+|−)/;
-// ponytail: a decorated prompt is never unmounted; it leaves with its row's DOM and its prompts entry stays (a few bytes per row).
-const apAfter = (target: Element, anchor: Node | null, s: Spec) => mount(AgentPrompt, { target, anchor: anchor ?? undefined, props: { spec: promptOf(s) } });
-// [data-ap-one]: a list whose header carries its one Ask an agent (Delivery's To decide), so its rows get none
-export function decorateAP(root: ParentNode = document) {
-  for (const b of root.querySelectorAll<HTMLElement>('[data-act], .btn.primary, .btn.target, button[data-toast], .empty, .banner')) {
-    if (!b.closest('#app') || b.dataset.apDone || b.closest('.ap, .pager, .dlg, .drawer footer, .hl-ap, .cf-wrap, [data-notfound], [data-ap-one]')) continue; b.dataset.apDone = '1';
-    if (b.matches('.empty, .banner')) {
-      const s = b.matches('.banner') ? (/no CI run/.test(b.textContent || '') ? emptySpec({ textContent: 'No repository ' + b.textContent }) : null) : emptySpec(b);
-      if (s) { const row = document.createElement('span'); row.className = 'ap-row'; b.append(row); apAfter(row, null, s); }
-      continue;
-    }
-    const label = (b.textContent || '').trim(); if (AP_SKIP.test(label) || b.parentElement!.querySelector(':scope > .ap')) continue;
-    const s = btnSpec(b, decorate); if (s) apAfter(b.parentElement!, b.nextSibling, s);
-  }
-  // rows of write actions that do not go through data-act (kernel deletes, rename, ladder edits, settings drift): one prompt per row
-  for (const w of root.querySelectorAll<HTMLElement>(WRITE_SEL)) {
-    const row = (w.closest('.mt-acts, .actions, .r, .ed-acts') || w.parentElement) as HTMLElement;
-    if (!row.closest('#app') || row.closest('.ovm-l, .dlg, .ap, .pager, .cf-wrap, .pe-chip') || row.dataset.apRow || row.querySelector(':scope > .ap')) continue; /* a row with its own prompt (a page header) gets no second one */ /* a chip's × is not a row of actions: the card's own prompt covers it */
-    row.dataset.apRow = '1'; apAfter(row, null, writeSpec(row));
-  }
-}
+// No per-row Agent prompt (flow audit C4): Ask an agent lives in the page header, a dialog or a list header only
+// (AgentPrompt.svelte), so nothing decorates the page's own buttons with one any more.
 
 // Run the post-processors whenever the page's DOM changes, plus the popups'
 // and the scrollers' page-wide handlers. Returns the uninstaller.
@@ -189,13 +190,43 @@ export function eqActions(root: ParentNode = document) {
   }
 }
 
+// The render-time humanizer (W28, RC22): the last pass over every page's text, so a code, a Go duration, a media type, a
+// prefixed identity or a UTC clock a view drew as it came reads in words whichever component drew it. A file, a command
+// or a value a person copies (pre, code, a field, the Code view, .mono, [data-raw]) stays as written, and so does a
+// catalog code (INTERFACE_ABSENT), which humanText leaves to the reason beside it only when it is UPPER_SNAKE.
+const RAW = 'pre, code, textarea, input, select, script, style, .codeview, .mono, [data-raw], [contenteditable=true]';
+const HUMAN_TRIGGER = /team:|pod-spec|nclaimed|[a-z][A-Z]|\d[hms]\b|[Aa]pplication\/|UTC|oidc:|agent:|apiserver|sha256:|run pacto |\(`?pacto |\.[a-z]+[A-Z]|=[^\s&]*&|-(?:freeze|pause)-|@|\b([A-Za-z][a-z]+) \1\b/;
+const humanizeNode = (n: Node) => {
+  const t = n.nodeValue ?? '';
+  // R16-14 (RC22): the trigger is the humanizer's own words plus every raw form of the one list (kit/rawforms.ts), so no
+  // form humanText words is left unread because a separate trigger list forgot it (the API path, the indexed field path)
+  if (t.trim().length < 3 || !(HUMAN_TRIGGER.test(t) || rawFormIn(t)) || n.parentElement?.closest(RAW)) return;
+  // a command a server's sentence names ('… and run pacto ci') is Ask an agent's, never page copy (humanText)
+  const h = humanText(t)
+    // a dotted key with a camelCase part reads as the setting it is (delivery.breakGlass.enabled: the Emergency access
+    // setting, data/refusal.ts settingSaid), else as its last part in words (spec.kubeConfig: kube config); the whole key
+    // is read, never a camelCase part of it
+    .replace(/(?<![\w/.-])[a-z][A-Za-z0-9]*(?:\.[a-z][A-Za-z0-9]*)+(?![\w-])/g, (k) => (/[A-Z]/.test(k) ? settingSaid(k) || human(k.split('.').filter((x) => x !== 'enabled').pop()!) : k));
+  if (h !== t) n.nodeValue = h;
+};
+export function humanizeText(root: Node = document.body) {
+  if (root.nodeType === Node.TEXT_NODE) return humanizeNode(root);
+  const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  for (let n = w.nextNode(); n; n = w.nextNode()) humanizeNode(n);
+}
+
 export function installPost() {
   let queued = 0;
-  const run = () => { queued = 0; markProblems(); decorateAP(); titleTruncated(); enhanceSelects(); requestAnimationFrame(() => { markScrollers(); eqActions(); }); };
+  const run = () => { queued = 0; humanizeText(); markProblems(); titleTruncated(); enhanceSelects(); requestAnimationFrame(() => { markScrollers(); eqActions(); }); };
   // a select is themed in the mutation's own microtask, so no reader (a person's click, an agent's script) ever meets the
   // native one that is about to hide; the rest waits for the next frame
   const mo = new MutationObserver(() => { enhanceSelects(); if (!queued) queued = requestAnimationFrame(run); });
-  mo.observe(document.body, { childList: true, subtree: true });
+  // a mark's cause is its data-drill or the entity it sits on: a component that redraws either in place (a card whose
+  // state turned ok drops its data-drill) moves no node, so the observer reads those attributes too
+  mo.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['data-drill', 'data-ent'] });
+  // a text a component rewrote in place reads in words too (its own write changes nothing the second time)
+  const mt = new MutationObserver((rs) => { for (const r of rs) humanizeText(r.target); });
+  mt.observe(document.body, { characterData: true, subtree: true });
   run();
   // popups whose select is gone
   const onhash = () => setTimeout(() => document.querySelectorAll('body > .dd-lb, main > .dd-lb').forEach((lb) => { if (!document.querySelector(`[aria-controls="${CSS.escape(lb.id)}"]`)) lb.remove(); }), 0);
@@ -214,5 +245,35 @@ export function installPost() {
   const onmarkkey = (e: KeyboardEvent) => { const t = e.target as HTMLElement; if ((e.key === 'Enter' || e.key === ' ') && t.classList?.contains('pmark')) { e.preventDefault(); t.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true })); } };
   addEventListener('hashchange', onhash); document.addEventListener('pointerdown', ondown, true); addEventListener('resize', onresize); document.addEventListener('scroll', onscroll, true);
   document.addEventListener('click', onmark, true); document.addEventListener('keydown', onmarkkey);
-  return () => { mo.disconnect(); removeEventListener('hashchange', onhash); document.removeEventListener('pointerdown', ondown, true); removeEventListener('resize', onresize); document.removeEventListener('scroll', onscroll, true); document.removeEventListener('click', onmark, true); document.removeEventListener('keydown', onmarkkey); };
+  return () => { mo.disconnect(); mt.disconnect(); removeEventListener('hashchange', onhash); document.removeEventListener('pointerdown', ondown, true); removeEventListener('resize', onresize); document.removeEventListener('scroll', onscroll, true); document.removeEventListener('click', onmark, true); document.removeEventListener('keydown', onmarkkey); };
+}
+// cold test 15 C6: a deep link to a field puts the person on it: the field is found once it is drawn (tries every 100 ms,
+// up to max), a fold around it opens, a select the page draws as a dropdown is reached through its combobox, and it scrolls
+// into view and takes the focus. Every deep link to a field reads this one rule. Resolves the element focused, or null.
+export function focusField(find: () => HTMLElement | null | undefined, max = 30): Promise<HTMLElement | null> {
+  return new Promise((done) => {
+    let n = 0;
+    const go = () => {
+      const el = find();
+      if (!el) { if (++n < max) setTimeout(go, 100); else done(null); return; }
+      for (let d = el.closest('details'); d; d = d.parentElement?.closest('details') ?? null) d.open = true;
+      const t = el.matches('.dd-native') ? el.nextElementSibling?.querySelector<HTMLElement>('.dd-btn') ?? el : el;
+      t.scrollIntoView?.({ block: 'center' }); t.focus();
+      done(t);
+    };
+    go();
+  });
+}
+
+// reveal (V39b, RC39): a panel that opens on a person's click (a focus panel, a details box) scrolls into view and takes
+// focus, so it never opens below the fold unseen. Use as an attachment: <section {@attach reveal}>. Its heading takes focus
+// when it has one (tabindex -1), else the panel.
+export function reveal(el: HTMLElement) {
+  const f = requestAnimationFrame(() => {
+    el.scrollIntoView?.({ block: 'nearest', behavior: 'smooth' });
+    const h = el.querySelector<HTMLElement>('h2[tabindex], h3[tabindex], [data-reveal-focus]');
+    if (!el.hasAttribute('tabindex') && !h) el.setAttribute('tabindex', '-1');
+    (h ?? el).focus({ preventScroll: true });
+  });
+  return () => cancelAnimationFrame(f);
 }

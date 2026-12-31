@@ -157,7 +157,7 @@ func TestExposureAndSignInScope(t *testing.T) {
 
 func TestRegistriesUnparsableImageSkipped(t *testing.T) {
 	ws := []Workload{{ID: "1", Namespace: "a", Images: []string{"Not A Ref!!"}}, {ID: "2", Namespace: "b", Images: []string{"ghcr.io/acme/x", "ghcr.io/acme/y"}}}
-	if e := Registries(ws, false, true); e.Evidence != "in 1 of 1 namespaces, 100% of workloads" {
+	if e := Registries(ws, false, true); e.Evidence != "in 1 of 1 namespace, 100% of workloads" {
 		t.Errorf("evidence = %q", e.Evidence)
 	}
 }
@@ -206,7 +206,7 @@ func TestCloudFromProviderID(t *testing.T) {
 		{node("openstack:///abc", nil, ""), "openstack"},
 	}
 	for _, c := range cases {
-		if e := Cloud([]Node{c.node}); e.Value != c.want || e.Completeness != Complete || e.Scope != fleet.ScopeCluster || e.Evidence != "on 1 of 1 nodes" {
+		if e := Cloud([]Node{c.node}); e.Value != c.want || e.Completeness != Complete || e.Scope != fleet.ScopeCluster || e.Evidence != "on 1 of 1 node" {
 			t.Errorf("%s: entry = %+v, want %s", c.node.ProviderID, e, c.want)
 		}
 	}
@@ -220,7 +220,7 @@ func TestCloudFromProviderID(t *testing.T) {
 
 func TestCloudMixedIsPartialMajority(t *testing.T) {
 	e := Cloud([]Node{node("kind://a", nil, ""), node("kind://b", nil, ""), node("aws:///x", nil, "")})
-	if e.Value != "kind" || e.Completeness != Partial || e.Reason == "" || !slices.Equal(e.Details, []string{"kind: 2 nodes", "AWS: 1 nodes"}) {
+	if e.Value != "kind" || e.Completeness != Partial || e.Reason == "" || !slices.Equal(e.Details, []string{"kind: 2 nodes", "AWS: 1 node"}) {
 		t.Errorf("entry = %+v", e)
 	}
 }
@@ -228,7 +228,7 @@ func TestCloudMixedIsPartialMajority(t *testing.T) {
 func TestKernelDistribution(t *testing.T) {
 	e := Kernel([]Node{node("", nil, "6.1.0-gke"), node("", nil, "6.1.5"), node("", nil, "5.15.0")})
 	if e.Value != "kernel 6.1 on 2 of 3 nodes" || e.Evidence != "BTF likely (unconfirmed)" || e.Completeness != Partial ||
-		e.Reason != "not confirmed on the node" || e.Scope != fleet.ScopeCluster || !slices.Equal(e.Details, []string{"6.1: 2 nodes", "5.15: 1 nodes"}) {
+		e.Reason != "not confirmed on the node" || e.Scope != fleet.ScopeCluster || !slices.Equal(e.Details, []string{"6.1: 2 nodes", "5.15: 1 node"}) {
 		t.Errorf("entry = %+v", e)
 	}
 	if e := Kernel(nil); e.Completeness != Unknown || e.Kind != "nodes" {
@@ -271,7 +271,7 @@ func TestBTFNeverAvailable(t *testing.T) {
 
 func TestKernelKeepsSafeCharacters(t *testing.T) {
 	e := Kernel([]Node{node("", nil, "\x1b6.\u202e1-gke\x9b")})
-	if e.Value != "kernel 6.1 on 1 of 1 nodes" {
+	if e.Value != "kernel 6.1 on 1 of 1 node" {
 		t.Errorf("value = %q", e.Value)
 	}
 }

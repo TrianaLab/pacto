@@ -44,7 +44,7 @@ func TestDependencyEntryRequiredDefault(t *testing.T) {
 // TestSetTemplate: plugins set service.template and clear removes it.
 func TestSetTemplate(t *testing.T) {
 	svc := map[string]any{}
-	if msg := setTemplate(svc, TemplateInput{Plugins: []contract.TemplatePlugin{{Name: "dockerfile"}}}); msg != "set service template with 1 plugins" || svc["template"] == nil {
+	if msg := setTemplate(svc, TemplateInput{Plugins: []contract.TemplatePlugin{{Name: "dockerfile"}}}); msg != "set service template with 1 plugin" || svc["template"] == nil {
 		t.Errorf("%s %v", msg, svc)
 	}
 	if msg := setTemplate(svc, TemplateInput{Clear: true}); msg != "removed service template" || svc["template"] != nil {

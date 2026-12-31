@@ -229,6 +229,8 @@ func TestAdmitPrincipal(t *testing.T) {
 		{"agent names the controller", as(&Principal{User: policy.ControllerUser}), ClassAgent, "NotAPerson:"},
 		{"agent with person", as(&Principal{User: "dana"}), ClassAgent, ""},
 		{"agent blank user", as(&Principal{User: "  "}), ClassAgent, "NoPrincipal:"},
+		{"agent names a placeholder", as(&Principal{User: "<ask the person>"}), ClassAgent, "NoPrincipal:"},
+		{"agent names an angle placeholder", as(&Principal{User: "<their username>"}), ClassAgent, "NoPrincipal:"},
 		{"agent self in another case", as(&Principal{User: " BOT"}), ClassAgent, "SelfPrincipal:"},
 		{"agent names a system user", as(&Principal{User: "system:kube-scheduler"}), ClassAgent, "NotAPerson:"},
 		{"agent names anonymous", as(&Principal{User: " system:anonymous"}), ClassAgent, "NotAPerson:"},
@@ -237,8 +239,8 @@ func TestAdmitPrincipal(t *testing.T) {
 		{"controller none", as(nil), ClassController, ""},
 		{"break-glass none", as(nil), ClassBreakGlass, ""},
 	} {
-		if code, why := AdmitPrincipal(c.spec, c.class, policy); string(code) != strings.TrimSuffix(c.want, ":") || (code == "") != (why == "") {
-			got := string(code) + ": " + why
+		if code, why := AdmitPrincipal(c.spec, c.class, policy); string(code) != strings.TrimSuffix(c.want, ":") || (code == "") != (why.String() == "") {
+			got := string(code) + ": " + why.String()
 			t.Errorf("%s: got %q, want %q", c.name, got, c.want)
 		}
 	}
@@ -491,7 +493,7 @@ func TestAdmitPrincipalCodesUnchanged(t *testing.T) {
 		"SelfPrincipal": as(&Principal{User: "bot"}),
 		"NotAPerson":    as(&Principal{User: "system:serviceaccount:a:b"}),
 	} {
-		if code, why := AdmitPrincipal(spec, ClassAgent, ClassPolicy{}); string(code) != want || why == "" {
+		if code, why := AdmitPrincipal(spec, ClassAgent, ClassPolicy{}); string(code) != want || why.String() == "" {
 			t.Errorf("%s: got %q %q", want, code, why)
 		}
 	}
@@ -534,5 +536,15 @@ func TestApprovalGateRefusesAuthorAndAuthorAliases(t *testing.T) {
 	}
 	if samePerson("oidc:", "corp:") {
 		t.Error("two bare prefixes name nobody")
+	}
+}
+
+// A freeze no person asked for names no actor in its reason.
+func TestByActorNamesNobodyWhenUnasked(t *testing.T) {
+	if got := byActor(OperationSpec{}); got != "" {
+		t.Errorf("byActor = %q", got)
+	}
+	if got := byActor(OperationSpec{Actor: Actor{User: "dana"}}); got != " by dana" {
+		t.Errorf("byActor = %q", got)
 	}
 }

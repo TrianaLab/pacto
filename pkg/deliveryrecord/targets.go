@@ -15,6 +15,7 @@ import (
 
 	"github.com/trianalab/pacto/v5/pkg/delivery"
 	"github.com/trianalab/pacto/v5/pkg/ocireferrer"
+	"github.com/trianalab/pacto/v5/pkg/words"
 )
 
 // PushTargetSnapshot writes a signed target snapshot bundle
@@ -48,7 +49,7 @@ func pushTargets(ctx context.Context, repo *remote.Repository, tag, artifactType
 		return ocispec.Descriptor{}, fmt.Errorf("repository %q: a %s is written only to %s", repo.Reference.Repository, what, delivery.TargetSnapshotRepository)
 	}
 	if len(bundle) > delivery.MaxTargetSnapshotBytes {
-		return ocispec.Descriptor{}, fmt.Errorf("%s is %d bytes, over the %d byte bound", what, len(bundle), delivery.MaxTargetSnapshotBytes)
+		return ocispec.Descriptor{}, fmt.Errorf("%s is %s, over the %d byte bound", what, words.Count(len(bundle), "byte", "bytes"), delivery.MaxTargetSnapshotBytes)
 	}
 	art := ocireferrer.Build(artifactType, delivery.BundleMediaType, bundle, nil, nil)
 	if err := ocireferrer.Push(ctx, repo, art); err != nil {
@@ -135,7 +136,7 @@ func fetchTargets(ctx context.Context, repo *remote.Repository, reference, artif
 		return nil, ocispec.Descriptor{}, err
 	}
 	if desc.Size > maxTargetSnapshotManifest {
-		return nil, desc, fmt.Errorf("%w: manifest of %d bytes", ErrTargetSnapshotBound, desc.Size)
+		return nil, desc, fmt.Errorf("%w: manifest of %s", ErrTargetSnapshotBound, words.Count(desc.Size, "byte", "bytes"))
 	}
 	raw, err := content.FetchAll(ctx, repo, desc)
 	if err != nil {
@@ -151,7 +152,7 @@ func fetchTargets(ctx context.Context, repo *remote.Repository, reference, artif
 	case len(m.Layers) != 1 || m.Layers[0].MediaType != delivery.BundleMediaType:
 		return nil, desc, errors.New("not one bundle layer")
 	case m.Layers[0].Size > delivery.MaxTargetSnapshotBytes:
-		return nil, desc, fmt.Errorf("%w: layer of %d bytes", ErrTargetSnapshotBound, m.Layers[0].Size)
+		return nil, desc, fmt.Errorf("%w: layer of %s", ErrTargetSnapshotBound, words.Count(m.Layers[0].Size, "byte", "bytes"))
 	}
 	bundle, err := content.FetchAll(ctx, repo, m.Layers[0])
 	return bundle, desc, err

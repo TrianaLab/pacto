@@ -25,6 +25,22 @@
       "pattern": "^[0-9]+(Mi|Gi)$",
       "maxLength": 8,
       "x-pacto-tier": "tunable"
+    },
+    "tls": {
+      "type": "object",
+      "description": "The certificate the database serves TLS with. Unset, CloudNativePG serves a certificate it issues itself.",
+      "additionalProperties": false,
+      "required": ["certificate"],
+      "x-pacto-tier": "contract",
+      "properties": {
+        "certificate": {
+          "type": "string",
+          "description": "The name of another configuration of this service that provisions a certificate the database serves TLS with.",
+          "pattern": "^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$",
+          "maxLength": 63,
+          "x-pacto-dependency": "certificate"
+        }
+      }
     }
   }
 }

@@ -8,7 +8,7 @@ service:
   name: queue
   version: 2.1.0
   offering: queue
-  summary: Durable message queues on NATS JetStream, served from the service's namespace
+  summary: Durable message queues next to the service, so messages wait until it reads them
   owner:
     team: platform
   implements:

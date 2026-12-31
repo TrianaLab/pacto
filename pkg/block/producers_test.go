@@ -124,7 +124,7 @@ func TestProducerUnreadIsNeverMissing(t *testing.T) {
 	for _, reg := range []*fakeRegistry{{err: errors.New("503 Service Unavailable")}, {err: refusal.New(refusal.ClusterUnreachable, "x", "y")}} {
 		reg.add(Block{Ref: pinned("reg.io/acme/aws")})
 		_, err := planOffering(t, reg, producers(ref))
-		if r, ok := refusal.As(err); !ok || r.Code != refusal.RegistryUnreadable || !strings.Contains(r.Message, "producer staging") {
+		if r, ok := refusal.As(err); !ok || r.Code != refusal.RegistryUnreadable || !strings.Contains(r.Message, "Producer staging") {
 			t.Fatalf("%v", err)
 		}
 	}
@@ -340,5 +340,19 @@ func TestEnvironmentOfferingNameIsItsOffering(t *testing.T) {
 	_, err := k.PlanChange(t.Context(), Change{Kind: KindEnvironmentOffering, Name: "pg", Registry: "reg.io/acme", Start: &Start{Inferred: &Ref{Repo: "reg.io/acme/contrib"}}})
 	if codeOf(err) == refusal.NameTaken {
 		t.Fatal(err)
+	}
+}
+
+// TestRequirementCostStaysNoneForScalarNone: cost: none reads as CostNone
+// on every requirement, so the sandbox rule keeps its meaning, and a priced
+// class with money in it reads as a cost.
+func TestRequirementCostStaysNoneForScalarNone(t *testing.T) {
+	reqs, err := ReadProducers([]byte("producers: {dev: r@sha256:d}\ncost: none\n"))
+	if err != nil || reqs[0].Cost != CostNone {
+		t.Fatalf("%v %+v", err, reqs)
+	}
+	reqs, err = ReadProducers([]byte("producers: {dev: r@sha256:d}\ncost: {classes: {default: {monthly: 5, currency: USD}}}\n"))
+	if err != nil || reqs[0].Cost != "" {
+		t.Fatalf("%v %+v", err, reqs)
 	}
 }

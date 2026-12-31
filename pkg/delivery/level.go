@@ -3,11 +3,13 @@ package delivery
 import (
 	"cmp"
 	"fmt"
+	"path"
 	"slices"
 	"strings"
 
 	"github.com/trianalab/pacto/v5/pkg/diff"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
+	"github.com/trianalab/pacto/v5/pkg/words"
 )
 
 // Level is how much a Stage lets Pacto do without a person.
@@ -74,11 +76,11 @@ func levelPromote(in PlanInput, p *Plan) {
 	switch CurrentLevel(in.Stage, in.Status) {
 	case LevelAdvise:
 		p.Floor = Floor{Human: true, Decision: Approve}
-		p.Question = "This Stage advises: a person approves every promote a person did not raise. Approve " + short(p.To) + "?"
+		p.Question = "This Stage advises: a person approves every promote a person did not raise. Approve " + RevisionWord(p) + "?"
 	case LevelAutoNonBreaking:
 		if c := classification(p); c != diff.NonBreaking.String() {
 			p.Floor = Floor{Human: true, Decision: Approve}
-			p.Question = "This Stage auto-promotes only non-breaking changes, and " + short(p.To) + " is " + cmp.Or(c, "not classified") + ". Approve it?"
+			p.Question = "This Stage auto-promotes only non-breaking changes, and " + RevisionWord(p) + " is " + cmp.Or(strings.ToLower(classWords(c)), "not classified") + ". Approve it?"
 		}
 	}
 }
@@ -132,7 +134,13 @@ func autonomyGate(in PlanInput, p *Plan) {
 		}
 		return
 	}
-	if v.Message = raiseRefusal(in, from, to); v.Message != "" {
+	if kind, why := raiseRefusal(in, from, to); why != "" {
+		// the blocker's kind is a key the citation carries; the message is
+		// its words alone (unified audit RC22: no raw code in a sentence)
+		v.Message = why
+		if kind != "" {
+			v.Citation["blocker"], v.Citation["next"] = kind, blockerFix[kind]
+		}
 		return
 	}
 	if v.Message = raiseReadinessRefusal(in, to, p); v.Message != "" {
@@ -167,22 +175,31 @@ func lowerRefusal(class ActorClass, from, to Level) string {
 	return ""
 }
 
-// raiseRefusal is why a raise is refused outright, or "" when it goes to a
-// person.
-func raiseRefusal(in PlanInput, from, to Level) string {
+// blockerFix is the way forward from each blocker that refuses a raise
+// outright (docs/autonomy-reference.md, Blockers): the step a person takes,
+// in words, so a refused raise never ends at its reason.
+var blockerFix = map[string]string{
+	BlockerUnlabelledApplyRef: "label the applyRef " + ApplyRefLabel + ", then ask again",
+	BlockerNoObservedDigest:   "point the GitOps source at a digest-addressed artifact, then ask again",
+	BlockerNoRecordStore:      "turn on the recorder for this Stage, then ask again",
+}
+
+// raiseRefusal is why a raise is refused outright, and the blocker kind
+// that refuses it when one does; "" when it goes to a person.
+func raiseRefusal(in PlanInput, from, to Level) (kind, why string) {
 	switch {
 	case in.Class == ClassController:
-		return "only a person can raise a level; the promoter proposes raises"
+		return "", "only a person can raise a level; the promoter proposes raises"
 	case to.rank() > from.rank()+1:
-		return "one level at a time: propose " + string(levelOrder[from.rank()+1]) + " first"
+		return "", "one level at a time: propose " + string(levelOrder[from.rank()+1]) + " first"
 	case from == LevelObserve && !conditionIs(in.Status, ConditionReady, ReasonObservingGuarded):
-		return "unlabelled-apply-ref: label the applyRef " + ApplyRefLabel + " and remove the pointer field from the manifest in git, so admission protects the pointer before Pacto owns it"
+		return BlockerUnlabelledApplyRef, "label the applyRef " + ApplyRefLabel + " and remove the pointer field from the manifest in git, so admission protects the pointer before Pacto owns it"
 	case from == LevelObserve && (in.Status.ObservedRevision == nil || !isDigest(in.Status.ObservedRevision.Digest)):
-		return "no-observed-digest: GitOps' source reports no digest yet, so Pacto does not know what runs"
+		return BlockerNoObservedDigest, "GitOps' source reports no digest yet, so Pacto does not know what runs"
 	case to.Automatic() && !conditionIs(in.Status, ConditionRecordStoreReady):
-		return "no-record-store: the recorder is not writing this Stage's records, and every grant of autonomy must be a signed record"
+		return BlockerNoRecordStore, "the recorder is not writing this Stage's records, and every grant of autonomy must be a signed record"
 	}
-	return ""
+	return "", ""
 }
 
 // earned reports whether a proposal recomputed from in.Status still proposes
@@ -200,14 +217,15 @@ func earned(in PlanInput, to Level) bool {
 	})
 }
 
-// blockerText lists a proposal's blockers for a message.
+// blockerText lists a proposal's blockers for a message, each in its words:
+// the kind is the proposal's key, never part of the sentence.
 func blockerText(prop *Proposal) string {
 	if prop == nil || len(prop.Blockers) == 0 {
 		return ""
 	}
 	parts := make([]string, 0, len(prop.Blockers))
 	for _, b := range prop.Blockers {
-		parts = append(parts, b.Kind+": "+b.Message)
+		parts = append(parts, b.Message)
 	}
 	return " (" + strings.Join(parts, "; ") + ")"
 }
@@ -319,7 +337,7 @@ func shadowEvidence(st StageStatus, n int, block func(kind, subject, msg string)
 			return ev
 		}
 	}
-	block(BlockerNeedsVerified, "", fmt.Sprintf("%d of %d versions GitOps applied were observed here; Pacto proposes advise after %d verified", len(ev), n, n))
+	block(BlockerNeedsVerified, "", fmt.Sprintf("%d of %s GitOps applied were observed here; Pacto proposes advise after %d verified", len(ev), words.Count(n, "version", "versions"), n))
 	return ev
 }
 
@@ -337,7 +355,11 @@ scan:
 			break scan
 		case explainedBy(c, cause):
 		case c.Outcome == Failed, !c.Person && (c.Type == TypeRollback || c.Type == TypeFreeze):
-			block(BlockerIncident, c.UID, "a "+c.Type+" ended "+string(c.Outcome)+": "+c.Reason)
+			why := "a " + path.Base(c.Type) + " ended " + strings.ToLower(string(c.Outcome)) // the type's word, never its full key
+			if c.Reason != "" {
+				why += ": " + c.Reason
+			}
+			block(BlockerIncident, c.UID, why)
 		case kind == "" || len(ev) == n:
 		case !counts:
 			block(BlockerNeedsVerified, c.UID, "a "+kind+" ended "+string(c.Outcome)+" and "+cmp.Or(string(c.Verification), "unverified"))
@@ -346,7 +368,7 @@ scan:
 		}
 	}
 	if len(ev) < n {
-		block(BlockerNeedsVerified, "", fmt.Sprintf("%d of %d promotes and provisions verified since the level last changed", len(ev), n))
+		block(BlockerNeedsVerified, "", fmt.Sprintf("%d of %s and provisions verified since the level last changed", len(ev), words.Count(n, "promote", "promotes")))
 	}
 	return ev, cleared
 }

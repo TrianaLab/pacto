@@ -385,6 +385,16 @@ func TestApproveRefusesNameNotADNSLabel(t *testing.T) {
 	}
 }
 
+// TestApproveRefusesANameAnotherMemberHolds (R15-forms): --name never
+// approves a member as a name the hub or another member holds (the hub's
+// list, validation.TakenRefusal), as the dashboard's field check says it.
+func TestApproveRefusesANameAnotherMemberHolds(t *testing.T) {
+	approveRefused(t, func(e *clusterEnv) {
+		o := newJoinMember("bbbb0000-0000-4000-8000-00000000000b", "us-west")
+		e.publish(t, o, o.key)
+	}, "Another cluster is called us-west already", 0, "--name", "US-West")
+}
+
 func TestApproveNoSignersConfigured(t *testing.T) {
 	approveRefused(t, func(e *clusterEnv) { e.policy.Signers = nil }, "this hub accepts no signed approvals: set delivery.identities.signers on the hub's operator", 0)
 	approveRefused(t, func(e *clusterEnv) { e.noPolicy = true }, "the hub's approver signers could not be read", 0)

@@ -52,60 +52,87 @@ func appendHiddenUnresolved(hidden []hiddenUnresolvedRef, rel Relationship) []hi
 // view hides are counted, never named. A dependency counts only when its name
 // was derived from its ref: one that declares its name resolves by that name.
 func UnresolvedRefCount(snap *FleetSnapshot, providers []ServiceKey, relTypes ...string) int {
-	return countUnresolved(snap, providerMatchOf(snap, providers), relTypes)
+	return countUnresolved(unresolvedRefsOf(snap), providerMatchOf(revisionsByService(snap), providers), relTypes)
 }
 
 // providerMatch is what an unresolved reference may name a provider by: the
 // repositories its revisions came from and its name.
 type providerMatch struct{ repos, names map[string]bool }
 
-// providerMatchOf is the providerMatch of providers in snap.
-func providerMatchOf(snap *FleetSnapshot, providers []ServiceKey) providerMatch {
-	m, want := providerMatch{repos: map[string]bool{}, names: map[string]bool{}}, map[ServiceKey]bool{}
-	for _, p := range providers {
-		_, name := ParseServiceKey(p)
-		m.names[name], want[p] = true, true
-	}
+// revisionsByService is every revision of snap by its service.
+func revisionsByService(snap *FleetSnapshot) map[ServiceKey][]*ContractRevision {
+	out := map[ServiceKey][]*ContractRevision{}
 	for _, rev := range snap.Revisions {
-		if !want[rev.ServiceKey] {
-			continue
-		}
-		for _, ref := range []string{rev.RequestedRef, rev.ResolvedRef} {
-			if r := repository(ref); r != "" {
-				m.repos[r] = true
+		out[rev.ServiceKey] = append(out[rev.ServiceKey], rev)
+	}
+	return out
+}
+
+// providerMatchOf is the providerMatch of providers, whose revisions revs
+// holds by service (revisionsByService).
+func providerMatchOf(revs map[ServiceKey][]*ContractRevision, providers []ServiceKey) providerMatch {
+	m := providerMatch{repos: map[string]bool{}, names: map[string]bool{}}
+	for _, p := range slices.Compact(slices.Sorted(slices.Values(providers))) {
+		_, name := ParseServiceKey(p)
+		m.names[name] = true
+		for _, rev := range revs[p] {
+			for _, ref := range []string{rev.RequestedRef, rev.ResolvedRef} {
+				if r := repository(ref); r != "" {
+					m.repos[r] = true
+				}
 			}
 		}
 	}
 	return m
 }
 
-// countUnresolved counts the unresolved declared references of relTypes that
+// unresolvedRef is one unresolved declared reference, visible (by its
+// service) or hidden (by its service's hash), with the repository it asks for
+// and that repository's last segment, parsed once.
+type unresolvedRef struct {
+	visible           ServiceKey
+	hidden            uint64
+	typ, toRepo, last string
+	nameFromRef       bool
+}
+
+// unresolvedRefsOf is every unresolved declared reference of snap, visible
+// then hidden, each ref parsed once: what countUnresolved matches providers
+// against.
+func unresolvedRefsOf(snap *FleetSnapshot) []unresolvedRef {
+	var out []unresolvedRef
+	add := func(u unresolvedRef, ref string) {
+		u.toRepo = repository(ref)
+		u.last = strings.TrimSuffix(path.Base(strings.TrimRight(u.toRepo, "/")), "-pacto")
+		out = append(out, u)
+	}
+	for _, r := range snap.Relationships {
+		if unresolvedDeclared(r) {
+			add(unresolvedRef{visible: r.FromService, typ: r.Type, nameFromRef: r.NameFromRef}, r.RequestedRef)
+		}
+	}
+	for _, h := range snap.hiddenUnresolvedRefs {
+		add(unresolvedRef{hidden: h.from, typ: h.Type, nameFromRef: h.NameFromRef}, h.RequestedRef)
+	}
+	return out
+}
+
+// countUnresolved counts the unresolved references refs of relTypes that
 // match m (see [UnresolvedRefCount]).
-func countUnresolved(snap *FleetSnapshot, m providerMatch, relTypes []string) int {
-	repos, names := m.repos, m.names
+func countUnresolved(refs []unresolvedRef, m providerMatch, relTypes []string) int {
 	type use struct {
 		visible     ServiceKey
 		hidden      uint64
 		typ, toRepo string
 	}
 	seen := map[use]bool{}
-	note := func(u use, ref string, nameFromRef bool) {
-		if u.typ == RelationshipDependency && !nameFromRef {
-			return
+	for _, u := range refs {
+		if u.typ == RelationshipDependency && !u.nameFromRef {
+			continue
 		}
-		u.toRepo = repository(ref)
-		last := strings.TrimSuffix(path.Base(strings.TrimRight(u.toRepo, "/")), "-pacto")
-		if slices.Contains(relTypes, u.typ) && (repos[u.toRepo] || names[last]) {
-			seen[u] = true
+		if slices.Contains(relTypes, u.typ) && (m.repos[u.toRepo] || m.names[u.last]) {
+			seen[use{u.visible, u.hidden, u.typ, u.toRepo}] = true
 		}
-	}
-	for _, r := range snap.Relationships {
-		if unresolvedDeclared(r) {
-			note(use{visible: r.FromService, typ: r.Type}, r.RequestedRef, r.NameFromRef)
-		}
-	}
-	for _, h := range snap.hiddenUnresolvedRefs {
-		note(use{hidden: h.from, typ: h.Type}, h.RequestedRef, h.NameFromRef)
 	}
 	return len(seen)
 }

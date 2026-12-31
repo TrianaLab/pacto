@@ -37,6 +37,16 @@ func TestTeamRelations(t *testing.T) {
 	if !reflect.DeepEqual(b, want) {
 		t.Errorf("team b: %+v", b)
 	}
+	// the ownerless links' dependencies, as rows: gw calls orders (team a's caller), probe calls ledger (team b's)
+	for _, c := range []struct {
+		owner   string
+		callers bool
+		want    []string
+	}{{"team:a", true, []string{"gw -> orders"}}, {"team:a", false, nil}, {"team:b", true, []string{"probe -> ledger"}}, {"team:b", false, nil}} {
+		if got := q.TeamUnownedDependencies(c.owner, c.callers); !reflect.DeepEqual(got, c.want) {
+			t.Errorf("%s callers=%v: %v, want %v", c.owner, c.callers, got, c.want)
+		}
+	}
 	if none := q.TeamRelations("team:nobody"); len(none.Callers)+len(none.Callees)+len(none.Offerings) != 0 {
 		t.Errorf("unknown team: %+v", none)
 	}

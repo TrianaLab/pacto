@@ -94,9 +94,9 @@ func TestEnvironmentTierNotTunable(t *testing.T) {
 
 func TestEnvironmentParameterOutOfRange(t *testing.T) {
 	for _, tc := range []struct{ values, path, next string }{
-		{"replicas: 9", "database.replicas", "use a value of type integer, >= 1, <= 5; pacto fleet get postgresql lists the parameters"},
+		{"replicas: 9", "database.replicas", "use a value of type integer, >= 1, <= 5; pacto block get oci://r/postgresql:16.1.0 --detail input_schema lists the parameters"},
 		{`replicas: "2"`, "database.replicas", "use a value of type integer"},
-		{"zone: north", "database.zone", "use a value in a, b; pacto fleet get postgresql"},
+		{"zone: north", "database.zone", "use a value in a, b; pacto block get oci://r/postgresql:16.1.0 --detail input_schema"},
 		{`backup: {window: "25:30"}`, "database.backup.window", "use a value of type string, matching ^[0-2][0-9]:00$"},
 	} {
 		st := envProduction(t, "database: {"+tc.values+"}\n")
@@ -109,7 +109,7 @@ func TestEnvironmentParameterOutOfRange(t *testing.T) {
 func TestEnvironmentParameterNotDeclared(t *testing.T) {
 	st := envProduction(t, "database: {replica: 2}\n")
 	if codes(st) != string(finding.CodeParameterNotDeclared) || !strings.HasSuffix(st.Errors[0].Message,
-		`database.replica is not a parameter of offering postgresql 16.1.0. Next: remove it (did you mean "replicas"?); pacto fleet get postgresql lists the parameters`) {
+		`database.replica is not a parameter of offering postgresql 16.1.0. Next: remove it (did you mean "replicas"?); pacto block get oci://r/postgresql:16.1.0 --detail input_schema lists the parameters`) {
 		t.Fatalf("got %+v", st.Errors)
 	}
 }
@@ -142,7 +142,7 @@ func TestContractTierInBaseValuesAppliesEverywhere(t *testing.T) {
 func TestBaseValuesOnOfferingGetParameterCode(t *testing.T) {
 	c, fsys := offeringConsumer(map[string]any{"class": "small", "storageGB": 5}, "{}\n", "{}\n")
 	_, refs := runOffering(t, c, fsys, pg())
-	if codes(refs) != string(finding.CodeParameterOutOfRange) || refs.Errors[0].Path != "configurations[0].values" ||
+	if codes(refs) != string(finding.CodeParameterOutOfRange) || refs.Errors[0].Path != "configurations[0].values" || refs.Errors[0].Field != "storageGB" ||
 		!strings.HasPrefix(refs.Errors[0].Message, "configuration database: storageGB is outside the parameters") {
 		t.Fatalf("got %+v", refs.Errors)
 	}
@@ -407,14 +407,18 @@ func TestEveryParameterErrorHasNext(t *testing.T) {
 
 func TestSchemaBoundAndOwnerFallbacks(t *testing.T) {
 	doc := map[string]any{"properties": map[string]any{"a": map[string]any{"const": "x", "exclusiveMinimum": 1.0, "exclusiveMaximum": 9.0, "multipleOf": 2.0, "minLength": 1.0, "maxLength": 3.0}}}
-	if got := schemaBound(doc, []string{"a"}); got != "equal to x, > 1, < 9, a multiple of 2, at least 1 characters long, at most 3 characters long" {
+	if got := schemaBound(doc, []string{"a"}); got != "equal to x, > 1, < 9, a multiple of 2, at least 1 character long, at most 3 characters long" {
 		t.Fatalf("got %q", got)
 	}
-	r := ResolvedConfigRef{Offering: &contract.Contract{Service: contract.Service{Name: "pg"}}}
+	// a count bound Pacto cannot read as a whole number keeps its value beside the noun
+	if got := schemaBound(map[string]any{"properties": map[string]any{"a": map[string]any{"minItems": "two"}}}, []string{"a"}); got != "with at least two items" {
+		t.Fatalf("got %q", got)
+	}
+	r := ResolvedConfigRef{Ref: "oci://r/pg:1.0.0", Offering: &contract.Contract{Service: contract.Service{Name: "pg"}}}
 	if got := nextStep(string(finding.CodeTierNotTunable), r, 0, doc, nil, "", nil); !strings.Contains(got, "ask the offering owner") {
 		t.Fatalf("got %q", got)
 	}
-	if got := nextStep(string(finding.CodeParameterOutOfRange), r, 0, doc, []string{"zz"}, "", nil); got != "use a value the schema allows; pacto fleet get pg lists the parameters" {
+	if got := nextStep(string(finding.CodeParameterOutOfRange), r, 0, doc, []string{"zz"}, "", nil); got != "use a value the schema allows; pacto block get oci://r/pg:1.0.0 --detail input_schema lists the parameters" {
 		t.Fatalf("got %q", got)
 	}
 }
@@ -517,5 +521,20 @@ func TestConnectionOutputsUndeclaredNoted(t *testing.T) {
 		if _, refs := runOffering(t, c, fsys, b); len(refs.Warnings) != 0 {
 			t.Errorf("%q: got %+v", file, refs.Warnings)
 		}
+	}
+}
+
+// TestOfferingWithoutFilesNeverPanics: a ref whose chain reached an
+// offering but holds no files to read its schema from (the resolution
+// failed past the offering) reads as "cannot read its schema", never a
+// panic on a nil FS.
+func TestOfferingWithoutFilesNeverPanics(t *testing.T) {
+	c, _ := offeringConsumer(baseValues(), "{}\n", "{}\n")
+	refs := ConfigRefs{"database": {Name: "database", Ref: offeringRef, Offering: pg().Contract, Err: errors.New("no schema")}}
+	if st := ConfigRefStage(c, refs, ValidationResult{}, ConfigRefOptions{}); st.Status != StageSkip {
+		t.Fatalf("got %+v", st)
+	}
+	if _, ok, why := offeringDoc(refs["database"]); ok || !strings.Contains(why, "cannot read the schema") {
+		t.Fatalf("got %v %q", ok, why)
 	}
 }

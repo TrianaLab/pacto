@@ -255,7 +255,7 @@ func TestFieldsHideClusterSourcesWhenReplacementHidden(t *testing.T) {
 			if !slices.ContainsFunc(f.Items, func(r FieldProvenance) bool { return r.Field == "workload" }) {
 				t.Errorf("a folder row was hidden: %+v", f.Items)
 			}
-			if got := f.Lines(); tc.accepted && got[len(got)-1] != "  1 fields hidden by your permissions" {
+			if got := f.Lines(); tc.accepted && got[len(got)-1] != "  1 field hidden by your permissions" {
 				t.Errorf("lines %q", got)
 			}
 			if a := handoverAnswers(t, q); strings.Contains(a, "billing/Deployment/invoices") {

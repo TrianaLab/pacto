@@ -15,7 +15,7 @@ const mk = async () => { const c = await b.newContext({ viewport: { width: 1440,
   await c.route(ENV.NOT_ORIGIN, (r) => r.abort());
   if (process.env.NAVC) await c.addInitScript((v) => localStorage.setItem('pacto-nav', v), process.env.NAVC);
   await c.addInitScript((await import('fs')).readFileSync(ENV.DET, 'utf8'));
-  const p = await c.newPage(); p.on('pageerror', (e) => errs.push(e.message)); p.on('popup', (pp) => pp.close());
+  const p = await c.newPage(); p.on('pageerror', (e) => errs.push(`${new URL(p.url()).hash || '#/'}: ${e.message.split('\n')[0]}`)); p.on('popup', (pp) => pp.close());
   const g0 = p.goto.bind(p); p.goto = async (u, o) => { for (let i = 0; ; i++) { try { return await g0(u, { timeout: 20000, ...o }); } catch (e) { if (i === 3 || !isReset(e)) throw e; await new Promise((r) => setTimeout(r, 400)); } } }; // retry a connection reset only
   return p; };
 const bad = []; const skipped = []; let clicks = 0;

@@ -146,8 +146,8 @@ so the dashboard reads a signature as pacto fleet --trusted-root does.
 
 {{/*
 The building-block trust list as YAML (blocks.publishers, blocks.catalogs)
-with the data source settings (sources.allowedHosts), empty when every list
-is: the ConfigMap <fullname>-blocks holds it and the operator reads it with
+with the data source settings (sources.allowedHosts) and the budget, empty
+when every list is: the ConfigMap <fullname>-blocks holds it and the operator reads it with
 --blocks-file.
 */}}
 {{- define "pacto-operator.blocks" -}}
@@ -157,6 +157,7 @@ is: the ConfigMap <fullname>-blocks holds it and the operator reads it with
 {{- with $b.catalogs }}{{ $_ := set $out "catalogs" . }}{{ end }}
 {{- with $b.requirePostQuantum }}{{ $_ := set $out "requirePostQuantum" . }}{{ end }}
 {{- with $b.helmRepositories }}{{ $_ := set $out "helmRepositories" . }}{{ end }}
+{{- with .Values.budget }}{{ $_ := set $out "budget" . }}{{ end }}
 {{- with (.Values.sources | default dict).allowedHosts }}{{ $_ := set $out "sources" (dict "allowedHosts" .) }}{{ end }}
 {{- with $out }}{{ toYaml . }}{{ end }}
 {{- end }}
@@ -706,6 +707,10 @@ Controller arguments derived from values
 {{- end }}
 {{- with dig "memberEvidenceTrustSecret" "" (.Values.hub | default dict) }}
 - --hub-member-evidence-trust-secret={{ . }}
+{{- end }}
+{{- with dig "evidenceURL" "" (.Values.hub | default dict) }}
+- --hub-evidence-url={{ . }}
+- --hub-evidence-trust-secret={{ required "hub.evidenceURL needs hub.evidenceTrustSecret: a produced cluster verifies the hub's reports under it" (dig "evidenceTrustSecret" "" $.Values.hub) }}
 {{- end }}
 {{- with dig "providerRepositories" list $a }}
 - --crossplane-adapter-provider-repositories={{ join "," . }}
@@ -1276,7 +1281,7 @@ nothing to the registry beyond its own records.
 
 {{/*
 The installation's lists (platform.allowed) as the --allowed-* flags the operator
-and the promoter take: all four under profile platform, an empty one allowing
+and the promoter take: all of them under profile platform, an empty one allowing
 nothing; none elsewhere, so nothing is checked against a list nobody set.
 */}}
 {{- define "pacto-operator.allowedArgs" -}}
@@ -1286,6 +1291,7 @@ nothing; none elsewhere, so nothing is checked against a list nobody set.
 - --allowed-issuers={{ join "," ($a.issuers | default list) }}
 - --allowed-identity-providers={{ $names := list }}{{ range ($a.identityProviders | default list) }}{{ $names = append $names .name }}{{ end }}{{ join "," $names }}
 - --allowed-models={{ join "," ($a.models | default list) }}
+- --allowed-storage-locations={{ join "," ($a.storageLocations | default list) }}
 {{- end }}
 {{- end }}
 
@@ -1532,7 +1538,7 @@ through so the fail here names platform.
 {{- if and $dex.enabled (ne (toString $dexRBAC.create) "false") (ne (toString $dexRBAC.createClusterScoped) "false") }}{{ fail "scope namespace renders no ClusterRole: set dex.rbac.createClusterScoped=false or dex.enabled=false" }}{{ end }}
 {{- end }}
 {{- $allowed := dig "allowed" dict (.Values.platform | default dict) }}
-{{- if and (or $allowed.domains $allowed.issuers $allowed.identityProviders $allowed.models) (not (include "pacto-operator.platform" .)) }}{{ fail "platform.allowed needs profile platform" }}{{ end }}
+{{- if and (or $allowed.domains $allowed.issuers $allowed.identityProviders $allowed.models $allowed.storageLocations) (not (include "pacto-operator.platform" .)) }}{{ fail "platform.allowed needs profile platform" }}{{ end }}
 {{- $envs := dig "environments" dict (.Values.platform | default dict) }}
 {{- if and (or $envs.providerConfigResources $envs.allowStaticCredentials $envs.unattendedTargets) (not (include "pacto-operator.platform" .)) }}{{ fail "platform.environments needs profile platform" }}{{ end }}
 {{- /* One loop refuses every platform.<product>.install the same way: under

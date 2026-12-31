@@ -24,6 +24,14 @@ func Execute(ctx context.Context, root *cobra.Command, args []string) error {
 	root.SetOut(out)
 	root.SetArgs(args)
 	err := root.ExecuteContext(ctx)
+	if r, ok := refusal.As(err); ok {
+		// the next step is the caller's own command corrected, as MCP's is
+		// the caller's own call corrected (unified audit R5-35, RC18)
+		if cmd, _, ferr := root.Find(args); ferr == nil {
+			_ = r.ForCommand(args, inlineFlag(cmd))
+			forCaller(cmd, r) // the caller's registry, block and flags on the next step (R7-33, R16-13)
+		}
+	}
 	if err != nil && out.n == 0 && wantsJSON(args) {
 		_ = json.NewEncoder(out.w).Encode(jsonExit{jsonExitOf(err)})
 	}
@@ -135,4 +143,25 @@ func printJSONExit(cmd *cobra.Command, v any, err error) error {
 		return werr
 	}
 	return err
+}
+
+// inlineTwin is the annotation of a flag that reads its value from a file,
+// naming the flag of the same command that takes that value on the command
+// line (--values and --values-json): what a corrected call sets.
+const inlineTwin = "pacto.inline-twin"
+
+// inlineFlag is, for a flag name, the flag of cmd that takes its value on
+// the command line: the flag itself, or the twin its definition names
+// (inlineTwin); "" when cmd takes no such flag (refusal.ForCommand).
+func inlineFlag(cmd *cobra.Command) func(flag string) string {
+	return func(flag string) string {
+		f := cmd.Flags().Lookup(flag)
+		if f == nil {
+			return ""
+		}
+		if twin := f.Annotations[inlineTwin]; len(twin) == 1 && cmd.Flags().Lookup(twin[0]) != nil {
+			return twin[0]
+		}
+		return flag
+	}
 }

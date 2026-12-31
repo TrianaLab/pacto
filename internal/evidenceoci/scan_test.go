@@ -18,6 +18,7 @@ import (
 
 	"github.com/trianalab/pacto/v5/internal/testutil"
 	"github.com/trianalab/pacto/v5/pkg/evidenceingest"
+	"github.com/trianalab/pacto/v5/pkg/ociindex"
 	"github.com/trianalab/pacto/v5/pkg/ocireferrer"
 )
 
@@ -130,7 +131,7 @@ func publishRecords(t *testing.T, host string, subj Subject, desc ocispec.Descri
 	t.Helper()
 	repo := openRepo(t, host, opts)
 	for i := 1; i <= n; i++ {
-		art, err := BuildArtifact(recordN(subj, i), subj, desc)
+		art, err := BuildArtifact(recordN(subj, i), subj, desc, ociindex.NoOwner)
 		if err != nil {
 			t.Fatalf("BuildArtifact: %v", err)
 		}
@@ -187,7 +188,7 @@ func pushMalformed(t *testing.T, repo *remote.Repository, subjectDesc ocispec.De
 // registry resolved for the same revision digest.
 func pushSubjectMismatch(t *testing.T, repo *remote.Repository, subj Subject, subjectDesc ocispec.Descriptor, rec evidenceingest.Record) {
 	t.Helper()
-	art, err := BuildArtifact(rec, subj, subjectDesc)
+	art, err := BuildArtifact(rec, subj, subjectDesc, ociindex.NoOwner)
 	if err != nil {
 		t.Fatalf("BuildArtifact: %v", err)
 	}
@@ -468,7 +469,7 @@ func TestScanSubject_CountsArtifactsTheRegistryCannotServe(t *testing.T) {
 
 	var arts []Artifact
 	for i := 1; i <= 3; i++ {
-		art, err := BuildArtifact(recordN(subj, i), subj, desc)
+		art, err := BuildArtifact(recordN(subj, i), subj, desc, ociindex.NoOwner)
 		if err != nil {
 			t.Fatalf("BuildArtifact: %v", err)
 		}

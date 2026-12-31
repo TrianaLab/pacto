@@ -163,6 +163,9 @@ type CostResult struct {
 	Total     int       `json:"total"`
 	Truncated bool      `json:"truncated,omitempty"`
 	Items     []CostRow `json:"items"`
+	// Allocated is the spend of every row, not one page, by currency: the
+	// one cost.total figure, never summed across currencies.
+	Allocated []CostAmount `json:"allocated"`
 	// Unattributed is spend whose service label names no service of the
 	// fleet, or none: Pacto cannot attribute it.
 	Unattributed []CostAmount `json:"unattributed,omitempty"`
@@ -225,7 +228,7 @@ func (q *Query) Cost(cq CostQuery) (*CostResult, error) {
 	}
 	start := min(max(cq.Offset, 0), len(items))
 	end := min(start+limit, len(items))
-	out := &CostResult{Meta: q.meta(), By: by, Window: window, Total: len(items), Truncated: end < len(items), Items: items[start:end],
+	out := &CostResult{Meta: q.meta(), By: by, Window: window, Total: len(items), Truncated: end < len(items), Items: items[start:end], Allocated: allocatedOf(rows),
 		Unattributed: costAmounts(unattributed), Idle: costAmounts(idle), Managed: ManagedCostUnknown, Sources: []CostSource{}, Completeness: completeness}
 	for _, id := range slices.Sorted(maps.Keys(srcs)) {
 		slices.Sort(srcs[id].Currencies)
@@ -280,6 +283,18 @@ func (q *Query) costKey(by string, r SpendRecord) (string, bool) {
 }
 
 // costAmounts is m by currency, nil for none.
+// allocatedOf is the spend of every row by currency, never summed across
+// currencies; [] when no row has any.
+func allocatedOf(rows map[string]map[string]float64) []CostAmount {
+	sum := map[string]float64{}
+	for _, m := range rows {
+		for cur, amt := range m {
+			sum[cur] += amt
+		}
+	}
+	return append([]CostAmount{}, costAmounts(sum)...)
+}
+
 func costAmounts(m map[string]float64) []CostAmount {
 	var out []CostAmount
 	for _, c := range slices.Sorted(maps.Keys(m)) {

@@ -20,6 +20,7 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/fleet"
 	"github.com/trianalab/pacto/v5/pkg/oci"
 	"github.com/trianalab/pacto/v5/pkg/publish"
+	"github.com/trianalab/pacto/v5/pkg/words"
 )
 
 // Deps is what Publish reads and writes with: the registry, the installation
@@ -120,7 +121,7 @@ func (r *run) one(ctx context.Context, key fleet.ExternalKey, rep *Report) {
 	}
 	tags, err := r.d.Registry.Tags(ctx, repo)
 	if err == nil && len(tags) > MaxInferredTags {
-		err = fmt.Errorf("the repository holds %d tags; one run reads at most %d", len(tags), MaxInferredTags)
+		err = fmt.Errorf("the repository holds %s; one run reads at most %d", words.Count(len(tags), "tag", "tags"), MaxInferredTags)
 	}
 	if err != nil {
 		fail(err)

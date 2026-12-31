@@ -315,7 +315,7 @@ steps:
       - run: [kubectl, -n, "${NS}", logs, "job/${HOOK}"]
         expect:
           contains: ["uninstall: released payments/${FREEZE} (freeze, ", concluded unrecorded]
-          matches: ['[0-9]+ operations concluded but unrecorded \(([^)]*, )?payments/${FREEZE}(, [^)]*)?\); finalizers released']
+          matches: ['[0-9]+ operations? concluded but unrecorded \(([^)]*, )?payments/${FREEZE}(, [^)]*)?\); finalizers released']
         because: the hook log names payments/${FREEZE}, says it concluded unrecorded and sums it up
       - get: {kind: operation, name: "${FREEZE}", namespace: payments}
         expect: {json: [{path: '{.metadata.finalizers}', matches: '^(\[\])?$'}]}

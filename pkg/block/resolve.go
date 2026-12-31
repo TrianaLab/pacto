@@ -50,7 +50,7 @@ type composition struct {
 func (w *composition) visit(r Ref, stack []string) (Block, bool) {
 	key := r.Repo + "@" + cmp.Or(r.Digest, r.Version)
 	if i := slices.Index(stack, key); i >= 0 {
-		w.refused = append(w.refused, *refusal.New(refusal.BlockCycle, r.String(), strings.Join(append(slices.Clone(stack[i:]), key), " requires ")))
+		w.refused = append(w.refused, *refusal.New(refusal.BlockCycle, r.String(), "The blocks require each other in a cycle: "+strings.Join(append(slices.Clone(stack[i:]), key), " requires ")))
 		return Block{}, false
 	}
 	if w.seen[key] {
@@ -147,16 +147,17 @@ func ReadProducers(data []byte) ([]Requirement, error) {
 
 // requirements is the producers b names, environments in order.
 func requirements(b producer.Binding) []Requirement {
+	cost := b.Cost.Scalar()
 	out := make([]Requirement, 0, len(b.Producers)+1)
 	for _, env := range slices.Sorted(maps.Keys(b.Producers)) {
-		out = append(out, Requirement{Kind: RequirementProducer, Name: env, Ref: b.Producers[env], Cost: b.Cost, Environments: []string{env}})
+		out = append(out, Requirement{Kind: RequirementProducer, Name: env, Ref: b.Producers[env], Cost: cost, Environments: []string{env}})
 	}
 	if o := b.Observed; o != nil {
-		out = append(out, Requirement{Kind: RequirementProducer, Name: o.Name, Observed: o.Detection, Cost: b.Cost})
+		out = append(out, Requirement{Kind: RequirementProducer, Name: o.Name, Observed: o.Detection, Cost: cost})
 	}
 	refs := b.AdapterRefs()
 	for _, at := range slices.Sorted(maps.Keys(refs)) {
-		q := Requirement{Kind: string(KindAdapter), Name: at, Ref: refs[at], Cost: b.Cost}
+		q := Requirement{Kind: string(KindAdapter), Name: at, Ref: refs[at], Cost: cost}
 		if env, ok := strings.CutPrefix(at, "adapters."); ok {
 			env, _, _ = strings.Cut(env, ".")
 			q.Environments = []string{env}

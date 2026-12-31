@@ -23,7 +23,7 @@ beforeEach(() => {
   tokenFn.mockReset();
   consumeSignInLink();
   auth.error = null; auth.loaded = true;
-  auth.data = { mode: 'shared', login: false, tokenLogin: true, signedIn: false } as typeof auth.data;
+  auth.data = { self: { agent: false, teams: [] }, mode: 'shared', login: false, tokenLogin: true, signedIn: false } as never;
   reload = vi.fn();
   // jsdom cannot navigate; capture where the screen sends the browser.
   Object.defineProperty(window, 'location', { configurable: true, value: { ...orig, pathname: '/', search: '', hash: '', reload } });
@@ -84,7 +84,7 @@ describe('the sign-in screen and its sign-in link', () => {
   });
 
   it('says a dashboard without token sign-in takes no links, and posts nothing', () => {
-    auth.data = { mode: 'shared', login: true, loginName: 'Okta', tokenLogin: false, signedIn: false } as typeof auth.data;
+    auth.data = { self: { agent: false, teams: [] }, mode: 'shared', login: true, loginName: 'Okta', tokenLogin: false, signedIn: false } as never;
     openLink(jwt(now - 60));
     show();
     expect(document.body.querySelector('[data-testid="sign-in-link-notice"]')?.textContent).toBe('This dashboard takes no sign-in links: sign in with Okta.');
@@ -106,7 +106,7 @@ describe('the sign-in screen and its sign-in link', () => {
   });
 
   it('offers both where both sign-ins are on, and the button comes back to the page asked for', () => {
-    auth.data = { mode: 'shared', login: true, tokenLogin: true, signedIn: false } as typeof auth.data;
+    auth.data = { self: { agent: false, teams: [] }, mode: 'shared', login: true, tokenLogin: true, signedIn: false } as never;
     Object.defineProperty(window, 'location', { configurable: true, value: { ...orig, pathname: '/', search: '', hash: '#/delivery', reload } });
     show();
     const a = [...document.body.querySelectorAll('a')];

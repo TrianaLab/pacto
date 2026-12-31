@@ -32,6 +32,7 @@ type fleetAuditArgs struct {
 	Object     string `json:"object"`
 	Verdict    string `json:"verdict"`
 	Env        string `json:"env"`
+	Did        string `json:"did"`
 	Since      string `json:"since"`
 	Until      string `json:"until"`
 	Match      string `json:"match"`
@@ -46,10 +47,10 @@ func fleetAuditTool() *mcpsdk.Tool {
 	}
 	return &mcpsdk.Tool{
 		Name: "pacto_fleet_audit",
-		Description: "Read the Audit log: artifacts and referrers across every connected registry, filtered and paged newest first. Read-only. " +
-			"Every answer carries asOf, completeness, each registry's state, the facets and hidden. " +
-			"An event whose action starts with outsidePlan is a change made outside a plan (attempted, applied, not recorded or delayed), with the environment and cluster it was seen on. " +
-			"Page with cursor and page_size: pass nextCursor, with the same arguments, for the next page, newest first.",
+		Description: "Read the Audit log: artifacts and referrers across every connected registry, filtered, newest first. Read-only. " +
+			"Every answer carries asOf, completeness, each registry's state, facets and hidden. " +
+			"An outsidePlan action (attempted, applied, not recorded or delayed) is a change made outside a plan, with the environment and cluster it was seen on. " +
+			"Page with page_size: pass nextCursor, with the same arguments, for the next page.",
 		Annotations: readOnly(true),
 		InputSchema: inputSchema(map[string]property{
 			"registry":   list("registry hosts"),
@@ -60,6 +61,7 @@ func fleetAuditTool() *mcpsdk.Tool {
 			"object":     list("services or blocks"),
 			"verdict":    list("signature verdicts: verified, unsigned, invalid, untrusted, unknown or dangling for referrers whose subject is gone"),
 			"env":        list("environments: the events about them, such as a Stage decision into one"),
+			"did":        {Type: "string", Description: "Comma-separated verbs, as in who approved"},
 			"since":      {Type: "string", Description: "RFC 3339 time, inclusive"},
 			"until":      {Type: "string", Description: "RFC 3339 time, exclusive"},
 			"match":      {Type: "string", Description: "A digest, or name@version, the events contain"},
@@ -125,7 +127,10 @@ func (a fleetAuditArgs) filter() (auditlog.Filter, error) {
 		return out
 	}
 	f := auditlog.Filter{Registries: split(a.Registry), Repositories: split(a.Repository), Kinds: split(a.Kind), Actions: split(a.Action),
-		Actors: split(a.Actor), Objects: split(a.Object), Verdicts: split(a.Verdict), Environments: split(a.Env), Match: a.Match, Limit: max(0, min(cmp.Or(a.PageSize, a.Limit), maxAuditTool)), Cursor: a.Cursor}
+		Actors: split(a.Actor), Objects: split(a.Object), Verdicts: split(a.Verdict), Environments: split(a.Env), Verbs: split(a.Did), Match: a.Match, Limit: max(0, min(cmp.Or(a.PageSize, a.Limit), maxAuditTool)), Cursor: a.Cursor}
+	if err := auditlog.CheckVerbs(f.Verbs); err != nil {
+		return f, err
+	}
 	for _, t := range []struct {
 		name, v string
 		to      *time.Time
@@ -135,7 +140,7 @@ func (a fleetAuditArgs) filter() (auditlog.Filter, error) {
 		}
 		at, err := time.Parse(time.RFC3339, t.v)
 		if err != nil {
-			return f, fmt.Errorf("%s is not an RFC 3339 time", t.name)
+			return f, fmt.Errorf("the argument %s is not an RFC 3339 time", t.name)
 		}
 		*t.to = at
 	}

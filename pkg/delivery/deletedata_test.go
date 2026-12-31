@@ -58,6 +58,23 @@ func TestRetireSaysWhatItKeeps(t *testing.T) {
 	}
 }
 
+// TestRetireKeepsWhatAnOlderRevisionsReportSays: a resource unchanged since
+// an older revision keeps that revision's report, which the snapshot no
+// longer holds; the plan reads it from the signed reports beside it, newest
+// first, and skips an unsigned or stale one.
+func TestRetireKeepsWhatAnOlderRevisionsReportSays(t *testing.T) {
+	in := provisionIn(consumer(c1, "", offeringRef(c3, pgSchema, true)), consumer(c2, ""))
+	in.Snapshot.Provisioning = nil
+	older := keptReport(evidence.PhaseReady, now.Add(-2*time.Minute), "Secret/gone")
+	unsigned := keptReport(evidence.PhaseReady, now, "Secret/unsigned")
+	unsigned.Verified = false
+	stale := keptReport(evidence.PhaseReady, now.Add(-48*time.Hour), "Secret/stale")
+	in.Provisioned = []fleet.RawProvisioning{older, keptReport(evidence.PhaseReady, now.Add(-time.Minute), kept...), unsigned, stale}
+	if c := planOf(in).Provision.Changes[0]; !slices.Equal(c.Kept, kept) {
+		t.Fatalf("kept = %v, want %v", c.Kept, kept)
+	}
+}
+
 // deleteDataIn is a person deleting what retiring invoices' database kept
 // in staging, with reports as the Evidence Server answers them.
 func deleteDataIn(reports ...fleet.RawProvisioning) PlanInput {

@@ -1,8 +1,10 @@
 # Set up postgresql-cloudnativepg on any cluster
 
 The cloudnativepg adapter composes a CloudNativePG Cluster named after the
-resource in the service's namespace. CloudNativePG writes the connection
-Secret `<resource>-app` with `uri`, `host`, `port`, `dbname`, `user` and
+resource in the service's namespace (a name longer than 50 characters, which
+CloudNativePG refuses, becomes its first 41 characters and 8 hex of a hash
+of the whole name). CloudNativePG writes the connection Secret
+`<cluster>-app` with `uri`, `host`, `port`, `dbname`, `user` and
 `password`. No cloud account is needed.
 
 1. Install the CloudNativePG operator:
@@ -19,7 +21,9 @@ Secret `<resource>-app` with `uri`, `host`, `port`, `dbname`, `user` and
 
 With `backupBucket`, the database archives its write-ahead log
 continuously and takes a base backup every day at 03:00 into that bucket,
-and keeps both for `backupRetentionDays`. A governed restore creates a new
+and keeps both for `backupRetentionDays`. When the database names a backup
+configuration in `backup`, the base backups follow that configuration's
+`schedule` and `retentionDays` instead. A governed restore creates a new
 Cluster beside the running one, bootstrapped by recovery from the archive
 at the point in time or from a named CloudNativePG Backup.
 

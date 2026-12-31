@@ -329,3 +329,24 @@ func TestDifferencesParity(t *testing.T) {
 		t.Fatalf("explain %s, pacto_check %s", a, b)
 	}
 }
+
+// TestCheck_WarnsOfRefsPublishRefuses (cold test 9, C25): pacto_check
+// names every local reference pacto publish refuses, by the same rule.
+func TestCheck_WarnsOfRefsPublishRefuses(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "pacto.yaml"), []byte("pactoVersion: \"2.0\"\nservice:\n  name: svc\n  version: 1.0.0\n"+
+		"dependencies:\n  - {name: ledger, ref: file://../ledger, compatibility: ^1.0.0, required: true}\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	res, err := Check(context.Background(), nil, dir, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	found := false
+	for _, w := range res.Warnings {
+		found = found || w.Path == "dependencies[ledger]" && w.Code == "LocalReference" && strings.Contains(w.Message, "oci://")
+	}
+	if !found {
+		t.Errorf("warnings = %+v", res.Warnings)
+	}
+}

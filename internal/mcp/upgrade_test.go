@@ -128,6 +128,7 @@ func TestEditMinVersionTable(t *testing.T) {
 		{"ref selector", EditInput{AddConfigurationRefs: []ConfigurationRefInput{{Ref: "../pg", Configuration: "provisioning"}}}, "2.4"},
 		{"ref values", EditInput{AddConfigurationRefs: []ConfigurationRefInput{{Ref: "../pg", Values: map[string]any{"size": "small"}}}}, "2.4"},
 		{"ref only", EditInput{AddConfigurationRefs: []ConfigurationRefInput{{Ref: "../pg"}}}, ""},
+		{"ref env", EditInput{AddConfigurationRefs: []ConfigurationRefInput{{Ref: "../pg", Env: map[string]string{"uri": "DB_URL"}}}}, "2.6"},
 		{"environment lifetime", EditInput{AddEnvironments: []EnvironmentInput{{Name: "pr", Lifetime: "temporary"}}}, "2.4"},
 		{"environment expires", EditInput{AddEnvironments: []EnvironmentInput{{Name: "pr", Expires: "2026-11-20"}}}, "2.4"},
 		{"environment owner", EditInput{AddEnvironments: []EnvironmentInput{{Name: "pr", Owner: &contract.Owner{Team: "perf"}}}}, "2.4"},
@@ -135,6 +136,8 @@ func TestEditMinVersionTable(t *testing.T) {
 		{"file-less environment", EditInput{AddEnvironments: []EnvironmentInput{{Name: "pr", NoFile: true}},
 			AddDependencies: []DependencyInput{{Name: "a", Ref: "oci://r/a"}}}, "2.6"},
 		{"external dependency", EditInput{AddDependencies: []DependencyInput{{Name: "model", External: true, Version: "v1"}}}, "2.1"},
+		{"interface port", EditInput{AddInterfaces: []InterfaceInput{{Name: "api", Type: "openapi", Port: 8080}}}, "2.5"},
+		{"interface", EditInput{AddInterfaces: []InterfaceInput{{Name: "api", Type: "openapi"}}}, ""},
 		{"ranged dependency", EditInput{AddDependencies: []DependencyInput{{Name: "a", Ref: "oci://r/a", Compatibility: "^1.0.0"}}}, ""},
 	} {
 		if got := editMinVersion(tc.input); got != tc.want {

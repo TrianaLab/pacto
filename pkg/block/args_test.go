@@ -2,6 +2,7 @@ package block
 
 import (
 	"encoding/json"
+	"strings"
 	"testing"
 
 	"github.com/trianalab/pacto/v5/pkg/refusal"
@@ -53,6 +54,28 @@ func TestChangeArgsGoldenPathOptions(t *testing.T) {
 		t.Fatalf("%v %+v", err, c.Start)
 	}
 	if _, err := (ChangeArgs{Variables: map[string]any{"replicas": 3}}).Change(); !isCode(err, refusal.ArgumentInvalid) {
+		t.Fatal(err)
+	}
+	c, err = ChangeArgs{Start: json.RawMessage(`{"golden_path":"oci://r/g:1@sha256:d"}`), Without: []string{"postgresql"}}.Change()
+	if err != nil || len(c.Start.Without) != 1 || c.Start.Without[0] != "postgresql" {
+		t.Fatalf("%v %+v", err, c.Start)
+	}
+	if _, err := (ChangeArgs{Without: []string{"postgresql"}}).Change(); !isCode(err, refusal.ArgumentInvalid) {
+		t.Fatal(err)
+	}
+}
+
+// TestStartDecodeErrorIsPlain: a start value of the wrong JSON type names
+// the field and the type it takes, never Go's struct (unified audit U20).
+func TestStartDecodeErrorIsPlain(t *testing.T) {
+	_, err := startOf(json.RawMessage(`{"scratch":"bogus"}`))
+	if err == nil || !strings.Contains(err.Error(), "start.scratch is a string, and it takes an object") || strings.Contains(err.Error(), "Go struct") {
+		t.Fatal(err)
+	}
+	if _, err = startOf(json.RawMessage(`{"adopt_live":"yes"}`)); err == nil || !strings.Contains(err.Error(), "start.adopt_live is a string, and it takes true or false") {
+		t.Fatal(err)
+	}
+	if _, err = startOf(json.RawMessage(`{"nope":1}`)); err == nil || !strings.Contains(err.Error(), "unknown field") {
 		t.Fatal(err)
 	}
 }

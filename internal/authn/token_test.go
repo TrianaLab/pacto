@@ -371,14 +371,14 @@ func TestTokenLoginReviewErrorSignsNobodyIn(t *testing.T) {
 		"a ServiceAccount whose audience review failed signs nobody in: %d %s", rec.Code, rec.Body)
 	d, _ = dashboardRoutes(Reviewed{}, errors.New("timeout"), Reviewed{}, errors.New("Unauthorized"))
 	rec = signIn(d, `{"token":"t"}`)
-	expect(t, rec.Code == http.StatusUnauthorized && strings.Contains(rec.Body.String(), "the dashboard could not review this token: timeout"),
+	expect(t, rec.Code == http.StatusUnauthorized && strings.Contains(rec.Body.String(), "The dashboard could not review this token: timeout"),
 		"a review that never answered is reported as such, never as a rejected token: %s", rec.Body)
 	d, _ = dashboardRoutes(Reviewed{}, errNotAudience, Reviewed{}, errors.New("Unauthorized"))
 	rec = signIn(d, `{"token":"t"}`)
-	expect(t, rec.Code == http.StatusUnauthorized && strings.Contains(rec.Body.String(), "the cluster did not accept this token: Unauthorized"), "both refuse: %s", rec.Body)
+	expect(t, rec.Code == http.StatusUnauthorized && strings.Contains(rec.Body.String(), "The cluster did not accept this token: Unauthorized"), "both refuse: %s", rec.Body)
 	d, _ = dashboardRoutes(Reviewed{Person: personAnn}, nil, Reviewed{}, errors.New("Unauthorized"))
 	rec = signIn(d, `{"token":"t"}`)
-	expect(t, rec.Code == http.StatusUnauthorized && strings.Contains(rec.Body.String(), "the cluster did not accept this token: Unauthorized"),
+	expect(t, rec.Code == http.StatusUnauthorized && strings.Contains(rec.Body.String(), "The cluster did not accept this token: Unauthorized"),
 		"a person only the audience review names holds no bearer: %s", rec.Body)
 }
 
@@ -388,7 +388,7 @@ func TestTokenLoginLinkReportsTheAudienceReason(t *testing.T) {
 	d, _ := dashboardRoutes(Reviewed{}, expired, Reviewed{}, errors.New("Unauthorized"))
 	rec := signIn(d, `{"token":"t","link":true}`)
 	expect(t, rec.Code == http.StatusUnauthorized &&
-		strings.Contains(rec.Body.String(), "the sign-in link was not accepted: the token is not valid for audience pacto-dashboard: token has expired"),
+		strings.Contains(rec.Body.String(), "The sign-in link was not accepted: the token is not valid for audience pacto-dashboard: token has expired"),
 		"an expired link: %s", rec.Body)
 }
 
@@ -474,7 +474,7 @@ func TestTokenRecheckLogsTheCause(t *testing.T) {
 	var log bytes.Buffer
 	r := withCookie(c)
 	_, ok := tl.session(r.WithContext(logging.WithLogger(r.Context(), logging.New(&log, false))))
-	expect(t, !ok && strings.Contains(log.String(), "the dashboard could not review this token: context deadline exceeded"), "the logged cause: %s", log.String())
+	expect(t, !ok && strings.Contains(log.String(), "The dashboard could not review this token: context deadline exceeded"), "the logged cause: %s", log.String())
 }
 
 func TestTokenSessionEndsAtTokenExpiry(t *testing.T) {
@@ -514,7 +514,7 @@ func TestTokenRefusalCodesAreCatalog(t *testing.T) {
 		err.Error() != "TokenAudienceRequired: a ServiceAccount signs in only with a token minted for the dashboard: "+tr.CLI {
 		t.Fatalf("%#v", err)
 	}
-	if why := refuseReviewed(Reviewed{Person: Person{User: "dana"}, Bearer: true}, nil, true); !strings.HasPrefix(why, string(refusal.SignInLinkNeedsDashboardToken)+": ") {
+	if why := refuseReviewed(Reviewed{Person: Person{User: "dana"}, Bearer: true}, nil, true).String(); !strings.HasPrefix(why, string(refusal.SignInLinkNeedsDashboardToken)+": ") {
 		t.Fatal(why)
 	}
 	for _, c := range []refusal.Code{tr.Code, refusal.SignInLinkNeedsDashboardToken} {

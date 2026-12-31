@@ -113,3 +113,35 @@ func TestDemoProducerPlannerRefusesUnpinnedAndUntrusted(t *testing.T) {
 		}
 	}
 }
+
+// Round 9 B6: the cloud identity sends only the identity of a published
+// producer, and the plan reads the package from its newest declaration
+// instead of asking for a package the identity section has no field for.
+func TestDemoProducerPlanKeepsItsPublishedPackage(t *testing.T) {
+	p, err := demoProducerPlanner{}.Plan(context.Background(), block.Change{Kind: block.KindProducer, Name: "provider-aws",
+		Edit: &block.Edit{Values: map[string]any{"identity": []any{map[string]any{"member": "eu-prod", "cloud": "aws", "source": "IRSA", "principal": "arn:aws:iam::999999999999:role/x"}}}}})
+	if err != nil || len(p.Refusals) > 0 || !strings.Contains(string(p.Declarations), "xpkg.upbound.io/upbound/provider-aws@") || !strings.Contains(string(p.Declarations), "999999999999") {
+		t.Fatalf("plan = %+v, %v", p, err)
+	}
+	if !strings.Contains(string(p.Declarations), "version: 1.14.0") {
+		t.Errorf("a change that names no version keeps the newest declaration's: %s", p.Declarations)
+	}
+	if got, _ := demoProducerSpec("nobody"); len(got) != 0 {
+		t.Errorf("an undeclared producer's spec = %v", got)
+	}
+}
+
+// The Upgrade dialog plans the published package as it opens, before the
+// person types anything: through the tab's kernel, that plan of every
+// demo producer is refused for nothing (it once lost the version the
+// producer schema requires).
+func TestDemoProducerUpgradeAsItOpensPlansClean(t *testing.T) {
+	k := demoBlockKernel(nil, nil)
+	for _, b := range demoProducerBlocks() {
+		spec, _ := demoProducerSpec(b.Name)
+		p, err := k.PlanChange(t.Context(), block.Change{Kind: block.KindProducer, Name: b.Name, Edit: &block.Edit{Values: map[string]any{"package": spec["package"]}}})
+		if err != nil || len(p.Refusals) > 0 {
+			t.Errorf("%s: %+v %v", b.Name, p.Refusals, err)
+		}
+	}
+}

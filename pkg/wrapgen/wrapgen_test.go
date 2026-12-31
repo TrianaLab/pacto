@@ -19,8 +19,8 @@ import (
 
 	"github.com/trianalab/pacto/v5/pkg/block"
 	"github.com/trianalab/pacto/v5/pkg/contract"
+	"github.com/trianalab/pacto/v5/pkg/finding"
 	"github.com/trianalab/pacto/v5/pkg/producer"
-	"github.com/trianalab/pacto/v5/pkg/refusal"
 	"github.com/trianalab/pacto/v5/pkg/schemax"
 	"github.com/trianalab/pacto/v5/pkg/validation"
 )
@@ -190,6 +190,18 @@ func TestWrapSummaryNamesSourceNamespace(t *testing.T) {
 	eq(t, "no Kubernetes namespace", odd.summary(), "Wrapped from a running workload, as it runs today")
 }
 
+// TestWrapNamesItsOwner: the draft's contract names the team the source
+// names as owner, and none when it names none.
+func TestWrapNamesItsOwner(t *testing.T) {
+	choices := []Choice{{Path: "deployment-web.spec.replicas", Tier: schemax.TierTunable, Minimum: ptr(1)}}
+	src := objectsSource(t)
+	d, _ := Generate(src, choices)
+	eq(t, "no owner", validBundle(t, d).Service.Owner.Team, "")
+	src.Owner = "platform"
+	d, _ = Generate(src, choices)
+	eq(t, "owner", validBundle(t, d).Service.Owner.Team, "platform")
+}
+
 // eq fails the test when got is not want.
 func eq(t *testing.T, what string, got, want any) {
 	t.Helper()
@@ -259,7 +271,8 @@ func TestWrapParamsClosedAndTiered(t *testing.T) {
 		if open := schemax.OpenPaths(s); len(open) != 0 {
 			t.Errorf("%s: open paths %v", src.Kind, open)
 		}
-		if refused := block.Check(t.Context(), block.Input{Block: block.Block{Params: s}}); len(refused) != 1 || refused[0].Code != refusal.ParameterRequired {
+		// every required parameter carries the source's value as its default, which a values check fills in
+		if refused := block.Check(t.Context(), block.Input{Block: block.Block{Params: s}}); len(refused) != 0 {
 			t.Errorf("%s: %+v", src.Kind, refused)
 		}
 		if tier, declared := schemax.TierAt(s, strings.Split(choices[0].Path, ".")); tier != schemax.TierTunable || !declared {
@@ -550,6 +563,15 @@ func TestWrapBoundsChargedFirst(t *testing.T) {
 		if len(f) != 1 || f[0].Code != codeProvisionTooLarge || d.Files != nil {
 			t.Errorf("findings = %v", codes(f))
 		}
+	}
+}
+
+// TestWrapObjectsNeedObjects: an objects source that carries no objects
+// drafts nothing and says so, never an offering that composes nothing.
+func TestWrapObjectsNeedObjects(t *testing.T) {
+	d, f := Generate(Source{Kind: KindObjects, Name: "web", Namespace: "shop"}, nil)
+	if len(f) != 1 || f[0].Code != finding.CodeParameterOutOfRange || f[0].Path != "objects" || d.Files != nil {
+		t.Errorf("findings = %v", f)
 	}
 }
 

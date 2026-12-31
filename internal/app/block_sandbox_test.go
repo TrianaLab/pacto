@@ -117,7 +117,7 @@ func TestSandboxRequestIsAProvisionOfNoRevision(t *testing.T) {
 		req  delivery.Request
 		want string
 	}{
-		{delivery.Request{Namespace: "prod", Stage: "payments-staging", Type: delivery.TypePromote, Sandbox: sb}, "a sandbox is a"},
+		{delivery.Request{Namespace: "prod", Stage: "payments-staging", Type: delivery.TypePromote, Sandbox: sb}, "A sandbox is a"},
 		{delivery.Request{Namespace: "prod", Stage: "payments-staging", Type: delivery.TypeProvision, Sandbox: sb, To: "sha256:x"}, "no consumer revision"},
 	} {
 		if _, _, err := d.Plan(context.Background(), c.req); err == nil || !strings.Contains(err.Error(), c.want) {
@@ -166,7 +166,7 @@ func TestBlockSandboxNeedsOfferingAndStage(t *testing.T) {
 // TestBlockSandboxRejectedWithoutGate: a plan refused before any gate ran
 // is Refused with its conflicts.
 func TestBlockSandboxRejectedWithoutGate(t *testing.T) {
-	if r := rejected(delivery.Plan{Conflicts: []string{"a", "b"}}); r.Code != refusal.Refused || r.Message != "a; b" {
+	if r := rejected(delivery.Plan{Conflicts: []string{"a", "b"}}); r.Code != refusal.Refused || r.Message != "A; b." {
 		t.Fatalf("%+v", r)
 	}
 }

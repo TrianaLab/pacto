@@ -33,6 +33,8 @@ const (
 
 // fakeDelivery is a cluster as one caller sees it.
 type fakeDelivery struct {
+	// planVerdicts are added to every plan's verdicts (a plan that refuses).
+	planVerdicts []delivery.Verdict
 	// readiness is what the contract of dRun declares.
 	readiness *contract.Readiness
 	// members is what Members answers; membersAsked records each ask.
@@ -229,7 +231,9 @@ func fullPlan(to string) delivery.Plan {
 
 func (f *fakeDelivery) Plan(_ context.Context, req delivery.Request) (delivery.PlanAnswer, error) {
 	f.planned = append(f.planned, req)
-	return delivery.PlanAnswer{Plan: fullPlan(req.To), Next: []string{"a person approves it"}}, f.actErr
+	p := fullPlan(req.To)
+	p.Verdicts = append(p.Verdicts, f.planVerdicts...)
+	return delivery.PlanAnswer{Plan: p, Next: []string{"a person approves it"}}, f.actErr
 }
 
 func (f *fakeDelivery) Propose(_ context.Context, req delivery.Request) (*delivery.OperationObject, delivery.PlanAnswer, error) {
@@ -425,7 +429,8 @@ func TestDeliveryNotInstalledAndRefusals(t *testing.T) {
 	f := &fakeDelivery{caller: person()}
 	base := startDelivery(t, f, a.auth(false, true), false, nil)
 	code, body := call(t, http.MethodGet, base+"/api/delivery/environments", nil)
-	if code != http.StatusNotFound || body["code"] != "DeliveryNotInstalled" {
+	// The one sentence the CLI, every delivery tool and pacto_capabilities give too (cold test 10, C27).
+	if code != http.StatusNotFound || body["code"] != "DeliveryNotInstalled" || body["message"] != refusal.DeliveryAbsentMessage {
 		t.Fatalf("not installed: %d %v", code, body)
 	}
 	// A cluster that cannot be asked is not a cluster without delivery: the
@@ -485,6 +490,14 @@ func sampleCluster(groups ...string) *fakeDelivery {
 		}}
 }
 
+// thawed is f with prod/payments not frozen: the listing tests read the
+// approvals held there, which a freeze keeps off every list (RC10: a frozen
+// step never offers Approve).
+func thawed(f *fakeDelivery) *fakeDelivery {
+	f.stages[0].Status.Frozen, f.stages[0].Status.FrozenReason = false, ""
+	return f
+}
+
 // TestEnvironmentsHeldOperation: with exactly one held change the row names
 // it, so the waiting badge opens that change.
 func TestEnvironmentsHeldOperation(t *testing.T) {
@@ -506,11 +519,12 @@ func names(items any) string {
 }
 
 func TestInbox(t *testing.T) {
-	f := sampleCluster("acme:team-checkout")
+	f := thawed(sampleCluster("acme:team-checkout"))
 	f.stages = append(f.stages, stage("other", "unpaused", "orphan", delivery.StageStatus{}))
 	base := startDelivery(t, f, (&authed{state: AuthState{SignedIn: true}}).auth(false, true), true, nil)
 	_, inbox := call(t, http.MethodGet, base+"/api/delivery/inbox", nil)
 	expect(t, inbox["completeness"] == "complete", "inbox %v", inbox)
+	expect(t, len(inbox["asked"].([]any)) == 0, "I asked for nothing: %v", inbox["asked"])
 	expect(t, names(inbox["held"]) == "for-checkout:approve,anyone:accept-unknown",
 		"held: only what names my team (or nobody), as accept-unknown once it shipped: %v", inbox["held"])
 	first := inbox["held"].([]any)[0].(map[string]any)
@@ -528,14 +542,19 @@ func TestInbox(t *testing.T) {
 	expect(t, len(errored) == 1 && errored[0].(map[string]any)["name"] == "broke-too",
 		"errored: only on my (or unowned) Stages that are still frozen: %v", errored)
 	f.caller = person("acme:team-payments")
+	f.stages[0].Status.Frozen = true
 	_, inbox = call(t, http.MethodGet, base+"/api/delivery/inbox", nil)
 	fr = inbox["frozen"].([]any)
 	expect(t, len(fr) == 2 && fr[0].(map[string]any)["service"] == "payments", "the frozen Stage of my service: %v", fr)
+	f.stages[0].Status.Frozen = false
 	// My own held change waits on someone else, and an agent decides nothing.
 	f.caller = person("acme:team-checkout")
 	f.ops[0].Spec.Actor.User = f.caller.User
 	_, inbox = call(t, http.MethodGet, base+"/api/delivery/inbox", nil)
 	expect(t, names(inbox["held"]) == "anyone:accept-unknown", "my own change is not mine to decide: %v", inbox["held"])
+	expect(t, names(inbox["asked"]) == "for-checkout:approve", "it is what I wait for: %v", inbox["asked"])
+	_, inbox = call(t, http.MethodGet, base+"/api/delivery/inbox?q=nothing-matches", nil)
+	expect(t, len(inbox["asked"].([]any)) == 0, "the search narrows it: %v", inbox["asked"])
 	f.caller = delivery.Caller{Identity: delivery.Identity{User: "bot", Groups: []string{"acme:team-checkout", "pacto:agents"}}, Class: delivery.ClassAgent}
 	_, inbox = call(t, http.MethodGet, base+"/api/delivery/inbox", nil)
 	expect(t, len(inbox["held"].([]any)) == 0, "an agent is asked nothing: %v", inbox["held"])
@@ -637,7 +656,7 @@ func TestPublishedSourceRevision(t *testing.T) {
 func TestPublishedServiceFilter(t *testing.T) {
 	f := sampleCluster("acme:team-payments")
 	base := startDelivery(t, f, (&authed{state: AuthState{SignedIn: true}}).auth(false, true), true, nil)
-	want := "map[firstUnsigned:[] running:1 services:1 signed:2 unknown:0 unknownServices:0 unsigned:0 unsignedServices:0 versions:2]"
+	want := "map[firstUnsigned:[] running:1 services:1 signed:2 tone:ok unknown:0 unknownServices:0 unsigned:0 unsignedServices:0 versions:2]"
 	_, pub := call(t, http.MethodGet, base+"/api/delivery/published?service=payments", nil)
 	expect(t, fmt.Sprint(pub["counts"]) == want && len(pub["services"].([]any)) == 1, "only payments: %v", pub)
 	_, pub = call(t, http.MethodGet, base+"/api/delivery/published?service=payments&signed=no", nil)
@@ -649,7 +668,7 @@ func TestPublishedServiceFilter(t *testing.T) {
 
 // service and domain narrow the Inbox tallies; environment and except still do not.
 func TestInboxServiceFilter(t *testing.T) {
-	f := sampleCluster("acme:team-checkout")
+	f := thawed(sampleCluster("acme:team-checkout"))
 	f.ops = append(f.ops, operation("hidden", "unseen", "nowhere", held()))
 	base := startDelivery(t, f, (&authed{state: AuthState{SignedIn: true}}).auth(false, true), true, nil)
 	want := "[map[environment:other errored:1 frozen:1 held:0 upstream:[]]]"
@@ -923,7 +942,7 @@ func TestPlanProposeCancel(t *testing.T) {
 	}
 	f.actErr = Refuse(http.StatusForbidden, refusal.ClusterRefused, "the pointer already moved")
 	for _, c := range []struct{ method, path string }{{http.MethodPost, "plan"}, {http.MethodPost, "operations"}, {http.MethodDelete, "operations/prod/op-1"}} {
-		if code, out = call(t, c.method, base+"/api/delivery/"+c.path, delivery.Request{}); code != http.StatusForbidden || out["detail"] != "the pointer already moved" {
+		if code, out = call(t, c.method, base+"/api/delivery/"+c.path, delivery.Request{}); code != http.StatusForbidden || out["detail"] != "The pointer already moved." {
 			t.Errorf("%s %s: the apiserver's refusal is verbatim: %d %v", c.method, c.path, code, out)
 		}
 	}
@@ -970,7 +989,7 @@ func checkDecideFollowsThePromoter(t *testing.T, base string, f *fakeDelivery, d
 	// decision is recorded that the promoter might not count.
 	recorded := len(f.approved)
 	f.stageErr = Refuse(http.StatusForbidden, refusal.ClusterRefused, "stages is forbidden")
-	if code, out := decide(base); code != http.StatusForbidden || out["detail"] != "stages is forbidden" || len(f.approved) != recorded {
+	if code, out := decide(base); code != http.StatusForbidden || out["detail"] != "Stages is forbidden." || len(f.approved) != recorded {
 		t.Fatalf("an unreadable Stage refuses the decision: %d %v", code, out)
 	}
 	f.stageErr = nil
@@ -1077,7 +1096,7 @@ func TestDecide(t *testing.T) {
 		t.Fatal("a failed WhoAmI fails")
 	}
 	f.callerErr, f.actErr = nil, Refuse(http.StatusForbidden, refusal.ClusterRefused, "approving needs a fresh interactive login")
-	if code, out := decide(base); code != http.StatusForbidden || out["detail"] != "approving needs a fresh interactive login" {
+	if code, out := decide(base); code != http.StatusForbidden || out["detail"] != "Approving needs a fresh interactive login." {
 		t.Fatalf("the VAP's refusal is verbatim: %d %v", code, out)
 	}
 	base = startDelivery(t, f, a.auth(false, true), false, nil)
@@ -1088,7 +1107,7 @@ func TestDecide(t *testing.T) {
 
 func TestDeliveryErrorAndRequestContext(t *testing.T) {
 	e := Refuse(http.StatusForbidden, refusal.Refused, "y")
-	if e.Error() != "Refused: y" || e.Path != RequestPath || e.Detail != e.Message || e.CLI == "" || e.GetStatus() != http.StatusForbidden || requestFrom(context.Background()) != nil {
+	if e.Error() != "Refused: Y." || e.Path != RequestPath || e.Detail != e.Message || e.CLI == "" || e.GetStatus() != http.StatusForbidden || requestFrom(context.Background()) != nil {
 		t.Fatal("DeliveryError")
 	}
 	srv := &Server{}
@@ -1245,7 +1264,7 @@ func TestBlame(t *testing.T) {
 	expect(t, b["change"] == nil && b["versions"] == nil && b["note"] == "the Stage runs nothing yet", "no change: %v", b)
 	f.blameErr = Refuse(http.StatusForbidden, refusal.ClusterRefused, "no")
 	code, b = call(t, http.MethodGet, base+"/api/delivery/blame?namespace=prod&stage=payments", nil)
-	expect(t, code == http.StatusForbidden && b["detail"] == "no", "blame refused: %d %v", code, b)
+	expect(t, code == http.StatusForbidden && b["detail"] == "No.", "blame refused: %d %v", code, b)
 	code, _ = call(t, http.MethodGet, base+"/api/delivery/blame?namespace=prod", nil)
 	expect(t, code == http.StatusUnprocessableEntity, "blame needs a Stage: %d", code)
 }
@@ -1268,7 +1287,7 @@ func TestDeliveryRecord(t *testing.T) {
 	expect(t, b["people"].(map[string]any)[person().User] == "Carol Diaz", "record people: %v", b["people"])
 	f.recordErr = Refuse(http.StatusUnprocessableEntity, refusal.Refused, "record sha256:x is not in the stream")
 	code, b = call(t, http.MethodGet, base+"/api/delivery/record?namespace=prod&stage=payments&id=sha256:x", nil)
-	expect(t, code == http.StatusUnprocessableEntity && b["detail"] == "record sha256:x is not in the stream", "record refused: %d %v", code, b)
+	expect(t, code == http.StatusUnprocessableEntity && b["detail"] == "Record sha256:x is not in the stream.", "record refused: %d %v", code, b)
 	code, _ = call(t, http.MethodGet, base+"/api/delivery/record?namespace=prod&stage=payments", nil)
 	expect(t, code == http.StatusUnprocessableEntity, "record needs an id: %d", code)
 	// The dashboard cannot reach delivery at all.
@@ -1297,9 +1316,11 @@ func TestUndo(t *testing.T) {
 	code, u := call(t, http.MethodGet, base+"/api/delivery/undo?namespace=prod&name=done&stage=payments", nil)
 	expect(t, code == http.StatusOK && u["kind"] == "promote" && u["plan"].(map[string]any)["to"] == dRun &&
 		u["versions"].(map[string]any)[dRun] == "1.0.0", "undo %d %v", code, u)
-	// Without its Stage, or with one that cannot be read, no versions.
+	// R8-08: without its Stage the operation's own Stage names the versions, so every Roll back names 1.0.0, never a digest
+	f.ops = append(f.ops, delivery.OperationObject{Metadata: delivery.ObjectMeta{Name: "done", Namespace: "prod"}, Spec: delivery.OperationSpec{Stage: "payments"}})
 	_, u = call(t, http.MethodGet, base+"/api/delivery/undo?namespace=prod&name=done", nil)
-	expect(t, u["versions"] == nil, "no Stage named: %v", u)
+	expect(t, u["versions"].(map[string]any)[dRun] == "1.0.0", "no Stage named: %v", u)
+	// with a Stage that cannot be read, no versions.
 	f.stageErr = errors.New("forbidden")
 	_, u = call(t, http.MethodGet, base+"/api/delivery/undo?namespace=prod&name=done&stage=payments", nil)
 	expect(t, u["versions"] == nil, "unreadable Stage: %v", u)
@@ -1387,7 +1408,7 @@ func TestRefusalsJSONKeepsFields(t *testing.T) {
 	_ = json.Unmarshal(b, &m)
 	expect(t, m["cluster"] == "us-prod" && m["check"] == "member", "member keys: %v", m)
 	b, _ = json.Marshal(PublishRefusals{Completeness: "complete"})
-	expect(t, !strings.Contains(string(b), "hidden"), "hidden omitted: %s", b)
+	expect(t, strings.Contains(string(b), `"hidden":0`), "hidden served at 0: %s", b)
 }
 
 // TestRefusalsTotalCountsMemberRows: member rows are sorted, counted and
@@ -1464,7 +1485,7 @@ func TestEnvironmentRowJSONKeepsFields(t *testing.T) {
 func TestListingJSONUnchanged(t *testing.T) {
 	l := Listing{Listing: delivery.Listing{AsOf: "t", Completeness: "partial", Unreadable: []string{"books"}}, listed: []string{"prod"}, scope: "prod"}
 	b, _ := json.Marshal(l)
-	if string(b) != `{"asOf":"t","completeness":"partial","unreadable":["books"]}` {
+	if string(b) != `{"asOf":"t","completeness":"partial","unreadable":["books"],"hiddenClusters":0}` {
 		t.Fatalf("listing %s", b)
 	}
 	if !l.read("prod") || l.read("books") || !(Listing{everywhere: true}).read("x") {

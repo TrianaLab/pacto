@@ -32,7 +32,7 @@ describe('ProbRows Message owner', () => {
   it("opens the owning team's page", () => {
     put(ProbRows, { list: [run] });
     const a = [...document.querySelectorAll<HTMLAnchorElement>('.pa a')].find((x) => x.textContent === 'Message owner')!;
-    expect(a.getAttribute('href')).toBe('#/teams/team-a');
+    expect(a.getAttribute('href')).toBe('#/teams/a') // R9-16 (RC38): team-a is team a, one page;
   });
 });
 
@@ -75,21 +75,20 @@ describe('Lbx', () => {
     expect(location.hash).toBe('#/delivery?team=prod%2Cdev');
   });
 
-  it('closes on Escape without applying', async () => {
+  it('closes on Escape and keeps what is ticked: closing never discards a choice (U38)', async () => {
     history.replaceState(null, '', '#/delivery');
     put(Lbx, { id: 't', key: 'team', label: 'Team', multi: true, groups });
     $<HTMLButtonElement>('.lbx-btn').click(); await tick();
     $<HTMLElement>('#t-o1').click(); flushSync();
     key($('.lbx-q'), 'Escape'); flushSync();
     expect($('.lbx-pop').hidden).toBe(true);
-    expect($('#t-o1').getAttribute('aria-selected')).toBe('false');
-    expect(location.hash).toBe('#/delivery');
+    expect(location.hash).toBe('#/delivery?team=prod');
   });
 
   it('follows the address: the summary reads the selection', () => {
     history.replaceState(null, '', '#/delivery?team=prod,stg,dev');
     put(Lbx, { id: 't', key: 'team', label: 'Team', multi: true, groups });
-    expect($('.lbx-btn b').textContent).toBe('3 selected');
+    expect($('.lbx-btn b').textContent).toMatch(/ and more$/);
   });
 });
 
@@ -99,7 +98,7 @@ describe('GlossTip', () => {
     put(Term, { k: 'stage' });
     $<HTMLElement>('.term').focus(); flushSync();
     expect($('#gloss-tip').hidden).toBe(false);
-    expect($('#gloss-tip').textContent).toContain('An environment a service promotes through');
+    expect($('#gloss-tip').textContent).toContain('One service in one environment') // R4-24: the one record, the lexicon's line;
     expect($('.term').getAttribute('aria-describedby')).toBe('gloss-tip');
     key(document.body, 'Escape'); flushSync();
     expect($('#gloss-tip').hidden).toBe(true);

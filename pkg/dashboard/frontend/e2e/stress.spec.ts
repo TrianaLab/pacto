@@ -1,4 +1,4 @@
-import { test, expect, type Page } from '@playwright/test';
+import { test, expect, type Page } from './fatal';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { load } from 'js-yaml';
@@ -6,6 +6,7 @@ import { loaded, machineFactor } from './page';
 import { overlapCheck } from './iso-overlap';
 import { whitespaceCheck, oneOfEachFamily } from './whitespace';
 import { itemPk } from '../src/app/data/api/findings';
+import { HOMES, onHome } from '../e2e-functional/fact-divergence-lib.mjs';
 
 // The cardinality stress harness (#600 M13b2, maintainer 2026-12-05): every route of the use-case catalog
 // (e2e-functional/use-cases.yaml, opened at its e2e-functional/route-map.yaml address, the story's own names) at 1280x800,
@@ -67,7 +68,9 @@ test('every route of the use-case catalog has an address to open', () => {
 // The live poll and the engine's refresh empty the cache and let every view ask again (see readProblems).
 // pacto:moved is the demo promoter's step, which re-reads Home and Delivery (data/live.svelte.ts drawsMoves).
 const POLLS = new Set(['GET /api/fleet/overview', 'GET /api/delivery/inbox?limit=1', 'EVENT pacto:refresh', 'EVENT pacto:moved']);
-type Served = { path: string; start: number; end: number; total?: number };
+type Served = { path: string; start: number; end: number; total?: number; got?: number };
+// walkKey: a paged read's path without its offset, so the pages of one walk share it
+const walkKey = (p: string) => p.replace(/([?&])offset=\d+(&|$)/, (_, a, b) => (b ? a : '')).replace(/[?&]$/, '');
 type Win = Window & { __pactoReady?: Promise<void>; __served?: Served[]; __shifts?: { t: number; v: number; src: string }[]; __vqa?: () => { cat: string; el: string; msg: string }[] };
 
 /** Records every API path the app asks where boot.js routes it (Playwright never sees a wasm-served fetch), with the
@@ -109,8 +112,13 @@ function recordServed() {
               // (problems without their notes, a tally by severity). A limit=1 read asks for the answer's facts (its
               // facets, a tally, the newest record), never a list. Every other page size, however small (a top eight,
               // the six newest events), is a list that states its true total. Recorded in the plan, M13b3 decisions.
+              // An answer whose items nest (a page of histories counting their records) holds its whole collection when
+              // its first page's limit covers the total.
               const got = Math.max(0, ...Object.values(d ?? {}).filter(Array.isArray).map((x) => (x as unknown[]).length));
-              if (typeof t === 'number' && t > got && !/[?&]limit=1(&|$)/.test(String(a[1]))) rec.total = t;
+              const pg = d?.page ?? d?.meta;
+              const whole = !pg?.offset && typeof pg?.limit === 'number' && pg.limit > 0 && t <= pg.limit;
+              rec.got = got;
+              if (typeof t === 'number' && t > got && !whole && !/[?&]limit=1(&|$)/.test(String(a[1]))) rec.total = t;
             } catch { /* not JSON */ }
           }
           return res;
@@ -140,22 +148,42 @@ const LABELS = 'h1,h2,h3,h4,h5,h6,summary,caption,legend,label,th,dt,dd,button,a
 /** totalProblems: every read the server paged states its true total in an element that labels a list (LABELS, or an
  *  aria-label), shown, as a whole number: 12 is never read off 120, 2026-12-01, 09:12 or 1.2k. The page's text and the reads are taken
  *  in one task, so a live refresh between them cannot pair one answer with another's text, and a read asked again (the
- *  demo's promoter refreshes every 9 s) owes only its newest answer. */
+ *  demo's promoter refreshes every 9 s) owes only its newest answer.
+ *  One figure, one place (maintainer 2026-12-29): a read of a population the fact registry homes (READ_KEY, pkg/facts
+ *  homes.go through testdata/facts-homes.json) owes its total only at that home; any other page owes a shown link there
+ *  that states no number (the Audit log section's Open in Audit log), never the total. */
+// READ_KEY: the registry fact whose population a paged read lists, by its operation: the Audit log's events, the open
+// findings, the services with a contract and the ones only found running
+const READ_KEY: [RegExp, string][] = [[/^GET \/api\/audit\?/, 'audit.events'], [/^GET \/api\/fleet\/attention\?/, 'findings.open'],
+  [/^GET \/api\/fleet\/entities\?(?=.*\bkinds=service\b).*\bdeclaration=declared\b/, 'services.declared'], [/^GET \/api\/fleet\/entities\?(?=.*\bkinds=service\b).*\bdeclaration=inferred\b/, 'services.inferred']];
+const homeOfRead = (p: string): string => { const k = READ_KEY.find(([re]) => re.test(p))?.[1]; return k ? (HOMES as Record<string, string>)[k] ?? '' : ''; };
+
 async function totalProblems(page: Page, mark: number): Promise<string[]> {
-  const { labels, served } = await page.evaluate(({ m, sel }) => {
+  const { labels, links, here, served } = await page.evaluate(({ m, sel }) => {
     const shown = (el: Element) => (el as HTMLElement).offsetParent !== null || el.closest('details') !== null;
     const out: string[] = [];
     // Chromium lays a closed fold's body out of view, so its innerText is empty: a fold's body is read as its text
     for (const el of document.querySelectorAll(sel)) if (shown(el)) out.push((el.closest('details:not([open])') ? el.textContent : (el as HTMLElement).innerText) ?? '');
     // a hidden element's label states nothing to anyone: only a shown element's aria-label counts
     for (const el of document.querySelectorAll('[aria-label]')) if (shown(el)) out.push(el.getAttribute('aria-label') ?? '');
-    return { labels: out, served: (window as unknown as Win).__served!.slice(m) };
+    // the page's own links (never the sidebar's), each with whether it states a number
+    const links = [...document.querySelectorAll('main a[href]')].filter(shown).map((a) => ({ href: a.getAttribute('href') ?? '', bare: !/\d/.test(a.textContent ?? '') }));
+    return { labels: out, links, here: location.hash, served: (window as unknown as Win).__served!.slice(m) };
   }, { m: mark, sel: LABELS });
   const newest = new Map(served.filter((r) => r.end).map((r) => [r.path, r]));
+  // A read the page walks page by page until it holds the whole total joins it onto what it draws, never listing a part:
+  // the fleet map's group pages, Delivery's autonomy of every Stage. Its pages together hold the total, so no label owes it.
+  const held = new Map<string, number>();
+  for (const r of newest.values()) held.set(walkKey(r.path), (held.get(walkKey(r.path)) ?? 0) + (r.got ?? 0));
   const out: string[] = [];
   for (const r of newest.values()) {
-    if (r.total === undefined || POLLS.has(r.path)) continue;
+    if (r.total === undefined || POLLS.has(r.path) || (held.get(walkKey(r.path)) ?? 0) >= r.total) continue;
     const n = r.total;
+    const home = homeOfRead(r.path);
+    if (home && !onHome(home, here)) {
+      if (!links.some((l) => l.bare && onHome(home, l.href))) out.push(`${r.path} lists part of what ${home} counts, and no link there with no number leads to it`);
+      continue;
+    }
     const forms = [String(n), n.toLocaleString('en-US'), `${Math.round(n / 1000)}k`, `${(n / 1000).toFixed(1)}k`, `${Math.round(n / 1000)}K`, `${(n / 1000).toFixed(1)}K`];
     const whole = forms.map((f) => new RegExp(`(^|[^\\d.,:/-])${f.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\d]|[.,:/-]\\d)`));
     if (!labels.some((t) => whole.some((re) => re.test(t)))) out.push(`${r.path} answers a total of ${n} that no list label states`);
@@ -164,6 +192,48 @@ async function totalProblems(page: Page, mark: number): Promise<string[]> {
 }
 
 /** quiet waits until every read has answered and the app asks nothing new for half a second. */
+// (round 8 M5, RC12 RC06) every surface of one registered fact on a route shows the same value: the figures a heading,
+// chip, badge and to-do sum draw (data-fig, scoped by data-fig-scope) and the per-environment status (data-st-env), at
+// every scale level. A fact drawn twice with two values is the class R7-02 and R7-05 found by hand.
+// (R12, lane facts) it also answers each fact of one named object (data-fact-of: a team, a domain, a Stage) with the value
+// drawn, so the test holds one object's fact to one value across every route it visits (Home's ✕ for a team, its page's)
+async function factProblems(page: Page, across?: Map<string, Map<string, string>>, route = ''): Promise<string[]> {
+  const [problems, objects] = await page.evaluate(() => {
+    const objects: [string, string][] = [];
+    const shown = (el: Element) => { const r = (el as HTMLElement).getBoundingClientRect(); return r.width > 0 && r.height > 0; };
+    const groups = new Map<string, Set<string>>();
+    const add = (k: string, v: string) => { if (!groups.has(k)) groups.set(k, new Set()); groups.get(k)!.add(v); };
+    for (const el of document.querySelectorAll('main [data-fig]')) {
+      if (!shown(el)) continue;
+      const v = (el.getAttribute('data-fig-value') ?? el.textContent ?? '').match(/\d[\d,.]*/)?.[0]?.replace(/,/g, '');
+      if (v) add(`figure ${el.getAttribute('data-fig')} (${el.getAttribute('data-fig-scope') ?? 'no scope'})`, v);
+    }
+    // (round 10, S0) a registry fact, whichever part draws it (<Num fact>, a tab's count, figAttrs): one key per object
+    // shows one number on the page, so a tab chip and the heading under it agree
+    for (const el of document.querySelectorAll('main [data-fact]')) {
+      if (!shown(el)) continue;
+      const v = (el.getAttribute('data-fact-value') ?? el.getAttribute('data-fig-value') ?? el.textContent ?? '').match(/\d[\d,.]*/)?.[0]?.replace(/,/g, '');
+      const sc = el.getAttribute('data-fig-scope') ?? '';
+      // the fact's identity is its key over its object and its scope (data-fact-at), as fact-divergence rule 1 reads it:
+      // services.error over each domain disc of Home's map is one fact per domain, never one page figure
+      const at = el.getAttribute('data-fact-at') ?? '';
+      const of = el.getAttribute('data-fact-of') ?? (sc.includes(':') ? sc.slice(sc.indexOf(':') + 1) : at && at !== '{}' ? at : 'page');
+      if (v) add(`fact ${el.getAttribute('data-fact')} (${of})`, v);
+      if (v && el.hasAttribute('data-fact-of')) objects.push([`${el.getAttribute('data-fact')} of ${el.getAttribute('data-fact-of')}`, v]);
+    }
+    for (const el of document.querySelectorAll('main [data-st-env][data-st-said]')) if (shown(el)) add(`status ${el.getAttribute('data-st-env')} of ${el.getAttribute('data-st-of') ?? ''}`, el.getAttribute('data-st-said')!);
+    return [[...groups].filter(([, vs]) => vs.size > 1).map(([k, vs]) => `${k} shows ${[...vs].join(' and ')}: one fact, one value`), objects] as const;
+  });
+  const out = [...problems];
+  if (across) for (const [k, v] of objects) {
+    const seen = across.get(k) ?? new Map<string, string>();
+    for (const [at, was] of seen) if (was !== v) out.push(`fact ${k} shows ${v} here and ${was} on ${at}: one object, one value on every route`);
+    seen.set(route, v);
+    across.set(k, seen);
+  }
+  return [...new Set(out)];
+}
+
 async function quiet(page: Page): Promise<void> {
   const count = () => page.evaluate(() => {
     const all = (window as unknown as Win).__served!;
@@ -234,6 +304,7 @@ for (const level of LEVELS) {
     await loaded(page);
     const report: string[] = [`x${level}: snapshot build and boot ${boot} ms`];
     const failures: string[] = [];
+    const across = new Map<string, Map<string, string>>();
     for (const e of ROUTES.filter((r) => r !== FAN_IN || level > 1)) {
       await test.step(e.id, async () => {
         // the route before may still be reading: a live refresh during its geometry checks re-reads it in stages, and a
@@ -261,6 +332,7 @@ for (const level of LEVELS) {
         const totals = await totalProblems(page, mark);
         const problems = [
           ...(await geometryProblems(page, WIDTHS[0].width)),
+          ...(await factProblems(page, across, e.id)),
           ...totals,
           ...readProblems(served),
         ];
@@ -308,6 +380,25 @@ for (const level of LEVELS) {
   });
 }
 
+// R11-10 (RC23): the engine is content-addressed (app.wasm?v=<its hash>) and kept in Cache Storage (examples/demo engine.js
+// engineFetch), so a reload, or opening another profile (?scale=), never downloads the engine over the network again.
+test('a reload and another profile reuse the kept engine: app.wasm comes over the network once', async ({ page }) => {
+  test.setTimeout(300_000);
+  let fetched = 0;
+  page.on('requestfinished', (r) => { if (/\/app\.wasm(\?|$)/.test(r.url()) && !r.url().startsWith('blob:')) fetched++; });
+  await page.goto('/#/');
+  await loaded(page);
+  await expect.poll(() => fetched, { timeout: 120_000 }).toBe(1);
+  // engine.js keeps the engine after it answers (its Cache Storage write is not awaited, 45 MB on a slow disk): a reload
+  // before the write ends downloads it again by design, so the reload waits until this browser holds it.
+  await expect.poll(() => page.evaluate(async () => (await (await caches.open('pacto-engine')).keys()).length), { timeout: 60_000 }).toBe(1);
+  await page.reload();
+  await loaded(page);
+  await page.goto('/?scale=10#/sources');
+  await loaded(page);
+  expect(fetched, 'app.wasm downloaded again after the first load').toBe(1);
+});
+
 // The fleet map at real sizes (509-S12, AC12; #600 M11, M15t): the story grown by N generated services (?scale=services:N)
 // and the full-screen 2D map (#/?full=1) draws it: no refusal, the Groups level asks for no node page and the map paints;
 // then the story's fan-in service's 3D neighbourhood (the detail level of one service) passes the isometric checks.
@@ -351,6 +442,8 @@ for (const n of MAP_SIZES) {
     await wrap.locator('canvas#cv').scrollIntoViewIfNeeded();
     const box = (await wrap.locator('canvas#cv').boundingBox())!;
     await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    // the wheel zooms the map once the person is in it (cold test 8 B1)
+    await wrap.locator('canvas#cv').focus();
     for (let i = 0; i < 24; i++) {
       await page.mouse.wheel(0, -120);
       await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => r(null))));

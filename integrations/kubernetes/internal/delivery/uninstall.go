@@ -23,6 +23,7 @@ import (
 
 	dv1 "github.com/trianalab/pacto/integrations/kubernetes/v7/api/delivery/v1"
 	"github.com/trianalab/pacto/v5/pkg/delivery"
+	"github.com/trianalab/pacto/v5/pkg/words"
 )
 
 // Uninstall is the helm uninstall hook. It waits up to Wait for the recorder
@@ -71,8 +72,8 @@ func (u *Uninstall) Run(ctx context.Context) (UninstallReport, error) {
 		u.Log.Info(fmt.Sprintf("uninstall: released %s (%s, seq %d): %s", name, path.Base(op.Spec.Type), op.Status.Seq, state))
 	}
 	if len(left) > 0 {
-		u.Log.Info(fmt.Sprintf("uninstall: %d operations concluded but unrecorded (%s); finalizers released",
-			len(rep.Unrecorded), strings.Join(rep.Unrecorded, ", ")))
+		u.Log.Info(fmt.Sprintf("uninstall: %s concluded but unrecorded (%s); finalizers released",
+			words.Count(len(rep.Unrecorded), "operation", "operations"), strings.Join(rep.Unrecorded, ", ")))
 	}
 	rep.DeletedStages = u.deleteStageBlocks(ctx)
 	if u.DeleteNamespaces {

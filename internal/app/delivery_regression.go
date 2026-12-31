@@ -4,8 +4,6 @@ import (
 	"context"
 	"strings"
 
-	apierrors "k8s.io/apimachinery/pkg/api/errors"
-
 	"github.com/trianalab/pacto/v5/pkg/delivery"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
 	"github.com/trianalab/pacto/v5/pkg/impact"
@@ -24,7 +22,7 @@ func (d *Delivery) RegressionEvidence(ctx context.Context, ev impact.Event) *imp
 	domain, name := fleet.ParseServiceKey(fleet.ServiceKey(ev.Service))
 	w, err := d.auditStages(ctx, "", delivery.ServiceRef{Domain: domain, Name: name}, false)
 	if err != nil {
-		if apierrors.IsNotFound(err) {
+		if deliveryOff(err) {
 			return &impact.Regression{Unavailable: "this cluster does not serve delivery.pacto.trianalab.io: " + err.Error()}
 		}
 		return &impact.Regression{Unavailable: "delivery evidence could not be read: " + err.Error()}

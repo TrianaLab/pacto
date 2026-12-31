@@ -6,6 +6,7 @@ import (
 	"maps"
 	"slices"
 	"sort"
+	"strconv"
 	"strings"
 
 	"github.com/trianalab/pacto/v5/pkg/contract"
@@ -16,10 +17,11 @@ import (
 // value matches every entity of every kind, bounded by the default limit.
 type EntityFilter struct {
 	Text string
-	// Name keeps the entities an address names exactly: whose key or label is
-	// Name, or whose key's last step is (an inferred workload). It is a lookup,
-	// so the answer holds every match where Text, a substring, may page past
-	// the one asked for.
+	// Name keeps the entities an address names exactly, in every form a
+	// dashboard link writes for one (matchEntityName): its key, its label,
+	// a whole-step tail of its key (an inferred workload's name) or, for a
+	// team, any spelling of the team. It is a lookup, so the answer holds
+	// every match where Text, a substring, may page past the one asked for.
 	Name  string
 	Kinds []EntityKind // empty means every kind
 	// Owner is free-text owner SEARCH: an entity matches when at least one contract
@@ -66,6 +68,10 @@ type EntityFilter struct {
 	// Consumes keeps the SERVICES with a declared, resolved use of a provider of
 	// this platform offering: a dependency or a configuration or policy reference.
 	Consumes string
+	// Serves keeps the SERVICES whose newest revision has a configuration
+	// whose interface serves this name to the services that use it
+	// (interface serves[].name, the name an x-pacto-service field asks for).
+	Serves string
 	// Phase narrows Consumes to the consumers with a provisioning status of
 	// the offering in this phase, bucketed as [PhaseTally] counts it
 	// (requested, provisioning, ready, failed, deleting, unknown). It needs
@@ -160,6 +166,10 @@ type EntityFilter struct {
 	// [EntityRef.Category]), from the contract schema's closed table.
 	Category string
 	Family   string
+	// Origin keeps the OFFERING rows whose providers' current revisions were
+	// imported from the Pacto starter catalog (OriginStarter) or from no
+	// starter catalog, the platform's own (OriginOwn): Offerings' Source filter.
+	Origin string
 	// Class keeps the EXTERNAL systems of this class (see [ExternalClasses]).
 	Class string
 	// OutsideContract keeps the EXTERNAL systems with at least one managed
@@ -301,7 +311,7 @@ type EntityList struct {
 	// the caller's permissions hide declare, and when repositories are
 	// listed, those the caller's permissions hide every service or name of.
 	// They are never named.
-	Hidden int `json:"hidden,omitempty" doc:"When external systems or repositories are listed, how many the caller's permissions hide; never named"`
+	Hidden int `json:"hidden" doc:"When external systems or repositories are listed, how many the caller's permissions hide; never named"`
 	// InferredTotal counts, when declared offerings are listed, the inferred
 	// offerings kind offering with declaration inferred lists; never in Total.
 	InferredTotal int `json:"inferredTotal,omitempty" doc:"When declared offerings are listed: how many inferred offerings declaration=inferred lists under the same text filter; never counted in total"`
@@ -320,31 +330,12 @@ type EntityList struct {
 // returns an [InvalidQueryError] for a malformed filter rather than silently
 // defaulting.
 func (q *Query) Entities(f EntityFilter) (*EntityList, error) {
-	if err := validateEntityFilter(f); err != nil {
+	filtered, derived, offerings, err := q.entityPopulation(&f)
+	if err != nil {
 		return nil, err
-	}
-	if f.Cluster != "" && len(f.Kinds) == 0 {
-		// Owners and sources ignore Cluster, so every kind would list the
-		// whole fleet's beside one cluster's.
-		f.Kinds = []EntityKind{KindService, KindRevision, KindTarget}
 	}
 	want := kindSet(f.Kinds)
 	inferredOfferings := want[KindOffering] && f.Declaration == DeclarationInferred
-	refs, offerings := q.candidateRefs(want, f.SourceHealth, inferredOfferings)
-	consumers := q.offeringConsumers(f.Consumes)
-	if f.Phase != "" {
-		consumers = q.offeringConsumersInPhase(f.Consumes, f.Phase, f.Environment)
-	}
-	x := q.crossKindSets(f)
-	derived := q.entityLimitations(f, consumers, x)
-	filtered := q.filterEntities(refs, f, x, consumers)
-	if f.Consumable {
-		var lims []Limitation
-		filtered, lims = q.consumableRows(filtered, offerings, q.installationLists(f.Installations))
-		derived = append(derived, lims...)
-	}
-	sortEntityRefs(filtered)
-	sortEntityList(filtered, f.Sort)
 
 	pg := Paginate(filtered, f.Limit, f.Offset, DefaultEntityLimit, MaxEntityLimit)
 	repoPartial := false
@@ -586,6 +577,20 @@ func (q *Query) domainsOwned(pred func(contract.Owner) bool) map[string]bool {
 	return out
 }
 
+// OwnerDomain is the business domain a service team creates lands in: the
+// one domain the listed services team owns declare, and "" when they declare
+// none or more than one (a person picks it then).
+func (q *Query) OwnerDomain(team string) string {
+	key := contract.Owner{Team: team}.KeyString()
+	domains := q.domainsOwned(func(o contract.Owner) bool { return o.IsKey(key) })
+	for d := range domains {
+		if len(domains) == 1 {
+			return d
+		}
+	}
+	return ""
+}
+
 // ownersInBusinessDomain are the owners claiming a listed service of domain.
 func (q *Query) ownersInBusinessDomain(domain string) map[string]bool {
 	owners := map[string]bool{}
@@ -738,6 +743,7 @@ func validateEntityFilter(f EntityFilter) error {
 		{"repository", f.Repository, "longer than 1024 characters or holds a control character", validGroupFilter},
 		{"category", f.Category, "not an interface category: " + TaxonomyText(), validTaxonomyFilter(false)},
 		{"family", f.Family, "not an interface family: " + TaxonomyText(), validTaxonomyFilter(true)},
+		{"origin", f.Origin, "not an origin (starter, own)", validOrigin},
 	}); err != nil {
 		return err
 	}
@@ -831,6 +837,7 @@ func validateFilterCombos(f EntityFilter) error {
 		{"businessDomain", f.BusinessDomain, []EntityKind{KindService, KindRevision, KindTarget, KindDomain, KindOwner}},
 		{"offering", f.Offering, []EntityKind{KindService, KindOffering}},
 		{"consumes", f.Consumes, []EntityKind{KindService}},
+		{"serves", f.Serves, []EntityKind{KindService}},
 		{"service", f.Service, []EntityKind{KindService, KindRevision, KindTarget}},
 		// Ownership is declared per revision but classified per SERVICE (the whole
 		// question is whether a service's revisions agree), and readiness is declared
@@ -849,6 +856,7 @@ func validateFilterCombos(f EntityFilter) error {
 		{"noCI", boolValue(f.NoCI), []EntityKind{KindRepository}},
 		{"category", f.Category, []EntityKind{KindOffering, KindInterface, KindAdapter}},
 		{"family", f.Family, []EntityKind{KindOffering, KindInterface, KindAdapter}},
+		{"origin", f.Origin, []EntityKind{KindOffering}},
 	} {
 		if err := appliesTo(c.field, c.value, c.kinds...); err != nil {
 			return err
@@ -882,11 +890,7 @@ func (q *Query) candidateRefs(want map[EntityKind]bool, sourceHealth string, inf
 		refs = q.serviceCandidates(inferredOfferings)
 	}
 	if want[KindRevision] {
-		for _, r := range q.snap.Revisions {
-			if s := q.snap.Services[r.ServiceKey]; s == nil || s.listed() {
-				refs = append(refs, revisionEntityRef(r))
-			}
-		}
+		refs = q.revisionRefs(refs)
 	}
 	if want[KindTarget] {
 		for _, t := range q.snap.Targets {
@@ -911,6 +915,17 @@ func (q *Query) candidateRefs(want map[EntityKind]bool, sourceHealth string, inf
 		refs = append(refs, rows...)
 	}
 	return append(refs, q.askedOnlyRefs(want)...), offerings
+}
+
+// revisionRefs is refs with a row for each revision of a listed service, a
+// preview's left out: a try in its own environment is no version.
+func (q *Query) revisionRefs(refs []EntityRef) []EntityRef {
+	for _, r := range q.snap.Revisions {
+		if s := q.snap.Services[r.ServiceKey]; (s == nil || s.listed()) && !r.Tried() {
+			refs = append(refs, revisionEntityRef(r))
+		}
+	}
+	return refs
 }
 
 // askedOnlyRefs are the rows of the kinds listed only when asked for:
@@ -939,6 +954,12 @@ func (q *Query) askedOnlyRefs(want map[EntityKind]bool) []EntityRef {
 // serviceCandidates is one row per service; with inferredOfferings an
 // inferred offering's row carries its facts.
 func (q *Query) serviceCandidates(inferredOfferings bool) []EntityRef {
+	// one row per service per query, whatever filter asks: each population built them again (8 MiB at x1000). Clipped,
+	// so a caller's append (candidateRefs) copies and never writes into the memo.
+	return slices.Clip(q.Memo("fleet.serviceCandidates:"+strconv.FormatBool(inferredOfferings), func() any { return q.serviceCandidates0(inferredOfferings) }).([]EntityRef))
+}
+
+func (q *Query) serviceCandidates0(inferredOfferings bool) []EntityRef {
 	var accepted map[string]*ServiceRecord
 	if inferredOfferings {
 		accepted = q.acceptedOfferings()
@@ -1035,7 +1056,9 @@ type offeringListMemo struct {
 func (q *Query) buildOfferingList() offeringListMemo {
 	by := map[string]*EntityRef{}
 	facts := q.offeringFactsByName()
-	for _, s := range q.snap.Services {
+	// in key order: the summary is the first declaring provider's on every read (cold test 3, C5)
+	for _, k := range slices.Sorted(maps.Keys(q.snap.Services)) {
+		s := q.snap.Services[k]
 		if s.Offering == "" || s.Inferred() {
 			continue
 		}
@@ -1046,6 +1069,7 @@ func (q *Query) buildOfferingList() offeringListMemo {
 		}
 		if s.OfferingProvenance == ProvenanceDeclared {
 			ref.OfferingProvenance = ProvenanceDeclared
+			ref.Summary = cmp.Or(ref.Summary, s.Summary) // the first declaring provider's one-line purpose
 		}
 		ref.Services++
 		ref.Targets += len(s.Targets)
@@ -1083,12 +1107,12 @@ func (q *Query) serviceListRef(s *ServiceRecord, created OriginCount) EntityRef 
 // it exposes tools (an mcp interface), an http service when it serves an
 // openapi or grpc interface, and a worker otherwise.
 func skeletonOf(ifaces []contract.Interface) string {
+	if (&contract.Contract{Interfaces: ifaces}).IsAgent() { // the one agent rule (contract.IsAgent)
+		return "agent"
+	}
 	shape := "worker"
 	for _, i := range ifaces {
-		switch i.Type {
-		case contract.InterfaceTypeMCP:
-			return "agent"
-		case contract.InterfaceTypeOpenAPI, contract.InterfaceTypeGRPC:
+		if i.Type == contract.InterfaceTypeOpenAPI || i.Type == contract.InterfaceTypeGRPC {
 			shape = "http"
 		}
 	}
@@ -1163,7 +1187,7 @@ func (q *Query) owners() []string {
 		}
 	}
 	for _, r := range q.snap.Revisions {
-		if o := revisionClaim(q.snap, r).KeyString(); o != "" && q.populationService(r.ServiceKey) {
+		if o := revisionClaim(q.snap, r).KeyString(); o != "" && !r.Tried() && q.populationService(r.ServiceKey) {
 			seen[o] = true
 		}
 	}
@@ -1179,7 +1203,7 @@ func (q *Query) owners() []string {
 // (fields read directly off the reference) live in matchScalarFields; the checks that
 // need a snapshot lookup (text, owner, source) stay here.
 func (q *Query) entityMatches(r EntityRef, f EntityFilter, x crossKind) bool {
-	return matchScalarFields(r, f) && taxonomyMatches(r, f) && matchEntityName(r, f.Name) &&
+	return matchScalarFields(r, f) && taxonomyMatches(r, f) && originMatches(r, f.Origin) && matchEntityName(r, f.Name) &&
 		q.matchEntityTextOrClass(r, f) && q.matchOwnership(r, f, x) &&
 		q.matchPlacement(r, f, x) &&
 		q.matchServiceState(r, f, x) &&
@@ -1219,16 +1243,22 @@ func (q *Query) matchGoldenPath(r EntityRef, f EntityFilter) bool {
 		(f.CreatedFrom == "" || r.Kind == KindService && q.createdFrom(ServiceKey(r.Key), f.CreatedFrom))
 }
 
-// matchOrganization applies the business-domain, offering, capability and
-// has-non-compliant filters.
+// matchOrganization applies the business-domain, offering, capability,
+// serves and has-non-compliant filters.
 func (q *Query) matchOrganization(r EntityRef, f EntityFilter, x crossKind) bool {
 	// HasNonCompliant is about owners and domains: a golden path's NonCompliant
 	// counts the services created from it, and never lets it through.
 	return (!f.HasNonCompliant || (r.Kind == KindOwner || r.Kind == KindDomain) && r.NonCompliant > 0) &&
 		(f.BusinessDomain == "" || q.matchBusinessDomain(r, f.BusinessDomain, x)) &&
 		(f.Offering == "" || (r.Kind == KindService || r.Kind == KindOffering) && r.Offering == f.Offering) &&
-		(f.Capability == "" || (r.Kind == KindService && slices.Contains(q.serviceCapabilities(q.snap.Services[ServiceKey(r.Key)]), f.Capability))) &&
+		q.matchServiceUse(r, f) &&
 		q.matchLifecycleFacts(r, f)
+}
+
+// matchServiceUse applies the capability and serves filters.
+func (q *Query) matchServiceUse(r EntityRef, f EntityFilter) bool {
+	return (f.Capability == "" || (r.Kind == KindService && slices.Contains(q.serviceCapabilities(q.snap.Services[ServiceKey(r.Key)]), f.Capability))) &&
+		(f.Serves == "" || r.Kind == KindService && q.servesName(q.snap.Services[ServiceKey(r.Key)], f.Serves))
 }
 
 // matchLifecycleFacts applies the lifecycle and failed filters.
@@ -1259,14 +1289,11 @@ func (q *Query) offeringConsumers(offering string) map[ServiceKey]bool {
 	if offering == "" {
 		return nil
 	}
-	out := map[ServiceKey]bool{}
-	for i := range q.snap.Relationships {
-		rel := &q.snap.Relationships[i]
-		if p := q.snap.Services[rel.ToService]; offeringRelationship(rel, "") && p != nil && p.Offering == offering {
-			out[rel.FromService] = true
-		}
+	// one index of every offering's consumers per query (consumersByOffering), never a scan per offering
+	if c := q.Memo("fleet.consumersByOffering", func() any { return q.consumersByOffering() }).(map[string]map[ServiceKey]bool)[offering]; c != nil {
+		return c
 	}
-	return out
+	return map[ServiceKey]bool{}
 }
 
 // offeringConsumersInPhase is the consumers of offering with at least one
@@ -1277,7 +1304,7 @@ func (q *Query) offeringConsumers(offering string) map[ServiceKey]bool {
 // a visible target labelled env runs, since nothing tracks it there.
 // ponytail: recomputes every use per call; index by offering if it shows in profiles.
 func (q *Query) offeringConsumersInPhase(offering, phase, env string) map[ServiceKey]bool {
-	uses, _ := q.offeringUses(func(p *ServiceRecord) bool { return p.Offering == offering }, "")
+	uses := q.usesOfOffering(offering)
 	out, tracked := map[ServiceKey]bool{}, map[ServiceKey]bool{}
 	for _, u := range uses {
 		key := ServiceKey(u.Consumer.Key)
@@ -1299,6 +1326,78 @@ func (q *Query) offeringConsumersInPhase(offering, phase, env string) map[Servic
 		}
 	}
 	return out
+}
+
+// ClaimPhase is the provisioning phase bucket of the service's claim of the
+// offering, in any environment, as the entity phase filter counts it: the
+// first of ready, provisioning, requested, failed and deleting its provider
+// reports for it, else unknown (nothing reported). The service page's claim,
+// its words and its tone read it (facts service.claims).
+func (q *Query) ClaimPhase(svc ServiceKey, offering string) string {
+	var all []ProvisioningStatus
+	claimed, configured := false, false
+	for _, u := range q.usesOfOffering(offering) {
+		if ServiceKey(u.Consumer.Key) == svc {
+			all = append(all, u.Provisioning...)
+			claimed = true
+			configured = configured || u.Via == RelationshipConfigRef
+		}
+	}
+	// R17-02: a claim no configuration of the service names is never created (only a configuration provisions), so it
+	// reads Claimed, not created on every surface, never Can't tell beside it nor Creating on the request's page
+	ph := claimPhaseOf(all)
+	if claimed && !configured && ph == PhaseBucketUnknown {
+		return PhaseBucketRequested
+	}
+	return ph
+}
+
+// claimWords is a phase bucket's tone and word.
+var claimWords = map[string][2]string{
+	PhaseBucketReady:        {"ok", "OK"},
+	PhaseBucketFailed:       {"err", "Problem"},
+	PhaseBucketProvisioning: {"warn", "Creating"},
+	PhaseBucketRequested:    {"warn", "Claimed, not created"},
+	PhaseBucketDeleting:     {"warn", "Deleting"},
+	PhaseBucketUnknown:      {"unknown", "Can't tell"},
+}
+
+// ClaimWords is the one tone and word every surface says phase bucket
+// phase in (R11-04): a claim its provider has only requested reads
+// "Claimed, not created", never "Creating".
+func ClaimWords(phase string) (tone, word string) {
+	w := claimWords[phase]
+	return w[0], w[1]
+}
+
+// claimPhaseOf is the one phase bucket of statuses, the provisioning one
+// claim (or one configuration of it) reports across environments.
+func claimPhaseOf(statuses []ProvisioningStatus) string {
+	have := map[string]bool{}
+	for _, st := range statuses {
+		have[phaseBucket(st.Phase)] = true
+	}
+	for _, p := range []string{PhaseBucketReady, PhaseBucketProvisioning, PhaseBucketRequested, PhaseBucketFailed, PhaseBucketDeleting} {
+		if have[p] {
+			return p
+		}
+	}
+	return PhaseBucketUnknown
+}
+
+// usesOfOffering is every use of the offering named offering, read once per
+// query (the snapshot never changes under it); callers must not modify it.
+func (q *Query) usesOfOffering(offering string) []OfferingUse {
+	if q.usesOf != nil {
+		if v, ok := q.usesOf.Load(offering); ok {
+			return v.([]OfferingUse)
+		}
+	}
+	uses, _ := q.offeringUsesOf(offering)
+	if q.usesOf != nil {
+		q.usesOf.Store(offering, uses)
+	}
+	return uses
 }
 
 // environmentKnown reports whether a visible revision declares env or a
@@ -1487,15 +1586,29 @@ func entityInService(r EntityRef, service string) bool {
 }
 
 // matchEntityName says r is the entity name names exactly (EntityFilter.Name):
-// its key, its label or its key's last step, read with the key's own escaping
-// undone (unescapeKeyPart: an inferred workload's key escapes "/" as %2F), as
-// an address carries it.
+// the one rule an entity address resolves by, so every form a link writes
+// for an entity resolves to it (examples/demo TestEveryEntityLinkResolves):
+// its key, its label (as stored or as served, DisplayLabel), a whole-step
+// tail of its key read with the key's own escaping undone (unescapeKeyPart:
+// an inferred workload's key escapes "/" as %2F; its name, or
+// namespace/kind/name, as an address carries it) or, for a team's owner, the
+// team in any spelling (contract.SameTeam: the dashboard's team address is
+// the team's one form, storage for team:team-storage). The dashboard's
+// resolver (data/api/entity.ts matchName) ranks these forms in this order.
 func matchEntityName(r EntityRef, name string) bool {
-	if name == "" || r.Key == name || r.Label == name {
+	if name == "" || r.Key == name || r.Label == name || DisplayLabel(r) == name {
 		return true
 	}
-	k := unescapeKeyPart(r.Key)
-	return k[strings.LastIndex(k, "/")+1:] == name
+	if k := unescapeKeyPart(r.Key); k == name || strings.HasSuffix(k, "/"+name) {
+		return true
+	}
+	return r.Kind == KindOwner && ownerTeamNamed(r.Key, name)
+}
+
+// ownerTeamNamed says the owner key names a team and name spells the same team.
+func ownerTeamNamed(key, name string) bool {
+	team, ok := contract.TeamOfKey(key)
+	return ok && contract.SameTeam(team, name)
 }
 
 // matchEntityText matches text as a case-insensitive substring over the label,
@@ -1541,7 +1654,7 @@ func ownerSearch(owner string) ownerMatcher {
 func ownerIdentity(key string) ownerMatcher {
 	return ownerMatcher{
 		pred:   func(o contract.Owner) bool { return o.IsKey(key) },
-		entity: func(k string) bool { return k == key },
+		entity: func(k string) bool { return contract.SameOwnerKey(k, key) },
 	}
 }
 
@@ -1599,7 +1712,11 @@ func (q *Query) entityInAudience(r EntityRef, a *Audience, x crossKind) bool {
 	case r.Kind == KindRevision || r.Kind == KindTarget:
 		return x.audience[ServiceKey(r.ParentService)]
 	case r.Kind == KindOwner:
-		return slices.Contains(a.OwnerKeys, r.Key)
+		return slices.ContainsFunc(a.OwnerKeys, func(k string) bool { return contract.SameOwnerKey(k, r.Key) })
+	case r.Kind == KindRepository:
+		// a repository belongs to the scope that owns one of its services, so a
+		// team's "repositories with no CI" never counts the whole fleet's (R11-01)
+		return q.repositoryOwnedBy(r, func(s *ServiceRecord) bool { return s != nil && x.audience[s.Key] })
 	}
 	return r.Kind == KindDomain && x.audienceDomains[r.Key]
 }

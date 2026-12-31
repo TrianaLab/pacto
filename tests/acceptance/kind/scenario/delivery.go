@@ -298,6 +298,10 @@ func (r *Runner) sign(ctx context.Context, s *scope, sg *Sign) error {
 // Stage and saves the provision (or promote) Operation.
 func (r *Runner) deliver(ctx context.Context, s *scope, a Action) error {
 	d := a.Deliver
+	s, err := r.onCluster(s, a.Cluster)
+	if err != nil {
+		return err
+	}
 	f, err := s.expandAll([]string{d.Service, d.Environment, d.Namespace, d.Version, d.Artifact, d.Contract, d.Repository, d.Approver})
 	if err != nil {
 		return err
@@ -325,6 +329,17 @@ func (r *Runner) deliver(ctx context.Context, s *scope, a Action) error {
 	op, err := r.waitOperation(ctx, s, ns, stage, "promote", digest, 180*time.Second)
 	if err != nil {
 		return err
+	}
+	if d.LeaveProvisions {
+		_, held, err := r.settle(ctx, s, ns, op, approver, true)
+		if err == nil && held == "" {
+			err = fail("%s/%s concludes before a provision of %s is held", "it concluded", ns, op, stage)
+		}
+		if err != nil {
+			return err
+		}
+		r.printf("  %s waits for its resources and %s is held: nobody answers\n", op, held)
+		return r.save(s, a.Save, Result{Stdout: held})
 	}
 	if _, err := r.concluded(ctx, s, ns, op, approver, "Succeeded/"); err != nil {
 		return err
@@ -366,7 +381,7 @@ func (r *Runner) waitOperation(ctx context.Context, s *scope, ns, stage, typ, re
 
 // concluded settles an Operation and checks its outcome starts with want.
 func (r *Runner) concluded(ctx context.Context, s *scope, ns, name, approver, want string) (*operation, error) {
-	op, err := r.settle(ctx, s, ns, name, approver)
+	op, _, err := r.settle(ctx, s, ns, name, approver, false)
 	if err != nil {
 		return nil, err
 	}
@@ -381,12 +396,13 @@ func (r *Runner) concluded(ctx context.Context, s *scope, ns, name, approver, wa
 // applies and after (VerifyUnknown), and each hold asks its own question.
 // An applied promote verifies once the resources its revision asks for read
 // Ready, so while it is waiting for them approver also approves, once each,
-// the provisions of its Stage held for a person (idp-catalog-lib.sh settle).
+// the provisions of its Stage held for a person (idp-catalog-lib.sh settle);
+// with leave it answers none and ends at the first, returning its name.
 // An approval that fails ends the wait.
-func (r *Runner) settle(ctx context.Context, s *scope, ns, name, approver string) (*operation, error) {
+func (r *Runner) settle(ctx context.Context, s *scope, ns, name, approver string, leave bool) (*operation, string, error) {
 	var op *operation
 	var approveErr error
-	approved, provs := "", map[string]bool{}
+	approved, held, provs := "", "", map[string]bool{}
 	err := r.poll(ctx, 15*time.Minute, 3*time.Second, fmt.Sprintf("%s/%s concludes", ns, name), func() (bool, string, error) {
 		var err error
 		if op, err = r.getOp(ctx, s, ns, name); err != nil {
@@ -400,29 +416,33 @@ func (r *Runner) settle(ctx context.Context, s *scope, ns, name, approver string
 			approved = op.Status.Question
 		}
 		if op.Spec.Stage != "" && strings.HasPrefix(op.Status.Message, "waiting for the") {
-			if approveErr = r.approveHeldProvisions(ctx, s, ns, name, op.Spec.Stage, approver, provs); approveErr != nil {
+			if held, approveErr = r.approveHeldProvisions(ctx, s, ns, name, op.Spec.Stage, approver, provs, leave); approveErr != nil || held != "" {
 				return true, "", nil
 			}
 		}
 		return op.Status.Phase == "Concluded", op.summary(), nil
 	})
 	if approveErr != nil {
-		return nil, approveErr
+		return nil, "", approveErr
 	}
-	return op, err
+	return op, held, err
 }
 
 // approveHeldProvisions approves, as approver, each provision of stage in ns
-// held for a person that done does not name yet, and adds it to done.
-func (r *Runner) approveHeldProvisions(ctx context.Context, s *scope, ns, name, stage, approver string, done map[string]bool) error {
+// held for a person that done does not name yet, and adds it to done; with
+// leave it approves none and names the first.
+func (r *Runner) approveHeldProvisions(ctx context.Context, s *scope, ns, name, stage, approver string, done map[string]bool, leave bool) (string, error) {
 	list, err := r.kubeJSON(ctx, s, "operations.delivery.pacto.trianalab.io", "-n", ns)
 	if err != nil {
-		return err
+		return "", err
 	}
 	for _, it := range items(list) {
 		prov := str(it, "metadata", "name")
 		if done[prov] || str(it, "spec", "type") != "delivery.pacto.trianalab.io/provision" || str(it, "spec", "stage") != stage || str(it, "status", "phase") != "Held" {
 			continue
+		}
+		if leave {
+			return prov, nil
 		}
 		done[prov] = true
 		r.printf("  %s waits for its resources and %s is held: %s approves\n", name, prov, approver)
@@ -431,10 +451,10 @@ func (r *Runner) approveHeldProvisions(ctx context.Context, s *scope, ns, name, 
 			err = r.approve(ctx, s, ns, prov, approver, op)
 		}
 		if err != nil {
-			return err
+			return "", err
 		}
 	}
-	return nil
+	return "", nil
 }
 
 // approve records, as approver with a fresh login, the decision the
@@ -546,6 +566,21 @@ func (r *Runner) retired(ctx context.Context, s *scope, rt *Retired) error {
 	if err != nil {
 		return err
 	}
+	also, err := s.expandAll(rt.Also)
+	if err != nil {
+		return err
+	}
+	for _, name := range also {
+		earlier, err := r.getOp(ctx, s, ns, name)
+		if err != nil {
+			return err
+		}
+		k, o, err := keptBy(earlier, ns+"/"+name)
+		if err != nil {
+			return err
+		}
+		kept, orphaned = append(kept, k...), append(orphaned, o...)
+	}
 	err = r.poll(ctx, 5*time.Minute, 3*time.Second, fmt.Sprintf("retiring %s in %s leaves nothing but what its result lists as kept (%s)", svc, env, strings.Join(kept, " ")), func() (bool, string, error) {
 		rest, err := r.notKept(ctx, s, ns, svc, env, kept)
 		return len(rest) == 0, strings.Join(rest, " "), err
@@ -553,15 +588,24 @@ func (r *Runner) retired(ctx context.Context, s *scope, rt *Retired) error {
 	if err != nil {
 		return err
 	}
+	// The garbage collector strips the deleted composite's ownerReferences
+	// from what it orphans a moment after the composite goes.
 	for _, x := range orphaned {
-		list, err := r.kubeJSON(ctx, s, "all,secrets,configmaps,pvc", "-n", ns, "-l", "crossplane.io/composite="+x)
+		err := r.poll(ctx, 2*time.Minute, 3*time.Second, fmt.Sprintf("the orphaned objects of %s no longer belong to its deleted composite", x), func() (bool, string, error) {
+			list, err := r.kubeJSON(ctx, s, "all,secrets,configmaps,pvc", "-n", ns, "-l", "crossplane.io/composite="+x)
+			if err != nil {
+				return false, "", err
+			}
+			var owned []string
+			for _, it := range items(list) {
+				if controlledByComposite(it, group) {
+					owned = append(owned, str(it, "metadata", "name"))
+				}
+			}
+			return len(owned) == 0, strings.Join(owned, " "), nil
+		})
 		if err != nil {
 			return err
-		}
-		for _, it := range items(list) {
-			if controlledByComposite(it, group) {
-				return fail("the orphaned objects of %s no longer belong to its deleted composite", str(it, "metadata", "name"), x)
-			}
 		}
 	}
 	r.printf("  PASS: retiring %s in %s left nothing but what its result lists as kept: %s\n", svc, env, strings.Join(kept, " "))

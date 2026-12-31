@@ -96,6 +96,17 @@ rows:
     admission: n/a
     after_apply: n/a
     kind: ParameterRequired
+  - name: required parameter missing from empty values
+    kinds: [service, offering]
+    fixture: required-empty
+    input: "values {}: every parameter the offering requires is left out"
+    form: ParameterRequired
+    mcp: ParameterRequired
+    check: ParameterRequired
+    plan: ParameterRequired
+    admission: n/a
+    after_apply: n/a
+    kind: ParameterRequired
   - name: host not allowed
     kinds: [service, offering]
     fixture: host
@@ -107,6 +118,16 @@ rows:
     admission: n/a
     after_apply: n/a
     kind: HostNotAllowed
+  - name: host held on the cluster
+    kinds: [service]
+    input: "host: web.example.com, which another service, or the service's other environment on the same cluster, already serves there (R16-08, R16-10)"
+    form: n/a
+    mcp: n/a
+    check: n/a
+    plan: HostHeld
+    admission: n/a
+    after_apply: n/a
+    kind: n/a
   - name: dns record name not allowed
     kinds: [service, offering]
     fixture: dns-name
@@ -140,6 +161,17 @@ rows:
     admission: n/a
     after_apply: n/a
     kind: IdentityProviderNotAllowed
+  - name: storage location not allowed
+    kinds: [service, offering]
+    fixture: storage-location
+    input: "storageLocation: archive, not among the installation's allowed storage locations (default, offsite)"
+    form: n/a
+    mcp: n/a
+    check: n/a
+    plan: StorageLocationNotAllowed
+    admission: n/a
+    after_apply: n/a
+    kind: StorageLocationNotAllowed
   - name: public route without TLS
     kinds: [service, offering]
     fixture: public-route
@@ -170,6 +202,36 @@ rows:
     mcp: n/a
     check: RoutePortNotAnInterface
     plan: n/a
+    admission: n/a
+    after_apply: n/a
+    kind: n/a
+  - name: route through an unknown gateway
+    kinds: [service]
+    input: "a route's gateway names a service the registry does not hold, or one that owns no gateway configuration"
+    form: n/a
+    mcp: n/a
+    check: n/a
+    plan: GatewayUnknown
+    admission: n/a
+    after_apply: n/a
+    kind: n/a
+  - name: attachment not accepted
+    kinds: [service]
+    input: "edit.attach [{attachable: tls, target: cache}] where the certificate interface does not attach to the cache, or the cache's interface and the adapter of one environment have no input marked x-pacto-dependency: certificate"
+    form: n/a
+    mcp: n/a
+    check: n/a
+    plan: AttachmentNotAccepted
+    admission: n/a
+    after_apply: n/a
+    kind: n/a
+  - name: a connection env name the offering does not give
+    kinds: [service]
+    input: "configurations[].env maps a key the offering's connection Secret does not carry, or a name another key is already read as"
+    form: n/a
+    mcp: n/a
+    check: n/a
+    plan: ConnectionEnvInvalid
     admission: n/a
     after_apply: n/a
     kind: n/a
@@ -397,6 +459,17 @@ rows:
     mcp: n/a
     check: n/a
     plan: ProducerVersionMissing
+    admission: n/a
+    after_apply: n/a
+    kind: n/a
+  - name: schema file missing
+    kinds: [producer]
+    fixture: ""
+    input: "the producer's package holds no file for the schema its kind reads (R10-30)"
+    form: n/a
+    mcp: n/a
+    check: n/a
+    plan: SchemaFileMissing
     admission: n/a
     after_apply: n/a
     kind: n/a
@@ -762,7 +835,7 @@ rows:
   - name: offering binding needs a person
     kinds: [offering]
     fixture: ""
-    input: "an offering binding plan that rebinds production to the awsRds adapter, or a new offering that implements the interface and so introduces its adapter target (BindingNeedsPerson in the plan's needsPerson, TestStarterBindingGate); rebinding staging to an adapter of the same target needs none"
+    input: "an offering binding plan that rebinds production to the awsRds adapter, or a new offering that implements the interface and so introduces its adapter target (BindingNeedsPerson in the plan's needsPerson, TestStarterBindingGate); rebinding staging to an adapter of the same target asks one too, as any change of what an environment binds does"
     form: BindingNeedsPerson
     mcp: BindingNeedsPerson
     check: n/a
@@ -794,6 +867,18 @@ rows:
     admission: n/a
     after_apply: n/a
     kind: BlockPublisherNotTrusted
+  - name: caller file raises no release signer
+    kinds: [source, offering]
+    fixture: ""
+    input: "pacto block publish signed with an agent's key (--sign-key) that only a file on the caller's machine lists in blocks.publishers, --trust-file or a detection file --detected names, and no --on-behalf-of: the key names no person, so the publish is a draft that must name one (ArgumentInvalid at on_behalf_of), never a published Ref; the same advertisement read from the cluster (--detected k8s:<ns>/<name>) publishes (sec-c SEC-C3-AGENT-01, SEC-C3-AGENT-04: TestBlockSourceApplierOverlapCLI, TestBlockSignerRaisesOnlyTheClusterAdvertisement)"
+    form: n/a
+    mcp: n/a
+    check: n/a
+    plan: n/a
+    publish: ArgumentInvalid
+    admission: n/a
+    after_apply: n/a
+    kind: n/a
   - name: golden path upgrade conflict
     kinds: [golden-path]
     fixture: ""
@@ -1337,5 +1422,60 @@ rows:
     check: n/a
     plan: n/a
     admission: n/a
+    after_apply: n/a
+    kind: n/a
+  - name: use not allowed
+    kinds: [service]
+    fixture: ""
+    input: "a collector whose backend names obs-platform@ops from dev, while obs-platform's ingest.allow lists only payments/checkout (the same environment)"
+    form: n/a
+    mcp: n/a
+    check: n/a
+    plan: UseNotAllowed
+    admission: n/a
+    after_apply: n/a
+    kind: n/a
+  - name: hosts disagree
+    kinds: [service]
+    fixture: ""
+    input: "a route on host grafana.obs.example.io whose tls.certificate names a certificate for graf.obs.example.io, or a head whose ui.hostname names a DNS record for another host than its ui.route (pacto validate refuses it too, through the same reader)"
+    form: n/a
+    mcp: n/a
+    check: n/a
+    plan: HostsDisagree
+    admission: n/a
+    after_apply: n/a
+    kind: n/a
+  - name: over budget
+    kinds: [service]
+    fixture: budget-over
+    input: "a claim of class small at 8 USD a month with budget.monthly: 0, an agent planning it (a person confirms the same estimate under mode warn)"
+    form: BudgetExceeded
+    mcp: BudgetExceeded
+    check: n/a
+    plan: BudgetExceeded
+    admission: BudgetExceeded
+    after_apply: n/a
+    kind: n/a
+  - name: leaves the free allowance
+    kinds: [service]
+    fixture: budget-allowance
+    input: "two claims whose summed allowance use (2 x 300000 commands) passes the limit (500000), an agent planning the second"
+    form: AllowanceExceeded
+    mcp: AllowanceExceeded
+    check: n/a
+    plan: AllowanceExceeded
+    admission: n/a
+    after_apply: n/a
+    kind: n/a
+  - name: producer declares no cost
+    kinds: [service]
+    fixture: budget-no-cost
+    input: "a claim on an adapter whose producers.yaml declares no cost, under budget.monthly: 0: an unset cost is a cost"
+    form: BudgetExceeded
+    mcp: BudgetExceeded
+    check: n/a
+    plan: BudgetExceeded
+    admission: BudgetExceeded
     after_apply: n/a
     kind: n/a

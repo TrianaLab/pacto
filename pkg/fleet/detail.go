@@ -3,6 +3,7 @@ package fleet
 import (
 	"cmp"
 	"fmt"
+	"iter"
 	"maps"
 	"path"
 	"slices"
@@ -11,11 +12,13 @@ import (
 	"strings"
 	"time"
 
+	"github.com/trianalab/pacto/v5/pkg/block"
 	"github.com/trianalab/pacto/v5/pkg/contract"
 	"github.com/trianalab/pacto/v5/pkg/evidence"
 	"github.com/trianalab/pacto/v5/pkg/readiness"
 	"github.com/trianalab/pacto/v5/pkg/semver"
 	"github.com/trianalab/pacto/v5/pkg/textcap"
+	"github.com/trianalab/pacto/v5/pkg/words"
 )
 
 // This file builds the strongly typed, discriminated entity-detail model. There
@@ -236,7 +239,7 @@ func (w *runtimeWalker) walkMap(prefix string, t map[string]any, depth int) {
 		return
 	}
 	if depth >= maxRuntimeDepth {
-		w.emit(prefix, fmt.Sprintf("{map: %d keys}", len(t)))
+		w.emit(prefix, fmt.Sprintf("{map: %s}", words.Count(len(t), "key", "keys")))
 		return
 	}
 	keys, all := keysBounded(t, maxRuntimeScan-w.scanned)
@@ -257,7 +260,7 @@ func (w *runtimeWalker) walkSlice(prefix string, t []any, depth int) {
 		return
 	}
 	if depth >= maxRuntimeDepth {
-		w.emit(prefix, fmt.Sprintf("[array: %d items]", len(t)))
+		w.emit(prefix, fmt.Sprintf("[array: %s]", words.Count(len(t), "item", "items")))
 		return
 	}
 	for i, e := range t {
@@ -362,6 +365,9 @@ type ServiceDetailData struct {
 	// Lifecycle is the service lifecycle (pactoVersion 2.4) the newest readable
 	// revision declares; nil when it declares none.
 	Lifecycle *contract.InterfaceLifecycle `json:"lifecycle,omitempty"`
+	// External is [ServiceRecord.External]: the outside system this contract
+	// stands for, whose page and owner record it is (RC84).
+	External ExternalKey `json:"external,omitempty" doc:"The outside system this contract stands for: its page and its one owner record are that system's, never a service's"`
 	// Capabilities are the distinct capability types the service's readable
 	// revisions declare.
 	Capabilities StringsPreview `json:"capabilities"`
@@ -383,9 +389,15 @@ type ServiceDetailData struct {
 	// else the newest known one; nil when the service has no revision.
 	// Policies and Configurations are what it declares, with local schema
 	// content read when the detail is requested.
-	CurrentRevision *EntityRef            `json:"currentRevision,omitempty"`
-	Policies        PoliciesPreview       `json:"policies"`
-	Configurations  ConfigurationsPreview `json:"configurations"`
+	CurrentRevision *EntityRef `json:"currentRevision,omitempty"`
+	// PublishedRevision is the newest revision published, a preview's
+	// aside, whether or not anything runs it yet: the service page builds
+	// its sections from it and shows the versions that run (Deployments)
+	// next to it, so a version newer than what runs reads "published, not
+	// delivered yet". nil when the service has no revision.
+	PublishedRevision *EntityRef            `json:"publishedRevision,omitempty"`
+	Policies          PoliciesPreview       `json:"policies"`
+	Configurations    ConfigurationsPreview `json:"configurations"`
 	// InferredFields is what Pacto inferred for the current revision and the
 	// revision does not declare, from its pacto.inferred.yaml.
 	InferredFields InferredPreview `json:"inferredFields"`
@@ -416,9 +428,10 @@ type ServiceDetailData struct {
 	// HiddenDependencies and HiddenDependents count the services, or callers
 	// with no contract, that the caller's permissions hide (see ServiceRecord),
 	// never named.
-	HiddenDependencies int `json:"hiddenDependencies,omitempty"`
-	HiddenProviders    int `json:"hiddenProviders,omitempty" doc:"At least this many resources this service uses come from providers you may not see; counted from your own contract and reports, never named"`
-	HiddenDependents   int `json:"hiddenDependents,omitempty"`
+	HiddenDependencies int `json:"hiddenDependencies"`
+	HiddenProviders    int `json:"hiddenProviders" doc:"At least this many resources this service uses come from providers you may not see; counted from your own contract and reports, never named"`
+	// HiddenDependents is always served, 0 when nothing is hidden, so a reader never stands in a count of its own for it
+	HiddenDependents int `json:"hiddenDependents" doc:"The callers of this service your permissions hide, never named; 0 when none is hidden"`
 	// DependentsStatus tallies every visible dependent by its status, over the
 	// complete population, never the bounded Dependents preview. Hidden
 	// dependents are counted in HiddenDependents only.
@@ -427,7 +440,17 @@ type ServiceDetailData struct {
 	// policy REFERENCE to this service. A reference is not a dependency, so these
 	// services are absent from Dependents and from graph traversal; a shared
 	// configuration or policy service would otherwise never list its consumers.
-	ReferencedBy  RefPreview                   `json:"referencedBy"`
+	ReferencedBy RefPreview `json:"referencedBy"`
+	// RoutesBehind are the configurations that send to this service through
+	// a use: on a gateway service, each route of a service's newest
+	// contract that names it as its gateway.
+	RoutesBehind []RouteBehind `json:"routesBehind,omitempty" doc:"Each configuration of a service's newest contract that sends to this service through a use: on a gateway service, the routes that name it as their gateway"`
+	// SendsHere are the services whose newest revision uses this one, with
+	// the environment, cluster, tenant and admitted state of each.
+	// Parts is how the configurations of the newest revision fold under
+	// their heads, and the required needs left empty.
+	Parts         *ServiceParts                `json:"parts,omitempty" doc:"How the configurations of the newest revision fold, as every drawing says it: each head with its parts, each part two heads share and each required need left empty"`
+	SendsHere     []UseConsumer                `json:"sendsHere,omitempty" doc:"Each service whose newest revision uses this one through a use, with the environment and cluster it runs in, the tenant its allow entry maps it to and whether it is admitted (absent when unknown)"`
 	Relationships RelationshipsPreview         `json:"relationships"`
 	Findings      AttributedFindingsPreview    `json:"findings"`
 	Evidence      EvidencePreview              `json:"evidence"`
@@ -447,7 +470,7 @@ type ServiceDetailData struct {
 	CallsObserved  bool              `json:"callsObserved" doc:"True when an available source that reports observed calls covers this service's cluster; an empty calls list then means none were seen"`
 	Replaces       []Replacement     `json:"replaces,omitempty" doc:"The inferred services this service replaced, at most 200"`
 	ReplacesTotal  int               `json:"replacesTotal,omitempty" doc:"How many inferred services this service replaced"`
-	ReplacesHidden int               `json:"replacesHidden,omitempty" doc:"Replacements of this service whose workload you may not see"`
+	ReplacesHidden int               `json:"replacesHidden" doc:"Replacements of this service whose workload you may not see"`
 	// NextAction is set on an inferred service: declare its workload.
 	NextAction *NextAction `json:"nextAction,omitempty" doc:"The next step for an inferred service: declare a contract for its workload"`
 	// Fields is the service's field provenance, as in [ServiceView].
@@ -470,14 +493,21 @@ type TemplateDetail struct {
 	UnresolvedRequirements UnresolvedDependenciesPreview `json:"unresolvedRequirements"`
 	// HiddenRequirements counts the services the golden path requires that
 	// the caller's permissions hide, never naming them.
-	HiddenRequirements int `json:"hiddenRequirements,omitempty"`
+	HiddenRequirements int `json:"hiddenRequirements"`
 	// CreatedServices are the services whose origin resolves to the golden
 	// path; HiddenCreatedServices counts those the caller's permissions hide.
 	CreatedServices       RefPreview `json:"createdServices"`
-	HiddenCreatedServices int        `json:"hiddenCreatedServices,omitempty"`
+	HiddenCreatedServices int        `json:"hiddenCreatedServices"`
 	// ByRevision counts the created services the view shows per revision
 	// they came from, oldest version first.
 	ByRevision []RevisionUsage `json:"byRevision,omitempty" doc:"The created services this view shows per golden path revision they came from, oldest version first"`
+	// CreatedBehind is, by the key of each CreatedServices item, how far
+	// that service is behind the newest revision: only items that are
+	// behind, so it is bounded by the preview.
+	// Rows are what the golden path needs and the services created from it,
+	// in the words its card and page say (templateRows).
+	Rows          []string                 `json:"rows,omitempty" doc:"What it needs and the services created from it, in the words its card and page say"`
+	CreatedBehind map[string]*OriginBehind `json:"createdBehind,omitempty" doc:"Behind: the created services of this preview that came from an older golden path revision than the newest in the view, by service key, each with the version it came from and the upgrade command"`
 	// Signature is the newest revision's signature check, nil when no source
 	// that read it checks signatures (not checked). SignatureNote says what a
 	// check proves: the signer is the one the golden path's own contract
@@ -676,7 +706,7 @@ type BreaksPreview struct {
 	Total     int         `json:"total"`
 	Count     int         `json:"count"`
 	Truncated bool        `json:"truncated"`
-	Hidden    int         `json:"hidden,omitempty"`
+	Hidden    int         `json:"hidden"`
 	Items     []BreakItem `json:"items"`
 }
 
@@ -768,7 +798,7 @@ type RevisionDetailData struct {
 	// visible service resolves, external ones included; HiddenDependencies counts
 	// those the viewer may not see, never naming them.
 	UnresolvedDependencies UnresolvedDependenciesPreview `json:"unresolvedDependencies"`
-	HiddenDependencies     int                           `json:"hiddenDependencies,omitempty"`
+	HiddenDependencies     int                           `json:"hiddenDependencies"`
 	Tools                  ToolsPreview                  `json:"tools"`
 	Skills                 StringsPreview                `json:"skills"`
 	Docs                   DocsPreview                   `json:"docs"`
@@ -1309,6 +1339,10 @@ const MaxOfferingProviders = 25
 type OfferingDetailData struct {
 	Providers OfferingProvidersPreview `json:"providers"`
 	Consumers OfferingUsesPreview      `json:"consumers"`
+	// UsedBy counts the distinct services that declare a use of a provider,
+	// by the rule the catalog row's consumers counts them: one service with
+	// several use rows (a dependency and a configuration) counts once.
+	UsedBy int `json:"usedBy" doc:"The distinct services that declare a use of the offering, the count its catalog row shows; a service with several uses counts once"`
 	// HiddenConsumers counts the distinct services the caller's permissions hide
 	// that depend on or reference a provider of the offering. They are never
 	// named. Zero outside a restricted answer.
@@ -1318,7 +1352,7 @@ type OfferingDetailData struct {
 	Availability Availability `json:"availability"`
 	// HiddenProviders counts the providers the caller's permissions hide. They
 	// are never named. Zero outside a restricted answer.
-	HiddenProviders int `json:"hiddenProviders,omitempty"`
+	HiddenProviders int `json:"hiddenProviders"`
 	// ObservedConsumers lists the services and uncontracted callers seen
 	// calling a provider at runtime that declare no use of any provider.
 	ObservedConsumers ObservedConsumersPreview `json:"observedConsumers"`
@@ -1368,11 +1402,13 @@ func (q *Query) offeringUnresolvedUses(offering string, providers []EntityRef) (
 	}
 	// A restricted view still matches the hidden providers, so the count never
 	// drops because the viewer cannot see one; only the count leaves.
-	m := providerMatchOf(q.snap, keys)
+	// both indexes are built once per query: an offering page reads its own providers' revisions and the parsed
+	// unresolved references, never every revision and every relationship again
+	m := providerMatchOf(q.Memo("fleet.revisionsByService", func() any { return revisionsByService(q.snap) }).(map[ServiceKey][]*ContractRevision), keys)
 	h := q.snap.hiddenProviderMatch[offering]
 	maps.Copy(m.repos, h.repos)
 	maps.Copy(m.names, h.names)
-	u := UnresolvedUses{Count: countUnresolved(q.snap, m, []string{RelationshipDependency, RelationshipConfigRef, RelationshipPolicyRef}), Provenance: ProvenanceInferred}
+	u := UnresolvedUses{Count: countUnresolved(q.Memo("fleet.unresolvedRefs", func() any { return unresolvedRefsOf(q.snap) }).([]unresolvedRef), m, []string{RelationshipDependency, RelationshipConfigRef, RelationshipPolicyRef}), Provenance: ProvenanceInferred}
 	if u.Count == 0 {
 		return u, nil
 	}
@@ -1463,15 +1499,28 @@ type EntityDetail struct {
 // owner, source, domain, offering, external, repository, environment,
 // interface and adapter.
 func (q *Query) EntityDetail(kind EntityKind, key string) (*EntityDetail, error) {
-	d, err := q.entityDetail(kind, key)
-	if err != nil {
-		return nil, err
+	// one detail per entity per query: a page reads it and its facts (pkg/facts offering.runsIn, ...) read it again,
+	// so an offering card built its detail twice (the offerings route at x100)
+	type answer struct {
+		d   *EntityDetail
+		err error
 	}
-	d.EntityStatus = q.StatusOf(d.Entity.Kind, d.Entity.Key)
-	// One terminal deep copy severs every alias into the snapshot: a caller may
-	// mutate any nested map, slice or pointer without touching the snapshot or a
-	// later answer (requirement: product-query immutability).
-	return jsonClone(d), nil
+	a := q.Memo("fleet.entityDetail\x00"+string(kind)+"\x00"+key, func() any {
+		d, err := q.entityDetail(kind, key)
+		if err != nil {
+			return answer{nil, err}
+		}
+		d.EntityStatus = q.StatusOf(d.Entity.Kind, d.Entity.Key)
+		return answer{jsonClone(d), nil}
+	}).(answer)
+	if a.err != nil {
+		return nil, a.err
+	}
+	// One deep copy per answer severs every alias into the snapshot and the
+	// memo: a caller may mutate any nested map, slice or pointer without
+	// touching the snapshot or a later answer (requirement: product-query
+	// immutability).
+	return jsonClone(a.d), nil
 }
 
 func (q *Query) entityDetail(kind EntityKind, key string) (*EntityDetail, error) {
@@ -1523,7 +1572,7 @@ func (q *Query) serviceDetail(key string) (*EntityDetail, error) {
 	}
 	self := serviceEntityRef(s)
 	ownership := serviceOwnership(q.snap, s)
-	ownership.Unknown = !ownership.Declared && q.ownershipUnknown(s)
+	ownership.Unknown = !ownership.Declared && s.External == "" && q.ownershipUnknown(s)
 	nb, nbErr := q.Neighborhood(NeighborhoodQuery{Kind: KindService, Key: string(s.Key), Direction: DirectionBoth, Views: allViews()})
 	rels, nbLims := serviceRelationships(nb, nbErr, self)
 	cur := newestInUse(active, view.Revisions)
@@ -1534,6 +1583,7 @@ func (q *Query) serviceDetail(key string) (*EntityDetail, error) {
 	q.attachRequested(consumed, cur, cfgs)
 	data := &ServiceDetailData{
 		Domain:                 s.Domain,
+		External:               s.External,
 		Ownership:              ownership,
 		InferredBusinessDomain: inferredBusinessDomain(s),
 		OwnerRevision:          q.ownerRevision(s),
@@ -1544,6 +1594,7 @@ func (q *Query) serviceDetail(key string) (*EntityDetail, error) {
 		ConsumedOfferings:      offeringUsesPreview(consumed),
 		InferredOfferings:      q.inferredOfferings(unresolved.Items),
 		CurrentRevision:        current,
+		PublishedRevision:      publishedRevisionRef(view.Revisions),
 		Policies:               pols,
 		Configurations:         cfgs,
 		InferredFields:         q.inferredPreview(cur),
@@ -1555,7 +1606,7 @@ func (q *Query) serviceDetail(key string) (*EntityDetail, error) {
 		Revisions:          refPreview(chronologicalRevisionRefs(view.Revisions)),
 		ActiveRevisions:    refPreview(chronologicalRevisionRefs(active)),
 		Signatures:         revisionSignatures(active),
-		Deployments:        refPreview(runningTargetRefs(view.Targets, view.Revisions)),
+		Deployments:        refPreview(runningTargetRefs(withoutPreviewTargets(view.Targets), view.Revisions)),
 		Placement:          q.placement(s.Key, view.Targets, cur, ownership, consumed),
 		Changes:            q.serviceChanges(s),
 		Dependencies:       refPreview(q.dependencyRefs(view.Dependencies)),
@@ -1563,6 +1614,9 @@ func (q *Query) serviceDetail(key string) (*EntityDetail, error) {
 		HiddenDependencies: s.HiddenDependencies,
 		HiddenProviders:    q.hiddenResourceProviders(s.Key),
 		HiddenDependents:   s.HiddenDependents,
+		RoutesBehind:       routesBehind(q, s),
+		SendsHere:          q.useConsumersOf(s),
+		Parts:              serviceStack(servicePartsOf(q.snap, NewestRevision(q.snap, s, func(r *ContractRevision) bool { return r.Contract != nil })), consumed, cfgs.Items),
 		DependentsStatus:   q.statusTally(view.Dependents),
 		ReferencedBy:       refPreview(q.referencingServices(s.Key)),
 		Findings:           attributedTargetFindingsPreview(view.Targets),
@@ -1733,6 +1787,7 @@ func (q *Query) ownerRevisions(key string, sum *OwnerSummary) (map[ServiceKey]bo
 	paths := 0
 	for _, r := range q.snap.Revisions {
 		switch {
+		case r.Tried(): // a preview's try claims nothing live (TriedVersion)
 		case !revisionClaim(q.snap, r).IsKey(key):
 		case q.goldenPath(r.ServiceKey):
 			paths++
@@ -1897,7 +1952,7 @@ func (q *Query) offeringDetail(key string) (*EntityDetail, error) {
 	for _, ref := range shown {
 		items = append(items, q.offeringProvider(q.snap.Services[ServiceKey(ref.Key)], x))
 	}
-	uses, conflicts := q.offeringUses(func(p *ServiceRecord) bool { return p.Offering == key }, "")
+	uses, conflicts := q.offeringUsesOf(key)
 	hidden, declared := map[ServiceKey]bool{}, map[ServiceKey]bool{}
 	for _, ref := range providers {
 		maps.Copy(hidden, q.snap.hiddenConsumers[ServiceKey(ref.Key)])
@@ -1917,7 +1972,7 @@ func (q *Query) offeringDetail(key string) (*EntityDetail, error) {
 		Meta: meta, Entity: entity,
 		Offering: &OfferingDetailData{
 			Providers: OfferingProvidersPreview{Total: total, Count: len(items), Truncated: trunc, Items: items},
-			Consumers: offeringUsesPreview(uses), HiddenConsumers: len(hidden),
+			Consumers: offeringUsesPreview(uses), UsedBy: len(declared), HiddenConsumers: len(hidden),
 			Availability: x.offeringAvailability(key, records), HiddenProviders: q.snap.hiddenProviders[key],
 			ObservedConsumers: q.observedConsumers(records, declared), HiddenObservedConsumers: q.hiddenObservedConsumers(records),
 			UnresolvedUses: unresolved, Adapters: offeringAdapters(uses), Targets: targets,
@@ -1939,7 +1994,7 @@ func (q *Query) offeringProvider(s *ServiceRecord, x *availIndex) OfferingProvid
 		Service: serviceEntityRef(s), OfferingProvenance: s.OfferingProvenance, Ownership: serviceOwnership(q.snap, s), Summary: s.Summary, CurrentRevision: current,
 		Versions:       q.offeringProviderVersions(s, ""),
 		Interfaces:     interfacesPreview(nil, nil, nil, q.snap.GeneratedAt),
-		Configurations: cfgs, Policies: pols, Consume: consumeSnippet(q.snap, s, newest),
+		Configurations: cfgs, Policies: pols, Consume: consumeSnippet(q, s, newest),
 		Availability: x.providerAvailability(s), Drift: s.OfferingDrift,
 	}
 	if newest != nil {
@@ -1970,8 +2025,81 @@ func (q *Query) offeringProvider(s *ServiceRecord, x *availIndex) OfferingProvid
 // provider that declares no offering is a resource only when a provider
 // reported on it, so a plain service dependency never reads as one.
 func (q *Query) offeringUses(match func(provider *ServiceRecord) bool, from ServiceKey) ([]OfferingUse, []Limitation) {
-	uses, lims := q.offeringUsesIn(q.snap.Relationships, match, from, true)
+	return reportedUses(q.offeringUsesIn(q.usesEdges(from), match, from, true))
+}
+
+// offeringUsesOf is offeringUses of the providers of offering, read from the
+// relationships to them alone (relsAt), never every relationship per offering.
+func (q *Query) offeringUsesOf(offering string) ([]OfferingUse, []Limitation) {
+	match := func(p *ServiceRecord) bool { return p.Offering == offering }
+	return reportedUses(q.offeringUsesIn(q.relsAt(true, q.providersOf(offering)...), match, "", true))
+}
+
+// reportedUses is uses without the uses of a provider that declares no
+// offering and that no provider reported on.
+func reportedUses(uses []OfferingUse, lims []Limitation) ([]OfferingUse, []Limitation) {
 	return slices.DeleteFunc(uses, func(u OfferingUse) bool { return u.Offering == "" && !u.reported() }), lims
+}
+
+// usesEdges is the relationships a use from from ("" any consumer) may be:
+// from's own (relsAt) when it is set, every relationship otherwise.
+func (q *Query) usesEdges(from ServiceKey) iter.Seq[*Relationship] {
+	if from != "" {
+		return q.relsAt(false, from)
+	}
+	return relsOf(q.snap.Relationships)
+}
+
+// relsOf yields a pointer to each relationship of rels, in order.
+func relsOf(rels []Relationship) iter.Seq[*Relationship] {
+	return func(yield func(*Relationship) bool) {
+		for i := range rels {
+			if !yield(&rels[i]) {
+				return
+			}
+		}
+	}
+}
+
+// relsAt yields the snapshot's declared relationships to (byTo) or from keys,
+// in list order, from the per-query relationship index (relIdx): an offering
+// or a service reads its own edges, never every edge of the fleet.
+func (q *Query) relsAt(byTo bool, keys ...ServiceKey) iter.Seq[*Relationship] {
+	idx := q.buildRelIndexes // a bare query (&Query{snap: s}) memoizes nothing
+	if q.relIdx != nil {
+		idx = q.relIdx
+	}
+	by := idx().declared.byFrom
+	if byTo {
+		by = idx().declared.byTo
+	}
+	var pos []int
+	for _, k := range keys {
+		pos = append(pos, by[k]...)
+	}
+	slices.Sort(pos)
+	pos = slices.Compact(pos) // a key named twice yields its edges once
+	return func(yield func(*Relationship) bool) {
+		for _, i := range pos {
+			if !yield(&q.snap.Relationships[i]) {
+				return
+			}
+		}
+	}
+}
+
+// providersOf is the services that provide offering, inferred ones included,
+// indexed once per query.
+func (q *Query) providersOf(offering string) []ServiceKey {
+	return q.Memo("fleet.providersByOffering", func() any {
+		out := map[string][]ServiceKey{}
+		for k, s := range q.snap.Services {
+			if s.Offering != "" {
+				out[s.Offering] = append(out[s.Offering], k)
+			}
+		}
+		return out
+	}).(map[string][]ServiceKey)[offering]
 }
 
 // reported reports whether a provider reported on u: any status besides the
@@ -1987,7 +2115,7 @@ func (u OfferingUse) reported() bool {
 // type, over every revision. Revisions that disagree on the range status make
 // it unknown. With provisioning it joins what providers report and returns the
 // provisioning conflicts the rows raise.
-func (q *Query) offeringUsesIn(edges []Relationship, match func(provider *ServiceRecord) bool, from ServiceKey, provisioning bool) ([]OfferingUse, []Limitation) {
+func (q *Query) offeringUsesIn(edges iter.Seq[*Relationship], match func(provider *ServiceRecord) bool, from ServiceKey, provisioning bool) ([]OfferingUse, []Limitation) {
 	offeringUsesInCalls.Add(1)
 	type useKey struct {
 		consumer, provider ServiceKey
@@ -1998,8 +2126,7 @@ func (q *Query) offeringUsesIn(edges []Relationship, match func(provider *Servic
 	rels := map[useKey][]*Relationship{}
 	var uses []OfferingUse
 	var keys []useKey // keys[j] is the key of uses[j]
-	for i := range edges {
-		rel := &edges[i]
+	for rel := range edges {
 		if !offeringRelationship(rel, from) {
 			continue
 		}
@@ -2108,7 +2235,7 @@ func (q *Query) inferredOfferings(unresolved []UnresolvedDependency) []InferredO
 // resolved and visible dependency or configuration or policy reference to
 // another service, from from when it is set. An observed call is no declared use.
 func offeringRelationship(rel *Relationship, from ServiceKey) bool {
-	return rel.Provenance == ProvenanceDeclared && rel.Resolved && !rel.Hidden && rel.ToService != rel.FromService && (from == "" || rel.FromService == from)
+	return rel.Provenance == ProvenanceDeclared && rel.Resolved && !rel.Hidden && !rel.tried && rel.ToService != rel.FromService && (from == "" || rel.FromService == from)
 }
 
 func (q *Query) sourceDetail(key string) (*EntityDetail, error) {
@@ -2216,7 +2343,7 @@ func (q *Query) dependencyRefs(deps []Relationship) []EntityRef {
 func (q *Query) siblingRevisions(rev *ContractRevision) (prev, next *EntityRef) {
 	var revs []*ContractRevision
 	for _, r := range q.snap.Revisions {
-		if r.ServiceKey == rev.ServiceKey {
+		if r.ServiceKey == rev.ServiceKey && (r.Tried() == rev.Tried() || !r.Tried()) { // a try is no sibling of a version
 			revs = append(revs, r)
 		}
 	}
@@ -2626,6 +2753,9 @@ func (q *Query) entitiesFromSource(key string) []EntityRef {
 // those claims and the reason ([conflictReason]). A handover, where only an
 // older version names another owner, yields an empty preview.
 func serviceOwnership(snap *FleetSnapshot, s *ServiceRecord) *OwnershipInfo {
+	if s.External != "" {
+		return externalOwnership(snap.Externals[s.External])
+	}
 	info := ownerInfo(s.Owner)
 	info.Provenance, info.Source = s.OwnerProvenance, s.OwnerSource
 	if s.OwnerProvenance == OwnerProvenanceInferred {
@@ -2646,6 +2776,19 @@ func serviceOwnership(snap *FleetSnapshot, s *ServiceRecord) *OwnershipInfo {
 		info.ConflictReason = conflictReason(snap, s)
 	}
 	info.Conflicts = stringsPreview(conflicts)
+	return info
+}
+
+// externalOwnership is the owner of a contract that stands for the outside
+// system rec: the system's one owner record ([ExternalRecord.Owner]), never
+// what the contract declares (its vendor's team is no owner). Nobody owns it
+// until a claim counts, which is known, never unknown.
+func externalOwnership(rec *ExternalRecord) *OwnershipInfo {
+	info := &OwnershipInfo{}
+	if key := rec.Owner(); key != "" {
+		ref := ownerEntityRef(key)
+		info.Owner, info.Ref, info.Declared, info.Provenance = rec.Claim.Owner, &ref, true, OwnerProvenanceDeclared
+	}
 	return info
 }
 
@@ -2695,11 +2838,16 @@ func (q *Query) ownershipUnknown(s *ServiceRecord) bool {
 }
 
 // newestInUse is a service's current revision: the newest in use, else the
-// newest known, nil when there is none.
+// newest known, nil when there is none. A revision a preview published
+// stands for the service only when it has no other: a preview is a try in
+// its own environment, so what it adds never shows as what the service runs.
 func newestInUse(active, all []*ContractRevision) *ContractRevision {
-	pick := active
-	if len(pick) == 0 {
-		pick = all
+	var pick []*ContractRevision
+	for _, p := range [][]*ContractRevision{withoutPreviews(active), withoutPreviews(all), active, all} {
+		if len(p) > 0 {
+			pick = p
+			break
+		}
 	}
 	var cur *ContractRevision
 	for _, r := range pick {
@@ -2709,6 +2857,35 @@ func newestInUse(active, all []*ContractRevision) *ContractRevision {
 	}
 	return cur
 }
+
+// publishedRevisionRef is the newest of revs a preview did not publish
+// (newestInUse with nothing in use), nil when revs is empty.
+func publishedRevisionRef(revs []*ContractRevision) *EntityRef {
+	r := newestInUse(nil, revs)
+	if r == nil {
+		return nil
+	}
+	return new(revisionEntityRef(r))
+}
+
+// withoutPreviews is rs without the revisions a preview published.
+func withoutPreviews(rs []*ContractRevision) []*ContractRevision {
+	return slices.DeleteFunc(slices.Clone(rs), (*ContractRevision).Tried)
+}
+
+// TriedVersion is the one rule that tells a preview's try from a version (R17-02, rule 7 unmoved): v is a prerelease a
+// preview published (block.PreviewOf), which runs only in its temporary environment and is never one of the service's
+// versions, never what it runs live. Every reader (the fleet, pkg/facts, the dashboard) asks it through Tried, a
+// service's Tried or this.
+func TriedVersion(v string) bool { _, ok := block.PreviewOf(v); return ok }
+
+// Tried says a preview published r (TriedVersion): a try in its own environment, never one of the service's versions.
+func (r *ContractRevision) Tried() bool { return TriedVersion(r.Version) }
+
+// Tried says every revision of s is a preview's try (a new service previewed before its first publish): s is no live
+// service, so it lists as no row, tally, count or attention of the fleet (listed), and a name resolves to the live
+// service of that name before it.
+func (s *ServiceRecord) Tried() bool { return s.tried }
 
 // currentRevisionContent projects the policies and configurations of cur, the
 // revision a caller chose as current. It reads the SNAPSHOT record: cur may be a

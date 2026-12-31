@@ -155,6 +155,29 @@ func TestConnectionKeyMapRenamesKeys(t *testing.T) {
 	}
 }
 
+// TestConnectionEnvNamesKeys: a configuration's env names the variable the
+// workload reads each key as, so a Secret read whole is read key by key
+// instead: a mapped key under its env name, every other under its own, each
+// from the Secret key keyMap maps it from; the plan's connection says the
+// same, and the patch gives one env entry each.
+func TestConnectionEnvNamesKeys(t *testing.T) {
+	svc := ServiceRef{Name: "invoices"}
+	rev := consumer(c2, "", withProducers(offeringRef(c3, pgSchema, false), "outputs: {keys: [uri, password], secret: '{name}-app', keyMap: {password: pass}}\n"))
+	rev.Bundle.Contract.Configurations[0].Env = map[string]string{"uri": "DB_URL"}
+	secret := ResourceName("", "invoices", "database", "staging") + "-app"
+	want := []Connection{{Secret: secret, Keys: []ConnectionKey{{Name: "uri", Key: "uri", Env: "DB_URL"}, {Name: "password", Key: "pass", Env: "DATABASE_PASSWORD"}}}}
+	if got, unread := Connections(svc, rev, "staging"); !reflect.DeepEqual(got, want) || unread != "" {
+		t.Fatalf("got %+v %q", got, unread)
+	}
+	if c := planProvision(Revision{}, rev, nil).Changes[0]; !reflect.DeepEqual(c.Connection, &want[0]) {
+		t.Fatalf("plan: %+v", c.Connection)
+	}
+	p, _ := ConnectionPatch(svc, WorkloadRef{Kind: "Deployment", Name: "invoices"}, []string{"app"}, want)
+	if s, _ := p["patch"].(string); !strings.Contains(s, `{"name":"DB_URL","valueFrom":{"secretKeyRef":{"key":"uri","name":"`+secret+`"}}}`) {
+		t.Fatalf("patch: %s", s)
+	}
+}
+
 // TestUndeclaredOutputsNoted: a configuration whose offering declares
 // nothing it gives the workload wires no connection, and the provision plan
 // says so with ConnectionOutputsUndeclared and how to declare outputs.
@@ -217,7 +240,7 @@ func TestConnectionPatchUnreadIsNeverOmitted(t *testing.T) {
 	} {
 		p, r := ConnectionPatch(svc, w, nil, conns("a"))
 		if p != nil || r == nil || r.Code != refusal.ConnectionContainersUnread || r.CLI == "" ||
-			r.Message != "Pacto cannot read the containers of "+w.Kind+" invoices, so it cannot tell which one takes the connection Secrets: "+why {
+			r.Message != "Pacto cannot read the containers of "+w.Kind+" invoices, so it cannot tell which one takes the connection Secrets: "+why+"." {
 			t.Errorf("%v: got %v %+v", w, p, r)
 		}
 	}
@@ -229,8 +252,8 @@ func TestConnectionPatchUnreadIsNeverOmitted(t *testing.T) {
 func TestConnectionPatchRefusesAmbiguousContainer(t *testing.T) {
 	p, r := ConnectionPatch(ServiceRef{Name: "invoices"}, WorkloadRef{Kind: "Deployment", Name: "invoices"}, []string{"app", "proxy"}, conns("a"))
 	if p != nil || r == nil || r.Code != refusal.ConnectionContainerAmbiguous || r.CLI == "" ||
-		r.Message != "Deployment invoices has containers app, proxy and none is named invoices, so Pacto cannot tell which one "+
-			"takes the connection Secrets a: rename that container to invoices" {
+		r.Message != "The Deployment invoices has containers app, proxy and none is named invoices, so Pacto cannot tell which one "+
+			"takes the connection Secrets a: rename that container to invoices." {
 		t.Fatalf("got %v %+v", p, r)
 	}
 }
@@ -298,7 +321,7 @@ func TestWorkloadContainers(t *testing.T) {
 		{notAMap, payments, "a container has no name"},
 	} {
 		got, r := WorkloadContainers(tc.ins, tc.w)
-		if got != nil || r == nil || r.Code != refusal.ConnectionContainersUnread || !strings.HasSuffix(r.Message, ": "+tc.why) ||
+		if got != nil || r == nil || r.Code != refusal.ConnectionContainersUnread || !strings.HasSuffix(r.Message, ": "+tc.why+".") ||
 			!strings.Contains(r.Message, "containers of "+tc.w.Kind+" "+tc.w.Name) {
 			t.Errorf("%v: got %v %+v", tc.w, got, r)
 		}
@@ -317,7 +340,7 @@ func TestConnectionPatchOfNeverDropsOnAFailedRead(t *testing.T) {
 	p, r := ConnectionPatchOf(svc, w, Revision{Digest: c1Digest, Err: "the registry did not answer"}, "staging", inspect)
 	if p != nil || r == nil || r.Code != refusal.ConnectionContainersUnread ||
 		!strings.HasPrefix(r.Message, "Pacto cannot tell the connection Secrets sha256:") ||
-		!strings.HasSuffix(r.Message, " gives Deployment invoices: the revision sha256:"+c1Digest[7:19]+"… could not be read: the registry did not answer") {
+		!strings.HasSuffix(r.Message, " gives Deployment invoices: the revision sha256:"+c1Digest[7:19]+"… could not be read: the registry did not answer.") {
 		t.Errorf("unreadable: %v %+v", p, r)
 	}
 	ins := inspectFlux(t, map[string]string{"deploy.yaml": strings.ReplaceAll(twoContainers, "payments", "invoices")})

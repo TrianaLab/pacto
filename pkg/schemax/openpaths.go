@@ -19,9 +19,9 @@ import (
 // items, or items: true, is open at its items. A keyword value no rule
 // reads is open too, at the keyword: an AllowedKeyword naming no
 // installation list, a DependencyKeyword that is no DNS label, a
-// ServiceKeyword naming no offering of ServiceOfferings or set anywhere
-// but the root property gateway and a RefusalKeyword naming no code of the
-// parameters family, wherever they sit (a then subschema included).
+// ServiceKeyword whose value is no string, a FillsKeyword that is no map
+// of strings beside a ServiceKeyword and a RefusalKeyword naming no code
+// of the parameters family, wherever they sit (a then subschema included).
 // ponytail: $ref is not resolved, so a node that only refers reads open; a
 // resolver if refs ever appear in offering schemas.
 func OpenPaths(doc any) []string {
@@ -134,7 +134,7 @@ func constrained(m map[string]any) bool {
 }
 
 // keywordWalk appends the path of each Pacto keyword under node, at path,
-// whose value no rule reads (see [Allowed], [Dependency], [Service], [Interface], [Refusal]),
+// whose value no rule reads (see [Allowed], [Dependency], [Service], [Interface], [Refusal], [Slots]),
 // wherever it sits (see [eachPath]).
 func keywordWalk(node any, path string, out *[]string) {
 	eachPath(node, path, 1, func(path string, _ int, n map[string]any) bool {
@@ -144,9 +144,10 @@ func keywordWalk(node any, path string, out *[]string) {
 			RefusalKeyword:    func(m map[string]any) bool { _, _, ok := Refusal(m); return ok },
 			BelowKeyword:      func(m map[string]any) bool { _, ok := Below(m); return ok },
 			InterfaceKeyword:  func(m map[string]any) bool { _, ok := Interface(m); return ok },
-			ServiceKeyword: func(m map[string]any) bool {
+			ServiceKeyword:    func(m map[string]any) bool { _, ok := Service(m); return ok },
+			FillsKeyword: func(m map[string]any) bool {
 				_, ok := Service(m)
-				return ok && path == "schema.properties."+GatewayProperty
+				return ok && fills(m[FillsKeyword]) != nil
 			},
 		} {
 			if _, set := n[kw]; set && !ok(n) {

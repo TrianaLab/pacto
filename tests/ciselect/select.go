@@ -76,7 +76,7 @@ type result struct {
 	// GoRoot and GoK8s are the affected packages of each module; nil when
 	// All, which means every package.
 	GoRoot, GoK8s []string
-	EngineShards  []string // app, rest
+	EngineShards  []string // app, examples, rest
 	KindGroups    []group  // the groups to run, each narrowed to its selected scenarios
 	KindOwn       []string // the selected scenarios with a job of their own
 	// VitestRelated holds the changed frontend sources, relative to the
@@ -86,6 +86,9 @@ type result struct {
 	// Functional is dashboard-functional's matrix (gate, crawl, journeys and
 	// detectors); empty when the change reaches no dashboard input.
 	Functional []legShard
+	// Paths is dashboard-functional-paths' matrix (path-graph's parts): every part
+	// beside Functional's suites, a sample of them on a pull request.
+	Paths []legShard
 	// PostMerge is a push to main: the merge queue already ran every gate on
 	// this exact commit, so only the engine shards run, for the coverage
 	// upload.
@@ -93,6 +96,10 @@ type result struct {
 	// Sampled says a pull request runs a sample of its heavy suites
 	// (sample); the merge queue runs them whole.
 	Sampled bool
+	// Skipped is the dashboard-functional shards the sample leaves out, which
+	// the run's summary lists (summary): only the merge queue and the nightly
+	// run them.
+	Skipped []legShard
 	// DashboardJourneys are the use cases whose journeys dashboard-functional
 	// runs: nil runs every journey, an empty list none.
 	DashboardJourneys []string
@@ -103,7 +110,7 @@ type result struct {
 func selectJobs(changed []string, ev event, idx *index, m *selectionMap) result {
 	if ev.Name == "push" {
 		return result{PostMerge: true, Reason: "a push to main: the merge queue ran every gate on this commit; only the engine shards run, for the coverage upload",
-			EngineShards: []string{"app", "rest"}, VitestRelated: []string{"none"}, DashboardE2E: []legShard{}, Functional: []legShard{}}
+			EngineShards: []string{"app", "rest"}, VitestRelated: []string{"none"}, DashboardE2E: []legShard{}, Functional: []legShard{}, Paths: []legShard{}}
 	}
 	if r := fullReason(changed, ev, m); r != "" {
 		all := everything(m, r)
@@ -125,9 +132,14 @@ func selectJobs(changed []string, ev event, idx *index, m *selectionMap) result 
 	r.VitestRelated = vitestRelated(changed, m)
 	r.DashboardE2E = dashboardE2E(changed, idx, m)
 	r.DashboardJourneys = dashboardJourneys(changed, idx, m)
-	r.Functional = []legShard{}
+	if ev.Name == "merge_group" {
+		// the merge queue runs every journey on all its shards: a spec a pull request's sample or narrowing skips still
+		// gates the merge, so it cannot rot unseen
+		r.DashboardJourneys = nil
+	}
+	r.Functional, r.Paths = []legShard{}, []legShard{}
 	if slices.ContainsFunc(changed, func(f string) bool { return matchAny(m.Dashboard.Inputs, f) }) {
-		r.Functional = functional(r.DashboardJourneys)
+		r.Functional, r.Paths = functional(r.DashboardJourneys, m), shards(pathsLeg)
 	}
 	return r
 }
@@ -147,7 +159,7 @@ func targeted(spec string, m *selectionMap) (result, error) {
 	if len(picked) == 0 {
 		return result{}, fmt.Errorf("no kind scenario named; valid scenarios: %s", strings.Join(valid, " "))
 	}
-	r := result{Targeted: true, Reason: "dispatched for kind scenarios " + spec, EngineShards: []string{}, VitestRelated: []string{"none"}, DashboardE2E: []legShard{}, Functional: []legShard{}}
+	r := result{Targeted: true, Reason: "dispatched for kind scenarios " + spec, EngineShards: []string{}, VitestRelated: []string{"none"}, DashboardE2E: []legShard{}, Functional: []legShard{}, Paths: []legShard{}}
 	r.KindGroups, r.KindOwn = narrow(picked, m)
 	return r, nil
 }
@@ -170,7 +182,7 @@ func fullReason(changed []string, ev event, m *selectionMap) string {
 }
 
 func everything(m *selectionMap, reason string) result {
-	r := result{All: true, Reason: reason, EngineShards: []string{"app", "rest"}, DashboardE2E: m.Dashboard.E2E, Functional: functional(nil)}
+	r := result{All: true, Reason: reason, EngineShards: []string{"app", "examples", "rest"}, DashboardE2E: m.Dashboard.E2E, Functional: functional(nil, m), Paths: shards(pathsLeg)}
 	r.KindGroups = m.Kind.Groups
 	r.KindOwn = m.Kind.Own
 	return r
@@ -199,16 +211,18 @@ func affectedPackages(changed []string, idx *index, m *selectionMap) []string {
 	return slices.Compact(out)
 }
 
-// engineShards: app when internal/app is affected, rest when any other root
-// package is (ci-gates already runs tests/{architecture,catalog,release}) or a
-// local acceptance script changed.
+// engineShards: app when internal/app is affected, examples when a package under examples/ is (their tests, under -race,
+// outgrew the rest shard's hour beside its coverage run), rest when any other root package is (ci-gates already runs
+// tests/{architecture,catalog,release}) or a local acceptance script changed.
 func engineShards(goRoot, changed []string, idx *index) []string {
-	var app, rest bool
+	var app, examples, rest bool
 	for _, p := range goRoot {
 		dir := idx.dirs[p]
 		switch {
 		case p == appPkg:
 			app = true
+		case dir == "examples" || strings.HasPrefix(dir, "examples/"):
+			examples = true
 		case !slices.ContainsFunc(gatesOnly, func(g string) bool { return dir == g || strings.HasPrefix(dir, g+"/") }):
 			rest = true
 		}
@@ -217,6 +231,9 @@ func engineShards(goRoot, changed []string, idx *index) []string {
 	out := []string{}
 	if app {
 		out = append(out, "app")
+	}
+	if examples {
+		out = append(out, "examples")
 	}
 	if rest {
 		out = append(out, "rest")
@@ -444,9 +461,28 @@ type fnLeg struct {
 // functionalLegs are dashboard-functional's legs, in matrix order. The
 // crawl's slice is every Of-th route width (crawl.mjs), so each of its 48
 // shards is two of the old 96: about 26 minutes at the heaviest, inside the
-// step's 35. Each journeys shard is two of the old 12. The detectors stay on
-// 16, where the heaviest shard already takes 40 minutes.
-var functionalLegs = []fnLeg{{"gate", 1, 1}, {"crawl", 48, 6}, {"journeys", 6, 2}, {"detectors", 16, 2}}
+// step's 35. The journeys' shards are the map's (JourneyShards: spec files
+// dealt by their recorded times), PR of them in a sample. The detectors stay on
+// 16, where the heaviest shard already takes 40 minutes. facts is the behavioural
+// divergence detector (e2e-functional/fact-divergence.mjs): two fixture-persona
+// combos a shard, every shard on a pull request too, since no sample of it holds
+// one figure to every surface.
+var functionalLegs = []fnLeg{{"gate", 1, 1}, {"crawl", 48, 6}, {"journeys", 0, 3}, {"detectors", 16, 2}, {"facts", 4, 4}}
+
+// pathsLeg is path-graph (unified audit plan, amendment 2026-12-18): every edge
+// of every flow in 192 parts of its own job (with the legs above they would pass
+// the 256 a matrix holds). The merge queue walks all 192, so every edge gates
+// every merge; a pull request walks an even sample of them.
+var pathsLeg = fnLeg{"paths", 192, 24}
+
+// shards is every shard of leg l.
+func shards(l fnLeg) []legShard {
+	out := make([]legShard, 0, l.Of)
+	for i := 1; i <= l.Of; i++ {
+		out = append(out, legShard{Leg: l.Leg, Shard: i, Of: l.Of})
+	}
+	return out
+}
 
 // Pull request samples (sample): at most prKindGroups kind groups and one
 // dashboard-e2e shard per leg.
@@ -457,10 +493,20 @@ const (
 
 // functional is dashboard-functional's matrix: every shard of every leg, but
 // no journeys when no journey walks what the change alters (journeys "none").
-func functional(journeys []string) []legShard {
+// A journeys shard names its spec files (Specs).
+func functional(journeys []string, m *selectionMap) []legShard {
 	out := []legShard{}
 	for _, l := range functionalLegs {
-		if l.Leg == "journeys" && journeys != nil && len(journeys) == 0 {
+		if l.Leg == "journeys" {
+			if journeys == nil || len(journeys) > 0 {
+				for i, files := range m.Dashboard.JourneyShards {
+					specs := make([]string, len(files))
+					for j, f := range files {
+						specs[j] = journeyDir + "/" + f
+					}
+					out = append(out, legShard{Leg: l.Leg, Shard: i + 1, Of: len(m.Dashboard.JourneyShards), Specs: strings.Join(specs, " ")})
+				}
+			}
 			continue
 		}
 		for i := 1; i <= l.Of; i++ {
@@ -481,12 +527,15 @@ func sample(r result, ev event) result {
 		return r
 	}
 	r.Sampled = true
+	full := r.Functional
 	r.KindGroups = pick(r.KindGroups, prKindGroups, ev.PR)
 	r.DashboardE2E = perLeg(r.DashboardE2E, func(string) int { return prE2EPerLeg }, ev.PR)
 	r.Functional = perLeg(r.Functional, func(leg string) int {
 		i := slices.IndexFunc(functionalLegs, func(l fnLeg) bool { return l.Leg == leg })
 		return functionalLegs[i].PR
 	}, ev.PR)
+	r.Paths = perLeg(r.Paths, func(string) int { return pathsLeg.PR }, ev.PR)
+	r.Skipped = slices.DeleteFunc(slices.Clone(full), func(x legShard) bool { return slices.Contains(r.Functional, x) })
 	return r
 }
 

@@ -81,7 +81,7 @@ func statusOverlaps(t *testing.T, v *viper.Viper, args ...string) (delivery.Serv
 	return s, text
 }
 
-const overlapLine = "  prod/payments-prod ApplierOverlap: argocd argo-prod and flux flux-mirror " +
+const overlapLine = "  prod/payments-prod ApplierOverlap: The argocd source argo-prod and the flux source flux-mirror " +
 	"both claim namespace * of cluster eu-prod"
 
 // TestDeliveryStatusShowsApplierOverlap: pacto delivery status reads the

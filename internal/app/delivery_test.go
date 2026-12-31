@@ -367,9 +367,9 @@ func TestDeliveryRefusals(t *testing.T) {
 	r := base
 	r.Type = "delivery.pacto.trianalab.io/scale"
 	_, _, err := d.Plan(ctx, r)
-	wantErrContaining(t, err, "unknown operation type")
+	wantErrContaining(t, err, "Unknown operation type")
 	_, _, err = d.Plan(ctx, base)
-	wantErrContaining(t, err, "to is required: name the version to move to")
+	wantErrContaining(t, err, "The argument to is required: name the version to move to")
 	wantErrContaining(t, err, "the pacto_delivery_candidates tool")
 	r = base
 	r.To = "v2"
@@ -382,7 +382,7 @@ func TestDeliveryRefusals(t *testing.T) {
 	}
 	reg.tag = dlA
 	_, _, err = d.Plan(ctx, r)
-	wantErrContaining(t, err, `the tag "v2" points at `+dlA+", which is not a version this Stage may take")
+	wantErrContaining(t, err, `The tag "v2" points at `+dlA+", which is not a version this Stage may take")
 	reg.tag, reg.resolveErr = "", errors.New("no such tag")
 	r.To = ":1.1.0"
 	if _, spec, err := d.Plan(ctx, r); err != nil || spec.Params.To != dlB {
@@ -390,7 +390,7 @@ func TestDeliveryRefusals(t *testing.T) {
 	}
 	r.To = "9.9.9"
 	_, _, err = d.Plan(ctx, r)
-	wantErrContaining(t, err, `no version "9.9.9" was published for Stage prod/payments-prod. It may take 1.1.0 (`+dlB+")")
+	wantErrContaining(t, err, `No version "9.9.9" was published for Stage prod/payments-prod. It may take 1.1.0 (`+dlB+")")
 	r.From, r.To = dlB, dlA
 	if p, spec, err := d.Plan(ctx, r); err != nil || spec.Params.From != dlB || p.Predicted != delivery.PredictRejected {
 		t.Fatalf("explicit from: %+v %v", p, err)

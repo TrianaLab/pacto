@@ -51,12 +51,12 @@ func ExtensionSchemaFindings(ext, core map[string]any) []refusal.Refusal {
 		owner, ok := schemax.Owner(node)
 		switch {
 		case !ok:
-			out = append(out, *refusal.New(refusal.OfferingSchemaOpen, at, at+" marks "+schemax.OwnerKeyword+" with neither "+schemax.OwnerConsumer+" nor "+schemax.OwnerPlatform))
+			out = append(out, *refusal.New(refusal.OfferingSchemaOpen, at, "The field "+at+" marks "+schemax.OwnerKeyword+" with neither "+schemax.OwnerConsumer+" nor "+schemax.OwnerPlatform))
 		case owner == schemax.OwnerConsumer && slices.Contains(required, any(name)):
-			out = append(out, *refusal.New(refusal.ExtensionRequired, at, at+" is consumer-owned and required, so a consumer that sets no extension could not use the adapter"))
+			out = append(out, *refusal.New(refusal.ExtensionRequired, at, "The field "+at+" is consumer-owned and required, so a consumer that sets no extension could not use the adapter"))
 		}
 		if _, shadows := coreProps[name]; shadows {
-			out = append(out, *refusal.New(refusal.ExtensionShadowsCore, at, at+" carries the name of the core field "+name))
+			out = append(out, *refusal.New(refusal.ExtensionShadowsCore, at, "The field "+at+" carries the name of the core field "+name))
 		}
 	}
 	return out

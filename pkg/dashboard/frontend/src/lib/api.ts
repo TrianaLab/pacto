@@ -16,6 +16,8 @@
 
 import type { operations, components, paths } from './generated/schema';
 import { client, dashboardFetch } from './transport';
+import { draftAuthors } from './session.svelte.ts';
+import { personForm, personMessage } from './refusalText.ts';
 
 export class ApiError extends Error {
   status: number;
@@ -36,6 +38,11 @@ export class ApiError extends Error {
   closest = '';
   cli = '';
   mcp = '';
+  /** The contract configuration the refusal is about, by name, and the key inside its values (R15-fields). */
+  configuration = '';
+  field = '';
+  /** The exact call that clears the refusal, when it names one (a UseNotAllowed's draft on the used service). */
+  next?: { draft?: string; set?: string; service?: string; entry?: string; edit?: string };
   /** On a removal refused because the block is in use: each place that uses it. */
   impact: string[] = [];
   /** On a refused block plan: the plan beside its refusals, the draft's declarations and files and its intent digest. */
@@ -63,12 +70,19 @@ type JSON200<T extends OpsWith200> =
 
 export type ProductOverview = JSON200<'fleet-overview'>;
 export type ProductEntityList = JSON200<'fleet-entities'>;
-export type ProductEntityDetail = JSON200<'fleet-entity-detail'>;
+type RawEntityDetail = JSON200<'fleet-entity-detail'>;
+// RC10: who calls a service is the served service.callers (pkg/facts Callers), each caller with how it reads; the
+// detail's declared dependents are one part of it, so the client's view of a service detail has none to read as a
+// caller set of its own (callers.one.arch.test.ts holds it with the real types)
+export type ProductEntityDetail = Omit<RawEntityDetail, 'service'> & { service?: Omit<NonNullable<RawEntityDetail['service']>, 'dependents' | 'dependentsStatus'> };
 export type ProductNeighborhood = JSON200<'fleet-neighborhood'>;
 export type ProductAttentionList = JSON200<'fleet-attention'>;
 export type ProductImpact = JSON200<'fleet-impact-post'>;
 export type FleetMapAnswer = JSON200<'fleet-map'>;
 export type FleetStatusAnswer = JSON200<'fleet-status'>;
+// the figures by key and scope (pkg/facts): data/facts.svelte.ts is their one reader
+export type FactsAnswer = JSON200<'get-facts'>;
+export type FactsQuery = NonNullable<operations['get-facts']['parameters']['query']>;
 export type FleetMapNodesPage = JSON200<'fleet-map-nodes'>;
 export type FleetMapFocusAnswer = JSON200<'fleet-map-focus'>;
 export type FeedAnswer = JSON200<'fleet-feed'>;
@@ -102,16 +116,42 @@ type BlockPublishBody = operations['block-publish']['requestBody']['content']['a
 export type BlockPlan = components['schemas']['BlockPlan'];
 export type ServiceErrorBudgets = components['schemas']['Fleet.ServiceErrorBudgets'];
 export type BlockPublished = components['schemas']['BlockPublished'];
+type BlockPublishSetBody = operations['block-publish-set']['requestBody']['content']['application/json'];
+/** An ordered publish: every block in publish order under one change set id, and how each ended. */
+export type BlockPublishedSet = components['schemas']['BlockPublishedSet'];
+type BlockPreviewBody = operations['block-preview']['requestBody']['content']['application/json'];
+/** A preview of reviewed service changes in a temporary environment of their own. */
+export type BlockPreview = components['schemas']['Block.Preview'];
 export type BlockList = components['schemas']['BlockList'];
 /** One page of the pending agent drafts the viewer sees, and how many their view hides. */
 export type BlockDraftList = components['schemas']['BlockDraftList'];
 export type BlockDraftClosed = components['schemas']['BlockDraftClosed'];
 export type BlockCheck = components['schemas']['BlockCheck'];
 export type BlockCheckBody = operations['block-check']['requestBody']['content']['application/json'];
+export type FieldCheckBody = operations['field-check']['requestBody']['content']['application/json'];
+export type FieldCheck = components['schemas']['FieldCheck'];
+export type VersionOrder = components['schemas']['VersionOrder'];
+export type FieldRules = components['schemas']['FieldRules'];
+export type RefusalWords = components['schemas']['RefusalWords'];
 type CreateServiceAcceptBody = operations['fleet-create-service-accept']['requestBody']['content']['application/json'];
 export type ProductRevisionDocument = JSON200<'fleet-revision-document'>;
 export type ProductOfferingVersions = JSON200<'fleet-versions'>;
-export type ProductStats = JSON200<'get-stats'>;
+// RC13 (lane factunion): the window's figures a served metric fact counts (metric.clear, .blocked, .unverified, .changes,
+// .promotions, .changeFailures, .leadTime) are not on the client's stats answer. A page reads them through fact() alone, so
+// a tile and the answer beside it are never the fact and a stats total of one figure: the type is the guard, a read of
+// totals.gates or delivery.promotions does not compile. The buckets (a figure per week, which no fact serves) stay.
+// The totals keep only what is not a window count (the per-environment delivery rows): a total the server adds later is
+// left out until a fact serves it, never read beside one (metric.breaking, .consumersProtected, .consumersUnchecked).
+// RC13 (lane factunion debt): nor are the window's figures per bucket and per service. A bucket's gate verdicts are the
+// served metric.verdictsByBucket and the services caught BREAKING metric.breakingByService, so a weekly bar and the tile
+// above it, a services list and the BREAKING figure, read one definition: a bucket keeps its span and its coverage record
+// (no fact serves those), a service row its name and its page.
+// RC13 (lane factunion debt 2): nor the services the window counts. That list is capped (the first 25 by default), so a
+// filter, a list or a count drawn from it misses every service past row 25 and says nothing of it: the services a page
+// narrows to are the served services fact's rows, paged (kit/FactList).
+type RawStats = JSON200<'get-stats'>;
+export type ProductStats = Omit<RawStats, 'totals' | 'delivery' | 'buckets' | 'services'> & { totals?: Pick<NonNullable<RawStats['totals']>, 'environments'>; delivery: Pick<RawStats['delivery'], 'environments'>;
+  buckets: Omit<NonNullable<RawStats['buckets']>[number], 'metrics'>[] | null };
 export type AuditPage = JSON200<'get-audit'>;
 export type AuditQuery = NonNullable<operations['get-audit']['parameters']['query']>;
 export type AuditVerifyAnswer = JSON200<'verify-audit-event'>;
@@ -154,6 +194,7 @@ export type DeliveryBreakGlass = GetResponse<'/api/delivery/breakglass'>;
 export type DeliveryEnvironments = GetResponse<'/api/delivery/environments'>;
 export type ProductAffected = components['schemas']['ProductAffected'];
 export type AffectedItem = components['schemas']['Fleet.AffectedItem'];
+export type AffectedGate = components['schemas']['Fleet.AffectedGate'];
 export type DeliveryAutonomy = GetResponse<'/api/delivery/autonomy'>;
 export type DeliveryPublished = GetResponse<'/api/delivery/published'>;
 /** Which publishers each service accepts: the rule or signed policy, pins and signers waiting for a person. */
@@ -165,6 +206,8 @@ export type DeliveryUndo = GetResponse<'/api/delivery/undo'>;
 export type DeliveryRefusals = GetResponse<'/api/delivery/refusals'>;
 /** Where one Stage stands against its newest candidate and what holds it back. */
 export type DeliveryProgress = GetResponse<'/api/delivery/progress'>;
+export type DeliverySteps = GetResponse<'/api/delivery/steps'>;
+export type StepEvaluation = NonNullable<DeliverySteps['steps']>[number];
 /** One artifact's way through a service's Stages: published, signed, then per Stage. */
 export type DeliveryLifecycle = GetResponse<'/api/delivery/lifecycle'>;
 /** One record of a Stage's stream, with its verdicts and whether its signature was checked. */
@@ -422,7 +465,7 @@ export function narrowEntityDetail(raw: ProductEntityDetail): NarrowedEntityDeta
   const present = DETAIL_KINDS.filter((k) => raw[k] != null);
   if (present.length !== 1) {
     throw new ApiContractError(
-      `entity-detail response must carry exactly one payload, found ${present.length}${present.length ? ` (${present.join(', ')})` : ''}`,
+      `entity-detail response must carry exactly one payload, found ${present.length ? present.join(', ') : 'none'}`,
     );
   }
   if (present[0] !== kind) {
@@ -448,9 +491,10 @@ function errorCode(error: unknown): { code: string; plan?: DeliveryPlan; differs
 }
 
 // errorRefusal reads the refusal shape a delivery answer carries.
-function errorRefusal(error: unknown): Pick<ApiError, 'path' | 'closest' | 'cli' | 'mcp'> {
-  const e = (error && typeof error === 'object' ? error : {}) as Partial<Record<'path' | 'closest' | 'cli' | 'mcp', string>>;
-  return { path: e.path ?? '', closest: e.closest ?? '', cli: e.cli ?? '', mcp: e.mcp ?? '' };
+function errorRefusal(error: unknown): Pick<ApiError, 'path' | 'closest' | 'cli' | 'mcp' | 'configuration' | 'field' | 'next'> {
+  const e = (error && typeof error === 'object' ? error : {}) as Partial<Record<'path' | 'closest' | 'cli' | 'mcp' | 'configuration' | 'field', string>> & { next?: unknown };
+  const next = e.next && typeof e.next === 'object' ? (e.next as ApiError['next']) : undefined;
+  return { path: e.path ?? '', closest: e.closest ?? '', cli: e.cli ?? '', mcp: e.mcp ?? '', configuration: e.configuration ?? '', field: e.field ?? '', ...(next ? { next } : {}) };
 }
 
 // errorCandidates reads the problem-details entries a 409 for an ambiguous target key
@@ -465,7 +509,10 @@ function errorCandidates(error: unknown): { key: string; label: string }[] {
 
 function errorMessage(error: unknown, response: Response): string {
   if (error && typeof error === 'object') {
-    const e = error as { detail?: string; title?: string };
+    const e = error as { detail?: string; title?: string; errors?: { location?: string; message?: string }[] };
+    // a request the server's schema refused names the field it failed on, never a bare "validation failed" (cold test 6, B4)
+    const f = e.detail === 'validation failed' ? e.errors?.find((x) => x?.location && x.location !== 'candidates') : undefined;
+    if (f) return `Pacto refused the request at ${f.location!.replace(/^body\./, '')}: ${f.message ?? 'the value is not valid'}`;
     if (e.detail) return e.detail;
     if (e.title) return e.title;
   }
@@ -477,18 +524,22 @@ function errorMessage(error: unknown, response: Response): string {
 async function unwrap<T>(p: Promise<FetchResult<T>>): Promise<T> {
   const { data, error, response } = await p;
   if (!response.ok || error !== undefined) {
+    // every refusal an answer carries reads in its person form, whichever component draws it (lib/refusalText.ts)
+    personForm(error);
     const { code, plan, differs } = errorCode(error);
-    const err = new ApiError(response.status, errorMessage(error, response), code, plan, differs);
+    const msg = errorMessage(error, response);
+    const err = new ApiError(response.status, code ? personMessage(msg) : msg, code, plan, differs);
     err.candidates = errorCandidates(error);
     Object.assign(err, errorRefusal(error));
     const impact = (error as { impact?: unknown } | null)?.impact;
     // each use a refused removal counts, as the plan's impact names it ({service, why})
     if (Array.isArray(impact)) err.impact = impact.flatMap((x) => (typeof (x as { service?: unknown } | null)?.service === 'string' ? [(x as { service: string }).service] : []));
     const bp = error as Partial<BlockPlan> | null;
-    if (bp && typeof bp === 'object' && (typeof bp.intentDigest === 'string' || typeof bp.declarations === 'string')) err.blockPlan = bp as BlockPlan;
+    // a refused plan names its kind (a source refused for its scope has no declarations or digest, only its answer: R16-08)
+    if (bp && typeof bp === 'object' && (typeof bp.intentDigest === 'string' || typeof bp.declarations === 'string' || typeof bp.kind === 'string')) err.blockPlan = bp as BlockPlan;
     throw err;
   }
-  return (data ?? null) as T;
+  return personForm((data ?? null) as T);
 }
 
 /** productGet/productPost validate the product schema version at the boundary. */
@@ -632,6 +683,7 @@ export const api = {
   fleetMapFocus: (params: FleetMapFocusQuery): Promise<FleetMapFocusAnswer> =>
     productGet(client.GET('/api/fleet/map/focus', { params: { query: params } })),
   fleetStatus: (): Promise<FleetStatusAnswer> => unwrap(client.GET('/api/fleet/status')),
+  facts: (params: FactsQuery): Promise<FactsAnswer> => unwrap(client.GET('/api/facts', { params: { query: params } })),
   /** Actual spend by one dimension, one figure per currency, as the cost sources read it. */
   fleetCost: (params: FleetCostQuery = {}): Promise<CostResult> =>
     unwrap<CostResult>(client.GET('/api/fleet/cost', { params: { query: params } })),
@@ -683,21 +735,78 @@ export const api = {
   /** Checks the values a consumer gives a pinned block, once and per environment: one refusal per mistake. Writes nothing. */
   blockCheck: (body: BlockCheckBody): Promise<BlockCheck> =>
     unwrap(client.POST('/api/block/check', { body })),
+  /** Judges one value by the field rule every write applies to it (a name, a reason): its refusal, or none. Writes nothing. */
+  fieldCheck: (body: FieldCheckBody): Promise<FieldCheck> =>
+    unwrap(client.POST('/api/field-check', { body })),
+  /** Orders versions by semver precedence, newest first; what is not semver is left out. Writes nothing. */
+  versionOrder: (versions: string[]): Promise<VersionOrder> =>
+    unwrap(client.POST('/api/versions/order', { body: { versions } })),
+  /** The field rules' bounds (a name's shape and length, a reason's length, an exception's last day) and the source types' field labels. */
+  fieldRules: (): Promise<FieldRules> =>
+    unwrap(client.GET('/api/field-rules')),
+  /** The words a person reads for each refusal code with its own: the cause, the next step and where it leads (R15-fields). */
+  refusalWords: (): Promise<RefusalWords> =>
+    unwrap(client.GET('/api/refusal-words')),
   /** Plans a change to any block through the kernel: the exact declarations it would publish. It writes nothing. */
   blockPlan: (body: BlockChangeBody): Promise<BlockPlan> =>
     unwrap(client.POST('/api/block/plan', { body })),
   /** Publishes the plan a person reviewed, bound to its intent digest. */
   blockPublish: (body: BlockPublishBody): Promise<BlockPublished> =>
     unwrap(client.POST('/api/block/publish', { body })),
+  /** Publishes several reviewed plans in dependency order under one change set; resumeFrom retries from a failed step. */
+  blockPublishSet: (body: BlockPublishSetBody): Promise<BlockPublishedSet> =>
+    unwrap(client.POST('/api/block/publish/set', { body })),
+  /** Runs reviewed service changes in a temporary environment from an environment offering (vcluster by default). */
+  blockPreview: (body: BlockPreviewBody): Promise<BlockPreview> =>
+    unwrap(client.POST('/api/block/preview', { body })),
+  /** Ends a preview: each preview revision publishes again without the preview's environment. With no refs, the server
+   *  ends the ones that run environment now, or refuses NotFound when none does (R15-fields). */
+  blockPreviewDiscard: (refs: string[], changeSet?: string, environment?: string): Promise<BlockPublishedSet> =>
+    unwrap(client.POST('/api/block/preview/discard', { body: { ...(refs.length ? { refs } : {}), ...(changeSet ? { changeSet } : {}), ...(environment ? { environment } : {}) } })),
+  /** Extends a preview to minutes from now: each preview revision publishes again with the later expires as the preview's next revision,
+   *  and the environment stays. Extend or discard the refs the new steps answer next. */
+  blockPreviewExtend: (refs: string[], minutes: number, changeSet?: string): Promise<JSON200<'block-preview-extend'>> =>
+    unwrap(client.POST('/api/block/preview/extend', { body: { refs, minutes, ...(changeSet ? { changeSet } : {}) } })),
+  /** A preview as it runs: its owner, expiry and seconds left, each box's state (a route's url) and each connection's ok. */
+  blockPreviewState: (environment: string): Promise<JSON200<'block-preview-state'>> =>
+    unwrap(client.GET('/api/block/preview/state', { params: { query: { environment } } })),
+  /** The address of the live stream (GET /api/live/stream, Server-Sent Events), which EventSource reads itself. */
+  liveStreamURL: (): string => location.origin + '/api/live/stream',
+  /** What may attach to what, as the kernel's one rule answers it for every offering in your view: each pair names the
+   *  attachable, the target (an offering, service or environment) and the input it lands on. */
+  blockAttachments: (): Promise<JSON200<'block-attachments'>> => unwrap(client.GET('/api/block/attachments')),
+  /** What a workload receives from an offering's connection Secret: each output key, the Secret key it comes from and
+   *  the environment variable it lands in by default, in one environment (the default one when none is named). */
+  // with service and configuration, the Secret answers the real name the claim gets (cold test 1, C2)
+  // certificates: each certificate on the claim as name:host; the answer carries what each changes in the workload (R15-fields)
+  blockConnection: (offering: string, environment?: string, claim?: { service: string; configuration: string }, certificates: readonly string[] = []): Promise<JSON200<'block-connection'>> =>
+    unwrap(client.GET('/api/block/connection', { params: { query: { offering, ...(environment ? { environment } : {}), ...(claim?.service && claim.configuration ? claim : {}), ...(certificates.length ? { certificates: [...certificates] } : {}) } } })),
+  /** A data box's backups: the policy attached to it, what its offering can restore, its runs and the range to return to. */
+  fleetBackups: (service: string, configuration: string, environment?: string): Promise<JSON200<'fleet-backups'>> =>
+    unwrap(client.GET('/api/fleet/backups', { params: { query: { service, configuration, ...(environment ? { environment } : {}) } } })),
+  /** A published revision's prerequisites (revision: a digest, else the newest) in environments (none: where its targets run), by the one rule a
+   *  service plan's prerequisites answer; delivered: it already runs there. */
+  fleetPrerequisites: (service: string, o: { revision?: string; environments?: readonly string[]; delivered?: boolean } = {}): Promise<JSON200<'fleet-prerequisites'>> =>
+    unwrap(client.GET('/api/fleet/prerequisites', { params: { query: { service, ...(o.revision ? { revision: o.revision } : {}), ...(o.environments?.length ? { environments: [...o.environments] } : {}), ...(o.delivered ? { delivered: true } : {}) } } })),
+  /** The host a certificate on a block suggests (pkg/prereq CertHost), '' when none. */
+  blockHostSuggestion: (q: { target: string; service: string; onService: boolean; issuer: string; domains: readonly string[]; issuers: readonly string[]; inCluster: boolean }): Promise<JSON200<'block-host-suggestion'>> =>
+    unwrap(client.GET('/api/block/host-suggestion', { params: { query: { ...(q.target ? { target: q.target } : {}), ...(q.issuers.length ? { issuers: [...q.issuers] } : {}), ...(q.inCluster ? { inCluster: true } : {}), ...(q.service ? { service: q.service } : {}), ...(q.onService ? { onService: true } : {}), ...(q.issuer ? { issuer: q.issuer } : {}), ...(q.domains.length ? { domains: [...q.domains] } : {}) } } })),
+  /** Whether a shared gateway is offered to a service that runs in environments: why not, or '' when it is (pkg/prereq SharedFit). */
+  // service '': only what is read of the gateway (its certificates and base domains, pkg/prereq GatewayOf)
+  fleetGatewayFit: (service: string, gateway: string, environments: readonly string[]): Promise<JSON200<'fleet-gateway-fit'>> =>
+    unwrap(client.GET('/api/fleet/gateway-fit', { params: { query: { ...(service ? { service } : {}), gateway, ...(environments.length ? { environments: [...environments] } : {}) } } })),
   /** Lists the pending drafts agents planned over /mcp, newest first; each unsigned, never applied. */
+  // every listing records each draft's author (draftAuthors), so Withdraw is asked of its author wherever it is drawn (R12-10)
   blockDrafts: (query: operations['block-drafts']['parameters']['query'] = {}): Promise<BlockDraftList> =>
-    unwrap(client.GET('/api/block/drafts', { params: { query } })),
+    unwrap(client.GET('/api/block/drafts', { params: { query } })).then((l) => { for (const d of (l as BlockDraftList)?.drafts ?? []) draftAuthors.set(d.id, d.author); return l as BlockDraftList; }),
   /** Plans a pending draft again for the person, with the ticket of their signing login on a shared dashboard. */
   blockDraftPlan: (id: string): Promise<BlockPlan> => unwrap(client.POST('/api/block/drafts/plan', { body: { id } })),
   /** Publishes a pending draft, bound to its intent digest, signed by the person's fresh login on a shared dashboard. */
   blockDraftPublish: (id: string): Promise<BlockDraftClosed> => unwrap(client.POST('/api/block/drafts/publish', { body: { id } })),
   /** Asks for a change the person may not publish: planned and kept as a pending draft for a person who may. */
   blockDraftAsk: (body: BlockChangeBody): Promise<components['schemas']['BlockDraftView']> => unwrap(client.POST('/api/block/drafts/ask', { body })),
+  // cold test 14 B1: the change planned as the ask would store it, on top of the person's open draft, with the published revision it diffs against
+  blockDraftAskPlan: (body: BlockChangeBody): Promise<BlockPlan> => unwrap(client.POST('/api/block/drafts/ask/plan', { body })),
   /** Withdraws a pending draft, so nobody publishes it. */
   blockDraftWithdraw: (id: string): Promise<BlockDraftClosed> => unwrap(client.POST('/api/block/drafts/withdraw', { body: { id } })),
   /** Plans creating a service from a declared golden path. It writes nothing. */
@@ -785,6 +894,8 @@ export const api = {
     unwrap(client.GET('/api/delivery/blame', { params: { query: { namespace, stage, digest: digest || undefined, cluster: cluster || undefined } } })),
   deliveryUndo: (namespace: string, name: string, stage = ''): Promise<DeliveryUndo> =>
     unwrap(client.GET('/api/delivery/undo', { params: { query: { namespace, name, stage: stage || undefined } } })),
+  deliverySteps: (query: DeliveryQuery<'/api/delivery/steps'>): Promise<DeliverySteps> =>
+    unwrap(client.GET('/api/delivery/steps', { params: { query } })),
   deliveryProgress: (namespace: string, stage: string, cluster?: string): Promise<DeliveryProgress> =>
     unwrap(client.GET('/api/delivery/progress', { params: { query: { namespace, stage, cluster: cluster || undefined } } })),
   deliveryLifecycle: (query: DeliveryQuery<'/api/delivery/lifecycle'>): Promise<DeliveryLifecycle> =>
@@ -806,6 +917,8 @@ export const api = {
     })),
   deliveryDay2Facts: (namespace: string, stage: string) =>
     unwrap(client.GET('/api/delivery/day2-facts', { params: { query: { namespace, stage } } })),
+  deliveryLogs: (namespace: string, service: string, tail?: number) =>
+    unwrap(client.GET('/api/delivery/logs', { params: { query: { namespace, service, ...(tail ? { tail } : {}) } } })),
   deliveryLadderConfirm: (proposalDigest: string): Promise<CreatedResponse<'/api/delivery/ladder/confirmation'>> =>
     unwrap(client.POST('/api/delivery/ladder/confirmation', { body: { proposalDigest } })),
   fleetClusterApprove: (uid: string, keyID: string, name?: string): Promise<CreatedResponse<'/api/fleet/clusters/{uid}/approval'>> =>

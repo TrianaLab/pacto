@@ -4,6 +4,7 @@ import (
 	"maps"
 	"slices"
 	"strings"
+	"unicode"
 
 	"github.com/trianalab/pacto/v5/pkg/contract"
 )
@@ -84,19 +85,22 @@ type serviceSet map[ServiceKey]bool
 
 func (s serviceSet) has(k ServiceKey) bool { return s == nil || s[k] }
 
-// audienceServices are a's visible services, asked once per answer; nil,
-// every service, for no audience.
+// audienceServices are a's visible services, asked once per audience and
+// query (never once per read: a team's every page asked every service's
+// owners again, R16-12) and only read; nil, every service, for no audience.
 func (q *Query) audienceServices(a *Audience) serviceSet {
 	if a == nil {
 		return nil
 	}
-	out := serviceSet{}
-	for k, s := range q.snap.Services {
-		if q.inAudience(a, s) {
-			out[k] = true
+	return q.Memo("fleet.audienceServices"+audienceKey(a), func() any {
+		out := serviceSet{}
+		for k, s := range q.snap.Services {
+			if q.inAudience(a, s) {
+				out[k] = true
+			}
 		}
-	}
-	return out
+		return out
+	}).(serviceSet)
 }
 
 // AudienceHas reports whether a service is one of a's visible services;
@@ -106,23 +110,36 @@ func (q *Query) AudienceHas(a *Audience) func(ServiceKey) bool { return q.audien
 // Memberships are the teams p belongs to by the visible contracts (the
 // current owner names them DRI or email contact) and by groups equal to a
 // visible team's name, ordered by owner key. An owner with no team or DRI
-// names no team.
-func (q *Query) Memberships(p Person, groups []string) []Membership {
+// names no team. inGroup says whether one of the person's session groups
+// names a team (nil: none does); the caller decides how a group names it.
+func (q *Query) Memberships(p Person, inGroup func(team string) bool) []Membership {
 	why := map[string][]string{}
 	add := func(key, w string) {
 		if key != "" && !slices.Contains(why[key], w) {
 			why[key] = append(why[key], w)
 		}
 	}
-	for _, s := range q.snap.Services {
-		revs, t := currentOwnerRevisions(q.snap, s)
-		for _, r := range revs {
-			o, _ := claimOwner(r, t)
-			if w := p.names(o); w != "" {
-				add(o.KeyString(), w)
+	idx := q.buildOwnerIndex
+	if q.ownerIdx != nil {
+		idx = q.ownerIdx
+	}
+	x := idx()
+	for _, n := range []string{p.Login, p.Email} {
+		if n == "" {
+			continue
+		}
+		for _, i := range x.byName[foldKey(n)] {
+			if w := p.names(x.owners[i]); w != "" {
+				add(x.keys[i], w)
 			}
-			if o.Team != "" && slices.Contains(groups, o.Team) {
-				add(o.KeyString(), WhySessionGroup)
+		}
+	}
+	if inGroup != nil {
+		for team, is := range x.byTeam {
+			if inGroup(team) {
+				for _, i := range is {
+					add(x.keys[i], WhySessionGroup)
+				}
 			}
 		}
 	}
@@ -130,6 +147,70 @@ func (q *Query) Memberships(p Person, groups []string) []Membership {
 	for _, k := range slices.Sorted(maps.Keys(why)) {
 		slices.Sort(why[k])
 		out = append(out, Membership{OwnerKey: k, Why: why[k]})
+	}
+	return out
+}
+
+// ownerIndex is the current owners (buildCurrentOwners) indexed once per
+// query: each owner's key, the owners a DRI or email contact names by its
+// case fold (foldKey, what Person.names compares by), and the owners of
+// each team. A request's Memberships looks up who is looking and asks each
+// team once, never every owner again (every facts read resolves its caller).
+type ownerIndex struct {
+	owners []contract.Owner
+	keys   []string
+	byName map[string][]int
+	byTeam map[string][]int
+}
+
+func (q *Query) buildOwnerIndex() ownerIndex { return indexOwners(q.buildCurrentOwners()) }
+
+func indexOwners(owners []contract.Owner) ownerIndex {
+	x := ownerIndex{owners: owners, byName: map[string][]int{}, byTeam: map[string][]int{}}
+	for i, o := range x.owners {
+		x.keys = append(x.keys, o.KeyString())
+		if o.DRI != "" {
+			x.byName[foldKey(o.DRI)] = append(x.byName[foldKey(o.DRI)], i)
+		}
+		for _, c := range o.Contacts {
+			if c.Type == "email" {
+				x.byName[foldKey(c.Value)] = append(x.byName[foldKey(c.Value)], i)
+			}
+		}
+		if o.Team != "" {
+			x.byTeam[o.Team] = append(x.byTeam[o.Team], i)
+		}
+	}
+	return x
+}
+
+// foldKey is s with every rune replaced by the least rune of its case
+// folding orbit (unicode.SimpleFold): two strings strings.EqualFold holds
+// equal have one foldKey, so an index keyed by it finds every name
+// Person.names would match.
+func foldKey(s string) string {
+	var b strings.Builder
+	for _, r := range s {
+		m := r
+		for f := unicode.SimpleFold(r); f != r; f = unicode.SimpleFold(f) {
+			m = min(m, f)
+		}
+		b.WriteRune(m)
+	}
+	return b.String()
+}
+
+// buildCurrentOwners is the owner of every current claim of every service,
+// read once per query: a request's Memberships walks these, never every
+// revision again.
+func (q *Query) buildCurrentOwners() []contract.Owner {
+	var out []contract.Owner
+	for _, s := range q.snap.Services {
+		revs, t := currentOwnerRevisions(q.snap, s)
+		for _, r := range revs {
+			o, _ := claimOwner(r, t)
+			out = append(out, o)
+		}
 	}
 	return out
 }
@@ -149,11 +230,25 @@ func (q *Query) OwnerDeclarations(ownerKey string) []OwnerDeclaration {
 	if ownerKey == "" {
 		return out
 	}
+	idx := q.buildOwnerDeclarations
+	if q.ownerDecls != nil {
+		idx = q.ownerDecls
+	}
+	return append(out, idx()[contract.OwnerKeyIdentity(ownerKey)]...)
+}
+
+// buildOwnerDeclarations is every owner the current claims declare, by the
+// identity of its key (contract.OwnerKeyIdentity, what Owner.IsKey compares
+// by), in OwnerDeclarations' order: read once per query, so a team's page
+// looks its owner up instead of walking every service's claims again.
+func (q *Query) buildOwnerDeclarations() map[contract.OwnerKey][]OwnerDeclaration {
+	out := map[contract.OwnerKey][]OwnerDeclaration{}
 	for _, k := range slices.Sorted(maps.Keys(q.snap.Services)) {
 		revs, t := currentOwnerRevisions(q.snap, q.snap.Services[k])
 		for _, r := range revs {
-			if o, _ := claimOwner(r, t); o.IsKey(ownerKey) {
-				out = append(out, OwnerDeclaration{Service: k, Owner: o})
+			if o, _ := claimOwner(r, t); o.KeyString() != "" {
+				id := contract.OwnerKeyIdentity(o.KeyString())
+				out[id] = append(out[id], OwnerDeclaration{Service: k, Owner: o})
 			}
 		}
 	}

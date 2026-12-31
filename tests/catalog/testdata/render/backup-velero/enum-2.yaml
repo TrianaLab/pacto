@@ -17,6 +17,10 @@ status:
           status: "True"
           type: Responsive
         - lastTransitionTime: "2024-01-01T00:00:00Z"
+          reason: Composed
+          status: "True"
+          type: Composed
+        - lastTransitionTime: "2024-01-01T00:00:00Z"
           reason: ReconcileSuccess
           status: "True"
           type: Synced
@@ -53,6 +57,9 @@ spec:
             - persistentvolumes
         includedNamespaces:
             - fixture
+        labelSelector:
+            matchLabels:
+                pacto.trianalab.io/backup: fixture
         snapshotVolumes: false
         storageLocation: backups
         ttl: 720h0m0s

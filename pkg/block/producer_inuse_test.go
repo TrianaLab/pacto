@@ -96,11 +96,15 @@ func TestProducerInUsePartialListingIsUnknown(t *testing.T) {
 		"read partially: index stale": listing{fakeRegistry: reg, partial: "index stale"},
 		"registry down":               listing{fakeRegistry: reg, err: errors.New("registry down")},
 		"did not advance past 1":      listing{fakeRegistry: reg, stuck: true},
-		"no registry is configured":   nil,
+		"No registry is configured":   nil,
 	} {
 		k := NewKernel(Options{Planners: map[Kind]Planner{KindProducer: &fakePlanner{}}, Registry: l})
-		if _, err := k.PlanChange(t.Context(), deleteAws(ActionRetire)); codeOf(err) != refusal.BlockInUse || !strings.Contains(err.Error(), "could not be read") || !strings.Contains(err.Error(), want) {
-			t.Errorf("%s: %v", want, err)
+		code := refusal.BlockInUse
+		if l == nil {
+			code = refusal.RegistryUnreadable // the read's own code, never a finding about what was not read (cold test r11 M13)
+		}
+		if _, err := k.PlanChange(t.Context(), deleteAws(ActionRetire)); codeOf(err) != code || !strings.Contains(err.Error(), "could not be read") || !strings.Contains(err.Error(), want) {
+			t.Errorf("%s: %s %v", want, codeOf(err), err)
 		}
 	}
 }

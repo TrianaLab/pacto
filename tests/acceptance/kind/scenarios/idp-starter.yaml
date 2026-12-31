@@ -8,7 +8,8 @@
 # catalog/starter with cmd/gencatalogpack and pushed to <registry>/upstream
 # signed with an upstream test key, as a publisher would; the installation
 # trusts the upstream key for interfaces and adapters and as their attester;
-# the awsRds adapter's package, which installs a cloud provider, is left out.
+# the packages of the awsRds, gcpCloudSql and azureFlexibleServer adapters,
+# which install a cloud provider, are left out.
 # pacto block plan --start catalog: plans the copy into <registry>/acme and
 # pacto block publish copies exactly that plan. The organization accepts the
 # copied offerings by signing them in its own CI (keylesssign, a private
@@ -381,10 +382,10 @@ setup:
           raw: true
         save: MISMATCH_MESSAGE
       - pass: "the same pack tagged 1.0.1 is refused: ${MISMATCH_MESSAGE}"
-      # The awsRds adapter's package installs the Crossplane AWS RDS
-      # provider, which no starter offering binds by default and a kind
-      # cluster has no cloud for.
-      - catalogImport: {pack: "${PACK}", registry: "${REG_HOST}/acme", trustKey: "${KEYS}/upstream.pub", signKey: "${KEYS}/org.key", skipPackages: [postgresql-aws-rds]}
+      # The packages of the awsRds, gcpCloudSql and azureFlexibleServer
+      # adapters install a cloud's Crossplane provider, which no starter
+      # offering binds by default and a kind cluster has no cloud for.
+      - catalogImport: {pack: "${PACK}", registry: "${REG_HOST}/acme", trustKey: "${KEYS}/upstream.pub", signKey: "${KEYS}/org.key", skipPackages: [postgresql-aws-rds, postgresql-gcp-cloud-sql, postgresql-azure-flexible-server]}
       # Every entry lands at its own version: the interfaces, the adapters
       # and their packages, the offerings, the golden paths and the
       # interface packages.
@@ -393,7 +394,7 @@ setup:
       # pinned here.
       - platformJQ:
           run: [cat, "${WORK}/catalog-plan.json"]
-          filter: '.declarations | split("\n---\n") | .[1:] | map(select(test("(?m)^kind: Configuration$")) | select(test("(?m)^  name: postgresql-aws-rds$") | not)) | length'
+          filter: '.declarations | split("\n---\n") | .[1:] | map(select(test("(?m)^kind: Configuration$")) | select(test("(?m)^  name: postgresql-(aws-rds|gcp-cloud-sql|azure-flexible-server)$") | not)) | length'
         save: CFGS
       - platformJQ:
           run: [kubectl, get, configurations.pkg.crossplane.io, -o, json]
@@ -432,16 +433,15 @@ steps:
           raw: true
         save: PUBLISHER
       - pass: every starter offering is declared, publisher ${PUBLISHER}
+      # One read both holds and names the refusal: a second read can land
+      # on a signature check that has not answered yet (acceptance unknown).
       - platformJQ:
           pacto: [fleet, offerings, --discover, "${REG_HOST}/acme", --local, "", --output-format, json, --consumable]
-          filter: .count == 0 and any(.limitations[]?; .code == "OfferingNotAccepted")
-          wait: 60s
-        because: --consumable leaves the copied offerings out as not accepted
-      - platformJQ:
-          pacto: [fleet, offerings, --discover, "${REG_HOST}/acme", --local, "", --output-format, json, --consumable]
-          filter: '[.limitations[]? | select(.code == "OfferingNotAccepted") | .message][0]'
+          filter: 'select(.count == 0) | [.limitations[]? | select(.code == "OfferingNotAccepted") | .message][0]'
           raw: true
+          wait: 60s
         save: NOT_ACCEPTED
+        because: --consumable leaves the copied offerings out as not accepted
       - pass: "--consumable lists none of them: ${NOT_ACCEPTED}"
 
   - name: create
@@ -458,6 +458,10 @@ steps:
             keys: [{name: starter-catalog, role: template, key: upstream}, {name: acme-paths, role: template, key: org}]
       - write: {path: "${WORK}/invoices-values.yaml", template: invoices-values}
       - write: {path: "${WORK}/invoices-internal-values.yaml", template: invoices-internal-values}
+      # 0.3.0 moves the route's host and its certificate's together, as
+      # HostsDisagree asks of every host a service sets.
+      - write: {path: "${WORK}/invoices-moved-values.yaml", template: invoices-internal-values}
+        with: {HOST: invoices.example.com}
       - write: {path: "${WORK}/billing-values.yaml", template: billing-values}
       - write: {path: "${WORK}/raw-claim.yaml", template: raw-claim}
       - use: create
@@ -490,7 +494,7 @@ steps:
       # The gate refusals: each version changes one value the installation's
       # lists or the profile refuse.
       - use: publish
-        with: {svc: invoices, ver: 0.3.0, values: "${WORK}/invoices-internal-values.yaml", set: "configurations[2].values.host=invoices.example.com"}
+        with: {svc: invoices, ver: 0.3.0, values: "${WORK}/invoices-moved-values.yaml", set: service.version=0.3.0}
       - use: publish
         with: {svc: invoices, ver: 0.4.0, values: "${WORK}/invoices-internal-values.yaml", set: "configurations[3].values.issuer=letsencrypt"}
       - use: publish
@@ -584,14 +588,16 @@ steps:
       - pass: "every XR names its adapter's Composition: postgresql through cloudnativepg, the route through gatewayApi"
       # Restore (KB-S8-5, A7): planned, never run. Into the namespace the
       # backup came from, which holds invoices' workloads, it asks a person
-      # and lists them (DestructiveNeedsPerson); into another existing
+      # (DestructiveNeedsPerson) in plain words, and the change lists the
+      # objects it replaces (cold test 11 C11); into another existing
       # namespace it is refused (RestoreNotAllowed).
       - run: [date, -u, +%Y-%m-%dT%H:%M:%SZ]
         save: NOW
       - platformJQ:
           pacto: [delivery, plan, -n, "${APP_NS}", --stage, invoices-staging, --type, restore, --configuration, database, --point-in-time, "${NOW}", --output-format, json]
           anyExit: true
-          filter: '.floor.human and any(.verdicts[]; .gate == "pacto.destructive" and .citation.code == "DestructiveNeedsPerson" and (.message | test("StatefulSet/|PersistentVolumeClaim/")))'
+          filter: '.floor.human and any(.verdicts[]; .gate == "pacto.destructive" and .citation.code == "DestructiveNeedsPerson" and (.message | contains("replaces the data in " + $$ns))) and any(.provision.changes[]; any(.replaces[]?; test("^(StatefulSet|PersistentVolumeClaim)/")))'
+          args: {ns: "${APP_NS}"}
         because: a restore of invoices' database over ${APP_NS} asks a person listing what it replaces
       - platformJQ:
           pacto: [delivery, plan, -n, "${APP_NS}", --stage, invoices-staging, --type, restore, --configuration, database, --target-namespace, "${OTHER_NS}", --output-format, json]
@@ -669,7 +675,7 @@ steps:
         with: {svc: billing}
       - use: deliver
         with: {svc: billing, ver: 0.1.0}
-      - provisioned: {namespace: "${APP_NS}", stage: billing-staging, contract: "${C_billing_0.1.0}", refused: HostNotAllowed, text: held by invoices in staging}
+      - provisioned: {namespace: "${APP_NS}", stage: billing-staging, contract: "${C_billing_0.1.0}", refused: HostHeld, text: held by invoices in staging}
         save: B1
       - check:
           not: {get: {kind: "routes.${GROUP}", name: billing-route-staging, namespace: "${APP_NS}"}}
@@ -835,13 +841,13 @@ steps:
         save: SANDBOX
       - platformJQ:
           input: ${SANDBOX}
-          filter: .Sandbox.Operation // empty
+          filter: .sandbox.operation // empty
           raw: true
         save: SB_OP
         because: pacto block test --sandbox starts a sandbox Operation
       - platformJQ:
           input: ${SANDBOX}
-          filter: .Sandbox.Expires // empty
+          filter: .sandbox.expires // empty
           raw: true
         save: SB_EXPIRES
         because: pacto block test --sandbox says when the sandbox expires

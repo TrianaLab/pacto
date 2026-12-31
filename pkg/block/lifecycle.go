@@ -16,7 +16,7 @@ import (
 
 // LifecycleFromFolder is why a lifecycle change is not published by the
 // kernel: a person publishes the next version from the service's folder.
-const LifecycleFromFolder = "a lifecycle change is published from the service's folder: apply the plan's declarations there (pacto edit, or pacto_edit with lifecycle or remove_dependencies), review them, then run pacto publish"
+const LifecycleFromFolder = "A lifecycle change is published from the service's folder: apply the plan's declarations there (pacto edit, or pacto_edit with lifecycle or remove_dependencies), review them, then run pacto publish."
 
 // contractFile is the contract's path in a bundle.
 const contractFile = "pacto.yaml"
@@ -32,11 +32,17 @@ func LifecycleChange(c Change) bool {
 		return false
 	}
 	for key := range c.Edit.Set {
-		if !slices.ContainsFunc(ServiceLifecyclePaths, func(p string) bool { return pathMatches(p, key) }) {
+		if !LifecyclePath(key) {
 			return false
 		}
 	}
 	return true
+}
+
+// LifecyclePath says key is a path LifecycleDraft sets in a published
+// service's next version (ServiceLifecyclePaths), never pacto_edit's.
+func LifecyclePath(key string) bool {
+	return slices.ContainsFunc(ServiceLifecyclePaths, func(p string) bool { return pathMatches(p, key) })
 }
 
 // ownerFields are the fields of service.owner an edit path sets, and
@@ -53,7 +59,7 @@ var (
 func setOwner(svc *yaml.Node, key, field string, v any) error {
 	bad := func(why string) error { return refusal.New(refusal.ArgumentInvalid, "edit."+key, why) }
 	if !slices.Contains(ownerFields, field) {
-		return bad("service.owner takes team, dri or contacts")
+		return bad("The field service.owner takes team, dri or contacts")
 	}
 	owner := ensureMap(svc, "owner")
 	switch s, isString := v.(string); {
@@ -62,11 +68,11 @@ func setOwner(svc *yaml.Node, key, field string, v any) error {
 	case field != "contacts" && isString:
 		setScalar(owner, field, s)
 	case field != "contacts":
-		return bad(key + " takes a string, or null to drop it")
+		return bad("The field " + key + " takes a string, or null to drop it")
 	default:
 		list, ok := v.([]any)
 		if !ok || len(list) == 0 {
-			return bad("service.owner.contacts takes the whole list of contact routes, each {type, value, purpose}, or null to drop them")
+			return bad("The field service.owner.contacts takes the whole list of contact routes, each {type, value, purpose}, or null to drop them")
 		}
 		for i, c := range list {
 			m, ok := c.(map[string]any)
@@ -127,7 +133,7 @@ func LifecycleDraft(raw []byte, c Change, now time.Time) (Plan, error) {
 	}
 	v, err := mmsemver.NewVersion(ver.Value)
 	if err != nil {
-		return Plan{}, refusal.New(refusal.ArgumentInvalid, "name", ver.Value+" is no version Pacto can raise")
+		return Plan{}, refusal.New(refusal.ArgumentInvalid, "name", "The version "+ver.Value+" is no version Pacto can raise")
 	}
 	ver.Value = v.IncMinor().String()
 	if c.Action == ActionRetire {
@@ -177,7 +183,7 @@ func setPath(root, svc *yaml.Node, key string, v any, addDep bool) error {
 		case isString && s != "":
 			setScalar(svc, "summary", s)
 		default:
-			return refusal.New(refusal.ArgumentInvalid, "edit."+key, key+" takes one line of text, or null to drop it")
+			return refusal.New(refusal.ArgumentInvalid, "edit."+key, "The field "+key+" takes one line of text, or null to drop it")
 		}
 		return nil
 	}
@@ -192,7 +198,7 @@ func setPath(root, svc *yaml.Node, key string, v any, addDep bool) error {
 		case isString:
 			setScalar(lc, field, s)
 		default:
-			return refusal.New(refusal.ArgumentInvalid, "edit."+key, key+" takes a string, or null to drop it")
+			return refusal.New(refusal.ArgumentInvalid, "edit."+key, "The field "+key+" takes a string, or null to drop it")
 		}
 		if len(lc.Content) == 0 {
 			dropKey(svc, "lifecycle")
@@ -232,7 +238,7 @@ func setDependency(root *yaml.Node, key string, v any, addDep bool) error {
 func setCompatibility(root *yaml.Node, key, dep string, v any) error {
 	r, ok := v.(string)
 	if !ok || strings.TrimSpace(r) == "" {
-		return refusal.New(refusal.ArgumentInvalid, "edit."+key, key+" takes the range of versions the service accepts, such as ^1.0.0")
+		return refusal.New(refusal.ArgumentInvalid, "edit."+key, "The field "+key+" takes the range of versions the service accepts, such as ^1.0.0")
 	}
 	if deps := mapValue(root, "dependencies"); deps != nil {
 		for _, d := range deps.Content {
@@ -318,4 +324,15 @@ func addDependency(root *yaml.Node, key, name string, m map[string]any) error {
 	}
 	deps.Content = append(deps.Content, d)
 	return nil
+}
+
+// RemovalAction is the Audit log action of a delete or a retire c, on every
+// surface and in the demo alike: "removed" when it leaves no version of its
+// object (a delete always does), the word the Remove service dialog uses,
+// and "retired" when versionsLeft.
+func RemovalAction(c Change, versionsLeft bool) string {
+	if c.Action == ActionRetire && versionsLeft {
+		return "retired"
+	}
+	return "removed"
 }

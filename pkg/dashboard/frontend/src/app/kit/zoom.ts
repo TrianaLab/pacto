@@ -15,7 +15,7 @@ const split = (h: string) => {
   return { key: p + '?' + u.toString(), f };
 };
 // a selector for the item: its tag and the attributes that name it (an address, a label, its data-* keys)
-function sigOf(el: Element | null): string {
+export function sigOf(el: Element | null): string {
   if (!el || el === document.body || !el.closest('#app, .page')) return '';
   const at = [...el.attributes].filter((a) => a.name === 'href' || a.name === 'aria-label' || (a.name.startsWith('data-') && a.name !== 'data-zt'));
   return at.length ? el.tagName.toLowerCase() + at.map((a) => `[${a.name}="${CSS.escape(a.value)}"]`).join('') : '';
@@ -63,9 +63,11 @@ export function installZoom() {
         const el = m.sel ? document.querySelector<HTMLElement>(m.sel) : null;
         if (el && !el.contains(document.activeElement)) { if (!el.matches('a[href], button, input, select, textarea, [tabindex]')) el.setAttribute('tabindex', '-1'); el.focus({ preventScroll: true }); }
       };
+      // a page that redraws under the card (Data sources' map) is shorter for a moment, which clamps the first scroll: the
+      // reader is put back again while the page stands elsewhere or the focus was dropped
       when(() => !card(), () => requestAnimationFrame(() => {
         back();
-        for (const t of [150, 400]) setTimeout(() => { const a = document.activeElement; if ((!a || a === document.body) && location.hash.replace(/^#/, '').split('?')[0] === n.key.split('?')[0]) back(); }, t);
+        for (const t of [150, 400, 900]) setTimeout(() => { const a = document.activeElement; if ((!a || a === document.body || Math.abs(scrollY - m.y) > 1) && location.hash.replace(/^#/, '').split('?')[0] === n.key.split('?')[0]) back(); }, t);
       }));
     }
   });

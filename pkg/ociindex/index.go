@@ -99,6 +99,14 @@ const (
 	AnnObject = "io.pacto.object"
 	// AnnCode is the refusal code a refused record cites.
 	AnnCode = "io.pacto.code"
+	// AnnRun is the id of the run record the record is the decision of (the
+	// operation's uid, runrecord.Record.ID), so a run opens its own record
+	// by id, never the nearest event in time (R14-12, RC33).
+	AnnRun = "io.pacto.run"
+	// AnnOutcome is how the operation the record decides ended (a
+	// delivery.Outcome such as Succeeded or Failed), so its Audit row says the
+	// outcome its run says, never "promoted" alone over a failed run.
+	AnnOutcome = "io.pacto.outcome"
 	// AnnName is the object of a record written before AnnObject existed.
 	AnnName = "io.pacto.name"
 	// AnnEnvironment is the environment a record is about, when it is about
@@ -107,6 +115,10 @@ const (
 	// AnnCluster is the cluster a record is about, when it is about one:
 	// the cluster an outside-plan record was seen on.
 	AnnCluster = "io.pacto.cluster"
+	// AnnOwner is the owner key (contract.Owner.KeyString, team:payments) of
+	// the record's object when it was recorded, so the record keeps the team
+	// it belonged to once its service is retired and the fleet forgets it.
+	AnnOwner   = "io.pacto.owner"
 	AnnCreated = "org.opencontainers.image.created"
 )
 
@@ -149,6 +161,12 @@ type Fields struct {
 	Cluster string
 	// Code is the refusal code a refused record cites (AnnCode).
 	Code string
+	// Run is the run record id the record is the decision of (AnnRun), or "".
+	Run string
+	// Outcome is how the operation ended (AnnOutcome), or "".
+	Outcome string
+	// Owner is the owner key of the object when recorded (AnnOwner), or "".
+	Owner string
 }
 
 // Options configures an [Index]. The zero value is usable.
@@ -269,7 +287,7 @@ func defaultFields(d Descriptor) Fields {
 	if decisionPredicates[a["dev.sigstore.bundle.predicateType"]] {
 		kind = KindDecision
 	}
-	f := Fields{Kind: kind, Action: cmp.Or(a[AnnAction], evidenceActions[kind]), Actor: a[AnnActor], Object: cmp.Or(a[AnnObject], a[AnnName]), Environment: a[AnnEnvironment], Cluster: a[AnnCluster], Code: a[AnnCode]}
+	f := Fields{Kind: kind, Action: cmp.Or(a[AnnAction], evidenceActions[kind]), Actor: a[AnnActor], Object: cmp.Or(a[AnnObject], a[AnnName]), Environment: a[AnnEnvironment], Cluster: a[AnnCluster], Code: a[AnnCode], Run: a[AnnRun], Outcome: a[AnnOutcome], Owner: a[AnnOwner]}
 	f.Time, _ = time.Parse(time.RFC3339, a[AnnCreated]) // unparsable reads as unknown (zero)
 	return f
 }

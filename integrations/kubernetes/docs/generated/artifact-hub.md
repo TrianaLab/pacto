@@ -29,7 +29,7 @@ cosign verify \
   ghcr.io/trianalab/pacto/operator:6.6.0
 ```
 
-Anything other than a successful verification -- including `no signatures found` -- means do not deploy it. Not every Pacto artifact is signed; see [what is signed and what is not](../../installation.md#supply-chain-what-is-signed-and-what-is-not).
+Anything other than a successful verification -- including `no signatures found` -- means do not deploy it. Not every Pacto artifact is signed; see [what is signed and what is not](../../support-policy.md#supply-chain-what-is-signed-and-what-is-not).
 
 ## Artifact Hub repository
 

@@ -22,6 +22,10 @@ const conformanceDir = "../block/testdata"
 // test that pins it there; the parameters gate and the kernel never see
 // them.
 var planElsewhere = map[string]string{
+	"host held on the cluster":                                 "TestGateRefusesHostHeldOnTheSameCluster; internal/app TestServiceEditRefusesOneHostInTwoEnvironments; examples/demo TestEveryClusterServesAHostOnce, TestADraftsOwnPreviewNeverHoldsItsHost",
+	"attachment not accepted":                                  "pkg/block TestAttach; internal/app TestServiceAttach",
+	"route through an unknown gateway":                         "pkg/block TestRouteGatewayRefusals; cmd/seedregistry TestSeedServesTheStarterCatalog",
+	"a connection env name the offering does not give":         "pkg/validation TestCheckConnectionEnv",
 	"no port for a network policy":                             "pkg/block TestNetworkRefusals; pkg/block TestServicePlanRendersItsNetwork",
 	"no egress target":                                         "pkg/block TestNetworkExternalEgress",
 	"egress unenforceable":                                     "pkg/block TestNetworkRefusals; pkg/block TestDataEndpoints",
@@ -34,9 +38,12 @@ var planElsewhere = map[string]string{
 	"offering without producer":                                "pkg/block TestOfferingWithoutProducerAtPublish",
 	"producer not found":                                       "pkg/block TestProducerNotFound",
 	"producer version missing":                                 "pkg/block TestProducerVersionMissing",
+	"schema file missing":                                      "pkg/block TestMissingSchemaFileIsNoOutage",
 	"name taken":                                               "pkg/block TestNameTakenByAnotherBlock",
 	"name invalid":                                             "pkg/block TestNameInvalidReplacesTemplateName",
 	"slot required":                                            "pkg/block TestResolveSlots",
+	"use not allowed":                                          "pkg/block TestAllowEntryNeverAdmitsAnotherEnvironment",
+	"hosts disagree":                                           "pkg/block TestHostsDisagreeRefusesThePlan",
 	"slot type mismatch":                                       "pkg/block TestResolveSlots",
 	"default out of range":                                     "pkg/block TestDefaultOutsideNodeIsDefaultOutOfRange",
 	"bundled offering unavailable in a ladder environment":     "pkg/block TestBundledOfferingUnavailableOnLadder",
@@ -215,7 +222,7 @@ func TestConformancePlan(t *testing.T) {
 		t.Fatal(err)
 	}
 	// The installation lists the fixtures' closed fields are judged against.
-	lists := &validation.AllowedLists{Domains: []string{"apps.acme.io"}, Issuers: []string{"letsencrypt"}, IdentityProviders: []string{"corp"}}
+	lists := &validation.AllowedLists{Domains: []string{"apps.acme.io"}, Issuers: []string{"letsencrypt"}, IdentityProviders: []string{"corp"}, StorageLocations: []string{"default", "offsite"}}
 	facts := map[string]block.Facts{
 		"offering not accepted":       {Consumable: []string{"redis"}, Read: true},
 		"offering acceptance unknown": {Consumable: []string{"redis"}},
@@ -225,6 +232,12 @@ func TestConformancePlan(t *testing.T) {
 			continue
 		}
 		t.Run(row.Name, func(t *testing.T) {
+			if codes, ok := planBudgetRow(t, row.Fixture); ok {
+				if len(codes) == 0 || slices.ContainsFunc(codes, func(c string) bool { return c != row.Plan }) {
+					t.Fatalf("Kernel.PlanChange answered %v as an agent, the table says %s", codes, row.Plan)
+				}
+				return
+			}
 			var inline map[string]any
 			var production any
 			_, offering := conformanceOffering(t, "pg")
@@ -249,6 +262,45 @@ func TestConformancePlan(t *testing.T) {
 			}
 		})
 	}
+}
+
+// budgetFixture is a budget row's fixture: the offering's producers file
+// and the installation's budget and claims (budget.yaml); ok false for a
+// fixture with no budget.yaml.
+func budgetFixture(t *testing.T, fixture string) (producers []byte, facts block.Facts, ok bool) {
+	t.Helper()
+	raw, err := os.ReadFile(filepath.Join(conformanceDir, "conformance", fixture, "budget.yaml"))
+	if fixture == "" || err != nil {
+		return nil, block.Facts{}, false
+	}
+	var doc struct {
+		Budget block.Budget
+		Claims []block.Claim
+	}
+	if err := contract.DecodeYAML(raw, &doc); err != nil {
+		t.Fatal(err)
+	}
+	return readConformance(t, "conformance/"+fixture+"/producers.yaml"), block.Facts{Read: true, Trust: &block.Trust{Budget: doc.Budget}, Claims: doc.Claims}, true
+}
+
+// planBudgetRow is the codes Kernel.PlanChange answers a budget row's
+// fixture when an agent plans it; ok false for any other row.
+func planBudgetRow(t *testing.T, fixture string) (codes []string, ok bool) {
+	t.Helper()
+	producers, facts, ok := budgetFixture(t, fixture)
+	if !ok {
+		return nil, false
+	}
+	_, offering := conformanceOffering(t, "pg")
+	offering.Files = map[string][]byte{block.ProducersFile: producers}
+	inline, _ := fixtureValues(t, fixture)
+	k := block.NewKernel(block.Options{Planners: map[block.Kind]block.Planner{block.KindService: conformancePlanner{}}, Registry: conformanceRegistry{offering},
+		Facts: func(context.Context) block.Facts { return facts }})
+	p, _ := k.PlanChange(block.WithAgent(t.Context()), block.Change{Kind: block.KindService, Name: "orders", Edit: &block.Edit{Block: &offering.Ref, Values: inline}})
+	for _, x := range p.Refusals {
+		codes = append(codes, string(x.Code))
+	}
+	return codes, true
 }
 
 // TestUnpinnedRefSameCodeCheckAndGate: the conformance fixture's tag-only

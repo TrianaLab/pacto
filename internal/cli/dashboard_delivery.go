@@ -322,7 +322,7 @@ func (id *dashboardIdentity) delivery(r *http.Request) (dashboard.DeliveryAPI, e
 	if err != nil {
 		return nil, err
 	}
-	act := (&app.Delivery{Dynamic: dyn, Registry: id.registry, Records: id.records, Trust: id.trust,
+	act := (&app.Delivery{Dynamic: dyn, PodLog: podLogReader(cfg), Registry: id.registry, Records: id.records, Trust: id.trust,
 		Policy: delivery.DefaultClassPolicy(), PolicyNamespace: id.policyNS, Now: id.now, Streams: &id.streams, Scope: id.scope, Infra: id.infra, Members: viewedMembers(id.viewer, id.planMembers, id.personOf(r)),
 		PeerStages: viewedPeerStages(id.viewer, id.planPeers, id.personOf(r)),
 		Versions:   id.versions(), TrustedRoot: id.trustedRoot, Provisioned: id.provisioned,
@@ -428,7 +428,7 @@ func deliveryRefusalOf(err error) error {
 		// typed refusal that wraps it keeps its words and the status code.
 		r, ok := refusal.As(err)
 		if !ok {
-			r = refusal.New(refusal.FromAPIStatus(string(st.Reason)), dashboard.RequestPath, string(st.Reason)).WithCause(errors.New(st.Message))
+			r = refusal.New(refusal.FromAPIStatus(string(st.Reason)), dashboard.RequestPath, "the cluster answered "+string(st.Reason)).WithCause(errors.New(st.Message))
 		}
 		r.Path = cmp.Or(r.Path, dashboard.RequestPath)
 		return dashboard.FromRefusal(int(st.Code), r)
@@ -455,8 +455,8 @@ func deliveryRefusalOf(err error) error {
 // keeps the words of each error it joins; an error that wraps none is the
 // message whole (sec-c p12 fixH).
 func ownWords(err error) *refusal.Refusal {
-	own, causes := splitCauses(err)
-	return refusal.New(refusal.Refused, dashboard.RequestPath, cmp.Or(own, "delivery refused the request")).WithCause(errors.Join(causes...))
+	words, causes := splitCauses(err) // an error's text is words (Error)
+	return refusal.New(refusal.Refused, dashboard.RequestPath, cmp.Or(words, "delivery refused the request")).WithCause(errors.Join(causes...))
 }
 
 // splitCauses walks err's wrap tree: a single %w whose text ends err's is a
@@ -795,6 +795,11 @@ func (a dashDelivery) Heartbeat(ctx context.Context) (*time.Time, *int32, error)
 
 // HeartbeatNamespace is the namespace Heartbeat reads the Lease in.
 func (a dashDelivery) HeartbeatNamespace() string { return a.d.HeartbeatNamespace() }
+
+// Logs reads the newest lines of each pod of service in ns as the caller.
+func (a dashDelivery) Logs(ctx context.Context, ns, service string, tail int) ([]delivery.PodLog, error) {
+	return a.d.Logs(ctx, ns, service, tail)
+}
 
 // Day2Facts reads the Stage's replicas and pod quota as the caller.
 func (a dashDelivery) Day2Facts(ctx context.Context, ns, stage string) (delivery.Day2Facts, error) {

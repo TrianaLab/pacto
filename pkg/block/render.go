@@ -63,8 +63,10 @@ type LiveTest struct {
 // when it expires, why none was started (Why, when nothing could tell) or
 // the refusals that stopped it.
 type SandboxResult struct {
-	Operation, Expires, Why string
-	Refusals                []refusal.Refusal
+	Operation string            `json:"operation,omitempty"`
+	Expires   string            `json:"expires,omitempty"`
+	Why       string            `json:"why,omitempty"`
+	Refusals  []refusal.Refusal `json:"refusals,omitempty"`
 }
 
 // SandboxTTL is how long a sandbox instance lives.
@@ -525,7 +527,7 @@ func labelsCheck(ctx context.Context, k *Kernel, b Block) (string, string, []ref
 		annotations, _ := meta["annotations"].(map[string]any)
 		if policy, _ := annotations[AnnotationDeletionPolicy].(string); policy == "" {
 			at := fmt.Sprintf("%v/%v/%v", o["kind"], meta["namespace"], meta["name"])
-			out = append(out, *refusal.New(refusal.ObjectNotLabeled, at, at+" lacks the annotation "+AnnotationDeletionPolicy+", so what deleting it does to its data is unknown"))
+			out = append(out, *refusal.New(refusal.ObjectNotLabeled, at, "The object "+at+" lacks the annotation "+AnnotationDeletionPolicy+", so what deleting it does to its data is unknown"))
 		}
 	}
 	return "", "", out

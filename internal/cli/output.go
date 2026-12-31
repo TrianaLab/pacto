@@ -19,9 +19,9 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/finding"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
 	"github.com/trianalab/pacto/v5/pkg/graph"
-	"github.com/trianalab/pacto/v5/pkg/inferredcontract"
 	"github.com/trianalab/pacto/v5/pkg/sbom"
 	"github.com/trianalab/pacto/v5/pkg/validation"
+	"github.com/trianalab/pacto/v5/pkg/words"
 )
 
 // outputFormats is the closed --output-format vocabulary. checkOutputFormat
@@ -644,7 +644,7 @@ func printExplainDeclaration(w io.Writer, result *app.ExplainResult) {
 		}
 		if id, ok := contract.InferredFromExternal(d.InferredFrom); ok {
 			accept = "pacto block plan service --start external:" + id
-			if result.Name != inferredcontract.ServiceName(fleet.ExternalKey(id)) {
+			if result.Name != fleet.ExternalKey(id).ServiceName() {
 				accept = "pacto block plan service/" + result.Name + " --start external:" + id
 			}
 		}
@@ -666,10 +666,10 @@ func printExplainDeclaration(w io.Writer, result *app.ExplainResult) {
 				k++
 			}
 		}
-		_, _ = fmt.Fprintf(w, "Cluster read: %d of %d sources complete\n", k, n)
+		_, _ = fmt.Fprintf(w, "Cluster read: %d of %s complete\n", k, words.Count(n, "source", "sources"))
 	}
 	if h := result.InferredHidden; h != nil {
-		_, _ = fmt.Fprintf(w, "Hidden from the cluster read: %d services, %d callers\n", h.Services, h.Callers)
+		_, _ = fmt.Fprintf(w, "Hidden from the cluster read: %s, %s\n", words.Count(h.Services, "service", "services"), words.Count(h.Callers, "caller", "callers"))
 	}
 }
 
@@ -788,7 +788,7 @@ func printReadiness(w io.Writer, r *app.ExplainReadiness) {
 	if r.Expired {
 		_, _ = fmt.Fprintf(w, "  Expires: %s (EXPIRED)\n", r.Expires)
 	} else if r.DaysRemaining != nil {
-		_, _ = fmt.Fprintf(w, "  Expires: %s (%d days remaining)\n", r.Expires, *r.DaysRemaining)
+		_, _ = fmt.Fprintf(w, "  Expires: %s (%s remaining)\n", r.Expires, words.Count(*r.DaysRemaining, "day", "days"))
 	} else {
 		_, _ = fmt.Fprintf(w, "  Expires: %s\n", r.Expires)
 	}
@@ -929,10 +929,10 @@ func printLockResult(cmd *cobra.Command, r *app.LockResult, format string) error
 	return formatResult(cmd, format, r, func() error {
 		w := cmd.OutOrStdout()
 		if r.UpToDate {
-			_, _ = fmt.Fprintf(w, "%spacto.lock is up to date (%d dependencies, %d references)\n", okGlyph(w), r.Dependencies, r.References)
+			_, _ = fmt.Fprintf(w, "%spacto.lock is up to date (%s, %s)\n", okGlyph(w), words.Count(r.Dependencies, "dependency", "dependencies"), words.Count(r.References, "reference", "references"))
 			return nil
 		}
-		_, _ = fmt.Fprintf(w, "%swrote %s (%d dependencies, %d references)\n", okGlyph(w), r.Path, r.Dependencies, r.References)
+		_, _ = fmt.Fprintf(w, "%swrote %s (%s, %s)\n", okGlyph(w), r.Path, words.Count(r.Dependencies, "dependency", "dependencies"), words.Count(r.References, "reference", "references"))
 		return nil
 	}, nil)
 }

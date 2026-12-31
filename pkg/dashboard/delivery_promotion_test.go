@@ -21,7 +21,7 @@ func fed(env, name, upNS, upName string) delivery.StageObject {
 }
 
 func TestInboxCountsWhatWaitsPerEnvironment(t *testing.T) {
-	f := sampleCluster("acme:team-checkout")
+	f := thawed(sampleCluster("acme:team-checkout"))
 	// payments in prod is fed by payments in test; a held change on a Stage
 	// the caller cannot read is not held on them: Pacto cannot ask whether
 	// they may update its workload.

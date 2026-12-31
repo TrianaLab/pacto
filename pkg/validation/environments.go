@@ -18,6 +18,7 @@ import (
 	"github.com/santhosh-tekuri/jsonschema/v6/kind"
 
 	"github.com/trianalab/pacto/v5/pkg/contract"
+	"github.com/trianalab/pacto/v5/pkg/decodememo"
 	"github.com/trianalab/pacto/v5/pkg/envoffering"
 	"github.com/trianalab/pacto/v5/pkg/finding"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
@@ -122,6 +123,37 @@ func checkEnvironmentOffering(i int, env contract.Environment, refs ConfigRefs, 
 		contract.Configuration{Name: env.Name, Values: env.Offering.Values}, resolved, refs)
 }
 
+// parsedValues is what decoding one environment file yielded.
+type parsedValues struct {
+	values map[string]any
+	err    error
+}
+
+// environmentValues remembers each distinct environment file's values: a
+// fleet build validates every revision, and its revisions carry the same
+// files.
+var environmentValues decodememo.Memo[parsedValues]
+
+// readEnvironmentValues is [contract.ReadEnvironmentValues], decoding each
+// distinct file once.
+func readEnvironmentValues(fsys fs.FS, e contract.Environment) ([]byte, map[string]any, error) {
+	if e.File == "" {
+		return nil, map[string]any{}, nil
+	}
+	raw, err := fs.ReadFile(fsys, e.File)
+	if err != nil {
+		return nil, nil, err
+	}
+	r := environmentValues.Do(raw, func() parsedValues {
+		v, err := contract.ParseEnvironmentValues(raw)
+		return parsedValues{v, err}
+	})
+	if r.err != nil {
+		return raw, nil, r.err
+	}
+	return raw, decodememo.Clone(r.values).(map[string]any), nil
+}
+
 // checkEnvironment checks one environment's values file into r and returns
 // each environment/configuration pair it could not verify. An environment
 // with no file (pactoVersion 2.6) reads nothing: each configuration is
@@ -139,7 +171,7 @@ func checkEnvironment(c *contract.Contract, i int, env contract.Environment, bun
 		e.Line, e.Column = contract.LocateSegments(raw, at)
 		r.Errors = append(r.Errors, e)
 	}
-	raw, values, err := contract.ReadEnvironmentValues(bundleFS, env)
+	raw, values, err := readEnvironmentValues(bundleFS, env)
 	if err != nil {
 		e := contract.ValidationError{Path: path, Code: "ENVIRONMENT_VALUES_INVALID", File: env.File,
 			Message: fmt.Sprintf("environment %s: cannot read %s: %v", env.Name, env.File, err)}
@@ -400,7 +432,7 @@ func EnvironmentDifferences(c *contract.Contract, fsys fs.FS, names []string) ([
 		if fsys == nil && env.File != "" {
 			return nil, fmt.Errorf("environment %s: no bundle files to read %s from", env.Name, env.File)
 		}
-		_, values, err := contract.ReadEnvironmentValues(fsys, env)
+		_, values, err := readEnvironmentValues(fsys, env)
 		if err != nil {
 			return nil, fmt.Errorf("environment %s: cannot read %s: %w", env.Name, env.File, err)
 		}

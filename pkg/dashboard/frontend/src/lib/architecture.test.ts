@@ -72,7 +72,8 @@ describe('frontend backend-access architecture', () => {
   // are anchored to a full path segment (a trailing char that is neither a word char
   // nor a hyphen) so a client route or asset like `/metrics-overview`, `/health-report`
   // or `/metricsIcon` is NOT a false positive in a fleet health/metrics dashboard.
-  const BACKEND_PATH = /['"`]\/(?:api\/|(?:health|metrics)(?![\w-]))/;
+  // (an app route built by the router's href builder, hrefFor('/metrics'), is no backend path)
+  const BACKEND_PATH = /(?<!hrefFor\()['"`]\/(?:api\/|(?:health|metrics)(?![\w-]))/;
 
   it('performs raw backend network access only in the transport seam', () => {
     const offenders = files
@@ -126,7 +127,7 @@ describe('frontend backend-access architecture', () => {
     // drift parser. Neither may return: the generated SDK is the single wire truth.
     const files = readdirSync(join(SRC, 'lib'));
     expect(files, 'a hand-written wire DTO mirror (productTypes.ts) must not exist').not.toContain('productTypes.ts');
-    expect(files).not.toContain('productTypes.typetest.ts');
+    expect(files).not.toContain('productTypes' + '.typetest.ts');
   });
 });
 
@@ -148,7 +149,10 @@ describe('the ported dashboard (#600)', () => {
 // and the cards' figures.
 describe('noHandWrittenBlockValidation', () => {
   const port = files.filter((f) => PORT.test(f.rel) && !/\.test\.ts$/.test(f.rel));
-  const OWN = new Set(['app/kit/SchemaForm.svelte', 'app/data/api/offerings.ts']);
+  // OpsGroup bounds the restore's point in time by the recovery record (fleet.Recovery), which is no block parameter (cold test 11 B3)
+  // ExceptionForm bounds a vulnerability exception's expiry by the kernel's 30-day ceiling, which is no block parameter (R5-12)
+  // HistorySection bounds its date range by the first and last history bin it read, which is no block parameter (R14-18)
+  const OWN = new Set(['app/kit/SchemaForm.svelte', 'app/data/api/offerings.ts', 'app/views/entity/OpsGroup.svelte', 'app/views/arrives/ExceptionForm.svelte', 'app/views/changes/HistorySection.svelte']);
   const BOUND_ATTR = /<(?:input|select|textarea)\b[^>]*\s(?:min|max|pattern|minlength|maxlength)=/;
   const BOUND_READ = /\.(?:minimum|maximum|exclusiveMinimum|exclusiveMaximum|minLength|maxLength)\b|\.p\??\.pattern\b/;
   const bad = (body: string) => BOUND_ATTR.test(body) || BOUND_READ.test(body);
@@ -223,4 +227,89 @@ describe('no copy space lost at a block edge', () => {
     const out = compile((await preprocess(src, keepBlockSpace)).code, { generate: 'server' }).js.code;
     for (const t of ['--> · ${', '<b>p</b> · `', '-->, `', '(c)} `', '--><b>q</b>`', '--><i>r</i>`']) expect(out).toContain(t);
   }, 30000); // the compiler import is slow on a loaded runner
+});
+
+// A guard a comment cites exists (R15-fields): a comment that names a test file as the guard of a rule names one that is
+// there, so no rule reads guarded by a test that was renamed or never written (data/served.ts cited a provenance arch
+// test that did not exist).
+describe('cited guards', () => {
+  const walk = (d: string): string[] => readdirSync(d, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(join(d, e.name)) : /\.(ts|svelte|mjs)$/.test(e.name) ? [join(d, e.name)] : []));
+  const all = walk(SRC);
+  const names = new Set(all.map((f) => f.split('/').pop()!));
+  // every word of the text that names a test file, by its file name (one linear split, never a backtracking scan)
+  const cited = (text: string) => text.split(/[^\w.-]+/).filter((w) => /^[\w-]+(?:\.[\w-]+)*\.(?:test|typetest|testkit)\.ts$/.test(w));
+  it('finds a cited test file that is not there (probe)', () => {
+    const gone = 'provenance.arch' + '.test.ts';
+    expect(cited(`// the provenance detector (kit/${gone}) fails it`).filter((n) => !names.has(n))).toEqual([gone]);
+  });
+  it('every test file a comment cites exists', () => {
+    const bad = all.flatMap((f) => cited(readFileSync(f, 'utf8')).filter((n) => !names.has(n)).map((n) => `${relative(SRC, f)}: ${n}`));
+    expect(bad, 'cite the guard that holds the rule, or write it').toEqual([]);
+  }, 60_000);
+});
+
+// Node loads the browser specs (e2e*/) and every module they import natively, where a JSON module without its import
+// attribute is refused (the dashboard-e2e shards failed on states.json); Vite reads the attribute too. So every JSON import
+// a script can reach, in src and in the specs, says what it is.
+describe('JSON modules', () => {
+  const ROOT = join(SRC, '..');
+  const scripts = (dir: string): string[] => readdirSync(dir, { withFileTypes: true }).flatMap((e) => {
+    const full = join(dir, e.name);
+    if (e.isDirectory()) return e.name === 'node_modules' || e.name === 'generated' ? [] : scripts(full);
+    return /\.(ts|mts|mjs|js|svelte)$/.test(e.name) ? [full] : [];
+  });
+  const bare = (src: string) => [...src.matchAll(/^\s*import\s[^;]*?from\s+['"][^'"]+\.json['"]\s*(?:with\s*\{[^}]*\})?\s*;?/gm)].map((m) => m[0].trim()).filter((s) => !/with\s*\{\s*type:\s*['"]json['"]\s*\}/.test(s));
+  it('every JSON import carries with { type: \'json\' }', () => {
+    const dirs = readdirSync(ROOT, { withFileTypes: true }).filter((e) => e.isDirectory() && (e.name === 'src' || e.name.startsWith('e2e'))).map((e) => join(ROOT, e.name));
+    const bad = dirs.flatMap(scripts).flatMap((f) => bare(readFileSync(f, 'utf8')).map((s) => `${relative(ROOT, f)}: ${s}`));
+    expect(bad).toEqual([]);
+  });
+  it('the rule sees an import without the attribute and passes one with it', () => {
+    expect(bare("import S from '../x/states.json';\nimport G from './g.json' with { type: 'json' };")).toEqual(["import S from '../x/states.json';"]);
+  });
+});
+
+// The browser specs (e2e*/) import app modules that node loads natively and that no svelte-check run covers: a module that
+// needs Svelte's compiler (a .svelte file, or runes in a .svelte.ts) fails the whole shard at load ($state is not defined),
+// and a name the module no longer exports fails it too (FAMILY after familyOf replaced it). Both are judged here, on every
+// spec's imports into src, transitively.
+describe('the browser specs import only what node runs', () => {
+  const ROOT = join(SRC, '..');
+  const specs = readdirSync(ROOT, { withFileTypes: true }).filter((e) => e.isDirectory() && e.name.startsWith('e2e')).flatMap((e) => {
+    const walk = (d: string): string[] => readdirSync(d, { withFileTypes: true }).flatMap((x) => (x.isDirectory() ? (x.name === 'node_modules' ? [] : walk(join(d, x.name))) : /\.(ts|mts)$/.test(x.name) ? [join(d, x.name)] : []));
+    return walk(join(ROOT, e.name));
+  }).filter((f) => /from\s+['"](\.\.\/)+src\//.test(readFileSync(f, 'utf8')));
+  const resolveFrom = (from: string, spec: string) => {
+    const f = join(from, '..', spec);
+    return [f, `${f}.ts`, join(f, 'index.ts')].find((c) => { try { return readdirSync(join(c, '..')).includes(c.slice(c.lastIndexOf('/') + 1)) && !c.endsWith('/'); } catch { return false; } });
+  };
+  // compiled: the chain from a spec to the first module that needs Svelte's compiler, '' for none
+  const compiled = (spec: string): string => {
+    const prev = new Map<string, string | null>([[spec, null]]), q = [spec];
+    while (q.length) {
+      const f = q.shift()!;
+      for (const m of readFileSync(f, 'utf8').matchAll(/^\s*import\s+(?!type\b)[^;]*?from\s+['"](\.{1,2}\/[^'"]+)['"]/gm)) {
+        const r = resolveFrom(f, m[1]);
+        if (!r || prev.has(r)) continue;
+        prev.set(r, f);
+        if (/\.svelte(\.ts)?$/.test(r)) { const chain: string[] = []; for (let x: string | null | undefined = r; x; x = prev.get(x)) chain.unshift(relative(ROOT, x)); return chain.join(' -> '); }
+        if (r.endsWith('.ts')) q.push(r);
+      }
+    }
+    return '';
+  };
+  it('finds the specs that import the app', () => {
+    expect(specs.length).toBeGreaterThan(3);
+  });
+  it('no spec reaches a module that needs the Svelte compiler', () => {
+    expect(specs.map(compiled).filter(Boolean)).toEqual([]);
+  });
+  it('every name a spec imports from the app exists', async () => {
+    const ts = (await import('typescript')).default;
+    const program = ts.createProgram(specs, { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext, moduleResolution: ts.ModuleResolutionKind.Bundler, allowImportingTsExtensions: true, resolveJsonModule: true, noEmit: true, skipLibCheck: true, types: ['node'] });
+    // the import diagnostics alone: no module, no such export
+    const IMPORT = new Set([2305, 2307, 2614, 2724, 2459, 2460]);
+    const bad = specs.flatMap((f) => program.getSemanticDiagnostics(program.getSourceFile(f)).filter((d) => IMPORT.has(d.code)).map((d) => `${relative(ROOT, f)}: ${ts.flattenDiagnosticMessageText(d.messageText, ' ')}`));
+    expect(bad).toEqual([]);
+  });
 });

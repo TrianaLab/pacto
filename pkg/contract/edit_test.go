@@ -142,3 +142,11 @@ func TestSetServiceDomain(t *testing.T) {
 		t.Fatal("not YAML: want an error")
 	}
 }
+
+func TestSetServiceExternal(t *testing.T) {
+	t.Parallel()
+	got, err := SetServiceExternal([]byte("service:\n  name: stripe-api\n  version: 1.0.0\n"), "stripe")
+	if err != nil || string(got) != "service:\n  name: stripe-api\n  version: 1.0.0\n  external: stripe\n" {
+		t.Fatalf("%v\n%s", err, got)
+	}
+}

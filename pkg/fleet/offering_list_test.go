@@ -191,7 +191,7 @@ func TestOfferingRowRestricted(t *testing.T) {
 	a.target("secret-job", "j-0", "secret", "prod", time.Hour)
 	r := a.query().Restrict(anyCluster(func(ns string) bool { return ns != "secret" }), anyClusterKind(nil))
 	row := offeringRows(t, r, EntityFilter{})["postgresql"]
-	if row.Consumers != 1 || row.HiddenConsumers != 2 {
+	if row.Consumers != 1 || row.HiddenConsumers == nil || *row.HiddenConsumers != 2 {
 		t.Errorf("row = %+v", row)
 	}
 	if blob, _ := json.Marshal(row); strings.Contains(string(blob), "secret") {
@@ -522,7 +522,7 @@ func TestServiceLifecycleUnreadableNewestUnknown(t *testing.T) {
 // not see, and its lifecycle cannot read supported past them.
 func TestOfferingRowHiddenProviders(t *testing.T) {
 	row := offeringRows(t, restrictedOffering(), EntityFilter{})["postgresql"]
-	if row.HiddenProviders != 1 || row.Lifecycle != LifecycleUnknown || row.Services != 1 {
+	if row.HiddenProviders == nil || *row.HiddenProviders != 1 || row.Lifecycle != LifecycleUnknown || row.Services != 1 {
 		t.Errorf("row = %+v", row)
 	}
 	if blob, _ := json.Marshal(row); strings.Contains(string(blob), "pg-ha") {
@@ -575,5 +575,54 @@ func TestInvalidOfferingIsNamed(t *testing.T) {
 	inf, err := q.Entities(EntityFilter{Kinds: []EntityKind{KindOffering}, Declaration: DeclarationInferred})
 	if err != nil || hasLimitation(inf.Meta.Limitations, LimitationOfferingInvalid) {
 		t.Fatalf("an inferred list: %v %+v", err, inf.Meta.Limitations)
+	}
+}
+
+// Minor 1: an offering's page counts the services that use it once, by
+// the rule its catalog card counts them, however many rows each service's
+// uses take (a dependency and a configuration of one service are one).
+func TestOfferingUsedByMatchesTheCard(t *testing.T) {
+	q := rowFleet(t)
+	for name, row := range offeringRows(t, q, EntityFilter{}) {
+		d, err := q.EntityDetail(KindOffering, name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if d.Offering.UsedBy != row.Consumers {
+			t.Errorf("%s: the page says used by %d, the card %d", name, d.Offering.UsedBy, row.Consumers)
+		}
+		if name == "postgresql" && d.Offering.Consumers.Total == d.Offering.UsedBy {
+			t.Error("the fixture holds no service with two uses of postgresql, so the rows and the count never differ")
+		}
+	}
+}
+
+// TestOfferingRowSummary: an offering row reads its first declaring
+// provider's one-line summary, so a catalog card says what it is in words
+// (cold test 2, M1).
+func TestOfferingRowSummary(t *testing.T) {
+	pg := svc24("pg", "16.1.0", "postgresql")
+	pg.Service.Summary = "PostgreSQL databases with point-in-time recovery"
+	mq := svc24("mq", "1.0.0", "queue")
+	q := buildDomainSnap(t, "oci", &Collection{Revisions: []RawRevision{ociRev(acme, pg, nil), ociRev(acme, mq, nil)}})
+	rows := offeringRows(t, q, EntityFilter{})
+	if rows["postgresql"].Summary != pg.Service.Summary || rows["queue"].Summary != "" {
+		t.Errorf("summaries = %q / %q", rows["postgresql"].Summary, rows["queue"].Summary)
+	}
+}
+
+// C5 (cold test 3): two providers of one offering with different summaries
+// give the offering row the same summary on every read, the first provider's
+// by service key, never whichever the snapshot's map yields first.
+func TestOfferingRowSummaryStable(t *testing.T) {
+	for range 30 {
+		pg := svc24("pg", "16.1.0", "postgresql")
+		pg.Service.Summary = "Primary relational database"
+		ha := svc24("pg-ha", "1.0.0", "postgresql")
+		ha.Service.Summary = "Highly available PostgreSQL"
+		q := buildDomainSnap(t, "oci", &Collection{Revisions: []RawRevision{ociRev(acme, ha, nil), ociRev(acme, pg, nil)}})
+		if got := offeringRows(t, q, EntityFilter{})["postgresql"].Summary; got != "Primary relational database" {
+			t.Fatalf("postgresql summary = %q, want the first provider's by key", got)
+		}
 	}
 }

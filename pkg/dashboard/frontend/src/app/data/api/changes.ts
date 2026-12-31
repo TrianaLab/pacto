@@ -2,15 +2,20 @@
 // history and the compare of two revisions. Every answer comes from the generated SDK through the facade: fleet-entities
 // resolves a name and lists revisions, fleet-impact (POST) answers who a change reaches, fleet-history and fleet-compare
 // answer the history and the compare. The recent services the picker offers stay in this browser (a UI preference).
+import { newestFirst } from '../versions.ts';
+import { servicesQ } from '../population.ts';
 import { resolve as resolveEntity, detail } from './entity.ts';
 import { api, isServiceDetail, type ProductImpact, type HistoryWindow, type RevisionCompare, type FeedAnswer } from '../../../lib/api.ts';
 import { readRecent, rememberRecent, landedOf } from '../../../lib/changeCheck.ts';
 import type { components } from '../../../lib/generated/schema';
 import { cached } from '../core.ts';
+import { toneOf } from '../states.ts';
 import { lastVisit } from '../../../lib/lastVisit.ts';
 
 type Ref = components['schemas']['ProductRef'];
-export type Svc = { key: string; name: string; version: string; owner: string };
+// version: the oldest version its targets run (runningVersion), else the version its contract declares when no target names
+// one; running: what each target runs, where (unified audit round 1, U07: Running now reads the targets, never the contract)
+export type Svc = { key: string; name: string; version: string; owner: string; running?: { v: string; env: string }[] };
 export type Rev = { key: string; v: string; tag?: string };
 export type Suggestion = { name: string; key: string; ver?: string; from?: string; why: string };
 export type Consumer = ProductImpact['consumers']['items'] extends (infer C)[] | null | undefined ? C : never;
@@ -20,39 +25,58 @@ const svcOf = (r: Ref): Svc => ({ key: r.key, name: r.label || r.key, version: r
 // The service or external system an address names, resolved as the entity pages resolve it (entity.resolve): several
 // entities answer 'ambiguous' (the caller opens the search list); none answers null.
 export async function resolve(kind: 'service' | 'external', seg: string): Promise<Svc | 'ambiguous' | null> {
-  const r = await resolveEntity(kind, seg, { withRef: true });
+  const r = await resolveEntity(kind, seg);
   if (!r) return null;
   if ('candidates' in r) return 'ambiguous';
   if (!r.ref) return null;
   const s = svcOf(r.ref);
-  // a service's list entry names no version: what runs now is what its targets run, read as its page reads them
-  if (kind === 'service' && !s.version) { const d = await detail('service', s.key).catch(() => null); s.version = d && isServiceDetail(d) ? runningVersion((d.service.deployments?.items ?? []).map((t) => t.running?.version ?? '')) : ''; }
+  // what runs now is what its targets run, read as its page reads them; the contract's declared version answers only when
+  // no target names one (U07: a declared 2.0.0 never reads as running while targets run 1.3.0)
+  if (kind === 'service') {
+    const d = await detail('service', s.key).catch(() => null);
+    s.running = d && isServiceDetail(d) ? (d.service.deployments?.items ?? []).filter((t) => t.running?.version).map((t) => ({ v: t.running!.version!, env: t.environment || t.label })) : [];
+    s.version = (await runningVersion(s.running.map((x) => x.v))) || s.version;
+  }
   return s;
 }
 
-// runningVersion: the oldest version its targets run, so the next change is what has not reached every target yet; ''
-// when no target names one (then the next change is the newest against the one before it)
-export const runningVersion = (vs: string[]): string => vs.filter(Boolean).sort((a, b) => a.localeCompare(b, undefined, { numeric: true }))[0] ?? '';
-// ponytail: numeric localeCompare orders x.y.z; a pre-release sorts after its release, which a picker can live with
-const byVersionDesc = (a: Rev, b: Rev) => b.v.localeCompare(a.v, undefined, { numeric: true });
+// runningVersion: the oldest version its targets run in the server's semver order (data/versions.ts, R15-fields), so the
+// next change is what has not reached every target yet; '' when no target names one the server orders (then the next
+// change is the newest against the one before it)
+export const runningVersion = async (vs: readonly string[]): Promise<string> => (await newestFirst(vs).catch(() => [])).at(-1) ?? '';
 
 // The service's revisions, newest first: the newest is tagged newest, the one the service reads as current running.
 // At most 200: a picker never lists the whole universe of a long history (the history strip pages it instead).
 export async function revisionsOf(svc: Svc): Promise<Rev[]> {
   const page = await cached(`chg:revs:${svc.key}`, () => api.fleetEntities({ kinds: ['revision'], service: svc.key, limit: 200 }));
-  const out = (page.entities ?? []).map((e) => ({ key: e.key, v: e.version || e.label })).sort(byVersionDesc);
-  return out.map((r, i) => ({ ...r, tag: i === 0 ? 'newest' : r.v === svc.version ? 'running' : undefined }));
+  const revs = (page.entities ?? []).map((e) => ({ key: e.key, v: e.version || e.label }));
+  // newest first in the server's semver order (a prerelease before its release); one it cannot order goes last
+  const order = await newestFirst(revs.map((r) => r.v)).catch(() => [] as string[]), rank = (v: string) => { const i = order.indexOf(v); return i < 0 ? order.length : i; };
+  const out = revs.sort((a, b) => rank(a.v) - rank(b.v));
+  const runs = new Set((svc.running ?? []).map((x) => x.v));
+  return out.map((r, i) => ({ ...r, tag: runs.has(r.v) || r.v === svc.version ? 'running' : i === 0 ? 'newest' : undefined }));
 }
+
+// One version of the versions list (unified audit round 1, U07, RC06), as the server's service.versionStates rows say it
+// (pkg/facts: running, next, older or unpublished, and where it runs); views/changes/Versions.svelte draws them.
+export type VerRow = { v: string; key: string; envs: string[]; state: 'running' | 'next' | 'older' | 'unpublished' };
 
 // The pair a Changes page compares: the address's compare=a..b (versions), else what runs against the newest. A service
 // with one revision has nothing to compare (null).
-export function pairOf(revs: Rev[], svc: Svc, compare: string | null): [Rev, Rev] | null {
+// askedPair: the pair an address names (compare=a..b), by version or key, else by the pair fleet-compare resolved its words
+// to (latest, running:production, last-breaking, a digest), so every door may name a pair as the compare form does and the
+// Changes tab opens on that pair (R13-28, RC94); null when either side names no revision, never another pair
+export function askedPair(revs: Rev[], compare: string | null, served?: { a: string; b: string } | null): [Rev, Rev] | null {
+  const find = (v: string) => revs.find((r) => r.v === v || r.key === v);
+  const [a, b] = (compare ?? '').split('..');
+  if (!a || !b) return null;
+  const fa = find(a) ?? (served ? find(served.a) : undefined), fb = find(b) ?? (served ? find(served.b) : undefined);
+  return fa && fb ? [fa, fb] : null;
+}
+export function pairOf(revs: Rev[], svc: Svc, compare: string | null, served?: { a: string; b: string } | null): [Rev, Rev] | null {
   const find = (v: string) => revs.find((r) => r.v === v);
-  if (compare) {
-    const [a, b] = compare.split('..');
-    const fa = find(a), fb = find(b);
-    if (fa && fb) return [fa, fb];
-  }
+  const asked = askedPair(revs, compare, served);
+  if (asked) return asked;
   // the next change is the newest revision when it does not run yet; with the newest running there is none
   if (revs.length < 2 || (svc.version && revs[0].v === svc.version)) return null;
   const from = (svc.version && find(svc.version)) || revs[1];
@@ -106,14 +130,15 @@ export async function landed(): Promise<ReturnType<typeof landedOf>> {
 // as unknown (never as compatible).
 export type Tally = { inc: number; unk: number; ok: number };
 export function tallyOf(imp: ProductImpact): Tally {
-  const by = Object.fromEntries((imp.consumers.byOutcome ?? []).map((b) => [b.key, b.count]));
-  if (imp.event) return { inc: by.breaks ?? 0, unk: (by['may-degrade'] ?? 0) + (by.attention ?? 0) + (by.unknown ?? 0), ok: 0 };
-  return { inc: by.incompatible ?? 0, unk: (by.unknown ?? 0) + (by.unclassified ?? 0), ok: by.compatible ?? 0 };
+  // an outcome the served tally lists no row for counts no consumer
+  const by = new Map((imp.consumers.byOutcome ?? []).map((b) => [b.key, b.count])), n = (k: string) => by.get(k) ?? 0;
+  if (imp.event) return { inc: n('breaks'), unk: n('may-degrade') + n('attention') + n('unknown'), ok: 0 };
+  return { inc: n('incompatible'), unk: n('unknown') + n('unclassified'), ok: n('compatible') };
 }
 // One consumer's lane: what the answer says about it, with unknown for anything it cannot affirm.
 export function verdictOf(c: Consumer, event: boolean): 'inc' | 'unk' | 'ok' {
-  if (event) return c.effect === 'breaks' ? 'inc' : 'unk';
-  return c.compatibilityVerdict === 'incompatible' ? 'inc' : c.compatibilityVerdict === 'compatible' ? 'ok' : 'unk';
+  // the lane is the server's (pkg/facts States consumer.effect, consumer.compatibilityVerdict, RC06)
+  return (event ? toneOf('consumer.effect', c.effect) : toneOf('consumer.compatibilityVerdict', c.compatibilityVerdict)) as 'inc' | 'unk' | 'ok';
 }
 
 // The Check a change list: with nothing typed, the services this browser checked lately; with a name, the services whose
@@ -123,7 +148,7 @@ export async function suggest(text: string): Promise<Suggestion[]> {
   if (!t) return readRecent().slice(0, 8).map((r) => ({ name: r.label, key: r.key, why: 'recent' }));
   const [nm, ver] = t.split('@');
   if (!nm) return [];
-  const page = await cached(`chg:sug:${nm}`, () => api.fleetEntities({ kinds: ['service'], text: nm, declaration: 'declared', limit: 50 }));
+  const page = await cached(`chg:sug:${nm}`, () => api.fleetEntities({ ...servicesQ('declared'), text: nm, limit: 50 }));
   const hit = rank((page.entities ?? []).map(svcOf), nm);
   if (ver != null && hit[0]) return (await revisionsOf(hit[0])).filter((r) => r.v.startsWith(ver)).slice(0, 8).map((r) => ({ name: hit[0].name, key: hit[0].key, ver: r.v, from: hit[0].version, why: r.tag || 'revision' }));
   return hit.map(sugOf);
@@ -133,7 +158,7 @@ const rank = (vs: Svc[], nm: string) => vs.filter((v) => v.name.toLowerCase().in
 const sugOf = (v: Svc): Suggestion => ({ name: v.name, key: v.key, why: `${v.version || 'no version'} · ${v.owner || 'no owner'}` });
 // The first page of declared services, read with the page, so a typed name lists matches at once while the server's answer for the text is on its way. A version (name@…) waits for the server.
 // total: how many declared services there are in all, which the field states.
-export const suggestPool = (): Promise<Svc[] & { total?: number }> => cached('chg:pool', () => api.fleetEntities({ kinds: ['service'], declaration: 'declared', limit: 200 })).then((p) => Object.assign((p.entities ?? []).map(svcOf), { total: p.total }));
+export const suggestPool = (): Promise<Svc[] & { total?: number }> => cached('chg:pool', () => api.fleetEntities({ ...servicesQ('declared'), limit: 200 })).then((p) => Object.assign((p.entities ?? []).map(svcOf), { total: p.total }));
 export function suggestNow(pool: Svc[], text: string): Suggestion[] | null {
   const t = text.trim().toLowerCase();
   return !t || t.includes('@') ? null : rank(pool, t).map(sugOf);
@@ -175,3 +200,7 @@ export const compareToken = (x: string) => {
   const run = /^running in (.+)$/.exec(s);
   return run ? `running:${run[1]}` : s === 'last breaking' ? 'last-breaking' : s === 'first version' ? 'first' : s;
 };
+
+
+// RC56 (audit r3 W37, B7): the one compare view and its links live in kit/doors.ts
+export { COMPARE_VIEW, compareHref } from '../../kit/doors.ts';

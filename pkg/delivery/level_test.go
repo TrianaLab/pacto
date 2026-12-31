@@ -84,7 +84,7 @@ func TestLevelGatePromoteAutoNonBreaking(t *testing.T) {
 	ctx := context.Background()
 	// auto-nonbreaking floors a breaking-but-compatible change and an unclassified one.
 	p := PlanFor(ctx, breakingInput(t, LevelAutoNonBreaking, ClassController))
-	if p.Predicted != PredictHeld || !strings.Contains(p.Question, "only non-breaking") || !strings.Contains(p.Question, "BREAKING") {
+	if p.Predicted != PredictHeld || !strings.Contains(p.Question, "only non-breaking") || !strings.Contains(p.Question, "2.0.0 is breaking") {
 		t.Fatalf("breaking on auto-nonbreaking: %+v", p)
 	}
 	nb := breakingInput(t, LevelAutoNonBreaking, ClassController)
@@ -154,7 +154,7 @@ func autonomyFixture(t *testing.T) (running Revision, ready StageStatus, fails f
 	fails = func(name string, p Plan, want string) {
 		t.Helper()
 		v := verdict(t, p, GateAutonomy)
-		if p.Predicted != PredictRejected || v.Result != Fail || !strings.Contains(v.Message, want) {
+		if p.Predicted != PredictRejected || v.Result != Fail || !strings.Contains(v.Message+" "+v.Citation["blocker"], want) {
 			t.Fatalf("%s: want a refusal naming %q, got %+v", name, want, p)
 		}
 	}
@@ -198,6 +198,9 @@ func TestAutonomyGateRefuses(t *testing.T) {
 	noStore := ready
 	noStore.Conditions = []Condition{readyGuarded(), {Type: ConditionRecordStoreReady, Status: "False"}}
 	fails("no record store", autonomy(LevelAdvise, LevelAutoNonBreaking, noStore, ClassHuman, running), "no-record-store")
+	if v := verdict(t, autonomy(LevelAdvise, LevelAutoNonBreaking, noStore, ClassHuman, running), GateAutonomy); strings.Contains(v.Message, "no-record-store") || v.Citation["blocker"] != BlockerNoRecordStore || v.Citation["next"] != blockerFix[BlockerNoRecordStore] {
+		t.Fatalf("the blocker kind is the citation's key, never the sentence: %+v", v)
+	}
 	if p := autonomy(LevelObserve, LevelAdvise, noStore, ClassHuman, running); p.Predicted != PredictHeld {
 		t.Fatalf("advise needs no recorder: %+v", p)
 	}
@@ -239,7 +242,7 @@ func TestAutonomyGateUnknown(t *testing.T) {
 	low := ready
 	low.Proposal = &Proposal{Level: LevelAdvise, Blockers: []Blocker{{Kind: "needs-verified", Message: "3 of 10 verified"}}}
 	p := autonomy(LevelAdvise, LevelAutoNonBreaking, low, ClassHuman, running)
-	if v := verdict(t, p, GateAutonomy); v.Result != Unknown || p.Floor.Decision != AcceptUnknown || !strings.Contains(v.Message, "needs-verified: 3 of 10 verified") {
+	if v := verdict(t, p, GateAutonomy); v.Result != Unknown || p.Floor.Decision != AcceptUnknown || !strings.Contains(v.Message, "(3 of 10 verified)") || strings.Contains(v.Message, "needs-verified") {
 		t.Fatalf("a raise above the proposal: %+v", p)
 	}
 	low.Proposal = nil
@@ -408,5 +411,21 @@ func TestAutonomyRaiseProductionNeedsReadiness(t *testing.T) {
 	staging.Environment = "staging"
 	if p := autonomyOn(staging, LevelAdvise, LevelAutoNonBreaking, ready, ClassHuman, running); slices.ContainsFunc(p.Verdicts, func(v Verdict) bool { return v.Gate == GateReadiness }) {
 		t.Fatalf("staging is not production: %+v", p)
+	}
+}
+
+// TestPromoteEvidenceNamesTheIncidentsReason: a failed change blocks a raise
+// as an incident whose words carry the change's own reason.
+func TestPromoteEvidenceNamesTheIncidentsReason(t *testing.T) {
+	st := StageStatus{}
+	st.Stream.Concluded = []Concluded{{UID: "p1", Type: TypePromote, Outcome: Failed, Reason: "Timeout: rollout stalled"}}
+	var got []string
+	promoteEvidence(st, 1, func(kind, subject, msg string) {
+		if kind == BlockerIncident {
+			got = append(got, subject+" "+msg)
+		}
+	})
+	if len(got) != 1 || got[0] != "p1 a promote ended failed: Timeout: rollout stalled" {
+		t.Fatalf("incident = %v", got)
 	}
 }

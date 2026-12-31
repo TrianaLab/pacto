@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 
 	"github.com/trianalab/pacto/v5/pkg/fleet"
+	"github.com/trianalab/pacto/v5/pkg/words"
 )
 
 // maxUnreadableNotes bounds how many refused directories are named one by one
@@ -77,7 +78,7 @@ func (u *unreadableDirs) limitations() []fleet.Limitation {
 	}
 	return append(u.notes, fleet.Limitation{
 		Code: fleet.LimitationSourcePartial, Source: u.source,
-		Message: fmt.Sprintf("%d directories could not be read in total; only the first %d are listed", u.seen, maxUnreadableNotes),
+		Message: fmt.Sprintf("%s could not be read in total; only the first %d are listed", words.Count(u.seen, "directory", "directories"), maxUnreadableNotes),
 	})
 }
 

@@ -76,6 +76,9 @@ platform:
   compositionInstaller:
     namespaces: [$APP_NS, $SC_PROD_NS]
   allowed:
+    # the backup offering's storageLocation is closed against this list
+    # (x-pacto-allowed: storage-locations); the scenarios back up to default
+    storageLocations: [default]
     identityProviders:
       - name: dex
         issuer: $DEX_ISSUER

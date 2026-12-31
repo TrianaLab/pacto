@@ -40,10 +40,22 @@ func boundBlock(t *testing.T, params string, patches ...string) Block {
 		Files: map[string][]byte{"composition.yaml": []byte("patches:\n  - " + strings.Join(patches, "\n  - ") + "\n")}}
 }
 
-// judge runs checkBindings on b against boundSchema.
+// judge runs checkBindings on b against boundSchema: the refusals and the
+// codes that need a person, each note of which names its path and why
+// (unified audit U49).
 func judge(t *testing.T, b Block) ([]refusal.Refusal, []refusal.Code) {
 	t.Helper()
-	return checkBindings(t.Context(), NewKernel(Options{}), bindingSpec(nil), b)
+	refused, person := checkBindings(t.Context(), NewKernel(Options{}), bindingSpec(nil), b)
+	var codes []refusal.Code
+	for _, n := range person {
+		if n.Path == "" || !strings.HasSuffix(n.Message, PersonPublishes) {
+			t.Errorf("a person note names no path or no reason: %+v", n)
+		}
+		if !slices.Contains(codes, n.Code) {
+			codes = append(codes, n.Code)
+		}
+	}
+	return refused, codes
 }
 
 // TestUnboundParameterNotDeclared: a parameter no patch reads changes
@@ -325,7 +337,7 @@ func TestPrivilegedCoreFieldNeedsAPerson(t *testing.T) {
 		spec := bindingSpec(nil)
 		spec.Kind, spec.Bindings = c.kind, c.bind
 		refused, person := checkBindings(t.Context(), NewKernel(Options{}), spec, Block{Ref: pinned("reg.io/acme/secrets-store"), Kind: c.kind, Params: params, Files: c.files})
-		if len(refused) != 0 || !slices.Equal(person, []refusal.Code{refusal.ParameterPrivileged}) {
+		if len(refused) != 0 || len(person) != 1 || person[0].Code != refusal.ParameterPrivileged || person[0].Path == "" {
 			t.Errorf("%s: %+v %v", name, refused, person)
 		}
 	}

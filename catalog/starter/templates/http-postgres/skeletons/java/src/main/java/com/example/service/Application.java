@@ -39,7 +39,9 @@ public class Application {
             db.queryForObject("SELECT 1", Integer.class);
             return ResponseEntity.ok("ok\n");
         } catch (DataAccessException e) {
-            return ResponseEntity.status(503).body(e.getMessage());
+            // the cause stays in the log: a caller learns only that the database does not answer
+            org.slf4j.LoggerFactory.getLogger(Application.class).warn("health check: database unavailable", e);
+            return ResponseEntity.status(503).body("database unavailable\n");
         }
     }
 

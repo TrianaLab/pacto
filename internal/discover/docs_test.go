@@ -6,11 +6,11 @@ import (
 	"testing"
 )
 
-// TestUnsupportedTableDocumented pins docs/pactify.md to what discovery
+// TestUnsupportedTableDocumented pins docs/contract-reference/index.md (What pacto init reads) to what discovery
 // reads: every finding code and every file or part of a file it recognizes
 // but does not read is named there.
 func TestUnsupportedTableDocumented(t *testing.T) {
-	data, err := os.ReadFile("../../docs/pactify.md")
+	data, err := os.ReadFile("../../docs/contract-reference/index.md")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -26,7 +26,7 @@ func TestUnsupportedTableDocumented(t *testing.T) {
 	}
 	for _, w := range want {
 		if !strings.Contains(doc, w) {
-			t.Errorf("docs/pactify.md does not name %s", w)
+			t.Errorf("docs/contract-reference/index.md does not name %s", w)
 		}
 	}
 }

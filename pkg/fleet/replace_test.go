@@ -45,7 +45,7 @@ func TestReplaceRecordsPactoTarget(t *testing.T) {
 	if st := sourceState(t, snap, "k8s-workloads"); st.InferredCount != 0 {
 		t.Errorf("inferred count %d", st.InferredCount)
 	}
-	if n := NewQuery(snap).Overview().Summary.InferredServices; n != 0 {
+	if n := inferredCount(NewQuery(snap)); n != 0 {
 		t.Errorf("overview inferred services %d", n)
 	}
 	want := []Replacement{{

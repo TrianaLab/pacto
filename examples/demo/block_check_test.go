@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"os"
 	"slices"
 	"testing"
 
@@ -19,7 +18,7 @@ import (
 // passed.
 func TestDemoChecksRequestValues(t *testing.T) {
 	src := bundlesFS(t)
-	partners, err := NewEmbedSource(os.DirFS("partners"))
+	partners, err := NewEmbedSource(treeFS("partners"))
 	if err != nil {
 		t.Fatal(err)
 	}

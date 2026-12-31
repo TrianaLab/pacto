@@ -10,6 +10,7 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/delivery"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
 	"github.com/trianalab/pacto/v5/pkg/runrecord"
+	"github.com/trianalab/pacto/v5/pkg/words"
 )
 
 // Provenance is said by every answer: run records are unsigned statistics.
@@ -69,7 +70,7 @@ func ratio(count, of int) Ratio {
 // caller can see.
 type Hidden struct {
 	Present       bool `json:"present" doc:"True when run records name services outside the caller's view; they are left out of every number"`
-	OtherClusters int  `json:"otherClusters,omitempty" doc:"Operation records of services in the caller's view whose Stage is in a cluster the caller was not reviewed in; they are left out of every number. Records of services outside the view are never counted"`
+	OtherClusters *int `json:"otherClusters,omitempty" doc:"Operation records of services in the caller's view whose Stage is in a cluster the caller was not reviewed in, 0 included; they are left out of every number. Records of services outside the view are never counted. Absent when Pacto could not read the sign-in cluster's identity, so nothing was counted"`
 }
 
 // Distinct counts distinct changes and the runs behind them.
@@ -114,7 +115,7 @@ type ByActor struct {
 }
 
 // byActor counts entries by their actorClass.
-func byActor(entries []Entry) *ByActor {
+func byActor(entries []*Entry) *ByActor {
 	b := &ByActor{}
 	for _, e := range entries {
 		switch e.Record.ActorClass {
@@ -187,7 +188,7 @@ type FeedbackTool struct {
 }
 
 // feedbackOf counts the feedback entries by tool and outcome, nil for none.
-func feedbackOf(entries []Entry) *Feedback {
+func feedbackOf(entries []*Entry) *Feedback {
 	if len(entries) == 0 {
 		return nil
 	}
@@ -249,11 +250,10 @@ func (p *Prepared) Aggregate(q Query) *Stats {
 	sel := v.in(q)
 	st.Skipped, st.Hidden = sel.skipped, Hidden{Present: sel.outside}
 	if !sc.homeUnknown() {
-		st.Hidden.OtherClusters = sel.otherClusters
+		st.Hidden.OtherClusters = &sel.otherClusters
 	}
 	st.RecordsRead = len(sel.history)
-	entries, coverage := splitKind(sel.inWindow, runrecord.KindCoverage)
-	entries, feedback := splitKind(entries, runrecord.KindFeedback)
+	entries, coverage, feedback := sel.runs, sel.coverage, sel.feedback
 	st.Runs, st.Coverage, st.Feedback = len(entries), newestCoverage(coverage, q.Window.Until), feedbackOf(feedback)
 	if len(entries) > 0 {
 		h := v.index()
@@ -279,12 +279,13 @@ func (p *Prepared) Aggregate(q Query) *Stats {
 type selection struct {
 	// history is every visible record not dated in the future, in the
 	// window or before it, retries kept: lead times join against it.
-	history []Entry
-	// inWindow is history in the window and filters, one entry per id.
-	inWindow []Entry
-	skipped  Skipped
-	future   int
-	outside  bool
+	history []*Entry
+	// inWindow is history in the window and filters, one entry per id; runs are those that are no coverage or
+	// feedback record, parted once per cut.
+	inWindow, runs, coverage, feedback []*Entry
+	skipped                            Skipped
+	future                             int
+	outside                            bool
 	// otherClusters counts visible services' operation records of other
 	// clusters that the query asks about.
 	otherClusters int
@@ -292,19 +293,18 @@ type selection struct {
 	coverageHidden bool
 }
 
-func selectRecords(set RecordSet, q Query, sc Scope, now time.Time) selection {
-	return Prepare(set, sc, now).visible(q.Service).in(q)
-}
-
 // visible is what a caller sees of a set for one service filter, before any
 // window: the records not dated in the future, the other clusters' records
 // and the counts, plus the history index built from them on first use.
 type visible struct {
-	history, other   []Entry
+	history, other   []*Entry
 	skipped          Skipped
 	future           int
 	outside, covered bool
 	index            func() historyIndex
+	// cut is each query's selection, made once (R16-12, RC23): a page's every metric, environment and drill asks
+	// the same window, and a cut per ask copied the whole history each time (3.5 GB for one Metrics read at x1000).
+	cut map[string]selection
 }
 
 // visible is p's visibility pass for service, run once.
@@ -318,30 +318,41 @@ func (p *Prepared) visible(service string) *visible {
 	v := &visible{history: current, other: other, skipped: skipped, future: future, outside: outside,
 		covered: coverage || p.sc.Restricted && p.set.CoverageAnchor}
 	v.index = sync.OnceValue(func() historyIndex { return indexHistory(current) })
+	v.cut = map[string]selection{}
 	p.vis[service] = v
 	return v
 }
 
 // in is v cut to q: only those the query asks about count, in the window, of
-// its kinds and service, once per record id as retries count once.
+// its kinds and service, once per record id as retries count once. The cut is made once per window, kinds and
+// service; every reader of it treats it as read-only.
 func (v *visible) in(q Query) selection {
-	return selection{history: v.history, inWindow: dedupe(selectEntries(v.history, q)), skipped: v.skipped, future: v.future,
+	key := q.Window.Since.String() + "|" + q.Window.Until.String() + "|" + q.Service + "|" + strings.Join(q.Kinds, ",")
+	if s, ok := v.cut[key]; ok {
+		return s
+	}
+	s := selection{history: v.history, inWindow: slices.Clip(dedupe(selectEntries(v.history, q))), skipped: v.skipped, future: v.future,
 		outside: v.outside, otherClusters: len(dedupe(selectEntries(v.other, q))), coverageHidden: v.covered}
+	s.runs, s.coverage = splitKind(s.inWindow, runrecord.KindCoverage)
+	s.runs, s.feedback = splitKind(s.runs, runrecord.KindFeedback)
+	s.runs = slices.Clip(s.runs)
+	v.cut[key] = s
+	return s
 }
 
 // metricsOf is the CI and delivery numbers of entries and their distinct
 // changes. history is every visible record, in the window or before it, that
 // lead times join against.
-func metricsOf(entries []Entry, history historyIndex) (Metrics, int) {
+func metricsOf(entries []*Entry, history historyIndex) (Metrics, int) {
 	m, changes := ciMetrics(entries)
 	m.Environments = environmentMetrics(entries, history)
 	return m, changes
 }
 
 // notFuture drops the entries dated past now plus MaxClockSkew and counts them.
-func notFuture(entries []Entry, now time.Time) ([]Entry, int) {
+func notFuture(entries []*Entry, now time.Time) ([]*Entry, int) {
 	limit := now.Add(MaxClockSkew)
-	kept := make([]Entry, 0, len(entries))
+	kept := make([]*Entry, 0, len(entries))
 	for _, e := range entries {
 		if t, ok := finishedAt(e.Record); e.Record.RecordedAt.After(limit) || ok && t.After(limit) {
 			continue
@@ -360,8 +371,8 @@ func recordTime(r runrecord.Record) time.Time {
 	return r.RecordedAt
 }
 
-func selectEntries(entries []Entry, q Query) []Entry {
-	var out []Entry
+func selectEntries(entries []*Entry, q Query) []*Entry {
+	var out []*Entry
 	for _, e := range entries {
 		t := recordTime(e.Record)
 		switch {
@@ -377,7 +388,7 @@ func selectEntries(entries []Entry, q Query) []Entry {
 
 // newer reports whether a speaks over b: the newest recordedAt, ties broken
 // by the larger manifest digest, so listing order never decides.
-func newer(a, b Entry) bool {
+func newer(a, b *Entry) bool {
 	if !a.Record.RecordedAt.Equal(b.Record.RecordedAt) {
 		return a.Record.RecordedAt.After(b.Record.RecordedAt)
 	}
@@ -385,9 +396,9 @@ func newer(a, b Entry) bool {
 }
 
 // dedupe keeps one entry per record id: a retry writes the same id.
-func dedupe(entries []Entry) []Entry {
+func dedupe(entries []*Entry) []*Entry {
 	byID := map[string]int{}
-	var out []Entry
+	var out []*Entry
 	for _, e := range entries {
 		i, seen := byID[e.Record.ID]
 		switch {
@@ -408,25 +419,38 @@ func isChangeKind(kind string) bool {
 	return kind == runrecord.KindDiff || kind == runrecord.KindImpact
 }
 
-// ciMetrics computes the CI numbers and counts the distinct changes.
-func ciMetrics(entries []Entry) (Metrics, int) {
-	changes := changesOf(entries)
+// ciMetrics is the CI numbers, each the count of the records Behind lists
+// for its metric (behindMetrics: one definition per metric, so a figure and
+// its drill are one list), and the distinct changes.
+func ciMetrics(entries []*Entry) (Metrics, int) {
+	behind := func(metric string) []*Entry { return behindMetrics[metric](entries, nil) }
 	var m Metrics
-	for _, recs := range changes {
-		if n := breakingRuns(recs); n > 0 {
-			m.BreakingCaught.Distinct++
-			m.BreakingCaught.Runs += n
+	m.Changes = len(changesOf(entries))
+	m.BreakingCaught.Distinct = len(behind("breaking"))
+	for _, e := range entries {
+		if isChangeKind(e.Record.Kind) && e.Record.Classification == classificationBreaking {
+			m.BreakingCaught.Runs++
 		}
-		countGate(&m, newestGate(recs))
 	}
-	m.Changes = len(changes)
+	m.Gates.Clear, m.Gates.Unverified = len(behind("clear")), len(behind("unverified"))
+	blocked := behind("blocked")
+	m.Gates.Blocked = len(blocked)
+	for _, e := range blocked {
+		if c := e.Record.Consumers; c != nil {
+			m.ConsumersProtected.Count += c.Blocking
+			m.ConsumersProtected.Unknown += c.Unknown
+			if e.Record.Completeness != string(fleet.CompletenessComplete) {
+				m.ConsumersProtected.Partial++
+			}
+		}
+	}
 	return m, m.Changes
 }
 
 // changesOf groups the diff and impact entries by change (service, old
 // revision, new revision).
-func changesOf(entries []Entry) map[string][]Entry {
-	changes := map[string][]Entry{}
+func changesOf(entries []*Entry) map[string][]*Entry {
+	changes := map[string][]*Entry{}
 	for _, e := range entries {
 		if r := e.Record; isChangeKind(r.Kind) {
 			key := r.Service + "|" + r.OldRevision + "|" + r.NewRevision
@@ -436,48 +460,15 @@ func changesOf(entries []Entry) map[string][]Entry {
 	return changes
 }
 
-func breakingRuns(recs []Entry) int {
-	n := 0
-	for _, e := range recs {
-		if e.Record.Classification == classificationBreaking {
-			n++
-		}
-	}
-	return n
-}
-
 // newestGate is the newest record of a change that carries a gate verdict.
-func newestGate(recs []Entry) *Entry {
+func newestGate(recs []*Entry) *Entry {
 	var best *Entry
 	for i := range recs {
-		if recs[i].Record.Gate != nil && (best == nil || newer(recs[i], *best)) {
-			best = &recs[i]
+		if recs[i].Record.Gate != nil && (best == nil || newer(recs[i], best)) {
+			best = recs[i]
 		}
 	}
 	return best
-}
-
-// countGate counts a change's newest verdict. A verdict the aggregation does
-// not name counts nowhere.
-func countGate(m *Metrics, e *Entry) {
-	if e == nil {
-		return
-	}
-	switch e.Record.Gate.Verdict {
-	case runrecord.VerdictClear:
-		m.Gates.Clear++
-	case runrecord.VerdictUnverified:
-		m.Gates.Unverified++
-	case runrecord.VerdictBlocked:
-		m.Gates.Blocked++
-		if c := e.Record.Consumers; c != nil {
-			m.ConsumersProtected.Count += c.Blocking
-			m.ConsumersProtected.Unknown += c.Unknown
-			if e.Record.Completeness != string(fleet.CompletenessComplete) {
-				m.ConsumersProtected.Partial++
-			}
-		}
-	}
 }
 
 // otherClustersMessage says how many operation records of other clusters
@@ -589,7 +580,7 @@ func truncatedLimitation(bound, service string, unread int, restricted bool) *fl
 	case unread == 1:
 		listing += "; 1 service after it was not read at all"
 	case unread > 1:
-		listing += fmt.Sprintf("; %d services after it were not read at all", unread)
+		listing += fmt.Sprintf("; %s after it were not read at all", words.Count(unread, "service", "services"))
 	}
 	return limitationIf(bound != "", LimitationTruncated, "the read was cut at "+bound+listing+"; records past the bound are left out of every number")
 }

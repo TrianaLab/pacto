@@ -8,6 +8,8 @@ import (
 	"net/http"
 	"sort"
 	"strings"
+
+	"github.com/trianalab/pacto/v5/pkg/words"
 )
 
 // dayOneStep is the two day-one reads a list drives (day-one.sh STEPS 14
@@ -178,7 +180,7 @@ func (t *dayOneTouched) run(ctx context.Context, r *Runner, s *scope) error {
 	if strings.Join(got, "\n") != strings.Join(want, "\n") {
 		return fail("the touched pages list the Flux objects the cluster holds: %s", strings.Join(got, ", "), strings.Join(want, ", "))
 	}
-	r.printf("  PASS: pacto block list --touched --relation managed paged %d times by cursor over the %d Flux objects Pacto manages (%s)\n", pages, len(want), orDefault(partial, "complete"))
+	r.printf("  PASS: pacto block list --touched --relation managed paged %s by cursor over the %d Flux objects Pacto manages (%s)\n", words.Count(pages, "time", "times"), len(want), orDefault(partial, "complete"))
 	return nil
 }
 

@@ -119,6 +119,9 @@ func outputs(r result) [][2]string {
 	if r.Functional == nil {
 		r.Functional = []legShard{}
 	}
+	if r.Paths == nil {
+		r.Paths = []legShard{}
+	}
 	return [][2]string{
 		{"all", fmt.Sprint(r.All)},
 		{"go_root", pkgs(r.All || r.PostMerge, r.GoRoot)},
@@ -130,6 +133,7 @@ func outputs(r result) [][2]string {
 		{"dashboard_e2e", js(r.DashboardE2E)},
 		{"dashboard_journeys", journeyGrep(r.DashboardJourneys)},
 		{"functional", js(r.Functional)},
+		{"paths", js(r.Paths)},
 		{"version_pr", fmt.Sprint(r.VersionPR)},
 		{"targeted", fmt.Sprint(r.Targeted)},
 	}
@@ -169,8 +173,21 @@ func writeOutputs(b *strings.Builder, r result) {
 func summary(changed []string, r result) {
 	log.Printf("%d changed files", len(changed))
 	if r.Sampled {
-		log.Printf("a pull request runs a sample of its heavy suites; the merge queue runs them whole: %d kind groups, %d dashboard-e2e shards, %d dashboard-functional shards",
-			len(r.KindGroups), len(r.DashboardE2E), len(r.Functional))
+		log.Printf("a pull request runs a sample of its heavy suites; the merge queue runs them whole: %d kind groups, %d dashboard-e2e shards, %d dashboard-functional shards, %d path-graph parts",
+			len(r.KindGroups), len(r.DashboardE2E), len(r.Functional), len(r.Paths))
+	}
+	if md := skippedJourneys(r.Skipped); md != "" {
+		log.Print(md)
+		if p := os.Getenv("GITHUB_STEP_SUMMARY"); p != "" {
+			f, err := os.OpenFile(p, os.O_APPEND|os.O_WRONLY|os.O_CREATE, 0o644)
+			if err == nil {
+				_, err = f.WriteString(md + "\n")
+				err = errors.Join(err, f.Close())
+			}
+			if err != nil {
+				log.Fatal(err)
+			}
+		}
 	}
 	if r.All || r.PostMerge {
 		log.Printf("running everything: %s", r.Reason)
@@ -184,4 +201,21 @@ func summary(changed []string, r result) {
 		log.Printf("kind %s: %v", g.Name, g.Scenarios)
 	}
 	log.Printf("kind own jobs: %v; vitest related: %v; dashboard-e2e shards: %d", r.KindOwn, r.VitestRelated, len(r.DashboardE2E))
+}
+
+// skippedJourneys is the run summary's line naming each journeys shard the
+// pull request's sample does not run, or "" when it runs them all: their specs
+// gate only in the merge queue and the nightly run, and a spec there that lags
+// the product shows up here before the queue refuses the merge.
+func skippedJourneys(skipped []legShard) string {
+	var names []string
+	for _, x := range skipped {
+		if x.Leg == "journeys" {
+			names = append(names, fmt.Sprintf("%d/%d", x.Shard, x.Of))
+		}
+	}
+	if len(names) == 0 {
+		return ""
+	}
+	return "**Journey shards this pull request does not run** (the merge queue and the nightly run run them): " + strings.Join(names, ", ")
 }

@@ -14,8 +14,8 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/contract"
 	"github.com/trianalab/pacto/v5/pkg/dashboard"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
-	"github.com/trianalab/pacto/v5/pkg/inferredcontract"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
+	"github.com/trianalab/pacto/v5/pkg/semver"
 )
 
 // declareDemo is the demo's dashboard with its in-memory declarer, signed in
@@ -263,11 +263,20 @@ func TestDemoDeclarerPlansNoAcceptance(t *testing.T) {
 // revisions it last got are in *claims.
 func claimDemo(t *testing.T, who *string, claims *[]fleet.RawRevision) (http.Handler, *demoDeclarer) {
 	t.Helper()
-	q := fleet.NewQuery(demoFleet(t))
+	partners, err := NewEmbedSource(treeFS("partners"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	snap, byRef, err := buildDemoFleet(bundlesFS(t), partners)
+	if err != nil {
+		t.Fatal(err)
+	}
+	q := fleet.NewQuery(snap)
 	state := func(*http.Request) dashboard.AuthState {
 		return dashboard.AuthState{SignedIn: true, CSRF: "browser-demo", Method: "oidc", User: *who}
 	}
 	d := newDemoDeclarer(func(r *http.Request) string { return state(r).User })
+	d.bundle = func(ref string) *contract.Bundle { return byRef[ref] }
 	d.claimed = func(revs []fleet.RawRevision) error { *claims = revs; return nil }
 	return demoHandler(dashboard.Options{
 		Fleet:   func(context.Context) (*fleet.Query, error) { return q, nil },
@@ -319,6 +328,8 @@ type claimFlow struct {
 	h      http.Handler
 	who    string
 	claims []fleet.RawRevision
+	// version is the version the claim plans: the next of stripe-api's series
+	version string
 }
 
 var claimTeam = dashboard.ClaimInput{Owner: "team-platform"}
@@ -345,26 +356,43 @@ func (f *claimFlow) ownerRequired() {
 	}
 }
 
-// planInferredFrom: the plan names the owner, the claimed repository and
-// inferredFrom external:stripe, and signs through the simulated fresh login.
+// planInferredFrom (R15-claim): the claim continues stripe-api, the
+// contract that already stands for stripe: its next version, migrated from
+// pactoVersion 2.4 with a note that says so, naming the owner and inferredFrom
+// external:stripe, and signs through the simulated fresh login.
 func (f *claimFlow) planInferredFrom() *dashboard.DeclarePlan {
 	t := f.t
 	a := f.ask(dashboard.DeclareInput{ClaimInput: claimTeam})
 	p := a.Plan
-	got := []string{p.Service, p.Version, p.BundleRepo, p.State, p.InferredFrom, p.Owner, a.Signing.Mode, a.Signing.Identity, a.Command}
-	want := []string{"stripe", "0.1.0", "demo.pacto.local/stripe", contract.DeclarationDeclared, "external:stripe", "team-platform", "fresh-login", f.who,
-		"pacto block publish service --start external:stripe --owner team-platform --registry demo.pacto.local --intent " + p.IntentDigest}
+	if p == nil || semver.Compare(p.Version, "2024.01.03") <= 0 {
+		t.Fatalf("the claim does not continue stripe-api's series above 2024.01.03: %+v %+v", p, a.Refusal)
+	}
+	f.version = p.Version
+	got := []string{p.Service, p.BundleRepo, p.State, p.InferredFrom, p.Owner, a.Signing.Mode, a.Signing.Identity, a.Command}
+	want := []string{"stripe-api", "demo.pacto.local/stripe-api", contract.DeclarationDeclared, "external:stripe", "team-platform", "fresh-login", f.who,
+		"pacto block publish service/stripe-api --start external:stripe --owner team-platform --registry demo.pacto.local --intent " + p.IntentDigest}
 	if !slices.Equal(got, want) || a.SignTicket == "" || a.SignedIn || a.NoDraft == "" || !a.Write.Available {
 		t.Fatalf("got %v %+v, want %v", got, a, want)
 	}
+	if note := "the baseline stripe-api 2024.01.03 is at pactoVersion 2.4; this claim migrates it to " + contract.Current(); !slices.Contains(p.Notes, note) {
+		t.Fatalf("no migration note %q in %q", note, p.Notes)
+	}
+	f.inferredFilesAgree(p)
+	return p
+}
+
+// inferredFilesAgree: the claim's pacto.yaml is the next version at the
+// current pactoVersion for external stripe, owned by team-platform, and its
+// record says inferredFrom external:stripe, asked by the one signing in.
+func (f *claimFlow) inferredFilesAgree(p *dashboard.DeclarePlan) {
+	t := f.t
 	c, _, err := contract.ParseDocument([]byte(p.Contract.Text))
-	if err != nil || c.Service.External != "stripe" || c.Service.Owner.DisplayString() != "team-platform" {
+	if err != nil || c.PactoVersion != contract.Current() || c.Service.Version != p.Version || c.Service.External != "stripe" || c.Service.Owner.DisplayString() != "team-platform" {
 		t.Fatalf("pacto.yaml %v\n%s", err, p.Contract.Text)
 	}
 	if rec, err := contract.ParseInferredRecord([]byte(p.Record.Text)); err != nil || rec.Declaration.InferredFrom != "external:stripe" || rec.Declaration.Asker.Subject != f.who {
 		t.Fatalf("record %v\n%s", err, p.Record.Text)
 	}
-	return p
 }
 
 // signFlowRefusals: back from the sign-in the tab is signed in; a claim
@@ -397,7 +425,7 @@ func (f *claimFlow) agentSignsNothing(p *dashboard.DeclarePlan) {
 // personSignsAndPublishes hands the one claimed revision to the fleet.
 func (f *claimFlow) personSignsAndPublishes(p *dashboard.DeclarePlan) {
 	done := f.do(dashboard.DeclareAcceptInput{ClaimInput: claimTeam, IntentDigest: p.IntentDigest, Mode: "sign"})
-	if done.Refusal != nil || done.Tag != "0.1.0" || !done.Signed || !strings.HasPrefix(done.Published, "demo.pacto.local/stripe@sha256:") || len(f.claims) != 1 {
+	if done.Refusal != nil || done.Tag != f.version || !done.Signed || !strings.HasPrefix(done.Published, "demo.pacto.local/stripe-api@sha256:") || len(f.claims) != 1 {
 		f.t.Fatalf("sign: %+v (%d claims)", done, len(f.claims))
 	}
 }
@@ -406,7 +434,7 @@ func (f *claimFlow) personSignsAndPublishes(p *dashboard.DeclarePlan) {
 // routing it.
 func (f *claimFlow) fleetReadsClaimed(before []string) {
 	t := f.t
-	partners, err := NewEmbedSource(os.DirFS("partners"))
+	partners, err := NewEmbedSource(treeFS("partners"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -415,7 +443,7 @@ func (f *claimFlow) fleetReadsClaimed(before []string) {
 		t.Fatal(err)
 	}
 	cl := snap.Externals["stripe"].Claim
-	if cl == nil || cl.Owner != "team-platform" || cl.By != f.who || cl.Version != "0.1.0" {
+	if cl == nil || cl.Owner != "team-platform" || cl.By != f.who || cl.Version != f.version {
 		t.Fatalf("claim %+v, limitations %+v", cl, snap.Limitations)
 	}
 	if after := unownedExternals(t, snap); slices.Contains(after, "stripe") || len(after) != len(before)-1 {
@@ -425,22 +453,12 @@ func (f *claimFlow) fleetReadsClaimed(before []string) {
 
 // claimAgain: the same claim is unchanged; a new owner is the next version.
 func (f *claimFlow) claimAgain() {
-	if again := f.ask(dashboard.DeclareInput{ClaimInput: claimTeam}); again.Plan.Unchanged != "0.1.0" {
+	if again := f.ask(dashboard.DeclareInput{ClaimInput: claimTeam}); again.Plan.Unchanged != f.version {
 		f.t.Fatalf("the same claim again: %+v", again.Plan)
 	}
 	other := f.ask(dashboard.DeclareInput{ClaimInput: dashboard.ClaimInput{Owner: "team-payments"}})
-	if other.Plan.Version != "0.2.0" || other.Plan.Unchanged != "" {
+	if semver.Compare(other.Plan.Version, f.version) <= 0 || other.Plan.Unchanged != "" {
 		f.t.Fatalf("a new owner: %+v", other.Plan)
-	}
-}
-
-// TestDemoClaimNameMatchesInferredContract: the demo names a claim's service
-// as the inferred contract of the same external system is named.
-func TestDemoClaimNameMatchesInferredContract(t *testing.T) {
-	for _, id := range []fleet.ExternalKey{"stripe", "aws/rds/eu-west-1/orders.db", "a/" + fleet.ExternalKey(strings.Repeat("x-", 40)), "-x_y-"} {
-		if got, want := claimName(id), inferredcontract.ServiceName(id); got != want {
-			t.Errorf("%s: %q, want %q", id, got, want)
-		}
 	}
 }
 
@@ -452,24 +470,24 @@ func TestDemoClaimEdges(t *testing.T) {
 	const who = "alice@example.com"
 	in := dashboard.ClaimInput{Owner: "team-platform", Name: "payments-stripe"}
 	d := newDemoDeclarer(nil)
-	a, _ := d.planClaim(who, "stripe", in, "")
+	a, _ := d.planClaim(who, "stripe", in, "", nil)
 	if a.Plan.Service != "payments-stripe" || a.Plan.BundleRepo != "demo.pacto.local/payments-stripe" ||
 		a.Command != "pacto block publish service/payments-stripe --start external:stripe --owner team-platform --registry demo.pacto.local --intent "+a.Plan.IntentDigest {
 		t.Fatalf("%+v %s", a.Plan, a.Command)
 	}
-	if r, err := d.acceptClaim(who, "stripe", dashboard.DeclareAcceptInput{Mode: "sign"}); err != nil || code(r.Refusal) != "OwnerRequired" {
+	if r, err := d.acceptClaim(who, "stripe", dashboard.DeclareAcceptInput{Mode: "sign"}, nil); err != nil || code(r.Refusal) != "OwnerRequired" {
 		t.Fatalf("no owner: %+v %v", r, err)
 	}
 	ok := dashboard.DeclareAcceptInput{Mode: "sign", IntentDigest: a.Plan.IntentDigest, ClaimInput: in}
-	if r, err := d.acceptClaim(who, "stripe", ok); err != nil || r.Tag != "0.1.0" {
+	if r, err := d.acceptClaim(who, "stripe", ok, nil); err != nil || r.Tag != "0.1.0" {
 		t.Fatalf("no fleet to refold: %+v %v", r, err)
 	}
-	if r, err := d.acceptClaim(who, "stripe", ok); err != nil || code(r.Refusal) != "AlreadyDeclared" {
+	if r, err := d.acceptClaim(who, "stripe", ok, nil); err != nil || code(r.Refusal) != "AlreadyDeclared" {
 		t.Fatalf("nothing changed: %+v %v", r, err)
 	}
 	broken := newDemoDeclarer(nil)
 	broken.claimed = func([]fleet.RawRevision) error { return os.ErrInvalid }
-	if _, err := broken.acceptClaim(who, "stripe", ok); err != os.ErrInvalid {
+	if _, err := broken.acceptClaim(who, "stripe", ok, nil); err != os.ErrInvalid {
 		t.Fatalf("a fleet that cannot refold: %v", err)
 	}
 }

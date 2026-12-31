@@ -26,6 +26,7 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/schemax"
 	"github.com/trianalab/pacto/v5/pkg/semver"
 	"github.com/trianalab/pacto/v5/pkg/signing"
+	"github.com/trianalab/pacto/v5/pkg/validation"
 )
 
 // offered is the offering req accepts, and whether req is an acceptance.
@@ -53,7 +54,7 @@ func (pl *declarePlanner) offeringSource(ctx context.Context) error {
 		return err
 	}
 	if repo, _, _ := publish.Layout(pl.req.Registry, pl.offer, ""); inferredRepo(repo) {
-		return refusal.New(refusal.ClaimRepositoryInferred, "--registry", repo+" is where Pacto publishes inferred contracts: accept the offering into a registry path outside "+
+		return refusal.New(refusal.ClaimRepositoryInferred, "--registry", "The repository "+repo+" is where Pacto publishes inferred contracts: accept the offering into a registry path outside "+
 			contract.InferredRepository).WithCLI(pl.req.command(""))
 	}
 	b, err := pl.contribution(ctx)
@@ -79,13 +80,11 @@ func (pl *declarePlanner) offeringSource(ctx context.Context) error {
 }
 
 // checkOfferingVersion refuses an acceptance with no version, or one that
-// is no release (MAJOR.MINOR.PATCH, no prerelease or build).
+// is no release (validation.VersionRefusal: MAJOR.MINOR.PATCH, no
+// prerelease or build), the rule the dashboard's field check serves.
 func (req DeclareRequest) checkOfferingVersion() error {
-	if req.Version == "" {
-		return refusal.New(refusal.VersionRequired, "--version", "accepting an offering publishes the version you set: pass --version").WithCLI(req.command(""))
-	}
-	if v, err := semver.Parse(req.Version, semver.Strict); err != nil || v.Prerelease() != "" || v.Metadata() != "" {
-		return refusal.New(refusal.VersionConflict, "--version", req.Version+" is no release version: pass --version MAJOR.MINOR.PATCH").WithCLI(req.command(""))
+	if r := validation.VersionRefusal("--version", "the offering", req.Version); r != nil {
+		return r.WithCLI(req.command(""))
 	}
 	return nil
 }
@@ -115,14 +114,14 @@ func (pl *declarePlanner) contribution(ctx context.Context) (*contract.Bundle, e
 	}
 	b, err := pl.reg.Pull(ctx, repo+"@"+digest)
 	if err != nil {
-		return nil, refusal.New(refusal.RegistryUnreadable, "--from", "reading "+repo+"@"+digest+": "+err.Error())
+		return nil, readFailed(ctx, "--from", repo+"@"+digest, err)
 	}
 	rec, err := contract.ReadInferredRecord(b.FS)
 	if why := contract.ContributionRefusal(b, rec); err != nil || why != "" {
-		return nil, refusal.New(refusal.OfferingSourceInvalid, "--from", repo+"@"+digest+" is no contribution: "+cmp.Or(why, fmt.Sprint(err)))
+		return nil, refusal.New(refusal.OfferingSourceInvalid, "--from", "The revision "+repo+"@"+digest+" is no contribution: "+cmp.Or(why, fmt.Sprint(err)))
 	}
 	if o := b.Contract.Service.Offering; o != pl.offer && pl.req.Adapter == nil {
-		return nil, refusal.New(refusal.OfferingMismatch, "--from", repo+"@"+digest+" offers "+cmp.Or(o, "nothing")+", not "+pl.offer+
+		return nil, refusal.New(refusal.OfferingMismatch, "--from", "The revision "+repo+"@"+digest+" offers "+cmp.Or(o, "nothing")+", not "+pl.offer+
 			": accept it as offering:"+cmp.Or(o, "<name>"))
 	}
 	pl.offeringFrom = contract.OfferingInferredFrom(producer, b.Contract.Service.Name, digest)
@@ -167,7 +166,7 @@ func (pl *declarePlanner) verifyProducer(ctx context.Context, repo, digest, prod
 	if sub.ContributionTrust == "" {
 		sub.Detected = cmp.Or(sub.Detected, detectedPlaceholder)
 	}
-	return "", refusal.New(refusal.OfferingSourceUnverified, "--detected", "no key of "+producer+" verified "+repo+"@"+digest+" ("+why+"): pass --detected with the detection of the operator installation that produced it, "+
+	return "", refusal.New(refusal.OfferingSourceUnverified, "--detected", "no key of "+producer+" verified "+repo+"@"+digest+" ("+why+"): "+refusal.Arg("--detected <detection>")+" with the detection of the operator installation that produced it, "+
 		"or --contribution-trust with a contribution trust config that grants a third-party producer").WithCLI(sub.command(""))
 }
 
@@ -443,7 +442,7 @@ func (pl *declarePlanner) checkOfferingBaseline(base *contract.Bundle) error {
 		return nil
 	}
 	svc := base.Contract.Service
-	return refusal.New(refusal.OfferingMismatch, "--registry", fmt.Sprintf("%s already holds %s %s, which offers %s, not %s: accept into another registry path",
+	return refusal.New(refusal.OfferingMismatch, "--registry", fmt.Sprintf("The repository %s already holds %s %s, which offers %s, not %s: accept into another registry path",
 		pl.repo(), svc.Name, svc.Version, cmp.Or(svc.Offering, "nothing"), pl.offer))
 }
 
@@ -451,7 +450,7 @@ func (pl *declarePlanner) checkOfferingBaseline(base *contract.Bundle) error {
 // newest version the repository holds.
 func (pl *declarePlanner) offeringVersion() (string, error) {
 	if newest := semver.Latest(pl.tags); newest != "" && semver.Compare(pl.req.Version, newest) <= 0 {
-		return "", refusal.New(refusal.VersionConflict, "--version", pl.repo()+" already holds "+newest+": pass a --version above it").WithCLI(pl.req.command(""))
+		return "", refusal.New(refusal.VersionConflict, "--version", "The repository "+pl.repo()+" already holds "+newest+": pass a --version above it").WithCLI(pl.req.command(""))
 	}
 	return pl.req.Version, nil
 }

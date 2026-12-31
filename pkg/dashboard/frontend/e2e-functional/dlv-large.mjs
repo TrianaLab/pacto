@@ -2,6 +2,7 @@ import * as ENV from './env.mjs';
 // ?org=large on the map: environments from data in order, prod dots grouped, wave progress, held/unknown targets, details panel with
 // 60 grouped targets and a filter, temporary as one box, Code shows the ladder, fits without horizontal scroll at 1440 and 390, flat has no arrows.
 const { memServe } = await import('./serve-mem.mjs'); /* the page from memory, no single-threaded server in the loop */
+const { stepGates } = await import('./map-gates.mjs');
 const NM = ENV.NM;
 const { chromium } = await import(NM + 'playwright/index.mjs');
 const BASE = ENV.PAGE + '?live=0&org=large';
@@ -35,10 +36,10 @@ for (const [w, h] of ENV.REAL ? [] : [[1440, 900], [390, 844]]) {
   await p.goto(BASE.replace('large', 'flat') + '#/delivery'); await ENV.loaded(p).catch(() => {}); await p.waitForTimeout(700); ok(/no promotion order/.test(await p.textContent('#lm-h')) && await p.locator('#lm-host .lm-c, #lm-host .lm-port').count() === 0 && await p.locator('#lm-host .lm-n').count() === 3, `${w} flat: 3 cluster groups, no arrows`); ok(await noX(p), `${w} flat: no horizontal scroll`);
   ok(!errs.length, `${w} no page errors ${errs.join('|')}`);
 }
-const X = (p) => p.evaluate(() => { const X = window.lmModel(); return X && { rungs: X.envs.map((r) => ({ id: r.id, name: r.name, prov: r.prov, envs: r.envs })), ladders: X.L.ladders.map((l) => ({ id: l.id, name: l.name, path: l.path, gates: l.gates })), temp: X.L.temp.length, toks: X.toks.map((t) => ({ k: t.k, at: t.at, prog: t.prog })) }; });
+const X = (p) => p.evaluate(() => { const X = window.lmModel(); return X && { rungs: X.envs.map((r) => ({ id: r.id, name: r.name, prov: r.prov, envs: r.envs })), ladders: X.L.ladders.map((l) => ({ id: l.id, name: l.name, path: l.path })), temp: X.L.temp.length, toks: X.toks.map((t) => ({ k: t.k, at: t.at, prog: t.prog })) }; });
 for (const [w, h] of ENV.REAL ? [[1440, 900], [390, 844]] : []) {
   const p = await (await (async () => { const c = await b.newContext({ viewport: { width: w, height: h } }); await memServe(c); return c; })()).newPage(); const errs = []; p.on('pageerror', (e) => errs.push(e.message));
-  await p.goto(BASE + '#/delivery?show=all'); await ENV.loaded(p).catch(() => {}); await p.waitForTimeout(900); const M = await X(p);
+  await p.goto(BASE + '#/delivery?show=all'); await ENV.loaded(p).catch(() => {}); await p.waitForTimeout(900); const M = await X(p); { const G = (await stepGates(p, M.ladders)).gates; for (const l of M.ladders) l.gates = G[l.id] ?? {}; }
   const names = await p.$$eval(w > 700 ? '#lm-host .lm-nb:not(.inf .lm-nb)' : '#lm-host .mt-list .mt-sb b, #lm-host .lm-nb[data-envd]', (x) => x.map((e) => e.textContent)); // a proposed environment (dashed, inferred) is no station of the read
   const want = M.rungs.map((r) => r.name).concat(M.temp ? ['Temporary'] : []); const inOrder = M.ladders.every((l) => l.path.every((v, i) => !i || names.indexOf(l.path[i - 1]) < names.indexOf(v)));
   ok(names.slice().sort().join() === want.slice().sort().join() && ['build', 'integration', 'pre-prod', 'prod-canary', 'batch-soak', 'partner-uat'].every((n) => names.includes(n)) && inOrder, `${w} environments from data, stations in promotion order: ${names}`);
@@ -47,10 +48,13 @@ for (const [w, h] of ENV.REAL ? [[1440, 900], [390, 844]] : []) {
   // every marker sits on a step the read has and every gated step draws one (a step with no gate and no waiting change draws none)
   ok(w < 700 || [...drawn].every((e) => segs.has(e)) && [...gated].every((e) => drawn.has(e)) && await p.locator('#lm-host .mt-leg .mt-lb').count() === M.ladders.length && M.ladders.filter((l) => l.path[1] === 'integration').length === 3, `${w} ${segs.size} connections over ${M.ladders.length} ladders (Globex's three branch at integration and merge into prod)`);
   ok(await noX(p), `${w} no horizontal scroll anywhere`);
-  const R = M.rungs.find((r) => r.id === 'prod'); const prod = p.locator('#lm-host [data-env="prod"]'); const n = (st) => R.envs.filter((e) => e.st === st).length;
+  const R = M.rungs.find((r) => r.id === 'prod'); const prod = p.locator('#lm-host [data-env="prod"]');
   if (w > 700) { const lab = await prod.locator('.lm-dots').getAttribute('aria-label');
-    ok(new RegExp(`^${R.envs.length} targets?: `).test(lab) && ['current', 'held', 'unknown'].every((st) => !n(st) || lab.includes(`${n(st)} ${st}`)), `${w} prod dots summarise the read: ${lab}`);
-    ok(await prod.locator('.lmd').count() === R.envs.length && await prod.locator('.lmd-held').count() === n('held') && await prod.locator('.lmd-unknown').count() === n('unknown'), `${w} one dot per target, held and unknown marked (${R.envs.length}, ${n('held')} held, ${n('unknown')} unknown)`);
+    // one population (data/factRows.ts placesOf): the station's figure, the label's figure and the dots count the served
+    // delivery.targets places, and the state words name their states, never counted again (envSummary; EnvDots.test.ts)
+    const fig = Number(/\d+/.exec(await prod.locator('.lm-nc').textContent())?.[0]);
+    ok(new RegExp(`^${fig} targets?(: |$)`).test(lab), `${w} prod dots summarise the station's places (${fig}): ${lab}`);
+    ok(await prod.locator('.lmd').count() === fig, `${w} one dot per place the station counts (${fig})`);
     const lead = M.toks.find((t) => t.k === M.rungs.indexOf(R) && t.at === 'n' && t.prog && t.prog.total === R.envs.length); ok(await prod.locator('.lmd-got').count() === (lead ? lead.prog.done : 0), `${w} rollout progress: ${lead ? lead.prog.done : 0} dots filled`);
     const gates = await p.locator('#lm-host .lm-port[data-edge="prod-canary>prod"]:not(.mt-sfold)').first().locator('.lm-g').allTextContents(); const lg = M.ladders.find((l) => l.gates['prod-canary>prod']).gates['prod-canary>prod'].map((g) => g.label);
     ok(gates.length > 0 && gates.join() === lg.join(), `${w} gates on the arrow into prod, as read: ${gates}`); }

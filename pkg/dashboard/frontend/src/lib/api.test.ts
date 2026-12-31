@@ -544,7 +544,7 @@ describe('delivery endpoints', () => {
 
   it('sends the session CSRF token on every mutating call, reading the session once', async () => {
     mockFetch.mockImplementation((req: Request) => Promise.resolve(
-      new URL(req.url).pathname === '/api/session' ? jsonResponse({ mode: 'shared', login: true, signedIn: true, csrf: 'tok' })
+      new URL(req.url).pathname === '/api/session' ? jsonResponse({ self: { agent: false, teams: [] }, mode: 'shared', login: true, signedIn: true, csrf: 'tok' })
         : jsonResponse({ intentDigest: 'sha256:i' }, req.method === 'POST' && !req.url.endsWith('/plan') ? 201 : 200)));
     await api.deliveryPlan({ namespace: 'prod', stage: 'pay' });
     await api.deliveryPropose({ namespace: 'prod', stage: 'pay', intentDigest: 'sha256:i' });
@@ -568,7 +568,7 @@ describe('delivery endpoints', () => {
 
   it('shares one session read between the session store and a mutating call made while it is in flight', async () => {
     mockFetch.mockImplementation((req: Request) => Promise.resolve(new URL(req.url).pathname === '/api/session'
-      ? jsonResponse({ mode: 'shared', login: true, signedIn: true, csrf: 'shared' }) : jsonResponse({ status: 'ok' })));
+      ? jsonResponse({ self: { agent: false, teams: [] }, mode: 'shared', login: true, signedIn: true, csrf: 'shared' }) : jsonResponse({ status: 'ok' })));
     await api.signOut().catch(() => {}); // forget any token an earlier test left
     mockFetch.mockClear();
     await Promise.all([api.session(), api.deliveryCancel('prod', 'op1')]);
@@ -581,7 +581,7 @@ describe('delivery endpoints', () => {
     let token = 'old';
     mockFetch.mockImplementation((req: Request) => {
       const path = new URL(req.url).pathname;
-      if (path === '/api/session') return Promise.resolve(jsonResponse({ mode: 'shared', login: true, signedIn: true, csrf: token }));
+      if (path === '/api/session') return Promise.resolve(jsonResponse({ self: { agent: false, teams: [] }, mode: 'shared', login: true, signedIn: true, csrf: token }));
       return Promise.resolve(req.headers.get('X-Pacto-CSRF') === token
         ? jsonResponse({ approval: 'a1' }, 201) : new Response('missing or wrong X-Pacto-CSRF header', { status: 403 }));
     });
@@ -667,16 +667,16 @@ describe('delivery endpoints', () => {
 
   it('reads the session and who delivery says the caller is, each from its own endpoint', async () => {
     mockFetch.mockImplementation((req: Request) => Promise.resolve(new URL(req.url).pathname === '/api/session'
-      ? jsonResponse({ mode: 'shared', login: true, signedIn: true, user: 'u' })
+      ? jsonResponse({ self: { agent: false, teams: [] }, mode: 'shared', login: true, signedIn: true, user: 'u' })
       : jsonResponse({ user: 'u', class: 'human', requireOwnerTeam: true })));
-    expect(await api.session()).toEqual({ mode: 'shared', login: true, signedIn: true, user: 'u' });
+    expect(await api.session()).toEqual({ self: { agent: false, teams: [] }, mode: 'shared', login: true, signedIn: true, user: 'u' });
     expect(await api.deliveryCaller()).toEqual({ user: 'u', class: 'human', requireOwnerTeam: true });
     expect(new URL(requestFor(1).url).pathname).toBe('/api/delivery/caller');
   });
 
   it('signs out with the CSRF token and returns the provider logout page', async () => {
     mockFetch.mockImplementation((req: Request) => Promise.resolve(
-      new URL(req.url).pathname === '/api/session' ? jsonResponse({ mode: 'shared', login: true, signedIn: true, csrf: 'tok2' })
+      new URL(req.url).pathname === '/api/session' ? jsonResponse({ self: { agent: false, teams: [] }, mode: 'shared', login: true, signedIn: true, csrf: 'tok2' })
         : jsonResponse({ logoutURL: 'https://idp/logout?client_id=x' })));
     await api.session();
     expect(await api.signOut()).toBe('https://idp/logout?client_id=x');
@@ -685,7 +685,7 @@ describe('delivery endpoints', () => {
     // No logout page, a body that is not JSON, a refusal, and no CSRF token to send.
     mockFetch.mockReset();
     mockFetch.mockImplementation((req: Request) => Promise.resolve(
-      new URL(req.url).pathname === '/api/session' ? jsonResponse({ mode: 'shared', login: true, signedIn: false })
+      new URL(req.url).pathname === '/api/session' ? jsonResponse({ self: { agent: false, teams: [] }, mode: 'shared', login: true, signedIn: false })
         : new Response('', { status: 200 })));
     expect(await api.signOut()).toBe('');
     expect(requestFor(1).headers.get('X-Pacto-CSRF')).toBeNull();
@@ -693,5 +693,12 @@ describe('delivery endpoints', () => {
     mockFetch.mockImplementation((req: Request) => Promise.resolve(
       new URL(req.url).pathname === '/api/session' ? jsonResponse({ csrf: '' }) : new Response('', { status: 403, statusText: 'Forbidden' })));
     await expect(api.signOut()).rejects.toMatchObject({ status: 403, message: 'Forbidden' });
+  });
+});
+
+describe('a request the schema refused (cold test 6, B4)', () => {
+  it('names the field it failed on, never a bare "validation failed"', async () => {
+    mockFetch.mockImplementation(async (r: Request) => (new URL(r.url).pathname === '/api/me' ? jsonResponse({}) : jsonResponse({ title: 'Unprocessable Entity', detail: 'validation failed', errors: [{ location: 'body.refs', message: 'expected array length >= 1' }] }, 422)));
+    await expect(api.blockPreviewDiscard([])).rejects.toThrow('Pacto refused the request at refs: expected array length >= 1');
   });
 });

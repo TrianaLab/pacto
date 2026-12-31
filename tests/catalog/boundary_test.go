@@ -421,7 +421,31 @@ func boundaryFixtures(t *testing.T, iface, adapter adapterkit.Bundle) []adapterk
 		}
 	}
 	for i := range out {
-		out[i].Values = withDefaults(core, out[i].Values)
+		out[i].Values = withDefaults(core, withFills(core, base, out[i].Values))
+	}
+	return out
+}
+
+// withFills is values as the planner hands them to the render: each sibling
+// a set use fills (schemax.Slot.Fills) and values leave unset takes the
+// base fixture's value, the stand-in for the used service's signed report.
+// The request a person writes leaves it unset, so the check above sees it
+// unset, while the composite always carries it. A base with no such value
+// leaves it unset: the planner asks a person rather than guess.
+func withFills(core, base, values map[string]any) map[string]any {
+	out := cloneMap(values)
+	for _, s := range schemax.Slots(core) {
+		if v, _ := s.Value(out).(string); s.Kind != schemax.SlotUse || v == "" {
+			continue
+		}
+		parent := strings.Split(s.Path, ".")
+		parent = parent[:len(parent)-1]
+		for sibling := range s.Fills {
+			at := append(slices.Clone(parent), sibling)
+			if valueAtPath(out, at) == nil && valueAtPath(base, at) != nil {
+				setAt(out, at, valueAtPath(base, at))
+			}
+		}
 	}
 	return out
 }
@@ -431,8 +455,13 @@ func boundaryFixtures(t *testing.T, iface, adapter adapterkit.Bundle) []adapterk
 // rendered with them. A public route names its certificate
 // (PublicRouteWithoutTLS), more than one cache replica needs persistence
 // (ReplicasNeedPersistence) and an exposed UI names its route, TLS,
-// hostname and login slots (UIExposedWithoutLogin).
+// hostname and login slots (UIExposedWithoutLogin). A nil companion removes
+// the sibling a slot fills: an observability backend fills endpoint and a
+// DNS record's gateway fills target, so a request never sets both;
+// withFills writes the sibling back before the render, as the planner does.
 var companions = map[string]map[string]any{
+	"backend":    {"endpoint": nil},
+	"gateway":    {"target": nil},
 	"visibility": {"tls.certificate": "certificate"},
 	"replicas":   {"persistence": true},
 	"expose":     {"route": "web", "tls": "web-cert", "hostname": "web-dns", "login": "web-login"},
@@ -549,7 +578,8 @@ func cloneMap(v map[string]any) map[string]any {
 	return out
 }
 
-// setAt sets v at the path segs of root, making the objects on the way.
+// setAt sets v at the path segs of root, making the objects on the way; a
+// nil v removes the leaf.
 func setAt(root map[string]any, segs []string, v any) {
 	for _, s := range segs[:len(segs)-1] {
 		next, ok := root[s].(map[string]any)
@@ -558,6 +588,10 @@ func setAt(root map[string]any, segs []string, v any) {
 			root[s] = next
 		}
 		root = next
+	}
+	if v == nil {
+		delete(root, segs[len(segs)-1])
+		return
 	}
 	root[segs[len(segs)-1]] = v
 }

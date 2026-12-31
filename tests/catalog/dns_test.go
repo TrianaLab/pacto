@@ -13,7 +13,8 @@ import (
 
 // TestDNSRecordClosedAndTiered: the dns-record offering closes its name
 // against the installation's allowed domains, its record type is an enum,
-// and the name and type are contract while the target is tunable.
+// and the type and gateway are contract while the name (an environment may
+// set its own) and the target are tunable.
 func TestDNSRecordClosedAndTiered(t *testing.T) {
 	doc := offeringSchema(t, offering(t, "dns-record"))
 	props := doc["properties"].(map[string]any)
@@ -23,7 +24,7 @@ func TestDNSRecordClosedAndTiered(t *testing.T) {
 	if got := props["type"].(map[string]any)["enum"]; !slices.Equal(got.([]any), []any{"A", "AAAA", "CNAME", "TXT"}) {
 		t.Errorf("type enum %v", got)
 	}
-	for field, tier := range map[string]string{"name": schemax.TierContract, "type": schemax.TierContract, "target": schemax.TierTunable} {
+	for field, tier := range map[string]string{"name": schemax.TierTunable, "type": schemax.TierContract, "gateway": schemax.TierContract, "target": schemax.TierTunable} {
 		if got, declared := schemax.TierAt(doc, []string{field}); !declared || got != tier {
 			t.Errorf("%s is %s (declared %v), want %s", field, got, declared, tier)
 		}
@@ -102,4 +103,29 @@ func TestDNSRecordWithoutExternalDNSNotReady(t *testing.T) {
 	t.Parallel()
 	r := render(t, renderCase{pkg: "dns-record", composition: "external-dns", xr: dnsRecordXR("shop.apps.acme.io"), required: []string{acmeLists}})
 	r.refused(t, "DNSEndpointNotServed")
+}
+
+// TestDNSRecordWithGatewayAndTargetIsRefused: a record names a gateway to
+// point at, or a target, never both; either alone passes.
+func TestDNSRecordWithGatewayAndTargetIsRefused(t *testing.T) {
+	doc := offeringSchema(t, offering(t, "dns-record"))
+	lists := &validation.AllowedLists{Domains: []string{"obs.example.io"}}
+	codes := func(values map[string]any) []refusal.Code {
+		var out []refusal.Code
+		for _, f := range validation.BlockFindings(doc, values, nil, nil, lists) {
+			out = append(out, refusal.Code(f.Code))
+		}
+		return out
+	}
+	both := map[string]any{"name": "grafana.obs.example.io", "type": "A", "gateway": "edge-gw", "target": "10.0.0.5"}
+	if got := codes(both); !slices.Equal(got, []refusal.Code{refusal.ParameterOutOfRange}) {
+		t.Errorf("both: %v", got)
+	}
+	delete(both, "target")
+	if got := codes(both); got != nil {
+		t.Errorf("gateway alone: %v", got)
+	}
+	if got := codes(map[string]any{"name": "grafana.obs.example.io", "type": "A", "target": "10.0.0.5"}); got != nil {
+		t.Errorf("target alone: %v", got)
+	}
 }

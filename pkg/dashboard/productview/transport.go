@@ -1,11 +1,14 @@
 // Package productview is the dashboard product transport: fleet product answers
 // wrapped with canonical hash-router hrefs, and the parts of an answer the
-// dashboard and the MCP server build alike. It imports only net/url, pkg/fleet
-// and pkg/delivery, so the MCP server builds the same answers without linking
+// dashboard and the MCP server build alike. It imports only net/url, pkg/fleet,
+// pkg/facts and pkg/delivery, so the MCP server builds the same answers without linking
 // the dashboard server.
 package productview
 
-import "github.com/trianalab/pacto/v5/pkg/fleet"
+import (
+	"github.com/trianalab/pacto/v5/pkg/facts"
+	"github.com/trianalab/pacto/v5/pkg/fleet"
+)
 
 // This file is the dashboard product-transport boundary (ADR-2). pkg/fleet returns
 // route-neutral facts; this layer wraps each fleet product answer in a transport
@@ -212,6 +215,8 @@ type ProductOverview struct {
 	RecentEvidence ProductEvidencePreview  `json:"recentEvidence"`
 	EntryPoints    []ProductEntryPoint     `json:"entryPoints"`
 	FirstRisks     ProductFirstRisks       `json:"firstRisks"`
+	// Facts is the fleet summary (facts.SummaryOf): the services, inferred services and outside systems are these facts.
+	Facts []facts.Fact `json:"facts" doc:"The fleet summary facts (pkg/facts): services.declared, services.inferred, services.external and the rest pacto_fleet_facts answers with no key"`
 }
 
 // ProductRiskLine is a first-risks line whose items carry hrefs.

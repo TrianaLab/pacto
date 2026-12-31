@@ -26,6 +26,7 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/ocireferrer"
 	"github.com/trianalab/pacto/v5/pkg/orgindex"
 	"github.com/trianalab/pacto/v5/pkg/semver"
+	"github.com/trianalab/pacto/v5/pkg/words"
 )
 
 // CheckDiscover is a --discover prefix as host[/path], without oci:// or a
@@ -415,7 +416,7 @@ func (s *Service) bundleKind(ctx context.Context, r *remote.Repository, ref stri
 	case desc.MediaType == ocispec.MediaTypeImageIndex || desc.MediaType == "application/vnd.docker.distribution.manifest.list.v2+json":
 		return "", oci.ErrNotBundle
 	case desc.Size > oci.MaxBundleManifestBytes:
-		return "", fmt.Errorf("the manifest is over %d bytes", oci.MaxBundleManifestBytes)
+		return "", fmt.Errorf("the manifest is over %s", words.Count(oci.MaxBundleManifestBytes, "byte", "bytes"))
 	}
 	raw, err := content.FetchAll(ctx, r, desc)
 	if err != nil {
@@ -428,7 +429,7 @@ func (s *Service) bundleKind(ctx context.Context, r *remote.Repository, ref stri
 	var m ocispec.Manifest
 	_ = json.Unmarshal(raw, &m) // ClassifyManifest parsed it
 	if m.Config.Size > oci.MaxBundleConfigBytes {
-		return "", fmt.Errorf("the config is over %d bytes", oci.MaxBundleConfigBytes)
+		return "", fmt.Errorf("the config is over %s", words.Count(oci.MaxBundleConfigBytes, "byte", "bytes"))
 	}
 	cfg, err := content.FetchAll(ctx, r, m.Config)
 	if err != nil {
@@ -477,7 +478,7 @@ func (l *registryListing) limitations(id, prefix string, unreadable int) []fleet
 	}
 	if unreadable > 0 {
 		out = append(out, lim(fleet.LimitationRegistryListingEntryUnreadable, fmt.Sprintf(
-			"%d bundles listed under %s could not be read or do not match their repository; they are left out", unreadable, prefix)))
+			"%s listed under %s could not be read or do not match their repository; they are left out", words.Count(unreadable, "bundle", "bundles"), prefix)))
 	}
 	return out
 }

@@ -1,0 +1,7 @@
+---
+"@pacto/core": minor
+"@pacto/starter-catalog": minor
+"@pacto/k8s-module": patch
+---
+
+Interfaces declare what they serve. pactoVersion 2.6 gains `interface.serves[]`: each entry names what another service may use (`name`), its `protocol` (`http` or `grpc`), its `port`, the core path of the need that names its `route` and `allow`, the core path of the list of services that may use it or `any`. `pacto check` refuses a name served twice, a `route` that names no need of the core and an `allow` that is neither `any` nor a list of strings whose pattern refuses `*`, with `InterfaceInvalid`; `pacto diff` grades a served name removed as breaking and one added as minor. The `gateway` interface, offering, gatewayApi adapter and `shared-gateway` golden path (1.1.0) write as data that the gateway serves `gateway` to any service. One reader of needs (`x-pacto-dependency`) and uses (`x-pacto-service`, now allowed on any property, with `x-pacto-fills` beside it) feeds the block kernel, network policies, the fleet's "Expose the UI" snippet, the gateway in-use check and the operator's Crossplane adapter, so a block a user makes behaves as a starter block does. An offering that declares configurations with a `ref` is refused with the new code `OfferingClaimsDirectly` by `pacto check` and by an offering plan: an offering names what it needs in its core and the service that uses it makes the claims.

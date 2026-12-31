@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -116,6 +117,18 @@ func TestReadPagesNewestFirstWithFacetsBucketsAndCompleteness(t *testing.T) {
 		t.Fatalf("page = %v next %q total %d", got, p.Next, p.Total)
 	}
 	checkRegistries(t, p)
+	// the registries alone are the page's, whatever the filter
+	if got := rd.Registries(); !reflect.DeepEqual(got, p.Registries) {
+		t.Fatalf("Registries() = %+v, a page lists %+v", got, p.Registries)
+	}
+	// every page counts the chains of every event passing the filter: payments (its referrers and the dangling one
+	// under it), secret and the offering
+	if p.Chains != 3 {
+		t.Fatalf("chains = %d over a page of %d, want 3", p.Chains, len(p.Events))
+	}
+	if one, _ := rd.Read(Filter{Kinds: []string{"decision"}}, nil); one.Chains != 1 {
+		t.Fatalf("decision chains = %d, want 1", one.Chains)
+	}
 	if !p.Events[0].Dangling || p.Events[1].Dangling {
 		t.Fatalf("dangling = %+v", p.Events[:2])
 	}
@@ -277,6 +290,26 @@ func TestExportRoundTripsInBothFormats(t *testing.T) {
 	}
 }
 
+// The CSV says where each event happened, and an export written before those
+// columns still reads (unified audit round 1, U38).
+func TestCSVExportKeepsWhereAndReadsAnOlderHeader(t *testing.T) {
+	var b bytes.Buffer
+	if err := Write(&b, FormatCSV, []Event{{Digest: dig("p"), Action: "promoted", Environment: "prod", Cluster: "eu-prod"}}); err != nil {
+		t.Fatal(err)
+	}
+	if head, _, _ := strings.Cut(b.String(), "\n"); !strings.HasSuffix(head, ",environment,cluster") {
+		t.Fatalf("header = %q", head)
+	}
+	back, err := ReadExport(&b)
+	if err != nil || len(back) != 1 || back[0].Environment != "prod" || back[0].Cluster != "eu-prod" {
+		t.Fatalf("read = %+v, %v", back, err)
+	}
+	old := strings.Join(csvHeader, ",") + "\n,r,repo," + dig("o") + ",,false,k,approved,a,o,verified,\n"
+	if back, err := ReadExport(strings.NewReader(old)); err != nil || len(back) != 1 || back[0].Environment != "" {
+		t.Fatalf("older header = %+v, %v", back, err)
+	}
+}
+
 func TestCollectRefusesAnExportPastTheCap(t *testing.T) {
 	f := &fakeRegistry{tags: map[string]map[string]ociindex.Descriptor{"r.io/x": {}}}
 	for i := range MaxExport + 1 {
@@ -366,6 +399,34 @@ func TestReadEnvironmentFilterKeepsTheEventsAboutIt(t *testing.T) {
 	if got := objects(p.Events); !slices.Equal(got, []string{"r2"}) || p.Total != 1 || p.Events[0].Environment != "prod" {
 		t.Fatalf("environment prod = %v total %d", got, p.Total)
 	}
+	// RC33: who approved is the events the verb names, never the whole log
+	if p, _ := (Reader{Index: ix, Paths: []string{"ghcr.io/acme/payments"}}).Read(Filter{Verbs: []string{"approved", "froze"}}, nil); !slices.Equal(objects(p.Events), []string{"r1"}) {
+		t.Fatalf("did approved = %v", objects(p.Events))
+	}
+	// a search finds a row by the environment it shows (round 3 W10)
+	if p, _ := (Reader{Index: ix, Paths: []string{"ghcr.io/acme/payments"}}).Read(Filter{Match: "PROD"}, nil); !slices.Equal(objects(p.Events), []string{"r2"}) {
+		t.Fatalf("search prod = %v", objects(p.Events))
+	}
+	// and by who did it and what they did (R12-12, RC60: "claude" found nothing beside rows by "claude (agent)")
+	for match, want := range map[string]string{"ANA": "r2", "approved": "r1"} {
+		if p, _ := (Reader{Index: ix, Paths: []string{"ghcr.io/acme/payments"}}).Read(Filter{Match: match}, nil); !slices.Equal(objects(p.Events), []string{want}) {
+			t.Fatalf("search %q = %v", match, objects(p.Events))
+		}
+	}
+}
+
+// Within keeps the events of the objects the Showing scope holds (U37).
+func TestReadWithinKeepsTheScopesObjects(t *testing.T) {
+	f := &fakeRegistry{tags: map[string]map[string]ociindex.Descriptor{"ghcr.io/acme/svc": {
+		"p": desc("p1", "contract", "published", "ci", "payments", "", now.Add(-2*time.Hour)),
+		"o": desc("o1", "contract", "published", "ci", "orders", "", now.Add(-time.Hour)),
+	}}}
+	ix := ociindex.New(f, ociindex.Options{Now: func() time.Time { return now }})
+	_ = ix.SyncAll(t.Context(), []string{"ghcr.io/acme/svc"})
+	p, _ := Reader{Index: ix, Paths: []string{"ghcr.io/acme/svc"}}.Read(Filter{Within: func(o, _ string) bool { return o == "orders" }}, nil)
+	if p.Total != 1 || p.Events[0].Object != "orders" {
+		t.Fatalf("within orders = %+v", p.Events)
+	}
 }
 
 func TestEventCodeFromAnnotation(t *testing.T) {
@@ -403,5 +464,103 @@ func TestOutsidePlanEventNamesWhere(t *testing.T) {
 	p, err := Reader{Index: ix, Paths: []string{"ghcr.io/acme/pacto-targets"}}.Read(Filter{}, nil)
 	if err != nil || len(p.Events) != 1 || p.Events[0].Action != "outsidePlanApplied" || p.Events[0].Environment != "prod" || p.Events[0].Cluster != "eu-prod" {
 		t.Fatalf("events = %+v %v", p.Events, err)
+	}
+}
+
+// TestVersionOfStripsEveryActionWord (R16-14, RC22): a record's tag that
+// spells its version with what happened to it (1.2.0-accepted-2, the demo's
+// exception) names the version for every action the vocabulary records, so
+// no row reads a tag plus an action as the version. A prerelease stays.
+func TestVersionOfStripsEveryActionWord(t *testing.T) {
+	for k, m := range Actions {
+		for _, s := range []string{k, m.Words} {
+			if f := strings.Fields(s); len(f) > 0 {
+				if got := VersionOf([]string{"1.2.0-" + f[0] + "-2"}, "payments"); got != "1.2.0" {
+					t.Errorf("the tag of a %q record, 1.2.0-%s-2, names %q, not 1.2.0", k, f[0], got)
+				}
+			}
+		}
+	}
+	if got := VersionOf([]string{"1.2.0-beta.2"}, "payments"); got != "1.2.0-beta.2" {
+		t.Errorf("a prerelease names %q", got)
+	}
+}
+
+// TestVersionOf (R15-fields): the version an event names is served, the rule
+// the dashboard's audit rows read instead of parsing a tag.
+func TestVersionOf(t *testing.T) {
+	for _, c := range []struct {
+		tags   []string
+		object string
+		want   string
+	}{
+		{nil, "x", ""},
+		{[]string{"0.2.0-refused"}, "x", "0.2.0"},
+		{[]string{"0.2.0-approved-ab12"}, "x", "0.2.0"},
+		{[]string{"1.4.0-signed"}, "x", "1.4.0"},
+		{[]string{"2.1.3-today"}, "x", "2.1.3"},
+		{[]string{"vuln-5"}, "vuln", "revision 5"},
+		{[]string{"1.0.0-rc.1"}, "x", "1.0.0-rc.1"},
+		{[]string{"v1.2.3", "latest"}, "x", "v1.2.3"},
+		{[]string{"readiness-6"}, "readiness", "revision 6"},
+		{[]string{"readiness-six"}, "readiness", ""},
+		{[]string{"run-0012-promoted"}, "run", ""},
+		{[]string{"latest"}, "", ""},
+		{[]string{"7"}, "", ""},
+	} {
+		if got := VersionOf(c.tags, c.object); got != c.want {
+			t.Errorf("VersionOf(%q, %q) = %q, want %q", c.tags, c.object, got, c.want)
+		}
+	}
+}
+
+// TestWhoIsOneRowPerIdentity (R17-20, RC38): the Who facet counts and filters by the one identity record (pkg/identity), so
+// a person's events under their login and under oidc:<login>, and an agent's under its service account and on behalf of a
+// person, are one row each, and a filter in any spelling selects every one of them.
+func TestWhoIsOneRowPerIdentity(t *testing.T) {
+	f := &fakeRegistry{tags: map[string]map[string]ociindex.Descriptor{"ghcr.io/acme/payments": {
+		"a": desc("a", "decision", "approved", "alice@example.com", "payments", "", now.Add(-4*time.Hour)),
+		"b": desc("b", "decision", "approved", "oidc:Alice@example.com", "payments", "", now.Add(-3*time.Hour)),
+		"c": desc("c", "decision", "promoted", "agent:claude on behalf of alice@example.com", "payments", "", now.Add(-2*time.Hour)),
+		"d": desc("d", "decision", "promoted", "system:serviceaccount:agents:claude", "payments", "", now.Add(-time.Hour)),
+	}}}
+	ix := ociindex.New(f, ociindex.Options{Now: func() time.Time { return now }})
+	paths := []string{"ghcr.io/acme/payments"}
+	if err := ix.SyncAll(t.Context(), paths); err != nil {
+		t.Fatal(err)
+	}
+	rd := Reader{Index: ix, Paths: paths}
+	p, err := rd.Read(Filter{}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(p.Facets.Actors) != 2 || count(p.Facets.Actors, "alice@example.com") != 2 || count(p.Facets.Actors, "agent:claude") != 2 {
+		t.Fatalf("Who = %+v, want alice@example.com 2 and agent:claude 2", p.Facets.Actors)
+	}
+	if q, _ := rd.Read(Filter{Actors: []string{"oidc:alice@example.com"}}, nil); q.Total != 2 {
+		t.Fatalf("a Who filter in another spelling selects %d events, want 2", q.Total)
+	}
+}
+
+// Every event carries the label a person reads (maintainer finding 2026-12-29: the chain view titled an untagged
+// revision by its digest, then "revision not named" on promotions of known versions): its version from its tags, else
+// the fleet's revision index by its digest (NameRevisions), else none; never a digest.
+func TestEventLabelIsVersionOrWords(t *testing.T) {
+	d := "sha256:" + strings.Repeat("a", 64)
+	for _, c := range []struct {
+		tags []string
+		want string
+	}{{nil, ""}, {[]string{"run-0012-promoted"}, ""}, {[]string{"1.2.0"}, "1.2.0"}, {[]string{"check-4"}, "revision 4"}} {
+		e := event(&ociindex.Entry{Digest: d, Object: "check", Tags: c.tags}, false)
+		if e.Label != c.want || strings.Contains(e.Label, "sha256:") {
+			t.Errorf("tags %v: label %q, want %q", c.tags, e.Label, c.want)
+		}
+	}
+	// a promotion of a published version names it from the index by the revision it refers to
+	idx := map[string]string{"sha256:pub": "1.4.0"}
+	evs := []Event{{Digest: "sha256:rec", Subject: "sha256:pub"}, {Digest: "sha256:unknown"}, {Digest: d, Version: "2.0.0"}}
+	NameRevisions(evs, func(x string) string { return idx[x] })
+	if evs[0].Label != "1.4.0" || evs[0].Version != "1.4.0" || evs[1].Label != "" || evs[2].Label != "2.0.0" {
+		t.Errorf("named: %+v", evs)
 	}
 }

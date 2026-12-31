@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/trianalab/pacto/v5/pkg/block"
@@ -38,6 +39,9 @@ var formFacts = map[string]block.Facts{
 // it is answered instead.
 var formElsewhere = map[string]string{
 	"unknown environment": "the plan on Review the request (internal/app TestEnvironmentNotDeclared): the check reads no environment list",
+	// a form opened empty raises no error until the person types (SchemaForm's missing); the plan and pacto validate refuse
+	// values {} (internal/app TestEmptyValuesJudgedAsBlockCheckJudgesThem, unified audit R9-15)
+	"required parameter missing from empty values": "the plan of the edit (internal/app TestEmptyValuesJudgedAsBlockCheckJudgesThem): a form opened empty shows no error before the person types",
 	// the producer form plans through the kernel and shows the refusal it answers (Producers.test.ts, #600 M15r)
 	"producer package not digest pinned":           producerForm,
 	"producer change on a production member":       producerForm,
@@ -55,11 +59,18 @@ var formElsewhere = map[string]string{
 	"extension owner mismatch":                     offeringForm,
 	"extension not portable":                       "the offering's portability lines name the code on each consumer that sets an extension (src/app/views/offerings/Impl.test.ts)",
 	"applier overlap":                              "the Connect flow's plan of the source block (src/app/views/ops/ViewConnect.test.ts): a source has no parameter form the check reads",
-	"template variable out of range":               "Create service's plan with the template variables typed under Template variables (src/app/views/offerings/ViewCreateService.test.ts)",
+	"template variable out of range":               "the server's create plan (internal/app create_service.go): Build a service starts from a golden path with no template variables form, so no form code answers it",
 	"restore over a non-empty namespace":           restoreForm,
 	"restore into another namespace":               restoreForm,
 	"placement in a system namespace":              "the platform map's Review and publish, which plans the environment create flow's placement (src/app/views/arrives/BuildEnvironments.test.ts)",
+	"over budget":                                  budgetForm,
+	"leaves the free allowance":                    budgetForm,
+	"producer declares no cost":                    budgetForm,
 }
+
+// budgetForm is where the budget rows' form code is answered until the
+// form replays them (release C.1 phase U2).
+const budgetForm = "POST /api/block/check holds it for the person as a note with the estimate (TestBudgetRowsOnTheCheck); the form's replay of the budget rows lands with U2"
 
 // restoreForm is where the restore rows' form code is answered.
 const restoreForm = "the Restore dialog's delivery plan on the service's Operations (src/app/views/entity/OpsGroup.test.ts): a restore has no parameter form the check reads"
@@ -208,4 +219,43 @@ func formArgs(t *testing.T, fixture string) (map[string]any, map[string]map[stri
 		t.Fatal(err)
 	}
 	return c.Configurations[0].Values, map[string]map[string]any{"production": env.Database}
+}
+
+// TestBudgetRowsOnTheCheck: for each budget row POST /api/block/check, which
+// a person drives, holds the row's form code for that person as a note
+// carrying the estimate, and refuses nothing (mode warn).
+func TestBudgetRowsOnTheCheck(t *testing.T) {
+	want := map[string]string{
+		"budget-over":      "8 USD a month, ceiling 0; unknown: none",
+		"budget-allowance": "upstash commands: 600000 of 500000 a month",
+		"budget-no-cost":   "0 USD a month, ceiling 0; unknown: postgresql/small: the adapter declares no cost; an unknown cost counts as over the ceiling",
+	}
+	codes := map[string]refusal.Code{"budget-over": refusal.BudgetExceeded, "budget-allowance": refusal.AllowanceExceeded, "budget-no-cost": refusal.BudgetExceeded}
+	for fixture, text := range want {
+		dir := filepath.Join(conformanceDir, "conformance", fixture)
+		var doc struct {
+			Budget block.Budget
+			Claims []block.Claim
+		}
+		raw, err := os.ReadFile(filepath.Join(dir, "budget.yaml"))
+		if err == nil {
+			err = contract.DecodeYAML(raw, &doc)
+		}
+		producers, perr := os.ReadFile(filepath.Join(dir, "producers.yaml"))
+		if err != nil || perr != nil {
+			t.Fatal(err, perr)
+		}
+		pg := block.Block{Ref: block.ParseRef(conformanceFormRef), Kind: block.KindOffering, Name: "postgresql", Files: map[string][]byte{block.ProducersFile: producers}}
+		if err := json.Unmarshal(formSchema(t, fixture), &pg.Params); err != nil {
+			t.Fatal(err)
+		}
+		facts := block.Facts{Read: true, Trust: &block.Trust{Budget: doc.Budget}, Claims: doc.Claims}
+		k := block.NewKernel(block.Options{Registry: &testBlocks{blocks: []block.Block{pg}}, Facts: func(context.Context) block.Facts { return facts }})
+		values, envs := formArgs(t, fixture)
+		var got BlockCheck
+		postJSON(t, mapServer(t, Options{Blocks: k})+"/api/block/check", BlockCheckInput{Ref: conformanceFormRef, Values: values, Environments: envs}, http.StatusOK, &got)
+		if len(got.Refusals) != 0 || len(got.Notes) != 1 || got.Notes[0].Code != codes[fixture] || !strings.Contains(got.Notes[0].Message, text) {
+			t.Errorf("%s: refusals %+v, notes %+v", fixture, got.Refusals, got.Notes)
+		}
+	}
 }

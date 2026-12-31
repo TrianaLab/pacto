@@ -49,7 +49,7 @@ func (e *env) deploymentNow(name string) *appsv1.Deployment {
 // TestDay2RestartIsIdempotent: a person's restart rolls the workload out
 // again, and a retry with the same idempotency key does nothing.
 func TestDay2RestartIsIdempotent(t *testing.T) {
-	r1 := day2Op("r1", delivery.TypeRestart, "alice", delivery.Params{}, "")
+	r1 := day2Op("r1", delivery.TypeRestart, "alice", delivery.Params{}, "the pods hold a stale connection pool")
 	r1.Spec.IdempotencyKey = "incident-7"
 	e := baseEnv(t, r1)
 	wantOutcome(t, e.drive("r1"), delivery.Succeeded, "Restarted")
@@ -57,7 +57,7 @@ func TestDay2RestartIsIdempotent(t *testing.T) {
 	if at != "2026-10-20T09:00:00Z" {
 		t.Fatalf("restartedAt = %q", at)
 	}
-	r2 := day2Op("r2", delivery.TypeRestart, "alice", delivery.Params{}, "")
+	r2 := day2Op("r2", delivery.TypeRestart, "alice", delivery.Params{}, "the pods hold a stale connection pool")
 	r2.Spec.IdempotencyKey = "incident-7"
 	r2.CreationTimestamp = metav1.NewTime(r2.CreationTimestamp.Add(time.Minute))
 	e.create(r2)
@@ -69,7 +69,7 @@ func TestDay2RestartIsIdempotent(t *testing.T) {
 
 // TestDay2AgentOnlyPrepares: an agent's restart waits for a person.
 func TestDay2AgentOnlyPrepares(t *testing.T) {
-	e := baseEnv(t, day2Op("r1", delivery.TypeRestart, bot, delivery.Params{}, ""))
+	e := baseEnv(t, day2Op("r1", delivery.TypeRestart, bot, delivery.Params{}, "the pods hold a stale connection pool"))
 	if o := e.drive("r1"); o.Status.Phase != delivery.PhaseHeld {
 		t.Fatalf("an agent's restart = %s %s, want Held", o.Status.Phase, o.Status.Reason)
 	}
@@ -232,7 +232,7 @@ func TestChangeWithoutPlan(t *testing.T) {
 	wantOutcome(t, e.drive(recorded[0].Name), delivery.Witnessed, "Recorded")
 
 	later := metav1.NewTime(edited.Add(10 * time.Minute))
-	restart := day2Op("r1", delivery.TypeRestart, "alice", delivery.Params{}, "")
+	restart := day2Op("r1", delivery.TypeRestart, "alice", delivery.Params{}, "the pods hold a stale connection pool")
 	restart.CreationTimestamp = metav1.NewTime(edited.Add(5 * time.Minute))
 	e.create(restart)
 	e.managed = []metav1.ManagedFieldsEntry{{Manager: "kubectl-rollout", Operation: metav1.ManagedFieldsOperationUpdate, Time: &later}}
@@ -406,9 +406,9 @@ func TestDay2WorkloadErrors(t *testing.T) {
 	ctx := context.Background()
 	n := int32(5)
 	exp := time.Date(2026, 10, 20, 11, 0, 0, 0, time.UTC).Format(time.RFC3339)
-	restart := day2Op("r1", delivery.TypeRestart, "alice", delivery.Params{}, "")
+	restart := day2Op("r1", delivery.TypeRestart, "alice", delivery.Params{}, "the pods hold a stale connection pool")
 	scale := day2Op("s1", delivery.TypeScaleOverride, "alice", delivery.Params{Replicas: &n, ExpiresAt: exp}, "peak")
-	keyed := day2Op("k1", delivery.TypeRestart, "alice", delivery.Params{}, "")
+	keyed := day2Op("k1", delivery.TypeRestart, "alice", delivery.Params{}, "the pods hold a stale connection pool")
 	keyed.Spec.IdempotencyKey = "incident-7"
 	for _, c := range []struct {
 		fail string

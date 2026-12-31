@@ -42,13 +42,13 @@ routes:
         heading: h2:Which outside systems do the services depend on, and who owns them?
         aboveFold: false
     actions:
-      - 'Agent prompt: …'
+      - Ask an agent
       - Domain
       - Team
       - Both
       - Expected
       - Observed
-      - Only problems
+      - Gaps only
       - Security
   - id: home-team
     dashboard: '#/?group=team'
@@ -66,13 +66,13 @@ routes:
         heading: h2:Which outside systems do the services depend on, and who owns them?
         aboveFold: false
     actions:
-      - 'Agent prompt: …'
+      - Ask an agent
       - Domain
       - Team
       - Both
       - Expected
       - Observed
-      - Only problems
+      - Gaps only
       - Security
   - id: home-env
     dashboard: '#/?group=env'
@@ -84,19 +84,19 @@ routes:
         heading: h2:To do
         aboveFold: true
       - id: by-cluster
-        heading: 'h2:Environments in promotion order · their clusters: hub, members · Add a cluster'
+        heading: 'h2:Environments in promotion order · their clusters · Add a cluster'
         aboveFold: false
       - id: externals
         heading: h2:Which outside systems do the services depend on, and who owns them?
         aboveFold: false
     actions:
-      - 'Agent prompt: …'
+      - Ask an agent
       - Domain
       - Team
       - Both
       - Expected
       - Observed
-      - Only problems
+      - Gaps only
       - Security
   - id: home-security
     dashboard: '#/?show=all&lens=security'
@@ -104,19 +104,19 @@ routes:
       - id: title
         heading: h1
         aboveFold: true
-      - id: installations
-        heading: h2:Installations
-      - id: platform-blocks-built
-        heading: h2:Your platform blocks built
-        aboveFold: true
+      # R9-11 (RC32): a lens's answer comes first: the To do list and the advisories open at the fold, the installations
+      # and Your platform follow the drawing
       - id: needs-you
         heading: h2:To do
         aboveFold: true
       - id: open-advisories
         heading: h2:Open advisories advisories in the running revisions
-        aboveFold: false
       - id: exceptions
-        heading: h2:Exceptions in force exception
+        heading: h2:Exceptions in force exception…
+      - id: installations
+        heading: h2:Installations
+      - id: platform-blocks-built
+        heading: h2:Your platform blocks built
         aboveFold: false
       - id: by-domain
         heading: h2:Domains by attention domains
@@ -128,15 +128,13 @@ routes:
         heading: h2:What the contracts give you
         aboveFold: false
     actions:
-      - 'Agent prompt: …'
-      - Approve
+      - Ask an agent
       - Domain
       - Team
       - Environment
       - Both
       - Expected
       - Observed
-      - Only problems
   - id: home-externals
     dashboard: '#/?fold=externals'
     landmarks:
@@ -153,13 +151,13 @@ routes:
         heading: h2:Which outside systems do the services depend on, and who owns them?
         aboveFold: false
     actions:
-      - 'Agent prompt: …'
+      - Ask an agent
       - Domain
       - Team
       - Both
       - Expected
       - Observed
-      - Only problems
+      - Gaps only
       - Security
   - id: home-drill
     dashboard: '#/?drill=checks%3Aorders-service%3Aruntime'
@@ -177,13 +175,13 @@ routes:
         heading: h2:Which outside systems do the services depend on, and who owns them?
         aboveFold: false
     actions:
-      - 'Agent prompt: …'
+      - Ask an agent
       - Domain
       - Team
       - Both
       - Expected
       - Observed
-      - Only problems
+      - Gaps only
       - Security
   - id: graph
     dashboard: '#/?full=1'
@@ -201,7 +199,7 @@ routes:
       - Both
       - Expected
       - Observed
-      - Only problems
+      - Gaps only
       - Security
   - id: service
     dashboard: '#/services/payments-reconciler'
@@ -211,21 +209,28 @@ routes:
         aboveFold: true
       - id: where-it-runs
         heading: h2:Where it runs…
+      - id: data
+        heading: h2:Data…
       - id: to-do
         heading: h2:To do…
         aboveFold: true
       - id: around-every-version
-        heading: h2:What is around payments-reconciler, and does every version fit?
+        heading: h2:What is around it, and does every version fit?
+      # V07 (af1d34e1f): one versions list per service, on its Overview
+      - id: versions
+        heading: h2:Versions…
       - id: uses
-        heading: h2:Uses
+        heading: h2:Uses…
       - id: called-by
         heading: h2:Is called by
+      - id: logs
+        heading: h2:Logs
       - id: pacto-did
         heading: h2:What Pacto did last hours
       - id: all-findings
         heading: h2:All findings…
     actions:
-      - 'Agent prompt: …'
+      - Ask an agent
       - Deprecate service
       - Remove request postgresql
       - Remove request objectstore
@@ -247,21 +252,15 @@ routes:
         heading: h2:What did Pacto see, and what would a contract say?
         aboveFold: true
       - id: audit-log
-        heading: h2:Audit log about legacy-billing
+        heading: h2:Audit log…
         aboveFold: false
     actions:
-      - 'Agent prompt: …'
+      - Ask an agent
       - '{ } Code'
-      - Declare
       - Accept
       - Describe it in a contract
-      - Restart
-      - Scale
-      - Rotate secret
-      - Roll back
-      - Restore
   - id: service-declare
-    dashboard: '#/services/legacy-billing?declare=1&drafts=1'
+    dashboard: '#/services/legacy-billing?drafts=1'
     landmarks:
       - id: title
         heading: h1
@@ -273,37 +272,33 @@ routes:
         heading: h2:What did Pacto see, and what would a contract say?
         aboveFold: true
       - id: audit-log
-        heading: h2:Audit log about legacy-billing
+        heading: h2:Audit log…
         aboveFold: false
     actions:
-      - 'Agent prompt: …'
+      - Ask an agent
       - Withdraw draft
       - '{ } Code'
-      - Declare
       - Accept
       - Describe it in a contract
-      - Restart
-      - Scale
-      - Rotate secret
-      - Roll back
   - id: service-changes
     dashboard: '#/services/postgresql/changes?compare=17.0.1..17.1.0'
     landmarks:
       - id: title
         heading: h1
         aboveFold: true
-      - id: versions
-        heading: h2:Versions
-        aboveFold: true
+      # V07 (af1d34e1f): the versions list moved to the Overview
       - id: who-breaks
         heading: h2:Who a change would break
         aboveFold: true
+      # R6-26 (14ba81998): the Changes tab leads with what changed, drawn by the contract page's compare component
+      - id: changed-from
+        heading: h2:What changed from to
+        aboveFold: true
       - id: break-every-cluster
-        heading: h2:Who does postgresql break, in every cluster?
+        heading: h2:Who does break, in every cluster?
     actions:
       - '{ } Code'
-      - Contract diff
-      - Check another
+      - Check another pair
       - Previous page
       - Next page
   - id: contract
@@ -313,11 +308,10 @@ routes:
         heading: h1
         aboveFold: true
       - id: offer-need
-        heading: h2:What does payments-reconciler offer, and what does it need?
+        heading: h2:What does this version offer, and what does it need?
         aboveFold: true
       - id: around
-        heading: h2:What is around payments-reconciler
-        aboveFold: false
+        heading: h2:What is around this version?
       - id: version-history
         heading: h2:How has this contract changed over time?
         aboveFold: false
@@ -325,13 +319,10 @@ routes:
         heading: h2:Compare two revisions
         aboveFold: false
       - id: audit-log
-        heading: h2:Audit log …
+        heading: h2:Audit log…
         aboveFold: false
     actions:
-      - 'Agent prompt: …'
-      - Deprecate service
-      - Remove request postgresql
-      - Remove request objectstore
+      - Ask an agent
       - '{ } Code'
       - Compare
       - ‹ keys
@@ -346,11 +337,10 @@ routes:
         heading: h1
         aboveFold: true
       - id: offer-need
-        heading: h2:What does payments-reconciler offer, and what does it need?
+        heading: h2:What does this version offer, and what does it need?
         aboveFold: true
       - id: around
-        heading: h2:What is around payments-reconciler
-        aboveFold: false
+        heading: h2:What is around this version?
       - id: version-history
         heading: h2:How has this contract changed over time?
         aboveFold: false
@@ -358,10 +348,10 @@ routes:
         heading: h2:Compare two revisions
         aboveFold: false
       - id: audit-log
-        heading: h2:Audit log …
+        heading: h2:Audit log…
         aboveFold: false
     actions:
-      - 'Agent prompt: …'
+      - Ask an agent
       - '{ } Code'
       - Copy sha256:…
       - Compare
@@ -371,40 +361,24 @@ routes:
       - environments ›
       - Copy confidential
   - id: compare
-    dashboard: '#/services/payments-reconciler/contract?compare=1.1.0..1.2.0'
+    # 8bf0ca02f6: one version-diff view per service, its Changes tab (the contract tab's compare moved here)
+    dashboard: '#/services/payments-reconciler/changes?compare=1.1.0..1.2.0'
     landmarks:
       - id: title
         heading: h1
         aboveFold: true
+      - id: who-breaks
+        heading: h2:Who a change would break
+        aboveFold: true
       - id: changed-from
         heading: h2:What changed from to
         aboveFold: true
-      - id: offer-need
-        heading: h2:What does payments-reconciler offer, and what does it need?
-        aboveFold: true
-      - id: around
-        heading: h2:What is around payments-reconciler
-        aboveFold: false
-      - id: version-history
-        heading: h2:How has this contract changed over time?
-        aboveFold: false
-      - id: compare
-        heading: h2:Compare two revisions
-        aboveFold: false
-      - id: audit-log
-        heading: h2:Audit log …
-        aboveFold: false
+      - id: break-every-cluster
+        heading: h2:Who does break, in every cluster?
     actions:
-      - 'Agent prompt: …'
-      - Deprecate service
-      - Remove request postgresql
+      - Ask an agent
       - '{ } Code'
-      - Compare
-      - ‹ keys
-      - keys ›
-      - ‹ environments
-      - environments ›
-      - Copy confidential
+      - Check another pair
   - id: target
     dashboard: '#/targets/5b0c6c3e-7f1a-4c55-9d1e-2b8a4e6f0a11/prod/Deployment/orders-service'
     landmarks:
@@ -423,10 +397,13 @@ routes:
         heading: h1
         aboveFold: true
       - id: depends-pacto-see
-        heading: h2:Who depends on Stripe, and how does Pacto see it?
+        heading: h2:Who depends on it, and how does Pacto see it?
         aboveFold: true
+      - id: audit-log
+        heading: h2:Audit log…
+        aboveFold: false
     actions:
-      - 'Agent prompt: …'
+      - Ask an agent
       - '{ } Code'
   - id: external-changes
     dashboard: '#/externals/stripe/changes'
@@ -435,7 +412,7 @@ routes:
         heading: h1
         aboveFold: true
       - id: change-reach
-        heading: h2:Who does a change to stripe reach?
+        heading: h2:Who does a change to it reach?
         aboveFold: true
     actions: []
   - id: repository
@@ -445,10 +422,10 @@ routes:
         heading: h1
         aboveFold: true
       - id: publish-whom
-        heading: h2:What does orders-service publish, and for whom?
+        heading: h2:What does it publish, and for whom?
         aboveFold: true
     actions:
-      - 'Agent prompt: …'
+      - Ask an agent
   - id: owner
     dashboard: '#/teams/payments'
     landmarks:
@@ -462,19 +439,23 @@ routes:
         heading: h2:To do
         aboveFold: true
       - id: what-does-payments
-        heading: h2:What does payments run?
+        heading: h2:What does this team run?
         aboveFold: true
-      - id: relies-whom-rely
-        heading: h2:Who relies on payments, and whom does it rely on?
-        aboveFold: false
+      # R6-40 (ac8e9b1a8): every service it owns comes before the folded More details (who relies on it)
       - id: every-service-owns
         heading: h2:Every service it owns
         aboveFold: false
+      - id: relies-whom-rely
+        heading: h2:Who relies on it, and whom does it rely on?
+        aboveFold: false
+      # R6-06 (d84255b4d): the 90-day window is a chip under the heading, not in it
+      - id: metrics
+        heading: h2:Metrics
       - id: audit-log
-        heading: h2:Audit log events about payments, newest
+        heading: h2:Audit log…
         aboveFold: false
     actions:
-      - 'Agent prompt: …'
+      - Ask an agent
       - '{ } Code'
       - Why?
       - Details
@@ -487,7 +468,7 @@ routes:
         heading: h1
         aboveFold: true
       - id: teams-belong-they
-        heading: h2:Which teams does james.wilson belong to, and what did they decide lately?
+        heading: h2:Which teams do they belong to…
         aboveFold: true
     actions:
       - '{ } Code'
@@ -498,10 +479,18 @@ routes:
         heading: h1
         aboveFold: true
       - id: pacto-see
-        heading: h2:What does Pacto see in eu-prod?
+        heading: h2:What does Pacto see in this cluster?
         aboveFold: true
+      # round 11 S3: the count beside the heading is keyed (services); its number drops, its unit stays
+      - id: services
+        heading: h2:Services that run here services
+      - id: found
+        heading: h2:Found running here, no contract
+      # R6-06 (d84255b4d): the 90-day window is a chip under the heading, not in it
+      - id: metrics
+        heading: h2:Metrics
       - id: audit-log
-        heading: h2:Audit log events about eu-prod, newest
+        heading: h2:Audit log…
     actions:
       - '{ } Code'
   - id: domain
@@ -511,10 +500,13 @@ routes:
         heading: h1
         aboveFold: true
       - id: domains-serve-rely
-        heading: h2:Which domains does payments serve and rely on?
+        heading: h2:Which domains does it serve and rely on?
         aboveFold: true
+      # R6-06 (d84255b4d): the 90-day window is a chip under the heading, not in it
+      - id: metrics
+        heading: h2:Metrics
       - id: audit-log
-        heading: h2:Audit log events about payments, newest
+        heading: h2:Audit log…
     actions:
       - See each service
       - '{ } Code'
@@ -524,6 +516,10 @@ routes:
       - id: title
         heading: h1
         aboveFold: true
+      # an offering asked of the platform and not accepted yet lists above the catalog (3ac1074f7), only while one waits
+      - id: waiting
+        heading: h2:Waiting to be offered…
+        optional: true
       - id: offerings
         heading: h2:Offerings you can add
         aboveFold: true
@@ -546,11 +542,14 @@ routes:
       - id: title
         heading: h1
         aboveFold: true
+      # V07 (RC06): one versions list per offering, on its Overview, below the drawing, so the list drawn once the server
+      # answers never pushes the drawing down
       - id: uses-where-resources
-        heading: h2:Who uses postgresql, and where do its resources run?
-        aboveFold: true
+        heading: h2:Who uses it, and where do its resources run?
+      - id: versions
+        heading: h2:Versions…
       - id: cost
-        heading: h2:Cost last days · from OpenCost · as of {mon}
+        heading: h2:Cost
         aboveFold: false
     actions:
       - Request
@@ -563,18 +562,21 @@ routes:
       - id: title
         heading: h1
         aboveFold: true
+      # V07 (RC06): one versions list per offering, on its Overview, below the drawing, so the list drawn once the server
+      # answers never pushes the drawing down
       - id: uses-where-resources
-        heading: h2:Who uses postgresql, and where do its resources run?
-        aboveFold: true
+        heading: h2:Who uses it, and where do its resources run?
+      - id: versions
+        heading: h2:Versions…
       - id: cost
-        heading: h2:Cost last days · from OpenCost · as of {mon}
+        heading: h2:Cost
         aboveFold: false
     actions:
-      - Change owner
       - Copy reference
       - '{ } Code'
+  # R17-12 (RC101): a found offering's page offers it through the offer wizard (Offer it), the one flow
   - id: offering-accept
-    dashboard: '#/build/offer/s3-bucket?accept=1'
+    dashboard: '#/build/offer/s3-bucket'
     landmarks:
       - id: title
         heading: h1
@@ -583,21 +585,23 @@ routes:
         heading: h2:Pending drafts
         aboveFold: true
       - id: uses-where-resources
-        heading: h2:Who uses s3-bucket, and where do its resources run?
+        heading: h2:Who uses it, and where do its resources run?
         aboveFold: true
     actions:
-      - 'Agent prompt: …'
-      - Declare
-      - Copy reference
+      - Ask an agent
       - '{ } Code'
+      - See the changes
   - id: offering-create
     dashboard: '#/offerings/postgresql/request'
     landmarks:
       - id: title
         heading: h1
         aboveFold: true
+      - id: which-service
+        heading: h2:Which service gets postgresql?
+        aboveFold: true
     actions:
-      - Nothing to publish
+      - From scratch…
   - id: golden-path
     dashboard: '#/golden-paths/http-service'
     landmarks:
@@ -608,20 +612,18 @@ routes:
         heading: h2:How a developer uses it
         aboveFold: true
       - id: start-from-create
-        heading: h2:What does http-service start from, and what did it create?
+        heading: h2:What does it start from, and what did it create?
         aboveFold: true
       - id: audit-log
-        heading: h2:Audit log events about http-service, newest
+        heading: h2:Audit log…
         aboveFold: false
       - id: history
-        heading: h2:History and what Pacto writes golden-path/http-service
+        heading: h2:What Pacto writes on every object it creates
         aboveFold: false
     actions:
-      - 'Agent prompt: …'
+      - Ask an agent
       - Start from it
       - '{ } Code'
-      - Copy
-      - History
   - id: build-golden-path
     dashboard: '#/build/golden-paths/http-service'
     landmarks:
@@ -632,44 +634,36 @@ routes:
         heading: h2:How a developer uses it
         aboveFold: true
       - id: start-from-create
-        heading: h2:What does http-service start from, and what did it create?
+        heading: h2:What does it start from, and what did it create?
         aboveFold: true
       - id: bundled-offerings
         heading: h2:Bundled offerings…
         aboveFold: false
       - id: audit-log
-        heading: h2:Audit log events about http-service, newest
+        heading: h2:Audit log…
         aboveFold: false
       - id: history
-        heading: h2:History and what Pacto writes golden-path/http-service
+        heading: h2:What Pacto writes on every object it creates
         aboveFold: false
     actions:
-      - 'Agent prompt: …'
-      - Change owner
+      - Ask an agent
       - '{ } Code'
-      - Copy
-      - History
-  - id: golden-path-create
-    dashboard: '#/golden-paths/http-service/create'
-    landmarks:
-      - id: title
-        heading: h1
-        aboveFold: true
-      - id: will-exist-after
-        heading: h2:What will exist after you publish?
-        aboveFold: true
-    actions:
-      - 'Agent prompt: …'
-      - '{ } Code'
-      - Download zip
   - id: build
-    dashboard: '#/build?home=1'
+    dashboard: '#/build'
     landmarks:
       - id: title
         heading: h1
         aboveFold: true
+      # the drafts waiting in this browser (kit/PendingDrafts) lead Build, before its figures
+      - id: pending-drafts
+        heading: h2:Pending drafts
+      # R6-06 (d84255b4d): the 90-day window is a chip under the heading, not in it
+      - id: metrics
+        heading: h2:Metrics
     actions:
-      - Create…
+      - A service…
+      - The platform…
+      - The catalog…
   - id: build-path
     dashboard: '#/build/path'
     landmarks:
@@ -682,30 +676,93 @@ routes:
     actions:
       - + New environment
       - + New ladder
-      - 'Agent prompt: …'
-  - id: build-offer
-    dashboard: '#/build/offer'
+      - Ask an agent
+  - id: build-service
+    dashboard: '#/build/service?env=dev'
     landmarks:
       - id: title
         heading: h1
         aboveFold: true
+      # R8-21: with no service picked, the New service door leads with the start
+      - id: which-service
+        heading: h2:Start a new service
+        aboveFold: true
+    actions:
+      - From scratch…
+  - id: build-service-one
+    dashboard: '#/build/service/payments-webhooks?env=test'
+    landmarks:
+      - id: title
+        heading: h1
+        aboveFold: true
+      - id: add-to
+        heading: h2:Add to payments-webhooks
+        aboveFold: true
+      - id: your-changes
+        heading: h2:Your changes…
+        aboveFold: true
+    actions:
+      - Done
+  - id: service-edit
+    dashboard: '#/services/payments-service?edit=1&env=test'
+    landmarks:
+      - id: title
+        heading: h1
+        aboveFold: true
+      - id: add-to
+        heading: h2:Add to payments-service
+        aboveFold: true
+      - id: your-changes
+        heading: h2:Your changes…
+        aboveFold: true
+    actions:
+      - Done
+  - id: service-data-box
+    dashboard: '#/services/subscriptions/data/database'
+    landmarks:
+      - id: title
+        heading: h1
+        aboveFold: true
+      - id: what-it-is
+        heading: h2:What it is
+        aboveFold: true
+      - id: backups
+        heading: h2:Backups…
+        aboveFold: true
+      # R6-06 (d84255b4d): the 90-day window is a chip under the heading, not in it
+      - id: metrics
+        heading: h2:Metrics
+      - id: audit-log
+        heading: h2:Audit log…
+    actions:
+      - Restore…
+  - id: build-catalog
+    dashboard: '#/build/catalog'
+    landmarks:
+      - id: title
+        heading: h1
+        aboveFold: true
+      - id: offerings
+        heading: h2:Offerings…
+        aboveFold: true
+      - id: golden
+        heading: h2:Golden paths…
       - id: bring-in
         heading: h2:Bring in what you already run
-      - id: unused
-        heading: h2:Not used by any offering yet
+      - id: add-ref
+        heading: h2:Add to the catalog from a reference
+      # R4-32 (RC26): the producers and their scope have one home here
+      - id: producers
+        heading: h2:Producers and their scope
+      - id: adapters
+        heading: h2:Interfaces and adapters…
     actions:
+      - Offer to teams
+      - Save as a golden path
       - Import a catalog
       - Import an interface
       - Import an adapter
-  - id: build-golden
-    dashboard: '#/build/golden-paths'
-    landmarks:
-      - id: title
-        heading: h1
-        aboveFold: true
-      - id: not-offered
-        heading: h2:Not offered yet
-        aboveFold: true
+      - Install a producer
   - id: build-advanced
     dashboard: '#/build/advanced'
     landmarks:
@@ -718,7 +775,7 @@ routes:
       - id: code
         heading: h2:Code
     actions:
-      - 'Agent prompt: …'
+      - Ask an agent
   - id: build-goal-offer
     dashboard: '#/build/new?goal=offer&step=2'
     landmarks:
@@ -743,7 +800,7 @@ routes:
     relations:
       - want-offer left-of one-request-creates
     actions:
-      - 'Agent prompt: …'
+      - Ask an agent
       - '{ } Code'
       - Your own
       - Continue with this release
@@ -764,7 +821,7 @@ routes:
         heading: h2:From GitOps to OCIOps for platform engineers
         aboveFold: false
     actions:
-      - 'Agent prompt: …'
+      - Ask an agent
       - Remove imported catalog
   - id: delivery
     dashboard: '#/delivery'
@@ -779,79 +836,62 @@ routes:
         heading: h2:Ladders…
         aboveFold: true
       - id: waiting
-        heading: h2:Waiting
+        heading: h2:Waiting…
         optional: true
       - id: moving-now
         heading: h2:Moving now
         optional: true
     actions:
-      - 'Agent prompt: …'
+      - Ask an agent
       - '{ } Code'
       - test
       - prod
       - prod-eu
       - prod-us
       - Temporary
-      - Reject
-      - Approve
+      - Review
+  # V34 (ea42a71c7): the old Stages tab redirects to the platform path, where each environment and ladder lives
   - id: delivery-stages
     dashboard: '#/delivery/stages'
     landmarks:
       - id: title
         heading: h1
         aboveFold: true
-      - id: to-decide
-        heading: h2:To decide…
+      - id: map
+        heading: h2:Environments and ladders
         aboveFold: true
-      - id: ladders
-        heading: h2:Ladders…
-        aboveFold: true
-      - id: waiting
-        heading: h2:Waiting
-        optional: true
-      - id: moving-now
-        heading: h2:Moving now
-        optional: true
     actions:
-      - 'Agent prompt: …'
-      - '{ } Code'
-      - test
-      - prod
-      - prod-eu
-      - prod-us
-      - edge-cluster/staging
-      - Temporary
-      - Reject
-      - Approve
+      - + New environment
+      - + New ladder
+      - Ask an agent
+      # each environment stays one click away: its station opens its card and Stages
+      - test…
+      - prod-eu…
+      - prod-us…
+      - edge-cluster/staging…
+  # R6-09 (9715cddda): the old autonomy tab lands on Delivery, whose map says who approves each Stage (Path to production
+  # says nothing about who approves): the same page as the delivery entry
   - id: delivery-autonomy
+    # R8-09: the old autonomy tab lands on Settings › Agents, where what each agent may do is changed
     dashboard: '#/delivery/autonomy'
     landmarks:
       - id: title
         heading: h1
         aboveFold: true
-      - id: to-decide
-        heading: h2:To decide…
+      - id: pacto-governs-itself
+        heading: h2:Pacto governs itself
         aboveFold: true
-      - id: ladders
-        heading: h2:Ladders…
+      - id: pacto-dashboard
+        heading: h2:Pacto dashboard
         aboveFold: true
-      - id: waiting
-        heading: h2:Waiting
-        optional: true
-      - id: moving-now
-        heading: h2:Moving now
-        optional: true
+      # 1a399f8ff4: every agent's autonomy is listed where it changes, beside what each agent may do
+      - id: agent-autonomy
+        heading: h2:How far each agent goes on its own…
+      - id: agents
+        heading: h2:Agents…
     actions:
-      - 'Agent prompt: …'
+      - Ask an agent
       - '{ } Code'
-      - test
-      - prod
-      - prod-eu
-      - prod-us
-      - edge-cluster/staging
-      - Temporary
-      - Reject
-      - Approve
   - id: delivery-history
     dashboard: '#/delivery/history'
     landmarks:
@@ -878,7 +918,9 @@ routes:
     actions:
       - '{ } Code'
   - id: delivery-decision
-    dashboard: '#/delivery/decisions/pay-agent-promote-22'
+    # round 11 (67084de2ea): a change the reader asked for lists who approves and offers no Approve, so the route is the
+    # decision alice may approve (pay-agent into prod-eu)
+    dashboard: '#/delivery/decisions/pay-agent-promote-21'
     landmarks:
       - id: title
         heading: h1
@@ -892,7 +934,7 @@ routes:
       - id: after-approve
         heading: h2:After Approve
     actions:
-      - 'Agent prompt: …'
+      - Ask an agent
       - '{ } Code'
       - Reject
       - Approve
@@ -911,14 +953,17 @@ routes:
       - id: flows-into-production
         heading: h2:What flows into prod, and where does it go?
         aboveFold: true
-      - id: platform-gates
-        heading: h2:Platform gates team platform, view only
+      - id: gates-into
+        heading: h2:Gates on the way into prod…
+        optional: true
+      - id: metrics
+        heading: h2:Metrics…
         optional: true
       - id: audit-log
-        heading: h2:Audit log …
+        heading: h2:Audit log…
         aboveFold: false
     actions:
-      - 'Agent prompt: …'
+      - Ask an agent
       - '{ } Code'
   - id: metrics
     dashboard: '#/metrics'
@@ -943,6 +988,33 @@ routes:
         aboveFold: false
       - id: changes-stopped-before
         heading: h2:Changes stopped before they reached consumers
+        aboveFold: false
+      - id: fig-services
+        heading: h2:Services
+        aboveFold: false
+      - id: fig-by-team
+        heading: h2:By team
+        count: 3 # one per figure: Services, Match and Completeness
+        optional: true # text diet (HomeFigs): a breakdown with one group says nothing its headline does not, so it is hidden
+        aboveFold: false
+      - id: fig-by-environment
+        heading: h2:By environment
+        count: 3 # one per figure: Services, Match and Completeness
+        aboveFold: false
+      - id: fig-by-domain
+        heading: h2:By domain
+        count: 3 # one per figure: Services, Match and Completeness
+        optional: true # text diet (HomeFigs): a breakdown with one group says nothing its headline does not, so it is hidden
+        aboveFold: false
+      - id: fig-over-time
+        heading: h2:Over time
+        count: 3 # one per figure: Services, Match and Completeness
+        aboveFold: false
+      - id: fig-match
+        heading: h2:Match
+        aboveFold: false
+      - id: fig-completeness
+        heading: h2:Completeness
         aboveFold: false
     relations:
       - long-does-change left-of each-change-newest
@@ -995,49 +1067,23 @@ routes:
       - clusters left-of registry
       - registry left-of portals
     actions:
-      - 'Agent prompt: …'
+      - Ask an agent
       - Connect a data source
-      - Connect it
+      # W35 RC37 (a701b7d1d): the found-cluster banner says Join <cluster>, from Add a cluster
+      - Join …
       - hub-eu-westcontrol plane
   - id: sources-connect
+    # flow audit C2: ?connect=1 opens the one connect page (#/sources/connect?step=1), never a second drawer
     dashboard: '#/sources?connect=1'
     landmarks:
       - id: title
         heading: h1
         aboveFold: true
-      - id: clusters
-        heading: h2:Clusters
+      - id: every-kind
+        heading: h2:Every kind
         aboveFold: true
-      - id: delivery
-        heading: h2:Delivery
-        aboveFold: true
-      - id: provisioning
-        heading: h2:Provisioning
-      - id: registry
-        heading: h2:Registry
-        aboveFold: true
-      - id: ci
-        heading: h2:CI
-        aboveFold: false
-      - id: portals
-        heading: h2:Portals
-        aboveFold: true
-      - id: inventory
-        heading: h2:Inventory
-        aboveFold: true
-      - id: observability
-        heading: h2:Observability
-      - id: pacto-installations
-        heading: h2:Pacto installations
-        aboveFold: false
-    relations:
-      - clusters left-of registry
-      - registry left-of portals
     actions:
-      - 'Agent prompt: …'
-      - Connect a data source
-      - Connect it
-      - hub-eu-westcontrol plane
+      - Ask an agent
   - id: source
     dashboard: '#/sources/k8s-production-mesh'
     landmarks:
@@ -1045,10 +1091,10 @@ routes:
         heading: h1
         aboveFold: true
       - id: tell-pacto
-        heading: h2:What does tell Pacto?
+        heading: h2:What does this source tell Pacto?
         aboveFold: true
       - id: audit-log
-        heading: h2:Audit log events about
+        heading: h2:Audit log…
         aboveFold: false
     actions:
       - '{ } Code'
@@ -1067,9 +1113,8 @@ routes:
         heading: h2:Pacto dashboard
         aboveFold: true
     actions:
-      - 'Agent prompt: …'
+      - Ask an agent
       - '{ } Code'
-      - Add to default approvers
   - id: audit
     dashboard: '#/audit'
     landmarks:
@@ -1080,11 +1125,11 @@ routes:
         heading: h2:When did things happen, and what kind?
         aboveFold: true
       - id: events-newest-first
-        heading: h2:events newest first
+        heading: h2:Events newest first
         aboveFold: true
+    # Save this view is drawn once the log is filtered (AudSaved): unfiltered, the page says to filter first (audit-chain has it)
     actions:
-      - 'Agent prompt: …'
-      - Save this view
+      - Ask an agent
       - '{ } Code'
       - NDJSON
       - CSV
@@ -1100,10 +1145,10 @@ routes:
         heading: h2:When did things happen, and what kind?
         aboveFold: true
       - id: chain
-        heading: h2:chain…
+        heading: h2:Artifact chains
         aboveFold: true
     actions:
-      - 'Agent prompt: …'
+      - Ask an agent
       - Save this view
       - '{ } Code'
       - NDJSON
@@ -1121,16 +1166,20 @@ routes:
         heading: h2:To do
         aboveFold: true
       - id: affect-where-run
-        heading: h2:Who does affect, where does it run, and who depends on it?
+        heading: h2:Whom does it affect, where does it run, and who depends on it?
         aboveFold: true
+      # R7-02 (c6fc6aaf15): the section is titled by what it lists, the revisions that carry the advisory; the gate's
+      # scan age reads in its own unit (ageWords), days for the demo's policy
       - id: affected-revisions
-        heading: h2:Affected revisions…
+        heading: h2:Revisions that carry it…
       - id: at-gate-into
-        heading: h2:At the gate into prod critical or above, scans no older than hours
+        heading: h2:At the gate into prod critical or above, scans no older than days
+      # R6-16 (d84255b4d): the section counts only the events that name the vulnerability; the demo holds none, so it reads
+      # about <CVE> with no count (a count here is the affected services' total, which the rows under it do not show)
       - id: audit-log
-        heading: h2:Audit log events about…
+        heading: h2:Audit log…
     actions:
-      - 'Agent prompt: …'
+      - Ask an agent
       - '{ } Code'
       - Plan the upgrade
       - Download a VEX document

@@ -79,7 +79,7 @@ func TestRefusalResult(t *testing.T) {
 	result := refusalResult(r, map[string]any{"plan": 1}, "before")
 	sc := result.StructuredContent.(map[string]any)
 	if !result.IsError || sc["refusal"] != r || sc["plan"] != 1 || len(result.Content) != 2 ||
-		result.Content[0].(*mcpsdk.TextContent).Text != r.Text() || result.Content[1].(*mcpsdk.TextContent).Text != "before" {
+		result.Content[0].(*mcpsdk.TextContent).Text != r.MCPText() || result.Content[1].(*mcpsdk.TextContent).Text != "before" {
 		t.Errorf("%+v", result)
 	}
 	if !hasRefusal(refusalResult(r, nil)) || hasRefusal(textResult("x")) {
@@ -126,14 +126,9 @@ func TestRemoteAuthoringRegistersOnlySchema(t *testing.T) {
 
 func TestRemoteInstructionsNameNoFileTool(t *testing.T) {
 	for name, server := range authoringVariants(t, Authoring{Remote: true}) {
-		// The agent context sentence opens every server that serves the flow
-		// prompts (the publish server serves none); the remote text follows.
-		got := catalogSession(t, server).InitializeResult().Instructions
-		if strings.HasPrefix(got, "Read "+agentContextURI) {
-			_, got, _ = strings.Cut(got, "\n\n")
-		}
-		if !strings.HasPrefix(got, remoteInstructions) {
-			t.Errorf("%s: instructions do not open with the remote text: %q", name, got)
+		// the remote guidance is the agent context's; the instructions name only served tools (compose_test.go)
+		if got := agentContextOf(t, server); !strings.Contains(strings.ReplaceAll(got, notServedHere, ""), remoteInstructions) {
+			t.Errorf("%s: the agent context lacks the remote text", name)
 		}
 	}
 	rest := strings.Replace(remoteInstructions, remoteAuthoringSentence, "", 1)
@@ -144,9 +139,6 @@ func TestRemoteInstructionsNameNoFileTool(t *testing.T) {
 	}
 	if !strings.Contains(remoteInstructions, "pacto_edit and pacto_check run beside the agent") {
 		t.Error("remote instructions do not say where the file tools run")
-	}
-	if !strings.HasPrefix(baseFor(Authoring{}), stdioInstructions) {
-		t.Error("a stdio server lost its authoring instructions")
 	}
 }
 
@@ -167,16 +159,31 @@ func TestRemoteSchemaNamesNoFileTool(t *testing.T) {
 	}
 }
 
-// TestInstructionsDescribeDeliveryAsOptIn: decision 19 keeps the who-breaks
-// line first and describes delivery as opt-in, promoting and gating within
-// approvals; delivery is out of Alpha, so no instruction says alpha.
+// TestInstructionsDescribeDeliveryAsOptIn: the instructions describe
+// delivery as opt-in, promoting and gating within approvals; delivery is out
+// of Alpha, so no instruction says alpha. The promise that opens them is
+// TestInstructionsOpenWithThePromise's.
 func TestInstructionsDescribeDeliveryAsOptIn(t *testing.T) {
-	for _, want := range []string{"Pacto tells you which services a change breaks before it ships", "is opt-in", "delivery promotes", "within the approvals"} {
+	for _, want := range []string{"is opt-in", "delivery promotes", "within the approvals"} {
 		if !strings.Contains(contractIntro, want) {
 			t.Errorf("contractIntro lacks %q", want)
 		}
 	}
 	if strings.Contains(strings.ToLower(contractIntro), "alpha") {
 		t.Error("contractIntro still says alpha")
+	}
+}
+
+// TestBlockSentenceByServer: a server with the drafts but not the publish
+// tool says its plans are drafts a person publishes, and one with no block
+// write tool says where plan and publish run.
+func TestBlockSentenceByServer(t *testing.T) {
+	drafts := blockSentence(func(n string) bool { return n == "pacto_block_drafts" })
+	if !strings.Contains(drafts, "as a draft a person publishes") {
+		t.Errorf("drafts server: %s", drafts)
+	}
+	none := blockSentence(func(string) bool { return false })
+	if !strings.Contains(none, "Plan and publish blocks beside you") {
+		t.Errorf("read-only server: %s", none)
 	}
 }

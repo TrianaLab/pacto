@@ -34,6 +34,7 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/contract"
 	"github.com/trianalab/pacto/v5/pkg/dashboard"
 	"github.com/trianalab/pacto/v5/pkg/delivery"
+	"github.com/trianalab/pacto/v5/pkg/facts"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
 )
@@ -156,6 +157,20 @@ func TestDeliveryReadToolsMatchRoutes(t *testing.T) {
 		expect(t, !isErr, "%s: %s", route, text)
 		sameAnswer(t, route, text, routeBody(t, h, context.Background(), "/api/delivery/"+route), "asOf", "authTime")
 	}
+	// RC10: pacto_delivery_steps answers the dashboard's one step evaluation, of a service, of every blocked step and of every held one,
+	// and pacto delivery steps prints the same (TestDeliveryViewCommandsMatchRoutes)
+	for args, route := range map[string]string{"service": "steps?service=payments", "blocked": "steps?blocked=true", "held": "steps?held=true"} {
+		a := map[string]any{"service": "payments"}
+		if args != "service" {
+			a = map[string]any{args: true}
+		}
+		text, isErr := callText(t, session, "pacto_delivery_steps", a)
+		expect(t, !isErr, "%s: %s", route, text)
+		sameAnswer(t, route, text, routeBody(t, h, context.Background(), "/api/delivery/"+route), "asOf", "authTime")
+		if args == "service" {
+			expect(t, strings.Contains(text, `"gates"`), "the service's steps carry their gates: %s", text)
+		}
+	}
 	// Arguments reach the route as its query.
 	text, _ := callText(t, session, "pacto_delivery_environments", map[string]any{"environment": "staging"})
 	sameAnswer(t, "environments?environment=staging", text, routeBody(t, h, context.Background(), "/api/delivery/environments?environment=staging"), "asOf")
@@ -229,11 +244,11 @@ func TestDeliveryReadErrorIsToolError(t *testing.T) {
 	// A refusal huma raises itself (a bad query) is an invalid argument
 	// saying what huma said; one the route raised keeps its code.
 	err := routeError(&bodyRecorder{code: http.StatusUnprocessableEntity})
-	expect(t, err.Error() == "ArgumentInvalid: Unprocessable Entity", "status text: %v", err)
+	expect(t, err.Error() == "ArgumentInvalid: Unprocessable Entity.", "status text: %v", err)
 	rec := &bodyRecorder{code: http.StatusNotFound}
 	rec.WriteString(`{"code":"NotFound","path":"stage","detail":"no Stage"}`)
 	var de *dashboard.DeliveryError
-	expect(t, errors.As(routeError(rec), &de) && de.Code == refusal.NotFound && de.Path == "stage" && de.Detail == "no Stage", "route refusal: %+v", de)
+	expect(t, errors.As(routeError(rec), &de) && de.Code == refusal.NotFound && de.Path == "stage" && de.Detail == "No Stage.", "route refusal: %+v", de)
 	rec = &bodyRecorder{code: http.StatusBadGateway}
 	rec.WriteString(`{"code":"FutureCode","detail":"upstream"}`)
 	expect(t, errors.As(routeError(rec), &de) && de.Code == "FutureCode" && de.Path == dashboard.RequestPath, "uncatalogued: %+v", de)
@@ -241,7 +256,7 @@ func TestDeliveryReadErrorIsToolError(t *testing.T) {
 	// the HTTP title.
 	rec = &bodyRecorder{code: http.StatusInternalServerError}
 	rec.WriteString(`{"title":"Internal Server Error","detail":"boom"}`)
-	expect(t, errors.As(routeError(rec), &de) && de.Code == refusal.CallFailed && de.Message == "Internal Server Error: boom", "no code: %+v", de)
+	expect(t, errors.As(routeError(rec), &de) && de.Code == refusal.CallFailed && de.Message == "Internal Server Error: boom.", "no code: %+v", de)
 	// A parameter the route refuses is named, as the dashboard's client sees
 	// it, and its path is the tool's argument.
 	res, err := mcpReadServer(t, readDeps(nil), nil).CallTool(context.Background(), &mcpsdk.CallToolParams{Name: "pacto_delivery_inbox", Arguments: map[string]any{"limit": 500}})
@@ -361,15 +376,28 @@ func jsonStrings(v any) []string {
 }
 
 func TestMCPDeliveryReadsScopeFollowsNamespaceFlag(t *testing.T) {
+	// every page: an answer over the byte cap names the call that reads the rest
 	namespaces := func(flags map[string]string) []string {
-		text, _ := callText(t, mcpReadServer(t, readDeps(nil), flags), "pacto_delivery_environments", map[string]any{})
-		var b struct {
-			Environments []struct{ Namespace string } `json:"environments"`
-		}
-		expect(t, json.Unmarshal([]byte(text), &b) == nil, "environments: %s", text)
+		srv := mcpReadServer(t, readDeps(nil), flags)
 		var out []string
-		for _, e := range b.Environments {
-			out = append(out, e.Namespace)
+		for args := map[string]any{}; args != nil; {
+			text, _ := callText(t, srv, "pacto_delivery_environments", args)
+			var b struct {
+				Environments []struct{ Namespace string } `json:"environments"`
+				Capped       *struct {
+					Rest struct {
+						Arguments map[string]any `json:"arguments"`
+					} `json:"rest"`
+				} `json:"capped"`
+			}
+			expect(t, json.Unmarshal([]byte(text), &b) == nil, "environments: %s", text)
+			for _, e := range b.Environments {
+				out = append(out, e.Namespace)
+			}
+			args = nil
+			if b.Capped != nil {
+				args = b.Capped.Rest.Arguments
+			}
 		}
 		slices.Sort(out)
 		return out
@@ -566,4 +594,21 @@ func TestRemoteDeliveryReadsFanOutReviewed(t *testing.T) {
 	cmd := newMCPCommand(app.NewService(nil, nil), "v", readDeps(nil))
 	id := remoteDeliveryIdentity(cmd, app.NewService(nil, nil), readDeps(nil), &rest.Config{Host: "https://hub"}, &app.Delivery{})
 	expect(t, id.entries != nil && id.viewer != nil, "entries %v viewer %v", id.entries != nil, id.viewer)
+}
+
+// TestRemoteFactsReadTheCallerAsShared (SEC-C2-AGENT-03, SEC-C2-MEMBER-04):
+// the shared /mcp and the remote server read pacto_fleet_facts' caller as a
+// shared dashboard does, so a reviewed person with no team is view-only
+// and person.may never answers them allowed; stdio and the CLI stay local.
+func TestRemoteFactsReadTheCallerAsShared(t *testing.T) {
+	d := readDeps(nil)
+	id := baseDashboardIdentity(&rest.Config{Host: "https://k"}, d, nil, "pacto-delivery")
+	q, _ := docFleet(t)
+	viewer := context.WithValue(t.Context(), reviewedKey{}, reviewed{person: authn.Person{User: "vic@acme.io"}})
+	l := mcpFactsLive(id, nil, "", true, nil)(actFor(t, d), "vic")(viewer, q)
+	expect(t, l.Caller != nil && l.Caller.Mode == "shared", "a reviewed remote caller reads as %+v", l.Caller)
+	may := facts.MayOf(*l.Caller, "team-payments", "publish")
+	expect(t, !may.Allowed, "a view-only remote person may publish for team-payments: %+v", may)
+	local := mcpFactsLive(id, nil, "", false, nil)(actFor(t, d), "")(t.Context(), q)
+	expect(t, local.Caller != nil && local.Caller.Mode == "local", "stdio reads as %+v", local.Caller)
 }

@@ -100,7 +100,7 @@ func TestRelatedServiceLists(t *testing.T) {
 		t.Errorf("consumers = %v", k)
 	}
 	env := r.Lists[RelatedEnvironments].Items
-	if len(env) != 1 || string(env[0].Entity.Kind)+"/"+env[0].Entity.Key != "environment/production" || env[0].Note != "runs pay 1.0.0 on 1 targets" || env[0].ObservedAt == nil || env[0].Provenance != ProvenanceObserved {
+	if len(env) != 1 || string(env[0].Entity.Kind)+"/"+env[0].Entity.Key != "environment/production" || env[0].Note != "runs pay 1.0.0 on 1 target" || env[0].ObservedAt == nil || env[0].Provenance != ProvenanceObserved {
 		t.Errorf("environments = %+v", env)
 	}
 }

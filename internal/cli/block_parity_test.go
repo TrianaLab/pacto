@@ -343,6 +343,9 @@ func TestBlockStartParity(t *testing.T) {
 		// Skeleton is no start of its own: language picks it on a golden-path start.
 		"Skeleton": {[]string{"golden-path:reg.io/acme/paths/http:1.0.0@sha256:p", "--language", "go"}, map[string]any{"golden_path": "reg.io/acme/paths/http:1.0.0@sha256:p"},
 			map[string]any{"language": "go"}},
+		// Without is no start of its own: it leaves offerings out of a golden-path start.
+		"Without": {[]string{"golden-path:reg.io/acme/paths/http:1.0.0@sha256:p", "--without", "postgresql"}, map[string]any{"golden_path": "reg.io/acme/paths/http:1.0.0@sha256:p"},
+			map[string]any{"without": []any{"postgresql"}}},
 	}
 	for f := range reflect.TypeFor[block.Start]().Fields() {
 		if _, ok := starts[f.Name]; !ok {
@@ -468,7 +471,7 @@ func TestBlockToolsCoverEveryKind(t *testing.T) {
 			t.Fatal(err)
 		}
 		text := res.Content[0].(*mcpsdk.TextContent).Text
-		return res.IsError && strings.Contains(text, "no planner is registered for kind")
+		return res.IsError && strings.Contains(text, "No planner is registered for kind")
 	}
 	if !noPlanner("nope") {
 		t.Fatal("an unknown kind reached a planner")
@@ -534,7 +537,7 @@ func TestExceptionParity(t *testing.T) {
 	}
 	// With ranges too, the CLI sends both, and the accept engine refuses the pair.
 	both := s.cli(t, "service/reg.io/acme/reports", "--registry", "reg.io/acme", "--accept-vulnerability", "CVE-2026-0001", "--proposed")
-	if !strings.Contains(both.Declarations, `"Accept":[{`) || !strings.Contains(both.Declarations, `"id":"CVE-2026-0001"`) {
+	if !strings.Contains(both.Declarations, `"accept":[{`) || !strings.Contains(both.Declarations, `"id":"CVE-2026-0001"`) {
 		t.Fatalf("%+v", both)
 	}
 }
@@ -730,7 +733,7 @@ func TestSourcePlanParity(t *testing.T) {
 	cli := s.cli(t, "source/prom", "--registry", "reg.io/acme", "--values-json", string(raw))
 	args := map[string]any{"kind": "source", "name": "prom", "registry": "reg.io/acme", "values": doc}
 	same(t, "source", cli, s.mcp(t, args), s.route(t, args))
-	if len(cli.Refusals) != 0 || !strings.Contains(string(cli.Declarations), `"Values":{"datasource":"prom","type":"grafana"`) {
+	if len(cli.Refusals) != 0 || !strings.Contains(string(cli.Declarations), `"values":{"datasource":"prom","type":"grafana"`) {
 		t.Fatalf("%+v", cli)
 	}
 }
@@ -840,7 +843,7 @@ func publishGates(t *testing.T, reg string) {
 	}
 	r.PlainHTTP = true
 	for _, name := range []string{"release", "cab"} {
-		bundle, err := delivery.SignSettings(t.Context(), signing.Keyed(kp, ""), delivery.SettingsDeclaration{Values: "type: approval\napprovers: [team:" + name + "]\n", Kind: "policy", Tag: name + "-1"})
+		bundle, err := delivery.SignSettings(t.Context(), signing.Keyed(kp, ""), delivery.SettingsDeclaration{Values: "type: approval\napprovers: [" + contract.Owner{Team: name}.KeyString() + "]\n", Kind: "policy", Tag: name + "-1"})
 		if err == nil {
 			err = ocireferrer.PushWriteOnce(t.Context(), r, ocireferrer.Build(delivery.SettingsArtifactType, delivery.BundleMediaType, bundle, nil, nil), name+"-1")
 		}
@@ -1207,8 +1210,9 @@ func TestOfferingBindingParityThroughThePlanner(t *testing.T) {
 	// An adapter named by tag only: the kernel judges the drafted binding
 	// and refuses it, OfferingRefNotPinned, with nothing read off the network.
 	rds := "oci://" + host + "/acme/adapters/postgresql/aws-rds:1.0.0"
-	cli := s.cli(t, "offering/postgresql", "--registry", host+"/acme", "--implements", iface, "--set", "adapter="+rds)
-	args := map[string]any{"kind": "offering", "name": "postgresql", "registry": host + "/acme", "edit": map[string]any{"implements": iface, "adapter": rds}}
+	// A new offering's first version names its owner.
+	cli := s.cli(t, "offering/postgresql", "--registry", host+"/acme", "--owner", "platform", "--implements", iface, "--set", "adapter="+rds)
+	args := map[string]any{"kind": "offering", "name": "postgresql", "registry": host + "/acme", "owner": "platform", "edit": map[string]any{"implements": iface, "adapter": rds}}
 	same(t, "binding", cli, s.mcp(t, args), s.route(t, args))
 	if !strings.Contains(cli.Declarations, "implements:") || !strings.Contains(cli.Declarations, iface) ||
 		len(cli.Refusals) != 1 || cli.Refusals[0].Code != refusal.OfferingRefNotPinned || cli.Refusals[0].Path != "adapter" {
@@ -1226,7 +1230,7 @@ func TestCatalogKindParity(t *testing.T) {
 	cli := s.cli(t, "catalog/starter", "--registry", "reg.io/acme", "--values", file)
 	args := map[string]any{"kind": "catalog", "name": "starter", "registry": "reg.io/acme", "values": v}
 	same(t, "catalog", cli, s.mcp(t, args), s.route(t, args))
-	if !strings.Contains(cli.Declarations, `"Kind":"catalog"`) {
+	if !strings.Contains(cli.Declarations, `"kind":"catalog"`) {
 		t.Fatalf("%+v", cli)
 	}
 }

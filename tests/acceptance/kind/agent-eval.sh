@@ -161,7 +161,7 @@ EVAL_OFFERINGS=(postgresql cache vcluster agent-sandbox model secrets-store obse
 # copied that it publishes again at their next patch to name it
 # (golden_path_seed; http-postgres gets its next minor there).
 PATH_LADDER=web
-SEED_PATHS=(agent-service worker-queue shared-gateway)
+SEED_PATHS=(agent-service worker-queue shared-gateway observability-stack)
 
 # person_cancel NS NAME — PERSON_B cancels the Operation NS/NAME with pacto
 # delivery cancel, signed in as themselves.
@@ -1584,7 +1584,9 @@ source_publish() {
   reg "$PACTO" block plan "source/$1" --registry "$REG_HOST/acme" --values "$WORK/$1.json" \
     --trust-file "$WORK/blocks-trust.yaml" -o json > "$plan" 2>/dev/null \
     || fail "pacto block plan source/$1 did not plan: $(cat "$plan")"
-  out="$(reg "$PACTO" block publish --plan "$plan" --registry "$REG_HOST/acme" --trust-file "$WORK/blocks-trust.yaml" \
+  # only the installation's own advertisement raises the org key to a
+  # release signer, never a trust file (sec-c SEC-C3-AGENT-01)
+  out="$(reg "$PACTO" block publish --plan "$plan" --registry "$REG_HOST/acme" --detected "k8s:$NS/$DETECTED" \
     --sign-key "$KEYS/org.key" --rekor-url= -o json 2>&1)" || fail "pacto block publish of source/$1 failed: $out"
 }
 

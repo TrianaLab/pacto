@@ -12,7 +12,6 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
-	"maps"
 	"path"
 	"slices"
 	"strings"
@@ -43,6 +42,9 @@ type offeringSchema struct {
 	// implements is the interface ref of an offering that implements one,
 	// "" for a standalone offering.
 	implements string
+	// cost is what the offering's producers file says an instance costs;
+	// unset, an unknown cost, with no file.
+	cost producer.Cost
 }
 
 // readOffering reads the configuration schemas the offering bundle b
@@ -84,6 +86,7 @@ func readOffering(b *contract.Bundle) (offeringSchema, error) {
 		if bind.Outputs.Identity != nil {
 			out.identityField = bind.Outputs.Identity.ServiceAccountField
 		}
+		out.cost = bind.Cost
 	}
 	return out, nil
 }
@@ -132,41 +135,35 @@ func (a adapterSchema) implementsOf(iface string) string {
 	return ""
 }
 
-// resolveDependencyRefs is values with each value of a field doc closes
-// with x-pacto-dependency, a configuration of the same consumer, replaced by
+// resolveDependencyRefs is values with each value of a need doc declares
+// (schemax.Slots), a configuration of the same consumer, replaced by
 // the object rendered names for it in the same environment. A configuration
 // rendered names none of is a ParameterOutOfRange refusal: the plan said it
 // exists, so it is not provisioned there.
 func resolveDependencyRefs(values map[string]any, doc map[string]any, env string,
 	rendered func(configuration string) (string, bool)) (map[string]any, error) {
 	out, _ := runtime.DeepCopyJSONValue(values).(map[string]any) // values are JSON-decoded from the intent
-	return out, substitute(doc, out, nil, env, rendered)
-}
-
-// substitute replaces, in set, each value of a property of node closed
-// with x-pacto-dependency (at path at below the root).
-func substitute(node, set map[string]any, at []string, env string, rendered func(string) (string, bool)) error {
-	props, _ := node["properties"].(map[string]any)
-	for _, k := range slices.Sorted(maps.Keys(props)) {
-		sub, _ := props[k].(map[string]any)
-		p := append(slices.Clone(at), k)
-		if child, ok := set[k].(map[string]any); ok {
-			if err := substitute(sub, child, p, env, rendered); err != nil {
-				return err
-			}
+	for _, s := range schemax.Slots(doc) {
+		if s.Kind != schemax.SlotNeed {
 			continue
 		}
-		name, isString := set[k].(string)
-		if _, dep := schemax.Dependency(sub); !dep || !isString {
+		segs := strings.Split(s.Path, ".")
+		parent := out
+		for _, seg := range segs[:len(segs)-1] {
+			parent, _ = parent[seg].(map[string]any)
+		}
+		last := segs[len(segs)-1]
+		name, isString := parent[last].(string)
+		if !isString {
 			continue
 		}
 		object, ok := rendered(name)
 		if !ok {
-			return fmt.Errorf("%s: %s names %s, which is not provisioned in %s", refusal.ParameterOutOfRange, strings.Join(p, "."), name, env)
+			return out, fmt.Errorf("%s: %s names %s, which is not provisioned in %s", refusal.ParameterOutOfRange, s.Path, name, env)
 		}
-		set[k] = object
+		parent[last] = object
 	}
-	return nil
+	return out, nil
 }
 
 // addClasses is classes with every class value doc's class parameter

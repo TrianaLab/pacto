@@ -25,3 +25,7 @@ The approved stylesheet and markup are the baseline: their offenders are listed 
 `stylelint-allowlist.json`, so the check passes today and every new offender fails. When you fix some, run
 `npm run stylelint:write` to lower the list. The script never raises a count, and a count that goes down fails until
 you lower it, so the list only shrinks.
+
+The docs site's `docs/stylesheets/extra.css` is held the same way with `stylelint.docs.config.mjs` (the same rules,
+plus every `--md-*` variable as a `var()`), listed under its repository path. Its tokens come from
+`scripts/gen-docs-tokens.mjs`, which writes `docs/stylesheets/tokens.css` (`make docs-tokens`).

@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect } from './fatal';
 import { openPort, view, api, noErrors, CVE, CVE2 } from './vulnPort';
 
 // The advisory page (515-S15 P10, #600 M10c): who an advisory affects, where it runs, the actions and an honest
@@ -25,7 +25,7 @@ test('an advisory names the affected, the not affected (VEX) and the Unknown rev
 test('the actions open their panels and the drawing drills to a revision', async ({ page }) => {
   const errs = await openPort(page, `#/vulnerabilities/${CVE}`);
   const v = view(page);
-  for (const [name, title] of [['Plan the upgrade', 'Plan the upgrade off jsonkit'], ['Download a VEX document', `Download a VEX document for ${CVE}`], ['Add an exception', `Add an exception for ${CVE}`]]) {
+  for (const [name, title] of [['Plan the upgrade', 'Plan the jsonkit upgrade'], ['Download a VEX document', `Download a VEX document for ${CVE}`], ['Add an exception', `Add an exception for ${CVE}`]]) {
     await v.getByRole('link', { name, exact: true }).first().click();
     await expect(page.getByRole('dialog', { name: title })).toBeVisible();
     await page.getByRole('dialog', { name: title }).getByRole('link', { name: 'Close' }).first().click();
@@ -49,6 +49,8 @@ test('the table view lists the revisions, and a second advisory reads its own pa
 
 test('an advisory no signed SBOM carries is said so', async ({ page }) => {
   const errs = await openPort(page, '#/vulnerabilities/CVE-0000-00000');
-  await expect(view(page).locator('.empty')).toContainText('No signed SBOM carries CVE-0000-00000');
+  // the title names the advisory, the empty state says it once (W1 batch 4: the page's prose never names itself)
+  await expect(view(page).locator('h1')).toContainText('CVE-0000-00000');
+  await expect(view(page).locator('.empty')).toContainText('No signed SBOM carries it');
   noErrors(errs);
 });

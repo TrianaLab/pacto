@@ -151,7 +151,7 @@ next_done() {
 }
 eventually 180 next_done || fail "the upgrade's starter catalog Job never succeeded"
 drafts="$(reg "$PACTO" block drafts --registry "$REGISTRY" -o json)"
-jq -e '[.drafts[] | select(.author == "Pacto" and .kind == "offering" and (.change.Start.Catalog.Repo | endswith("starter-catalog")))] | length == 1' <<<"$drafts" >/dev/null \
+jq -e '[.drafts[] | select(.author == "Pacto" and .kind == "offering" and (.change.start.catalog.repo | endswith("starter-catalog")))] | length == 1' <<<"$drafts" >/dev/null \
   || fail "the newer catalog is not one pending draft by Pacto: $drafts"
 [ "$(repo_tags demo/pacto-starter-catalog)" = '["9.9.0"]' ] || fail "the upgrade recorded an import by itself: $(repo_tags demo/pacto-starter-catalog)"
 pass "the starter catalog 9.10.0 waits as a pending draft a person publishes; nothing was applied"

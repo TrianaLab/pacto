@@ -47,6 +47,37 @@ type Proof struct {
 	Brownfield *Brownfield `json:"brownfield,omitempty"`
 }
 
+// ProofOf is the proof predicate the kit derives from its legs: rep, the
+// static leg's report, the render leg's report and the live leg's report
+// (nil for a leg that did not run). The legs' results, seed, platform hash
+// (the live leg's over the render leg's) and brownfield target come from
+// the reports; each guarantee reads as the static leg attested it, and
+// verified when a passed live leg verified it by its head name (a
+// restore.<source> guarantee when it verified the restore echo). Every
+// proof is built here: no caller sets a guarantee's status or a leg's
+// result itself.
+func ProofOf(rep Report, render *RenderReport, live *LiveReport) Proof {
+	p := Proof{Interface: rep.Interface, Core: rep.Core, Adapter: rep.Adapter, Kit: KitVersion, Serves: rep.Serves,
+		Narrows: rep.Narrows, Guarantees: slices.Clone(rep.Guarantees)}
+	if render != nil {
+		p.Seed, p.Render, p.Platform = render.Seed, render.Result, render.Platform
+	}
+	if live == nil {
+		return p
+	}
+	p.Live, p.Brownfield = live.Result, live.Brownfield
+	if live.Platform != "" {
+		p.Platform = live.Platform
+	}
+	for i, g := range p.Guarantees {
+		head, _, _ := strings.Cut(g.Name, ".")
+		if live.Result == ResultPassed && slices.Contains(live.Verified, head) {
+			p.Guarantees[i].Status = GuaranteeVerified
+		}
+	}
+	return p
+}
+
 // Brownfield is what a brownfield adapter's proof holds of the platform it
 // was proven on: the hash of the target XRD's spec, the hash of each class
 // Composition's spec by Composition name, and the cluster's identity. The

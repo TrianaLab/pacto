@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/trianalab/pacto/v5/pkg/refusal"
+	"github.com/trianalab/pacto/v5/pkg/words"
 )
 
 // Mira's query API: the largest page it serves, and how many pages the gate
@@ -33,7 +34,7 @@ const (
 )
 
 // errMiraCap is a count that reached the paging ceiling.
-var errMiraCap = fmt.Errorf("more than %d spans, more than the gate counts exactly through Mira's query API; narrow the filter", miraPageSize*miraMaxPages)
+var errMiraCap = fmt.Errorf("more than %s, more than the gate counts exactly through Mira's query API; narrow the filter", words.Count(miraPageSize*miraMaxPages, "span", "spans"))
 
 // spanKinds are OpenTelemetry's span kinds as Mira stores them; any counts
 // every span.
@@ -192,7 +193,7 @@ func (m Mira) Check(ctx context.Context, in GateInput, params map[string]string)
 	}
 	c["spans"] = strconv.Itoa(total)
 	if total < p.minSpans {
-		v.Message = fmt.Sprintf("only %d spans in the window; at least %d are needed to judge", total, p.minSpans)
+		v.Message = fmt.Sprintf("only %s in the window; at least %d are needed to judge", words.Count(total, "span", "spans"), p.minSpans)
 		return v
 	}
 	errQ := base.with(map[string]any{"field": "status_code", "eq": 2})
@@ -237,7 +238,7 @@ func share(n, total int, what string, limit float64) string {
 	if ratioOf(n, total) > limit {
 		side = "above"
 	}
-	return fmt.Sprintf("%d of %d spans %s (%.2f%%), %s the %.2f%% limit", n, total, what, 100*ratioOf(n, total), side, 100*limit)
+	return fmt.Sprintf("%d of %s %s (%.2f%%), %s the %.2f%% limit", n, words.Count(total, "span", "spans"), what, 100*ratioOf(n, total), side, 100*limit)
 }
 
 func ts3339(t time.Time) string { return t.UTC().Format(time.RFC3339) }

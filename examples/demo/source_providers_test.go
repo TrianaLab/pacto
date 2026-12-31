@@ -16,10 +16,11 @@ import (
 )
 
 // TestDemoProviderRows: the demo cluster reports the six rows a real one
-// does, beside the ten reporting adapter rows of its provisioning reports
+// does, beside the eleven reporting adapter rows of its provisioning reports
 // (the provider's adapter of source_provisioning.go, the environment
-// adapter of source_environments.go and the cache and storage adapters of
-// the org Showcase's claims among them), the
+// adapter of source_environments.go, the cache and storage adapters of
+// the org Showcase's claims and the observability stack's adapter of
+// source_obs_stacks.go among them), the
 // Pacto CRD from the Kubernetes source and the workloads, Argo CD, Flux,
 // Helm and Kargo promotion rows from the workload source (the promotion row
 // is TestDemoKargoRowOffersTheTemplate's), and the workloads row counts
@@ -34,8 +35,8 @@ func TestDemoProviderRows(t *testing.T) {
 	snap := demoFleet(t)
 	reported, reporting := splitReporting(snap.Providers)
 	reported = slices.DeleteFunc(reported, provedElsewhere)
-	if len(reported) != 6 || len(reporting) != 10 {
-		t.Fatalf("providers = %+v, reporting = %+v, want 6 and 10 rows", reported, reporting)
+	if len(reported) != 6 || len(reporting) != 11 {
+		t.Fatalf("providers = %+v, reporting = %+v, want 6 and 11 rows", reported, reporting)
 	}
 	rows := map[string]fleet.Provider{}
 	for _, p := range reported {
@@ -76,7 +77,7 @@ func TestDemoKargoRowOffersTheTemplate(t *testing.T) {
 	}
 	got := snap.Providers[i]
 	want := []fleet.ProviderOffer{{ID: "kargo-analysis-template", Text: "Gate every Kargo promotion with one shared AnalysisTemplate",
-		Doc: "https://pacto.run/latest/integrations/kubernetes/gitops-kargo/#kargo"}}
+		Doc: "https://pacto.run/latest/integrations/kubernetes/delivery-operations/#kargo"}}
 	if got.Source != "k8s-production-workloads" || got.Name != "Kargo" || got.Status != fleet.SourceAvailable ||
 		got.Evidence != "promotion owned by Kargo (API group kargo.akuity.io served)" ||
 		!slices.Equal(got.UsedFor, []string{fleet.UsePromotion}) || !reflect.DeepEqual(got.Offers, want) {

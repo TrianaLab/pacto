@@ -24,6 +24,15 @@ describe('story guard', () => {
     expect(js.filter((f) => readFileSync(join(ASSETS, f), 'utf8').includes(SENTINEL))).toEqual([]);
   }, 60_000);
 
+  // the dashboard's own source never names the story's root either (kit/modal.ts once spared it by its id, and the
+  // committed bundle carried the sentinel): what the story needs from the dashboard it asks by a generic mark
+  it('nothing outside src/story names its root', () => {
+    const offenders = walk(SRC)
+      .filter((f) => !relative(SRC, f).startsWith('story/') && !/\.test\.ts$/.test(f))
+      .filter((f) => readFileSync(f, 'utf8').includes(SENTINEL));
+    expect(offenders.map((f) => relative(SRC, f))).toEqual([]);
+  }, 60_000);
+
   it('nothing outside src/story imports it', () => {
     const offenders = walk(SRC)
       .filter((f) => !relative(SRC, f).startsWith('story/'))

@@ -124,7 +124,7 @@ func interfaceShape(t *testing.T, rel, dir string, c *contract.Contract, strict 
 func deniedCreates(t *testing.T, rel string, creates []producer.GVK) {
 	t.Helper()
 	for i, g := range creates {
-		if why := producer.Denied(g); why != "" {
+		if why := producer.Denied(g).String(); why != "" {
 			t.Errorf("%s[%d] lists %s: %s", rel, i, producer.KindName(g), why)
 		}
 	}

@@ -120,8 +120,17 @@ func (q *Query) provisioningItem(k provisioningUseKey, st ProvisioningStatus, cu
 	}
 	it.Label = consumer.Name + ": " + providerName + where + state
 	it.Reason, it.NextStep = provisioningAttentionReason(st, k.hidden, where), provisioningNextStep(st, k.hidden)
-	if !k.hidden && provisionFixes(it.Code, st) {
+	if w, ok := finding.CaseWords(it.Code, it.Summary, consumer.Name); ok && !k.hidden {
+		// the finding catalog's sentence and fix, which every surface reads (the label keeps the provider's state)
+		it.Reason, it.NextStep = w.Say, w.Fix
+	}
+	switch {
+	case k.hidden:
+	case provisionFixes(it.Code, st):
 		it.NextAction = provisionAction(consumer.Name, st.Environment)
+	case it.Code == codeProvisioningNonconformant:
+		// an unwired Secret is fixed in the contract: the version that reads it, or its keys mapped
+		it.NextAction = editContract()
 	}
 	return it, true
 }

@@ -11,6 +11,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/trianalab/pacto/v5/pkg/decodememo"
 	"gopkg.in/yaml.v3"
 )
 
@@ -106,9 +107,29 @@ func extractPathEndpoints(path string, raw any) []Endpoint {
 
 // UnmarshalSpec parses an OpenAPI spec as JSON (for .json files) or YAML.
 func UnmarshalSpec(data []byte, path string) (map[string]any, error) {
-	var spec map[string]any
-	if strings.HasSuffix(path, ".json") {
-		return spec, json.Unmarshal(data, &spec)
+	memo, decode := &yamlSpecs, func() parsedSpec {
+		var spec map[string]any
+		err := yaml.Unmarshal(data, &spec)
+		return parsedSpec{spec, err}
 	}
-	return spec, yaml.Unmarshal(data, &spec)
+	if strings.HasSuffix(path, ".json") {
+		memo, decode = &jsonSpecs, func() parsedSpec {
+			var spec map[string]any
+			err := json.Unmarshal(data, &spec)
+			return parsedSpec{spec, err}
+		}
+	}
+	r := memo.Do(data, decode)
+	spec, _ := decodememo.Clone(r.spec).(map[string]any)
+	return spec, r.err
 }
+
+// parsedSpec is what decoding one spec file yielded.
+type parsedSpec struct {
+	spec map[string]any
+	err  error
+}
+
+// yamlSpecs and jsonSpecs remember each distinct spec file: a fleet's
+// revisions of one service usually carry the same spec.
+var yamlSpecs, jsonSpecs decodememo.Memo[parsedSpec]

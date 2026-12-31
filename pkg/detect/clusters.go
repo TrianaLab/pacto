@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/trianalab/pacto/v5/pkg/fleet"
+	"github.com/trianalab/pacto/v5/pkg/words"
 )
 
 // ClustersConfigMapKey is the key of the operator's detected ConfigMap that
@@ -382,7 +383,7 @@ func sourceDetail(s InventorySource, cs []Candidate) string {
 			n++
 		}
 	}
-	return fmt.Sprintf("%s: %d candidates", s.Source, n)
+	return fmt.Sprintf("%s: %s", s.Source, words.Count(n, "candidate", "candidates"))
 }
 
 // InventoryProposal is the entry of an operator whose inventory is off: the
@@ -504,7 +505,7 @@ func sanitizeClusters(c *Clusters) {
 			if s.Completeness == Complete {
 				s.Completeness = Partial
 			}
-			s.Reason = strings.TrimSuffix(fmt.Sprintf("labels cut to %d on %d candidates; %s", MaxCandidateLabels, n, s.Reason), "; ")
+			s.Reason = strings.TrimSuffix(fmt.Sprintf("labels cut to %d on %s; %s", MaxCandidateLabels, words.Count(n, "candidate", "candidates"), s.Reason), "; ")
 		}
 	}
 }
@@ -537,7 +538,7 @@ func cleanLabels(l map[string]string) map[string]string {
 // hand-edited ConfigMap cannot flood an answer or claim an identity.
 func DecodeClusters(data []byte) (Clusters, error) {
 	if len(data) > MaxClustersBytes {
-		return Clusters{}, fmt.Errorf("clusters document is %d bytes, over the %d bound", len(data), MaxClustersBytes)
+		return Clusters{}, fmt.Errorf("clusters document is %s, over the %d bound", words.Count(len(data), "byte", "bytes"), MaxClustersBytes)
 	}
 	var c Clusters
 	if err := json.Unmarshal(data, &c); err != nil {

@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect } from './fatal';
 import { openPort, view, noErrors } from './vulnPort';
 
 // Settings' Vulnerabilities section (515-S15 P10, #600 M10c): read-only, each environment whose Stages declare
@@ -13,6 +13,7 @@ test('Settings lists the vulnerability gates the Stages declare, and opens from 
   await expect(s).toHaveAttribute('open', '');
   await expect(s.locator('#set-security')).toContainText('Where the gates sit');
   await expect(s).toContainText('critical or above refuses');
-  await expect(s).toContainText('scans no older than 168 hours');
+  // a gate that sets no scan age of its own takes the installation's (the Settings row above names it), never a figure the page assumes
+  await expect(s).toContainText("scans no older than the installation's scan age");
   noErrors(errs);
 });

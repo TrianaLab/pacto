@@ -9,20 +9,38 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/trianalab/pacto/v5/pkg/facts"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
+	"github.com/trianalab/pacto/v5/pkg/words"
 )
 
-func overviewJSON(t *testing.T, args ...string) fleet.Overview {
+// overviewAnswer is `pacto fleet overview -o json`: the overview and the fleet summary facts.
+type overviewAnswer struct {
+	fleet.Overview
+	Facts []facts.Fact `json:"facts"`
+}
+
+func overviewJSON(t *testing.T, args ...string) overviewAnswer {
 	t.Helper()
 	out, _, err := execFleet(t, append(append([]string{"fleet", "overview"}, args...), "--output-format", "json")...)
 	if err != nil {
 		t.Fatalf("overview json: %v", err)
 	}
-	var ov fleet.Overview
-	if err := json.Unmarshal([]byte(out), &ov); err != nil {
+	var ov overviewAnswer
+	if err := json.Unmarshal([]byte(out), &ov); err != nil || len(ov.Facts) == 0 {
 		t.Fatalf("overview json: %v\n%s", err, out)
 	}
 	return ov
+}
+
+// total is the fact key's total in the overview answer, -1 when absent or unknown.
+func (a overviewAnswer) total(key string) int {
+	for _, f := range a.Facts {
+		if f.Key == key && f.Known {
+			return f.Total
+		}
+	}
+	return -1
 }
 
 // TestFleetOverviewText: every line of the text answer prints the counts of
@@ -44,7 +62,7 @@ func TestFleetOverviewText(t *testing.T) {
 		fmt.Sprintf("Knowledge: %d services · %d fully described · %d with gaps · %d no summary · %d no domain · ", k.Services, k.Described, k.WithGaps, k.Gaps.NoSummary, k.Gaps.NoDomain),
 		fmt.Sprintf("%d run nowhere · %d unverified capability · %d unknown", k.Gaps.NotDeployed, k.Gaps.UnverifiedCapability, k.Unknown),
 		fmt.Sprintf("Owners: %d declared · %d disputed · %d none declared · %d unknown", o.Consistent, o.Conflicting, o.Unowned, o.Unknown),
-		fmt.Sprintf("Coverage: %d of %d required assertions evaluated on %d targets; %d report none", c.Evaluated, c.Required, c.Reporting, c.NotReporting),
+		fmt.Sprintf("Coverage: %d of %d required assertions evaluated on %s; %d report none", c.Evaluated, c.Required, words.Count(c.Reporting, "target", "targets"), c.NotReporting),
 		fleet.NoBusinessDomain + "  ",
 		"Next: pacto fleet attention --local=" + root + " --target-state=" + ev + "  (Services needing attention: ",
 		"Next: pacto fleet attention --category non-compliant --local=" + root + " --target-state=" + ev + "  (Operational targets not compliant: 1)",
@@ -56,7 +74,7 @@ func TestFleetOverviewText(t *testing.T) {
 	if !regexp.MustCompile(`(?m)^DOMAIN +TARGETS +NC-TARGETS +UNKNOWN-TARGETS +STALE-TARGETS +FAILING-TARGETS +SERVICES +GAPS +NO-OWNER +OWNER-UNKNOWN +RUN-NOWHERE$`).MatchString(out) {
 		t.Errorf("overview text lacks the domain table:\n%s", out)
 	}
-	if k.Services != s.Services || s.Targets == 0 {
+	if k.Services != ov.total("services.declared") || s.Targets == 0 {
 		t.Errorf("the fixture should count every service and hold targets: %+v", s)
 	}
 }
@@ -89,7 +107,7 @@ func TestFleetOverviewPrintsFirstRisks(t *testing.T) {
 	}
 	lines := strings.Split(out, "\n")
 	want := []string{
-		fmt.Sprintf("fleet     %d services, %d inferred, %d with an owner", ov.Summary.Services, ov.Summary.InferredServices, ov.Summary.Ownership.Consistent),
+		fmt.Sprintf("fleet     %d services, %d inferred, %d with an owner", ov.total("services.declared"), ov.total("services.inferred"), ov.Summary.Ownership.Consistent),
 		"risks     undeclared calls unknown (no trace source), " + ranges + ", " + unowned,
 		"next      open My work, or run pacto fleet attention",
 	}
@@ -103,7 +121,7 @@ func TestFleetOverviewPrintsFirstRisks(t *testing.T) {
 func TestFleetOverviewJSONIsTheQueryOverview(t *testing.T) {
 	root, ev := writeFleetFixture(t)
 	ov := overviewJSON(t, "--local", root, "--target-state", ev)
-	if ov.Meta.SnapshotID == "" || ov.Meta.AsOf.IsZero() || ov.Summary.Services == 0 || len(ov.EntryPoints) == 0 {
+	if ov.Meta.SnapshotID == "" || ov.Meta.AsOf.IsZero() || ov.total("services.declared") <= 0 || len(ov.EntryPoints) == 0 {
 		t.Errorf("overview json = %+v", ov)
 	}
 }
@@ -129,7 +147,7 @@ func TestFleetOverviewPartialWarns(t *testing.T) {
 	if !strings.Contains(stderr, "warning: answer is partial") || !strings.Contains(stderr, "SOURCE_UNAVAILABLE") {
 		t.Errorf("stderr lacks the partial warning:\n%s", stderr)
 	}
-	for _, want := range []string{"(1 sources incomplete)", "Incomplete source: ", " unavailable: "} {
+	for _, want := range []string{"(1 source incomplete)", "Incomplete source: ", " unavailable: "} {
 		if !strings.Contains(out, want) {
 			t.Errorf("overview text lacks %q:\n%s", want, out)
 		}

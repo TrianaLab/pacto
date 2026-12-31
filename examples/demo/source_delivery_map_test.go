@@ -95,3 +95,60 @@ func mainLadder(t *testing.T, h http.Handler, svc string) dashboard.DeliveryLadd
 	t.Fatalf("%s: no ladder named main in %+v", path, out.Ladders)
 	return dashboard.DeliveryLadder{}
 }
+
+// TestMapGatesAreTheYAMLPlusTheStages is U11's source of truth: on every
+// ladder and step the environments read draws, a gate is the platform's
+// exactly when the published platform map's YAML declares its gate block on
+// that step, every gate the YAML declares is drawn, and every other gate is
+// one the Stages into the step run (added by the services), so a ladder the
+// YAML gives no gates still draws its Stages' gates and counts them apart.
+func TestMapGatesAreTheYAMLPlusTheStages(t *testing.T) {
+	src, _ := demoNarrativeFleet(t)
+	d, h := demoServerWith(t, func(o *dashboard.Options) { o.Blocks = demoTabKernel(nil, nil, &tabPublished{}) })
+	d.orgDelivery(time.Now())
+	d.flagship(src, time.Now())
+	var doc struct {
+		Ladders []struct {
+			Path  []string
+			Gates map[string][]string
+		}
+	}
+	if err := yaml.Unmarshal([]byte(demoPlatformMapDoc), &doc); err != nil {
+		t.Fatal(err)
+	}
+	declared := map[string][]string{}
+	for _, l := range doc.Ladders {
+		for step, names := range l.Gates {
+			declared[strings.Join(l.Path, ">")+"|"+step] = names
+		}
+	}
+	var out struct{ Ladders []dashboard.DeliveryLadder }
+	if code := call(t, h, "GET", "/api/delivery/environments", "", &out); code != 200 {
+		t.Fatalf("environments: %d", code)
+	}
+	added := 0
+	for _, l := range out.Ladders {
+		for _, seg := range l.Segments {
+			want := declared[strings.Join(l.Stations, ">")+"|"+seg.From+">"+seg.To]
+			var drawn []string
+			for _, g := range seg.Gates {
+				switch {
+				case g.Platform != slices.Contains(want, g.Block):
+					t.Errorf("%s %s>%s: %s platform=%v, the YAML declares %v", l.Name, seg.From, seg.To, g.Type, g.Platform, want)
+				case g.Platform:
+					drawn = append(drawn, g.Block)
+				case g.Stages == 0:
+					t.Errorf("%s %s>%s: %s is neither the YAML's nor run by a Stage", l.Name, seg.From, seg.To, g.Type)
+				default:
+					added++
+				}
+			}
+			if slices.Sort(drawn); !slices.Equal(drawn, slices.Sorted(slices.Values(want))) {
+				t.Errorf("%s %s>%s draws %v of the YAML's %v", l.Name, seg.From, seg.To, drawn, want)
+			}
+		}
+	}
+	if added == 0 {
+		t.Error("no ladder draws a gate the Stages added")
+	}
+}

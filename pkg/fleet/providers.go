@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/trianalab/pacto/v5/pkg/refusal"
+	"github.com/trianalab/pacto/v5/pkg/words"
 )
 
 // LimitationProviderSourceDegraded: a detected-provider row is not available
@@ -125,6 +126,9 @@ const (
 	// only in revisions that do not validate: no offering row reads from it,
 	// so the offering list is partial instead of silently shorter.
 	LimitationOfferingInvalid = "OFFERING_INVALID"
+	// LimitationNoneConsumable says a consumable list holds nothing, and
+	// which listing shows the catalog (NoneConsumable).
+	LimitationNoneConsumable = "NO_OFFERING_CONSUMABLE"
 )
 
 // Limitation codes of a registry discovery source: why the golden paths and
@@ -242,7 +246,7 @@ type ProviderOffer struct {
 }
 
 // ArgoSyncGateDoc is the setup guide of the Argo CD sync gate.
-const ArgoSyncGateDoc = "https://pacto.run/latest/integrations/kubernetes/gitops/#gate-every-argo-cd-sync"
+const ArgoSyncGateDoc = "https://pacto.run/latest/integrations/kubernetes/delivery-operations/#gate-every-argo-cd-sync"
 
 // providerOffers are the offers finalizeProviders puts on a row by its id.
 var providerOffers = map[string][]ProviderOffer{
@@ -639,7 +643,7 @@ func EdgeCountText(n int) string {
 	if n == 1 {
 		return "1 edge in the last 15 minutes"
 	}
-	return strconv.Itoa(n) + " edges in the last 15 minutes"
+	return words.Count(n, "edge", "edges") + " in the last 15 minutes"
 }
 
 // edgeCountHidden replaces [EdgeCountText] for a reader who may read only

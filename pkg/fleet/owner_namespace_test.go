@@ -341,8 +341,8 @@ func reconcile(t *testing.T, agg EntityAggregate) {
 		t.Errorf("shown %d + beyond ranking %d + unidentified %d != consistent %d",
 			shown, agg.BeyondRanking, agg.UnidentifiedOwnership, agg.Ownership.Consistent)
 	}
-	if agg.Ownership.Total() != agg.Services {
-		t.Errorf("ownership %+v does not partition the %d matched services", agg.Ownership, agg.Services)
+	if agg.Ownership.Total() != agg.ServiceCompliance.Total() {
+		t.Errorf("ownership %+v does not partition the %d matched services", agg.Ownership, agg.ServiceCompliance.Total())
 	}
 	if agg.RankedOwners < len(agg.ByOwner) {
 		t.Errorf("rankedOwners %d is under the %d rows shown", agg.RankedOwners, len(agg.ByOwner))

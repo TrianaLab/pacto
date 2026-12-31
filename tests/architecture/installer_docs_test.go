@@ -28,8 +28,8 @@ func TestInstallerPreCreatedObjectIsDocumented(t *testing.T) {
 		!strings.Contains(trouble, "set the values in the release's own\nspec") {
 		t.Error("troubleshooting.md has no entry for a composition held by an object created ahead of it")
 	}
-	if page := read("docs/environment-compositions.md"); !strings.Contains(page, "troubleshooting.md#"+anchor) ||
+	if page := read("integrations/kubernetes/docs/delivery-setup.md"); !strings.Contains(page, "troubleshooting.md#"+anchor) ||
 		!strings.Contains(page, "keeps the composite unready until it is removed") {
-		t.Error("environment-compositions.md does not say a pre-created object holds the composite, nor link the troubleshooting entry")
+		t.Error("delivery-setup.md (environment compositions) does not say a pre-created object holds the composite, nor link the troubleshooting entry")
 	}
 }

@@ -1,10 +1,26 @@
 package diff
 
 import (
+	"context"
 	"fmt"
+	"slices"
+	"strings"
 
+	"github.com/trianalab/pacto/v5/pkg/contract"
 	"github.com/trianalab/pacto/v5/pkg/semver"
 )
+
+// NextVersion is the version local publishes as over base, which was
+// published as baseline: baseline raised by the bump the change since base
+// requires, "" when baseline is not semver. It is the one version rule:
+// publish.DeriveVersion and a claim that continues the contract standing for
+// an outside system (fleet.ContinueClaim) both read it.
+func NextVersion(ctx context.Context, base, local *contract.Bundle, baseline string) (string, Classification, Bump) {
+	class := Compare(ctx, base.Contract, local.Contract, base.FS, local.FS).Classification
+	bump := RequiredBump(class, baseline)
+	version, _ := Floor(baseline, bump)
+	return version, class, bump
+}
 
 // Bump is the smallest version change a classification needs.
 type Bump string
@@ -31,6 +47,18 @@ func RequiredBump(c Classification, base string) Bump {
 		return BumpMinor
 	}
 	return BumpPatch
+}
+
+// SuggestedBump is the bump a version Pacto derives for change r takes over
+// base: RequiredBump, raised to a minor when a non-breaking change adds
+// something, as semver numbers new function (cold test r11 M14). A version
+// a person sets is still checked against RequiredBump only.
+func SuggestedBump(r *Result, base string) Bump {
+	need := RequiredBump(r.Classification, base)
+	if need == BumpPatch && slices.ContainsFunc(r.Changes, func(c Change) bool { return c.Type == Added && addsFunction(c.Path) }) {
+		return BumpMinor
+	}
+	return need
 }
 
 // CheckBump returns nil when next is at least the bump need above base, and an
@@ -81,4 +109,15 @@ func floorOf(b *semver.Version, need Bump) semver.Version {
 		return b.IncMinor()
 	}
 	return b.IncPatch()
+}
+
+// addsFunction says a change at path adds to what the service offers or
+// uses: a configuration, an interface or a dependency.
+func addsFunction(path string) bool {
+	for _, p := range []string{"configurations", "interfaces", "dependencies"} {
+		if path == p || strings.HasPrefix(path, p+"[") || strings.HasPrefix(path, p+".") {
+			return true
+		}
+	}
+	return false
 }

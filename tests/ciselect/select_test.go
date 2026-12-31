@@ -110,23 +110,23 @@ func TestSampleChangesSelectExactlyTheExpectedJobs(t *testing.T) {
 		want    want
 	}{
 		{"the workflow runs everything", []string{".github/workflows/ci.yml"}, pr,
-			want{all: true, engine: []string{"app", "rest"}, kind: allKind, delivery: true, e2e: 6}},
+			want{all: true, engine: []string{"app", "examples", "rest"}, kind: allKind, delivery: true, e2e: 6}},
 		{"go.work runs everything", []string{"go.work"}, pr,
-			want{all: true, engine: []string{"app", "rest"}, kind: allKind, delivery: true, e2e: 6}},
+			want{all: true, engine: []string{"app", "examples", "rest"}, kind: allKind, delivery: true, e2e: 6}},
 		{"a shared kind helper runs everything", []string{"tests/acceptance/kind/lib.sh"}, pr,
-			want{all: true, engine: []string{"app", "rest"}, kind: allKind, delivery: true, e2e: 6}},
+			want{all: true, engine: []string{"app", "examples", "rest"}, kind: allKind, delivery: true, e2e: 6}},
 		{"the schedule runs everything", []string{"docs/index.md"}, event{Name: "schedule"},
-			want{all: true, engine: []string{"app", "rest"}, kind: allKind, delivery: true, e2e: 6}},
+			want{all: true, engine: []string{"app", "examples", "rest"}, kind: allKind, delivery: true, e2e: 6}},
 		{"a merge_group run selects from its diff like a pull request", []string{"tests/acceptance/kind/scenarios/gitops-kargo.yaml"}, event{Name: "merge_group"},
 			want{engine: []string{"rest"}, goHas: []string{rootModule + "/tests/acceptance/kind/agentinfra"}, kind: map[string][]string{"kargo": {"gitops-kargo"}}, vitest: []string{"none"}}},
 		{"the Version PR runs everything", []string{".changeset/x.md"}, event{Name: "pull_request", VersionPR: true},
-			want{all: true, engine: []string{"app", "rest"}, kind: allKind, delivery: true, e2e: 6}},
+			want{all: true, engine: []string{"app", "examples", "rest"}, kind: allKind, delivery: true, e2e: 6}},
 		{"the Version PR's merge_group run runs everything", []string{".changeset/x.md"}, event{Name: "merge_group", VersionPR: true},
-			want{all: true, engine: []string{"app", "rest"}, kind: allKind, delivery: true, e2e: 6}},
+			want{all: true, engine: []string{"app", "examples", "rest"}, kind: allKind, delivery: true, e2e: 6}},
 		{"one kind scenario runs only itself (and the acceptance Go that reads the scripts)", []string{"tests/acceptance/kind/scenarios/gitops-kargo.yaml"}, pr,
 			want{engine: []string{"rest"}, goHas: []string{rootModule + "/tests/acceptance/kind/agentinfra"}, kind: map[string][]string{"kargo": {"gitops-kargo"}}, vitest: []string{"none"}}},
 		{"a fixture runs the scenarios that read it", []string{"tests/acceptance/kind/fixtures/environments/crossplane-compose-vcluster.yaml"}, pr,
-			want{engine: []string{"rest"}, kind: map[string][]string{"environment-offerings": allKind["environment-offerings"], "environment-offerings-ci": allKind["environment-offerings-ci"], "environment-offerings-retire": allKind["environment-offerings-retire"], "idp-share-blocks": {"idp-share-blocks"}, "idp-share-blocks-federation": {"idp-share-blocks-federation"}, "idp-starter-extend": {"idp-starter-extend"}, "starter-catalog-data-hub": {"starter-catalog-data-hub"}, "starter-catalog-data-member": {"starter-catalog-data-member"}, "starter-catalog-data-temporary": {"starter-catalog-data-temporary"}, "starter-catalog-data-vcluster": {"starter-catalog-data-vcluster"}, "starter-catalog-env-fullstack": {"environment-offerings-fullstack"}, "starter-catalog-env-lifecycle": {"environment-offerings-lifecycle"}}, vitest: []string{"none"}}},
+			want{engine: []string{"rest"}, kind: map[string][]string{"composable-blocks": {"composable-blocks"}, "composable-blocks-retire": {"composable-blocks-retire"}, "composable-blocks-members": {"composable-blocks-members"}, "environment-offerings": allKind["environment-offerings"], "environment-offerings-ci": allKind["environment-offerings-ci"], "environment-offerings-retire": allKind["environment-offerings-retire"], "idp-share-blocks": {"idp-share-blocks"}, "idp-share-blocks-federation": {"idp-share-blocks-federation"}, "idp-starter-extend": {"idp-starter-extend"}, "starter-catalog-data-hub": {"starter-catalog-data-hub"}, "starter-catalog-data-member": {"starter-catalog-data-member"}, "starter-catalog-data-temporary": {"starter-catalog-data-temporary"}, "starter-catalog-data-vcluster": {"starter-catalog-data-vcluster"}, "starter-catalog-env-fullstack": {"environment-offerings-fullstack"}, "starter-catalog-env-lifecycle": {"environment-offerings-lifecycle"}}, vitest: []string{"none"}}},
 		{"a frontend source runs its related unit tests, every browser shard and the live-browser scenario", []string{frontend + "src/app/Root.svelte"}, pr,
 			want{engine: []string{"rest"}, kind: map[string][]string{"observe": {"operational-graph"}}, vitest: []string{"src/app/Root.svelte"}, e2e: 6, goLacks: []string{rootModule + "/cmd/pacto"}}},
 		{"an area runs the specs of its routes in one rest shard", []string{frontend + "src/app/views/delivery/ViewDelivery.svelte"}, pr,
@@ -146,7 +146,7 @@ func TestSampleChangesSelectExactlyTheExpectedJobs(t *testing.T) {
 		{"a doc generator runs its package and no cluster", []string{"cmd/gendocs/main.go"}, pr,
 			want{engine: []string{"rest"}, kind: map[string][]string{}, vitest: []string{"none"}, goHas: []string{rootModule + "/cmd/gendocs"}, goLacks: []string{appPkg}}},
 		{"the domain model runs every unit and every cluster", []string{"pkg/contract/contract.go"}, pr,
-			want{engine: []string{"app", "rest"}, kind: allKind, delivery: true, vitest: []string{"none"}, goHas: []string{rootModule + "/pkg/contract", appPkg}, k8s: true}},
+			want{engine: []string{"app", "examples", "rest"}, kind: allKind, delivery: true, vitest: []string{"none"}, goHas: []string{rootModule + "/pkg/contract", appPkg}, k8s: true}},
 		{"an operator test runs only its package", []string{"integrations/kubernetes/internal/loader/loader_test.go"}, pr,
 			want{engine: []string{}, kind: map[string][]string{}, vitest: []string{"none"}, goHas: []string{k8sModule + "/internal/loader"}, k8s: true}},
 		{"a doc runs the packages that read docs and no cluster", []string{"docs/agents/index.md"}, pr,
@@ -506,11 +506,32 @@ func TestEveryViewIsOnARoute(t *testing.T) {
 	}
 }
 
+// TestFactsRatchetsAlwaysRun: the facts gates (facts.arch.test.ts, facts.figures.test.ts: no exemption list) read the sources from
+// disk, so `vitest related` never selects them; ci-ui runs them on every pass and ci-dashboard aggregates into required.
+func TestFactsRatchetsAlwaysRun(t *testing.T) {
+	mk, err := os.ReadFile(filepath.Join(root, "ci.mk"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"FACTS_RATCHETS = src/app/facts.arch.test.ts src/app/data/facts.figures.test.ts", "$(VITEST_RUN) && npx vitest run $(FACTS_RATCHETS)"} {
+		if !strings.Contains(string(mk), want) {
+			t.Errorf("ci.mk lost %q", want)
+		}
+	}
+	wf, err := os.ReadFile(filepath.Join(root, ".github", "workflows", "ci.yml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(wf), "- run: make ci-dashboard") || !strings.Contains(string(wf), "      - ci-dashboard\n") {
+		t.Error("ci-dashboard no longer runs make ci-dashboard inside the required aggregate")
+	}
+}
+
 // TestDeclarativeScenariosAreSelected: every ci.mk kind target that runs the
 // declarative runner (SCENARIO_RUN) is selected by a change to the runner,
 // by a change to its own scenario file and by a change to its profile, in a
-// ci-e2e-kind group or the delivery job; a YAML scenario CI never starts
-// cannot prove its port of the bash.
+// ci-e2e-kind group or the delivery job (or a workflow of its own, notInMap);
+// a YAML scenario CI never starts cannot prove its port of the bash.
 func TestDeclarativeScenariosAreSelected(t *testing.T) {
 	mk, err := os.ReadFile(filepath.Join(root, "ci.mk"))
 	if err != nil {
@@ -537,6 +558,9 @@ func TestDeclarativeScenariosAreSelected(t *testing.T) {
 	profileRe := regexp.MustCompile(`(?m)^profile: *([a-z0-9-]+)`)
 	for _, tg := range targets {
 		name, file := tg[1], tg[2]
+		if slices.Contains(notInMap, name) {
+			continue // its own workflow runs it
+		}
 		changes := []string{"tests/acceptance/kind/scenario/runner.go", file}
 		if b, err := os.ReadFile(filepath.Join(root, file)); err == nil {
 			if p := profileRe.FindStringSubmatch(string(b)); p != nil {
@@ -555,7 +579,7 @@ func TestDeclarativeScenariosAreSelected(t *testing.T) {
 // of every leg when a dashboard input changes, and nothing otherwise.
 func TestFunctionalRunsOnADashboardChange(t *testing.T) {
 	idx, m, pr := realIndex(t), realMap(t), event{Name: "pull_request"}
-	full := 1 + 48 + 6 + 16
+	full := 1 + 48 + len(m.Dashboard.JourneyShards) + 16 + 4
 	for _, c := range []struct {
 		changed []string
 		ev      event
@@ -572,7 +596,7 @@ func TestFunctionalRunsOnADashboardChange(t *testing.T) {
 			t.Errorf("%s on %s: %d dashboard-functional shards, want %d", c.changed, c.ev.Name, len(r.Functional), c.want)
 		}
 	}
-	if got := functional([]string{}); slices.ContainsFunc(got, func(s legShard) bool { return s.Leg == "journeys" }) {
+	if got := functional([]string{}, realMap(t)); slices.ContainsFunc(got, func(s legShard) bool { return s.Leg == "journeys" }) {
 		t.Error("journeys none still runs journeys shards")
 	}
 }
@@ -610,7 +634,7 @@ func TestPullRequestsRunASample(t *testing.T) {
 		return n
 	}
 	a, b := sample(all, event{Name: "pull_request", PR: 1}), sample(all, event{Name: "pull_request", PR: 2})
-	if got := legs(a.Functional); got["gate"] != 1 || got["crawl"] != 6 || got["journeys"] != 2 || got["detectors"] != 2 {
+	if got := legs(a.Functional); got["gate"] != 1 || got["crawl"] != 6 || got["journeys"] != 3 || got["detectors"] != 2 || got["facts"] != 4 {
 		t.Errorf("functional sample %v", got)
 	}
 	if got := legs(a.DashboardE2E); len(got) != len(legs(all.DashboardE2E)) || slices.ContainsFunc(slices.Collect(maps.Values(got)), func(n int) bool { return n != prE2EPerLeg }) {
@@ -657,5 +681,47 @@ func TestPRNumber(t *testing.T) {
 		if got := prNumber(ref); got != want {
 			t.Errorf("prNumber(%q) = %d, want %d", ref, got, want)
 		}
+	}
+}
+
+// TestMergeQueueRunsEveryJourney: a change a pull request narrows to some journeys (or none) runs every journey on all
+// its shards in the merge queue, so a spec the pull request's sample skips still gates the merge.
+func TestMergeQueueRunsEveryJourney(t *testing.T) {
+	idx, m := realIndex(t), realMap(t)
+	for _, f := range []string{frontend + "src/app/views/delivery/ViewDelivery.svelte", frontend + "src/app/router.test.ts"} {
+		pr := selectJobs([]string{f}, event{Name: "pull_request"}, idx, m)
+		mq := sample(selectJobs([]string{f}, event{Name: "merge_group"}, idx, m), event{Name: "merge_group"})
+		if mq.DashboardJourneys != nil {
+			t.Errorf("%s: the merge queue narrows the journeys to %v", f, mq.DashboardJourneys)
+		}
+		n := 0
+		for _, x := range mq.Functional {
+			if x.Leg == "journeys" {
+				n++
+			}
+		}
+		if len(pr.Functional) > 0 && n != len(m.Dashboard.JourneyShards) {
+			t.Errorf("%s: the merge queue runs %d journeys shards, not all %d", f, n, len(m.Dashboard.JourneyShards))
+		}
+	}
+}
+
+// TestTheSummaryListsTheJourneyShardsASampleSkips: every journeys shard a pull request's sample leaves out is named in
+// the run's summary, and a run that skips none says nothing.
+func TestTheSummaryListsTheJourneyShardsASampleSkips(t *testing.T) {
+	all := everything(realMap(t), "test")
+	r := sample(all, event{Name: "pull_request", PR: 3})
+	md := skippedJourneys(r.Skipped)
+	for _, x := range all.Functional {
+		if x.Leg != "journeys" {
+			continue
+		}
+		name := fmt.Sprintf("%d/%d", x.Shard, x.Of)
+		if ran := slices.Contains(r.Functional, x); ran == strings.Contains(md, name) {
+			t.Errorf("journeys %s: ran %v, named in the summary %v (%q)", name, ran, !ran, md)
+		}
+	}
+	if md := skippedJourneys(sample(all, event{Name: "merge_group"}).Skipped); md != "" {
+		t.Errorf("the merge queue skips journeys: %q", md)
 	}
 }

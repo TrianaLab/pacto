@@ -60,5 +60,5 @@ func pushRefusal(ctx context.Context, env sysDeps, tools execTools, b *contract.
 	if err != nil {
 		return err
 	}
-	return deliveryrecord.PushRefusal(ctx, rr, bundle)
+	return deliveryrecord.PushRefusal(ctx, rr, bundle, publish.DeclaredOwners(b.Contract))
 }

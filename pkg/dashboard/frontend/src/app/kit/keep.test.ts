@@ -41,3 +41,15 @@ describe('a fold the reader opens', () => {
     expect(d.open).toBe(true);
   });
 });
+
+// R16-11: a camera kept on one scope or lens is never restored into another: the Security lens's crumb named a group a
+// camera kept on an earlier team visit framed. A changed view drops the kept camera, so the next read is fresh too.
+describe('a kept camera and its view', () => {
+  it('restores only into the view it was kept in, and a changed view drops it', () => {
+    const key = camKey('map:team', '#/');
+    keepCam(key, { k: 2, tx: 10, ty: -5 }, 'team:payments|');
+    expect(keptCam(key, 'team:payments|')).toEqual({ k: 2, tx: 10, ty: -5 });
+    expect(keptCam(key, 'all:|security'), 'another scope and lens').toBeNull();
+    expect(keptCam(key, 'team:payments|'), 'dropped once the view changed').toBeNull();
+  });
+});

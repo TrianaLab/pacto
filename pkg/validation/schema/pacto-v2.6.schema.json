@@ -418,6 +418,79 @@
             }
           }
         },
+        "serves": {
+          "type": "array",
+          "maxItems": 8,
+          "description": "What the interface offers to uses (pactoVersion 2.6): a use in another service's core names a served name, and the service it names must hold a configuration whose interface serves it. An entry with no allow serves only its own service.",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "name",
+              "protocol",
+              "port"
+            ],
+            "properties": {
+              "name": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9-]{0,62}$",
+                "description": "The served name a use names with x-pacto-service, such as otlp."
+              },
+              "protocol": {
+                "type": "string",
+                "enum": [
+                  "http",
+                  "grpc"
+                ],
+                "description": "The protocol it is served on: http or grpc."
+              },
+              "port": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 65535,
+                "description": "The port of the Kubernetes Service the adapter composes for it."
+              },
+              "route": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 253,
+                "description": "The dotted core path of the need that names the route exposing it, such as ingest.route."
+              },
+              "allow": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 253,
+                "description": "Who may use it: the dotted core path of a list of <domain>/<service> entries, or any."
+              }
+            }
+          }
+        },
+        "attaches": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "to"
+          ],
+          "description": "What a configuration of the interface attaches to (pactoVersion 2.6), such as a certificate on a gateway, a database or a service. A target accepts it through an input of its core, or of its adapter's extensions, marked x-pacto-dependency with this interface's name.",
+          "properties": {
+            "to": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 32,
+              "uniqueItems": true,
+              "description": "The targets it attaches to: each a canonical interface name (gateway), a family (relational) or the reserved service, the consuming service itself, or environment.",
+              "items": {
+                "type": "string",
+                "pattern": "^[a-z][-a-zA-Z0-9]{0,62}$"
+              }
+            },
+            "hint": {
+              "type": "string",
+              "pattern": "^[a-z][-a-zA-Z0-9]{0,62}$",
+              "description": "The one of to a canvas offers first. A hint, never the only target."
+            }
+          }
+        },
         "creates": {
           "type": "array",
           "minItems": 1,
@@ -878,6 +951,20 @@
             "type": "object",
             "description": "Configuration values validated against the configuration schema: the local schema, or the referenced contract's configuration schema."
           },
+          "env": {
+            "type": "object",
+            "maxProperties": 64,
+            "propertyNames": {
+              "minLength": 1,
+              "maxLength": 253
+            },
+            "additionalProperties": {
+              "type": "string",
+              "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+              "maxLength": 253
+            },
+            "description": "The environment variable the workload reads each connection key as (pactoVersion 2.6), keyed by a key the referenced offering's outputs give the workload: {uri: DB_URL} reads the key uri as DB_URL. A key left out keeps its own name. Only beside a ref."
+          },
           "required": {
             "type": "boolean",
             "description": "Whether this configuration is mandatory. If true, its confirmed absence at runtime is a violation; if false it is optional."
@@ -898,6 +985,11 @@
                 {
                   "required": [
                     "configuration"
+                  ]
+                },
+                {
+                  "required": [
+                    "env"
                   ]
                 }
               ]

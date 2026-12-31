@@ -1,4 +1,4 @@
-import { test, expect, type Page, type TestInfo } from '@playwright/test';
+import { test, expect, type Page, type TestInfo } from './fatal';
 import { loaded, settle, touchProblems } from './page';
 
 // The WASM demo must load in WebKit (Safari, every iOS browser), not only in

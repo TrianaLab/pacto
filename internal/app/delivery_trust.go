@@ -18,6 +18,7 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/fleet"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
 	"github.com/trianalab/pacto/v5/pkg/signing"
+	"github.com/trianalab/pacto/v5/pkg/words"
 )
 
 // PublisherTrust is which publishers the services of stages accept, as the caller
@@ -113,7 +114,7 @@ func (d *Delivery) InstallationTrust(ctx context.Context) (Installation, error) 
 	in := Installation{Config: cfg}
 	in.Signers, in.SignersUnread = d.installationSigners(ctx)
 	pinAt := map[pinKey]time.Time{}
-	stages, serr := d.Stages(ctx, "")
+	stages, serr := d.readableStages(ctx)
 	if serr != nil {
 		in.Unguarded = "the Stages could not be listed (" + refusal.Cause(ctx, serr) + "), so the promoter's no-rollback guards were not applied"
 	}
@@ -215,7 +216,7 @@ func cutNote(s delivery.ServiceRef, cut bool) string {
 	if !cut {
 		return ""
 	}
-	return fmt.Sprintf("more than %d pins of %s are attached and only %d were read", deliveryrecord.MaxPins, s.Name, deliveryrecord.MaxPins)
+	return fmt.Sprintf("more than %s of %s %s attached and only %d %s read", words.Count(deliveryrecord.MaxPins, "pin", "pins"), s.Name, words.Plural(deliveryrecord.MaxPins, "is", "are"), deliveryrecord.MaxPins, words.Plural(deliveryrecord.MaxPins, "was", "were"))
 }
 
 // trustReads collects what a trust answer could not read.

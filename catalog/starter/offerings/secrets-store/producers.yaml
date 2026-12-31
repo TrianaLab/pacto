@@ -3,6 +3,6 @@
 # on awsSecretsManager does:
 #   adapters:
 #     production:
-#       ref: oci://ghcr.io/trianalab/pacto/catalog/adapters/secrets-store/aws-secrets-manager:1.0.0
+#       ref: oci://ghcr.io/trianalab/pacto/catalog/adapters/secrets-store/aws-secrets-manager:1.1.0
 #       values: {region: <region>}
-adapter: oci://ghcr.io/trianalab/pacto/catalog/adapters/secrets-store/openbao:1.0.0
+adapter: oci://ghcr.io/trianalab/pacto/catalog/adapters/secrets-store/openbao:1.1.0

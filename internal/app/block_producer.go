@@ -18,7 +18,9 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/contract"
 	"github.com/trianalab/pacto/v5/pkg/delivery"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
+	"github.com/trianalab/pacto/v5/pkg/orgindex"
 	"github.com/trianalab/pacto/v5/pkg/producer"
+	"github.com/trianalab/pacto/v5/pkg/publish"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
 	"github.com/trianalab/pacto/v5/pkg/semver"
 )
@@ -93,7 +95,17 @@ func (pl producerPlanner) plan(ctx context.Context, c block.Change) (block.Plan,
 	}
 	p.Declarations = producerYAML(d)
 	p.IntentDigest = filesDigest(producerFiles(p))
-	if producerNeedsPerson(slices.Concat(head.Spec.Install, d.Spec.Install), members) {
+	producerGates(&p, head, d, members, provenance)
+	if len(p.Refusals) > 0 {
+		return p, chart, &p.Refusals[0]
+	}
+	return p, chart, nil
+}
+
+// producerGates sets the codes that need a person on p, drafting d over
+// head for members, and the provenance gate an import start read.
+func producerGates(p *block.Plan, head, d producer.Doc, members []delivery.ClusterJoinState, provenance *block.GateResult) {
+	if producerNeedsPerson(slices.Concat(head.Spec.Install, d.Spec.Install), members) || block.ProducerScopeChanged(head, d) {
 		p.NeedsPerson = []refusal.Code{refusal.ProducerNeedsPerson}
 	}
 	if provenance != nil {
@@ -102,10 +114,6 @@ func (pl producerPlanner) plan(ctx context.Context, c block.Change) (block.Plan,
 			p.NeedsPerson = append(p.NeedsPerson, provenance.Code)
 		}
 	}
-	if len(p.Refusals) > 0 {
-		return p, chart, &p.Refusals[0]
-	}
-	return p, chart, nil
 }
 
 // Publish writes the declaration and its hosted files as one artifact,
@@ -137,7 +145,7 @@ func (pl producerPlanner) Publish(ctx context.Context, p block.Plan, a block.App
 func producerRemoval(c block.Change, head producer.Doc, headFiles map[string][]byte) (producer.Doc, map[string][]byte, error) {
 	repo := producer.Repository(c.Registry, c.Name)
 	if was := producer.Removal(headFiles); head.Name == "" || was == string(block.ActionDelete) || was == string(c.Action) {
-		return producer.Doc{}, nil, refusal.New(refusal.ProducerNotFound, "name", repo+" holds no producer to "+string(c.Action))
+		return producer.Doc{}, nil, refusal.New(refusal.ProducerNotFound, "name", "The repository "+repo+" holds no producer to "+string(c.Action))
 	}
 	if c.Version == "" {
 		v, err := semver.Parse(head.Version, semver.Strict)
@@ -179,7 +187,7 @@ func (pl producerPlanner) head(ctx context.Context, c block.Change) (producer.Do
 	}
 	d, err := producer.Parse(b.Files[producer.File])
 	if err != nil {
-		return producer.Doc{}, nil, refusal.New(refusal.ContractInvalid, producer.File, repo+"@"+digest+" holds no producer declaration that parses").WithCause(err)
+		return producer.Doc{}, nil, refusal.New(refusal.ContractInvalid, producer.File, "The revision "+repo+"@"+digest+" holds no producer declaration that parses").WithCause(err)
 	}
 	return d, b.Files, nil
 }
@@ -206,12 +214,7 @@ func producerDraft(c block.Change, head producer.Doc) (producer.Doc, error) {
 	if err := dec.Decode(&s); err != nil {
 		return producer.Doc{}, refusal.New(refusal.ArgumentInvalid, "values", "the values are spec fields of a producer ("+err.Error()+"): "+producerValues)
 	}
-	version := c.Version
-	if version == "" && s.Package != "" {
-		_, tag, _ := contract.SplitOCIRef(contract.TrimOCIScheme(s.Package))
-		version = strings.TrimPrefix(tag, "v")
-	}
-	return producer.Doc{Kind: "Producer", Name: c.Name, Version: cmp.Or(version, head.Version), Spec: s}, nil
+	return producer.Doc{Kind: "Producer", Name: c.Name, Version: producer.DraftVersion(c.Version, s.Package, head.Version), Spec: s}, nil
 }
 
 // producerValues is the shape of a producer change's values, which a
@@ -278,7 +281,7 @@ func memberNamed(members []delivery.ClusterJoinState, name string) (delivery.Clu
 // The next steps of a member a producer cannot resolve: the hub's member
 // list, read on the hub (the CLI) or as this server reads it (MCP).
 const (
-	memberListCLI = "pacto cluster list --context <hub> --registry <registry>, then plan again naming a member it lists"
+	memberListCLI = "pacto cluster list --context <hub> --registry " + refusal.RegistryPlaceholder + ", then plan again naming a member it lists"
 	memberListMCP = "pacto_fleet_clusters, then pacto_block_plan naming a member it lists"
 )
 
@@ -299,10 +302,10 @@ func resolveInstall(d *producer.Doc, members []delivery.ClusterJoinState, read b
 				" cannot be resolved to its installation key; the approved members read: "+memberWords(members)+
 				": list them with what was not read, and plan again naming one").WithCLI(memberListCLI).WithMCP(memberListMCP))
 		case !ok:
-			out = append(out, *refusal.New(refusal.NotAMember, at+".member", in.Member+" is no approved member of this hub; its approved members: "+
+			out = append(out, *refusal.New(refusal.NotAMember, at+".member", "The member "+in.Member+" is no approved member of this hub; its approved members: "+
 				memberWords(members)+": name one by its name or UID").WithCLI(memberListCLI).WithMCP(memberListMCP))
 		case in.Identity != "" && in.Identity != key:
-			out = append(out, *refusal.New(refusal.NotAMember, at+".identity", in.Member+"'s installation key is "+key+", not "+in.Identity+
+			out = append(out, *refusal.New(refusal.NotAMember, at+".identity", "The installation key of member "+in.Member+" is "+key+", not "+in.Identity+
 				": drop identity, which the plan resolves").WithCLI(memberListCLI).WithMCP(memberListMCP))
 		default:
 			d.Spec.Install[i].Identity = key
@@ -390,4 +393,35 @@ func producerYAML(d producer.Doc) []byte {
 	_ = json.Unmarshal(raw, &doc)
 	out, _ := yaml.Marshal(doc) // decoded JSON always marshals
 	return out
+}
+
+// SeedProducer publishes d under registry signed by signer, as
+// publishProducer writes a producer, with no plan and no person: the seed
+// registry's level 5 block (unified audit W25), so a producer read and its
+// install detail run end to end with no cluster.
+func (s *Service) SeedProducer(ctx context.Context, signer publish.Signer, registry string, d producer.Doc) (block.Ref, error) {
+	reg := s.store(DeclareRequest{})
+	repo := producer.Repository(registry, d.Name)
+	img := publish.FilesArtifact(producer.MediaType, map[string][]byte{producer.File: producerYAML(d)}, func(string) string { return producer.MediaType })
+	digest, err := reg.Write(ctx, repo, img)
+	if err == nil {
+		err = publish.SignDigest(ctx, reg, signer, repo, digest)
+	}
+	if err == nil {
+		err = reg.Tag(ctx, repo, digest, d.Version)
+	}
+	if err == nil {
+		s.indexProducer(ctx, repo, d.Version, digest)
+	}
+	return block.Ref{Repo: repo, Version: d.Version, Digest: digest}, err
+}
+
+// indexProducer writes the organization index entry of the producer
+// published at repo, so pacto block list --kind producer lists every
+// producer pacto block get producer/<name> reads (unified audit R6-37,
+// RC71). Like any index write it never changes the publish's outcome; the
+// fleet's index readers leave producer entries out (splitProducers).
+func (s *Service) indexProducer(ctx context.Context, repo, version, digest string) {
+	c := &contract.Contract{Service: contract.Service{Name: repo[strings.LastIndex(repo, "/")+1:], Version: version}}
+	_ = s.keepIndexEntry(ctx, &contract.Bundle{Contract: c}, repo+":"+version, digest, orgindex.Publisher{}, "")
 }

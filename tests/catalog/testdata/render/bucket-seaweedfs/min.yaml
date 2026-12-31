@@ -46,6 +46,7 @@ metadata:
         crossplane.io/composition-resource-name: credentials
     labels:
         crossplane.io/composite: fixture
+        pacto.trianalab.io/backup: a
         pacto.trianalab.io/service: fixture
     name: fixture-s3
     namespace: fixture
@@ -69,6 +70,7 @@ metadata:
         crossplane.io/composition-resource-name: data
     labels:
         crossplane.io/composite: fixture
+        pacto.trianalab.io/backup: a
         pacto.trianalab.io/service: fixture
     name: fixture-data
     namespace: fixture
@@ -93,6 +95,7 @@ metadata:
         crossplane.io/composition-resource-name: network-policy
     labels:
         crossplane.io/composite: fixture
+        pacto.trianalab.io/backup: a
         pacto.trianalab.io/service: fixture
     name: fixture
     namespace: fixture
@@ -121,6 +124,7 @@ metadata:
         crossplane.io/composition-resource-name: server
     labels:
         crossplane.io/composite: fixture
+        pacto.trianalab.io/backup: a
         pacto.trianalab.io/service: fixture
     name: fixture
     namespace: fixture
@@ -144,6 +148,7 @@ spec:
             labels:
                 app.kubernetes.io/instance: fixture
                 app.kubernetes.io/name: seaweedfs
+                pacto.trianalab.io/backup: a
         spec:
             containers:
                 - args:
@@ -215,6 +220,7 @@ metadata:
         crossplane.io/composition-resource-name: service
     labels:
         crossplane.io/composite: fixture
+        pacto.trianalab.io/backup: a
         pacto.trianalab.io/service: fixture
     name: fixture
     namespace: fixture

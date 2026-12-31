@@ -1,0 +1,10 @@
+# The installation objects the Compositions read, as the render leg renders
+# with them: the operator chart's ConfigMap naming the member chart by
+# digest.
+apiVersion: v1
+kind: ConfigMap
+metadata: {name: pacto-operator-idp-member, namespace: pacto-operator-system}
+data:
+  chart: oci://registry.conformance.test/pacto-operator
+  version: 1.0.0
+  digest: sha256:0000000000000000000000000000000000000000000000000000000000000000

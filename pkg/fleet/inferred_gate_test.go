@@ -110,7 +110,10 @@ func TestObservedConsumersLinksInferredEntity(t *testing.T) {
 	}
 	serviceRowsFirst(t, items)
 	// A caller whose inferred service the view does not hold keeps no link.
+	// The snapshot never changes under a query (its answers are memoized), so the
+	// view without the service is a new query.
 	delete(q.snap.Services, NewServiceKey(cartName))
+	q = NewQuery(q.snap)
 	d, _ = q.EntityDetail(KindOffering, "postgresql")
 	for _, it := range d.Offering.ObservedConsumers.Items {
 		if it.Uncontracted && it.Consumer != nil {

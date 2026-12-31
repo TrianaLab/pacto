@@ -100,8 +100,8 @@ func TestDeclareAttestedOwnerRefusalMatchesUX(t *testing.T) {
 	e.withOwnerPolicy(t)
 	e.login(personToken("eve@acme.com"))
 	_, err := e.svc.Declare(t.Context(), e.dirReq(e.ownedDir(t, "billing")))
-	want := "service.owner is attested as team payments (CODEOWNERS:7 at a1b2c3d, signed by github.com/acme/invoices/.github/workflows/release.yml@refs/heads/main); " +
-		"only payments members or default approvers (platform-admins) may set it"
+	want := "The field service.owner is attested as team payments (CODEOWNERS:7 at a1b2c3d, signed by github.com/acme/invoices/.github/workflows/release.yml@refs/heads/main); " +
+		"only payments members or default approvers (platform-admins) may set it."
 	if de := refusalOf(t, err); de.Code != delivery.OwnerSignerNotAllowed || de.Message != want {
 		t.Fatalf("got  %q\nwant %q", de.Message, want)
 	}

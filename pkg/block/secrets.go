@@ -288,7 +288,7 @@ func SecretRefusals(found []SecretFinding) ([]refusal.Refusal, []Note) {
 				Next:    "only a person publishes a block an exception covers"})
 			continue
 		}
-		msg := fmt.Sprintf("%s holds what reads as a %s (%s): a building block is published to OCI, where anyone who reads the registry reads it", where, f.Detector, f.Fingerprint)
+		msg := fmt.Sprintf("The path %s holds what reads as a %s (%s): a building block is published to OCI, where anyone who reads the registry reads it", where, f.Detector, f.Fingerprint)
 		if f.Unapproved {
 			msg += "; an exception names it, but no person the installation trusts to approve signed it, so it covers nothing"
 		}

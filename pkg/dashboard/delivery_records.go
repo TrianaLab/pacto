@@ -79,8 +79,16 @@ func (s *Server) deliveryUndo(ctx context.Context, in *undoInput) (*undoOutput, 
 	}
 	out := &undoOutput{}
 	out.Body.Undo = *u
-	if p := u.Plan; p != nil && in.Stage != "" {
-		out.Body.Labels = s.stageLabels(ctx, api, in.Namespace, in.Stage, p.From, p.To)
+	// R8-08 (RC50): a rollback names the version it returns to, never its digest, whichever page asked: an ask that names
+	// no Stage reads it from the operation itself
+	stage := in.Stage
+	if stage == "" {
+		if op, err := api.Get(ctx, in.Namespace, in.Name); err == nil && op != nil {
+			stage = op.Spec.Stage
+		}
+	}
+	if p := u.Plan; p != nil && stage != "" {
+		out.Body.Labels = s.stageLabels(ctx, api, in.Namespace, stage, p.From, p.To)
 	}
 	return out, nil
 }
@@ -173,7 +181,7 @@ func MemberRefused(o delivery.RequestOutcome, member, reason string) *refusal.Re
 	if o.State != delivery.RequestConcluded {
 		return refusal.Recorded(o.Code, refusal.FamilyMember, member, reason)
 	}
-	r := refusal.New(refusal.Refused, member, string(o.Outcome)+": "+reason)
+	r := refusal.New(refusal.Refused, member, "the member's Operation ended "+string(o.Outcome)+": "+reason)
 	if o.Operation != nil {
 		// In words: the command runs against the member, not this hub.
 		r = r.WithCLI("on " + member + ", read why: pacto delivery explain " + o.Operation.Name + " --namespace " + o.Operation.Namespace)
@@ -186,7 +194,7 @@ type PublishRefusals struct {
 	Completeness string           `json:"completeness" enum:"complete,partial"`
 	Note         string           `json:"note,omitempty" doc:"Where the refusals were read and what may be missing"`
 	Unreadable   []string         `json:"unreadable,omitempty" doc:"What could not be read, and why"`
-	Hidden       int              `json:"hidden,omitempty" doc:"How many members no live channel reviews for were not read for a reader whose access is restricted"`
+	Hidden       int              `json:"hidden" doc:"How many members no live channel reviews for were not read for a reader whose access is restricted"`
 	Refusals     []PublishRefusal `json:"refusals"`
 	// Provision are the provisions whose gates refused them, before anything
 	// reached a provider's adapter.
@@ -228,7 +236,7 @@ func (s *Server) deliveryRefusals(ctx context.Context, _ *struct{}) (*refusalsOu
 		return nil, err
 	}
 	out := &refusalsOutput{}
-	out.Body.AsOf = time.Now().UTC().Format(time.RFC3339)
+	out.Body.AsOf = s.now().UTC().Format(time.RFC3339)
 	if r == nil {
 		out.Body.Completeness, out.Body.Refusals, out.Body.Provision = "partial", []PublishRefusal{}, []ProvisionRefusal{}
 		out.Body.Note = "this cluster keeps no record of refused publishes or promotes: a refused publish is shown only to whoever ran pacto publish"

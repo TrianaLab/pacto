@@ -16,6 +16,7 @@ import (
 
 	"github.com/trianalab/pacto/v5/pkg/fleet"
 	"github.com/trianalab/pacto/v5/pkg/otelobserver"
+	"github.com/trianalab/pacto/v5/pkg/words"
 )
 
 // ponytail: 15m, 200000 spans and 10s are fixed; add flags when an operator
@@ -159,13 +160,13 @@ func normalizeMiraMap(m miraMap) (edges []fleet.ObservedEdge, unattributed int) 
 func miraPartial(m miraMap, unattributed int) string {
 	var clauses []string
 	if m.Stats.RowsScanned >= miraMaxSpans {
-		clauses = append(clauses, fmt.Sprintf("the read stopped at %d spans", miraMaxSpans))
+		clauses = append(clauses, fmt.Sprintf("the read stopped at %s", words.Count(miraMaxSpans, "span", "spans")))
 	}
 	if m.Map.Unresolved > 0 {
-		clauses = append(clauses, fmt.Sprintf("%d spans have a parent Mira could not resolve", m.Map.Unresolved))
+		clauses = append(clauses, fmt.Sprintf("%s a parent Mira could not resolve", words.Count(m.Map.Unresolved, "span", "spans", "has", "have")))
 	}
 	if unattributed > 0 {
-		clauses = append(clauses, fmt.Sprintf("%d calls are not attributable to a named service", unattributed))
+		clauses = append(clauses, fmt.Sprintf("%s not attributable to a named service", words.Count(unattributed, "call", "calls", "is", "are")))
 	}
 	if len(m.Map.Nodes) == 0 {
 		clauses = append(clauses, "Mira returned no spans in the last 15 minutes")

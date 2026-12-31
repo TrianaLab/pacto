@@ -16,8 +16,8 @@ describe('changeCheck', () => {
     expect(() => rememberRecent('a', 'A', { getItem: () => null, setItem: () => { throw new Error('quota'); } })).not.toThrow();
   });
   it('keeps the publishes of the feed', () => {
-    const ev = (type: string, label: string) => ({ type, at: '2026-11-27T10:00:00Z', text: '', source: 'snapshot', entity: { kind: 'revision', key: label, label, href: `/r/${label}` } });
+    const ev = (type: string, label: string) => ({ type, at: '2026-11-27T10:00:00Z', text: '', source: 'snapshot', entity: { kind: 'revision', key: label, label, href: `/r/${label}`, parentService: label.split(' ')[0] } });
     // eslint-disable-next-line @typescript-eslint/no-explicit-any -- fixture
-    expect(landedOf({ events: [ev('publish', 'p 1.0.0'), ev('status', 'x')] } as any)).toEqual([{ key: 'p 1.0.0@2026-11-27T10:00:00Z', label: 'p 1.0.0', href: '/r/p 1.0.0', at: '2026-11-27T10:00:00Z' }]);
+    expect(landedOf({ events: [ev('publish', 'p 1.0.0'), ev('status', 'x')] } as any)).toEqual([{ key: 'p 1.0.0@2026-11-27T10:00:00Z', label: 'p 1.0.0', svc: 'p', href: '/r/p 1.0.0', at: '2026-11-27T10:00:00Z' }]);
   });
 });

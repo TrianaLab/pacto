@@ -1,0 +1,5 @@
+# The platform values the render leg renders with, as an offering's binding
+# sets them (adapterValues or adapters.<environment>.values).
+region: eu-west-1
+subnetGroup: conformance-db
+securityGroups: [sg-0123456789abcdef0]

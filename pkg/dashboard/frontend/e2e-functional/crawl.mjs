@@ -25,8 +25,11 @@ import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import * as yaml from 'js-yaml';
-import { lint, hrefLint, siblingGaps } from './copy-lint.mjs';
+import { lint, hrefLint, siblingGaps, hrefNames, controlName } from './copy-lint.mjs';
 import { dropNotInChart } from './chart-scope.mjs';
+import { UNREACHABLE } from './overlay.mjs';
+import { routeOf } from './check-kinds.mjs';
+import { jobContext } from './serve-mem.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const { chromium } = await import(path.join(HERE, '..', 'node_modules', 'playwright', 'index.mjs'));
@@ -43,6 +46,12 @@ const VPS = (process.env.W || '1440,390').split(',').map((w) => (w === '390' ? {
 const [SH, SN] = (process.env.SHARD || '0/1').split('/').map(Number);
 const ONLY = process.env.ONLY ? process.env.ONLY.split(/\s+/) : null;
 const P = +process.env.P || 4;
+// A slice's wall clock (run.sh's one time budget, JOB_TIMEOUT; crawl.sh caps the crawl at it): it stops itself three
+// minutes inside the cap, as a path-graph part does, so it judges and writes its report before the cap. A control, link
+// target or route width not reached by then is not exercised: each is a left record, named, which fails the slice, so a
+// cut slice says what it left instead of dying at the cap with no report (slice 25 of run 52927098767).
+const DEADLINE = process.env.JOB_TIMEOUT ? Date.now() + (+process.env.JOB_TIMEOUT - 180) * 1000 : Infinity; // unset (a run by hand): no cut
+const over = () => Date.now() > DEADLINE;
 const OUT = process.env.OUT || path.join(HERE, '.out', `crawl-real-${SH}of${SN}.json`);
 fs.mkdirSync(path.dirname(OUT), { recursive: true });
 // a slice is every SN-th route and width (one heavy route's two widths land on two slices)
@@ -55,7 +64,7 @@ const PAGE_LIB = () => {
   // the demo host's simulated sign-in (#pacto-signin, boot.js) stands in for the identity provider's login page, which a
   // live host leaves the dashboard for: none of its controls are the dashboard's
   const vis = (x) => x.checkVisibility?.({ visibilityProperty: true }) && x.getBoundingClientRect().width > 0 && !x.closest('[aria-hidden=true], [inert], #pacto-signin');
-  const label = (x) => (x.getAttribute('aria-label') || (x.labels && x.labels[0] && x.labels[0].textContent) || x.getAttribute('placeholder') || x.getAttribute('title') || x.textContent || x.getAttribute('name') || x.value || '').trim().replace(/\s+/g, ' ').slice(0, 60);
+  const label = (x) => window.__controlName(x);
   const kind = (x) => {
     const r = x.getAttribute('role'), t = x.tagName.toLowerCase(), ty = (x.getAttribute('type') || '').toLowerCase();
     if (t === 'canvas') return 'canvas';
@@ -77,21 +86,26 @@ const PAGE_LIB = () => {
     while (e && e !== document.body && parts.length < 5) { let s = e.tagName.toLowerCase(); if (e.id && !/^(dd|svelte-)\d/.test(e.id)) { parts.unshift('#' + CSS.escape(e.id)); break; } const cl = [...e.classList].filter((c) => !/^svelte-/.test(c)).slice(0, 2); if (cl.length) s += '.' + cl.map((c) => CSS.escape(c)).join('.'); const sib = e.parentElement ? [...e.parentElement.children].filter((c) => c.tagName === e.tagName) : []; if (sib.length > 1) s += `:nth-of-type(${sib.indexOf(e) + 1})`; parts.unshift(s); e = e.parentElement; }
     return parts.join(' > ');
   };
-  // the entity names on the page (path segments of its links, and the name a service or external link reads when its
+  // the entity names on the page (its links' hrefNames, copy-lint.mjs: path segments, never a query key or value, and the name a service or external link reads when its
   // address names it by another key, as an inferred workload's) become * in a label, so "Details of postgresql" on the
   // baseline and "Details of messaging" on the demo are the same control; digits go too (counts, dates). Only the links of
   // the visible view and its overlays count: the baseline keeps every other view in the DOM, the build does not
-  const names = () => { const s = new Set(); for (const a of scope().flatMap((r) => [...r.querySelectorAll('a[href^="#/"]')])) for (const seg of a.getAttribute('href').slice(2).split(/[/?&=]/)) if (seg.length > 2 && !/^(services|offerings|golden-paths|owners|teams|people|clusters|domains|externals|targets|stages|delivery|sources|audit|settings|build|metrics|feed|changes|repositories|vulnerabilities|contract|create|step|tab|v)$/.test(seg)) s.add(decodeURIComponent(seg)); for (const a of scope().flatMap((r) => [...r.querySelectorAll('a[href^="#/services/"], a[href^="#/externals/"]')])) { const t = a.textContent.trim(); if (t.length > 2 && /^[a-z0-9][a-z0-9.-]*$/.test(t)) s.add(t); } return [...s].sort((a, b) => b.length - a.length); };
+  const names = () => { const s = new Set(); for (const a of scope().flatMap((r) => [...r.querySelectorAll('a[href^="#/"]')])) for (const n of window.__hrefNames(a.getAttribute('href'))) s.add(n); for (const a of scope().flatMap((r) => [...r.querySelectorAll('a[href^="#/services/"], a[href^="#/externals/"]')])) { const t = a.textContent.trim(); if (t.length > 2 && /^[a-z0-9][a-z0-9.-]*$/.test(t)) s.add(t); } return [...s].sort((a, b) => b.length - a.length); };
   // a name drawn twice in a row (an SVG node's text and its <title>) is still one name
   const norm = (l, N) => { let o = l; for (const n of N) if (o.includes(n)) { const e = n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); o = o.replace(new RegExp('(?<![\\w-])' + e + '(?:' + e + ')?(?![\\w-])', 'g'), '*'); } return o.replace(/\d[\d.,:%]*/g, '#').replace(/\b[a-z0-9]+(?:[-.@/][a-z0-9]+)+\b/gi, '*').slice(0, 48); };
-  // the demo's simulated sign-in is the identity provider's page, never an overlay of the dashboard (see vis)
+  // the demo's simulated sign-in is the identity provider's page, never an overlay of the dashboard (see vis), whether it is
+  // drawn on its own or inside the shared dialog (SignInDialog.svelte): a confirm that asks it is held to its signed end
   // an open menu (kit/MenuButton: the page header's More, the Audit log's Export) floats on its own layer (kit/ovm.ts
   // moves it to the end of the page): its items are the page's, so they are listed and exercised with it
-  const scope = () => [document.querySelector('main .view.on') || document.querySelector('#app'), ...[...document.querySelectorAll('[role=dialog]:not([hidden]), dialog[open], .drawer.on, .drw.on, #dlg-root > *')].filter((x) => x.id !== 'pacto-signin'), ...[...document.querySelectorAll('body > .ovm-l')].filter((l) => l._d)].filter(Boolean);
+  const scope = () => [document.querySelector('main .view.on') || document.querySelector('#app'), ...[...document.querySelectorAll('[role=dialog]:not([hidden]), dialog[open], .drawer.on, .drw.on, #dlg-root > *')].filter((x) => !x.matches('#pacto-signin') && !x.querySelector('#pacto-signin')), ...[...document.querySelectorAll('body > .ovm-l')].filter((l) => l._d)].filter(Boolean);
   window.__ctl = {
     list(only) {
       const N = names(); const seen = new Map(); const out = [];
-      for (const root of scope()) for (const x of root.querySelectorAll(SEL)) {
+      // a modal open over the page (a route that opens its review drawer, kit/ChangeFlow's portal on the body) leaves the
+      // page under it out of reach: its controls are listed once the modal closes, never clicked through it (crawl
+      // 2026-12-31: x-connect-argocd3's Ask an agent was "covered by div.drawer")
+      const page = scope()[0], modal = [...document.querySelectorAll('[role=dialog][aria-modal=true], dialog[open]')].some((d) => vis(d) && !d.closest('#pacto-signin'));
+      for (const root of scope()) if (!(modal && root === page)) for (const x of root.querySelectorAll(SEL)) {
         if (!vis(x) || x.closest('.dd-native') || x.classList.contains('dd-native') || x.matches('pre[tabindex], [role=region][tabindex], [draggable=true][aria-keyshortcuts]:not(button, a, [role])')) continue; // a focusable scroll region is no control, nor a step you reorder by drag or Alt+arrow (its own buttons are)
         if (only && !only.some((r) => r.contains(x))) continue;
         const k = kind(x), l = label(x); const key = k + ':' + (x.getAttribute('name') && k !== 'button' && k !== 'link' ? x.getAttribute('name').replace(/\..*$/, '.*') : norm(l, N));
@@ -105,18 +119,18 @@ const PAGE_LIB = () => {
     // arm() runs after the control is scrolled into view and hovered, so only the click itself counts. A class or style
     // change (a hover, a pressed state) is never an effect; a change of the view's text, a newly opened overlay, newly
     // visible controls, navigation, a request, a download or a popup is. A toast is an effect unless it says the action
-    // failed or is not there (FAIL_TOAST)
-    arm() { window.__fx = 0; window.__h0 = [location.hash, scrollY, document.activeElement, this.text(), this.nctl(), (document.querySelector('#toast') || {}).innerText || '', this.tip()]; window.__mo?.disconnect(); window.__mo = new MutationObserver((m) => { if (m.some((x) => !(x.target.closest?.('[role=tooltip], #tip, #chart-tip, .apl, .dl-pv')))) window.__fx++; }); window.__mo.observe(document.body, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['open', 'hidden', 'aria-expanded', 'aria-hidden'] }); window.__ov0 = new Set(scope()); },
+    // failed or is not there (FAIL_TOAST); a copy's in-place Copied mark (data-copied, R7-16: one confirmation) counts as that toast, seen whenever it was set since the click (it lasts 2 s, so a slow clipboard answer on a loaded runner set it and cleared it between two looks: crawl 2 metrics-runs Copy artifact at 390)
+    arm() { window.__fx = 0; window.__h0 = [location.hash, scrollY, document.activeElement, this.text(), this.nctl(), (document.querySelector('#toast') || {}).innerText || '', this.tip()]; window.__mo?.disconnect(); window.__mo = new MutationObserver((m) => { if (m.some((x) => !(x.target.closest?.('[role=tooltip], #tip, #chart-tip, .apl, .dl-pv')))) window.__fx++; }); window.__mo.observe(document.body, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['open', 'hidden', 'aria-expanded', 'aria-hidden'] }); window.__cp = false; window.__cpo?.disconnect(); window.__cpo = new MutationObserver((m) => { if (m.some((x) => x.target.hasAttribute?.('data-copied'))) window.__cp = true; }); window.__cpo.observe(document.body, { subtree: true, attributes: true, attributeFilter: ['data-copied'] }); window.__ov0 = new Set(scope()); },
     text() { return scope().map((r) => r.innerText).join('\n'); },
     tip() { return [...document.querySelectorAll('[role=tooltip], #tip, #chart-tip')].filter(vis).map((t) => t.innerText).join('|'); },
     nctl() { let n = 0; for (const r of scope()) for (const x of r.querySelectorAll(SEL)) if (vis(x)) n++; return n; },
     // a fold the reader opens writes itself into the address in place (?folds=, kit/keep.ts): that is no navigation
-    fx(tgt) { const unfolded = (h) => h.replace(/([?&])folds=[^&]*&?/, '$1').replace(/[?&]$/, ''); const [h0, y0, a0, t0, n0, toast0, tip0] = window.__h0; const ae = document.activeElement; const toast = (document.querySelector('#toast:not([hidden])') || {}).innerText || ''; return { dom: window.__fx > 0, nav: unfolded(location.hash) !== unfolded(h0), scroll: Math.abs(scrollY - y0) > 2, focus: ae !== a0 && ae !== tgt && !tgt?.contains(ae), text: this.text() !== t0, ctl: this.nctl() !== n0, toast: toast && toast !== toast0 ? toast.trim().slice(0, 80) : '', tip: this.tip() !== tip0 }; },
+    fx(tgt) { const unfolded = (h) => h.replace(/([?&])folds=[^&]*&?/, '$1').replace(/[?&]$/, ''); const [h0, y0, a0, t0, n0, toast0, tip0] = window.__h0; const ae = document.activeElement; const toast = (document.querySelector('#toast:not([hidden])') || {}).innerText || ''; return { dom: window.__fx > 0, nav: unfolded(location.hash) !== unfolded(h0), scroll: Math.abs(scrollY - y0) > 2, focus: ae !== a0 && ae !== tgt && !tgt?.contains(ae), text: this.text() !== t0, ctl: this.nctl() !== n0, toast: toast && toast !== toast0 ? toast.trim().slice(0, 80) : '', tip: this.tip() !== tip0, copied: window.__cp || !!tgt?.closest?.('[data-copied]') }; },
     // open every closed fold of the view, so the controls inside it are listed and exercised
-    // a page's overflow menu (details.ovm) opens too: the baseline's controls were recorded with it open, so its items
+    // a page's overflow menu (.ovm, kit/MenuButton) opens too: the baseline's controls were recorded with it open, so its items
     // (Retire, Delete, Copy reference) are listed and exercised on both sides. A Build map station's More for menu
     // (details.mt-ovm) stays closed: its button is exercised opening it, as the baseline's was recorded
-    unfold() { let n = 0; for (const r of scope()) for (const d of r.querySelectorAll('details:not([open]):not(.mt-ovm)')) { d.open = true; n++; } return n; },
+    unfold() { let n = 0; for (const r of scope()) for (const d of r.querySelectorAll('details:not([open]):not(.mt-ovm), .ovm:not([open]):not(.mt-ovm)')) { d.setAttribute('open', ''); n++; } return n; },
     // the words a person reads (no files, commands or prompts), the headings and titles, and every link target
     copy(only) { const roots = only || scope(); const skip = 'pre, code, textarea, .codeview, [contenteditable=true], .visually-hidden, .sr-only, .mtx th'; const parts = [], prose = [], heads = [], hrefs = [];
       for (const r of roots) { const w = document.createTreeWalker(r, NodeFilter.SHOW_TEXT); for (let n = w.nextNode(); n; n = w.nextNode()) { const e = n.parentElement; if (!e || e.closest(skip) || !vis(e)) continue; const t = n.textContent.trim(); if (t) { parts.push(t); if (!e.closest('.mono')) prose.push(t); } }
@@ -146,19 +160,29 @@ const PAGE_LIB = () => {
 };
 
 const keyOf = (c) => c.key;
-// the confirm buttons of a write, and what their end says
+// the confirm buttons of a write, and what their end says. An ask of the owning team (kit/OwnerLine: who may not publish
+// asks, R13-22 puts that ask in More, so on a narrow screen it sits in the removal's dialog) ends as a draft in that team's
+// Review: Asked, Proposed or Added to your open draft (kit/propose proposedSaid) is its end, as Requested is a request's
 const CONFIRM = /^button:(Delete|Retire|Remove|Withdraw|Deprecate|Approve|Confirm|Sign|Publish|Accept|Declare|Request|Reject)/;
-const SIGNED = /Signed as|signed by|@sha256:|\b(Accepted|Declared|Withdrew|Withdrawn|Retired|Deleted|Published|Joined|Approved|Rejected|Requested|confirmed|recorded)\b/;
+const SIGNED = /Signed as|signed by|@sha256:|Added to your open draft|\b(Asked|Proposed|Accepted|Declared|Withdrew|Withdrawn|Retired|Deleted|Published|is published|Joined|Approved|Rejected|Requested|confirmed|recorded)\b/;
 const UNSIGNED = /Not signed|cannot sign|PersonSigningUnavailable|nobody signs|has no sign-in|Copied the command|Not done/i;
 // endState(p): answer the simulated sign-in if it asks, then wait for a toast (or the view) to say how the write ended
 // ponytail: 12 s covers the 10 s undo window of a delivery decision (data/api/delivery.ts WINDOW); one wait per confirm
 async function endState(p) {
   // the sign-in may open after a plan the confirm waits on, so it is answered whenever it shows during the wait
   const s = p.locator('#pacto-signin button.primary');
+  // a removal opens its review first (DelMenu's ChangeFlow): its Publish is the write, answered like the sign-in
+  const y = p.locator('#dlg-root [data-cf-publish]:not([disabled])');
   let last = '';
-  for (let i = 0; i < 24; i++) { if (await s.isVisible().catch(() => false)) await s.click().catch(() => {}); last = await p.evaluate(() => ((document.querySelector('#toast:not([hidden])') || {}).innerText || '').trim()).catch(() => ''); if (UNSIGNED.test(last)) return 'unsigned: ' + last.slice(0, 100); if (SIGNED.test(last)) return 'signed'; await p.waitForTimeout(500); }
+  for (let i = 0; i < 24; i++) { if (await y.isVisible().catch(() => false)) await y.click().catch(() => {}); if (await s.isVisible().catch(() => false)) await s.click().catch(() => {}); last = await p.evaluate(() => ((document.querySelector('#toast:not([hidden])') || {}).innerText || '').trim()).catch(() => ''); if (UNSIGNED.test(last)) return 'unsigned: ' + last.slice(0, 100); if (SIGNED.test(last)) return 'signed'; await p.waitForTimeout(500); }
   const t = await p.evaluate(() => window.__ctl.text()).catch(() => '');
+  // an ask the kernel refuses ends on its refusal in words (kit/OwnerLine "Not asked: <why>": an offering still in use names
+  // who uses it): the result it names, as a refused field's code is
+  const na = /Not asked: (\S[^\n]{9,})/.exec(t); if (na) return 'named: ' + na[1].slice(0, 80).replace(/\s+/g, ' ');
   const u = t.match(UNSIGNED); if (u) return 'unsigned: ' + t.slice(Math.max(0, u.index - 30), u.index + 70).replace(/\s+/g, ' ');
+  // a write a dialog ends in place (a draft withdrawn) says so in its status line, with no toast
+  const st = await p.evaluate(() => [...document.querySelectorAll('#dlg-root [role=status], main .view.on [role=status]')].filter((e) => e.checkVisibility()).map((e) => e.innerText).join('\n')).catch(() => '');
+  if (SIGNED.test(st) && !UNSIGNED.test(st)) return 'signed';
   // a field the write needs and the crawler left empty is refused with its code beside the field (a .ferr, as the baseline's
   // own Scale and Break-glass refuse an empty reason): the result it names. Only a field error counts: the same code in a
   // toast, a plan's verdicts or an audit row is not a refusal of this write
@@ -196,11 +220,17 @@ async function crawlRoute(ctx, r, vp) {
   // every console error (the engine exiting, a chunk failing to load) and every failed request on this host is a finding
   const cerr = [], rfail = []; p.on('console', (m) => { if (m.type() === 'error') cerr.push(m.text().slice(0, 140)); }); p.on('requestfailed', (q) => { if (/^https?:\/\/(127\.0\.0\.1|localhost)/.test(q.url()) && !/ERR_ABORTED/.test(q.failure()?.errorText || '')) rfail.push(`${q.failure()?.errorText} ${q.url().replace(/^https?:\/\/[^/]+/, '').slice(0, 80)}`); });
   let api = 0; p.on('request', (q) => { if (/\/api\//.test(q.url())) api++; });
+  // a freshly loaded route starts from the demo's seed: the demo host keeps every write the page made in this browser and
+  // replays it after a reload (boot.js pacto.demo.writes), so a confirm that reached its signed end (Declare and sign turns an
+  // inferred service into a declared one) would otherwise change the page every later control is exercised on
   // each load starts framed: a camera an earlier exercise left in the tab's session (kit/keep.ts) is forgotten first
-  const load = async () => { for (let i = 0; i < 3; i++) { if (i) results.push({ route: r.id, vp: vp.w, key: 'route:reset', kind: 'route', err: 'the load needed a retry' }); try { await p.evaluate(() => { for (const k of Object.keys(sessionStorage)) if (k.startsWith('pacto-cam:')) sessionStorage.removeItem(k); }).catch(() => {}); await p.goto(`${BASE}${BASE.includes('?') ? '&' : '?'}n=${Math.random().toString(36).slice(2)}${r.hash}`, { timeout: 30000 }); await p.waitForFunction(() => { const a = document.querySelector('#app'), v = document.querySelector('main .view.on') || a; return !!v && a?.getAttribute('aria-busy') !== 'true' && !!v.querySelector('h1, h2, .empty'); }, null, { timeout: 60000, polling: 100 }); await p.waitForFunction(() => !document.querySelector('main [aria-busy="true"], #drill-root [aria-busy="true"]'), null, { timeout: 15000, polling: 100 }).catch(() => {}); /* a part still reading (a source's panel, a drill on its own layer) is waited for, never forever */ await p.waitForTimeout(300); return true; } catch (e) { if (!isReset(e) || i === 2) { results.push({ route: r.id, vp: vp.w, key: 'route:load', kind: 'route', err: e.message.slice(0, 120) }); return false; } } } return false; };
+  const load = async () => { await p.evaluate(() => { try { localStorage.removeItem('pacto.demo.writes'); } catch { /* no storage */ } }).catch(() => {}); for (let i = 0; i < 3; i++) { if (i) results.push({ route: r.id, vp: vp.w, key: 'route:reset', kind: 'route', err: 'the load needed a retry' }); try { await p.evaluate(() => { for (const k of Object.keys(sessionStorage)) if (k.startsWith('pacto-cam:')) sessionStorage.removeItem(k); }).catch(() => {}); await p.goto(`${BASE}${BASE.includes('?') ? '&' : '?'}crawlseed=1&n=${Math.random().toString(36).slice(2)}${r.hash}`, { timeout: 30000 }); await p.waitForFunction(() => { const a = document.querySelector('#app'), v = document.querySelector('main .view.on') || a; return !!v && a?.getAttribute('aria-busy') !== 'true' && !!v.querySelector('h1, h2, .empty'); }, null, { timeout: 60000, polling: 100 }); await p.waitForFunction(() => !document.querySelector('main [aria-busy="true"], #drill-root [aria-busy="true"], main [data-waiting]'), null, { timeout: 15000, polling: 100 }).catch(() => {}); /* a part still reading (a source's panel, a drill on its own layer, a page's Waiting line such as the builder's Reading the platform, which CI's four parallel engines keep up past the first draw) is waited for, never forever */ await p.waitForTimeout(300); return true; } catch (e) { if (!isReset(e) || i === 2) { results.push({ route: r.id, vp: vp.w, key: 'route:load', kind: 'route', err: e.message.slice(0, 120) }); return false; } } } return false; };
   if (!(await load())) { await p.close(); return; }
   // the closed folds open first: their controls are listed too; then the copy, the links and the layout are read once
   await p.evaluate(() => window.__ctl.unfold()); await p.waitForTimeout(150);
+  // a part that reads late without saying it is busy (an offering's interface rows on a loaded runner) lists its controls
+  // once their count holds for two samples, as for what a click opens, so a slow runner lists what a person sees
+  for (let i = 0, last = -1, held = 0; i < 20 && held < 2; i++) { const n = await p.evaluate(() => window.__ctl.list().length).catch(() => 0); held = n === last ? held + 1 : 0; last = n; if (held < 2) await p.waitForTimeout(250); }
   const lintRoot = async (only, parent) => {
     const c = await p.evaluate((o) => window.__ctl.copy(o ? window.__ctl.opened() : undefined), !!only);
     for (const h of lint(c)) results.push({ route: r.id, vp: vp.w, key: (parent ? parent + ' > ' : '') + 'lint:' + h.rule, kind: 'lint', err: h.sample });
@@ -227,8 +257,12 @@ async function crawlRoute(ctx, r, vp) {
     try { await p.evaluate(() => history.back()); await p.waitForFunction((x) => location.hash === x, r.hash, { timeout: 5000 }); await p.waitForTimeout(400); await p.evaluate(() => window.__ctl.unfold()); } catch { dirty = true; }
     return rec;
   };
+  // settled(): the one busy signal every walker waits on (paths-lib quick): no busy control and no read or check on its way,
+  // capped at 5 s
+  const settled = () => p.waitForFunction(() => !(document.querySelector('#app[aria-busy=true], button[aria-busy=true], a[aria-busy=true]') || window.__pactoFactsBusy?.()), null, { timeout: 5000, polling: 50 }).catch(() => {});
   const exercise = async (c, parent) => {
     const rec = { route: r.id, vp: vp.w, key: (parent ? parent + ' > ' : '') + c.key, kind: c.kind, label: c.label, sel: c.sel, ...(c.envs ? { envs: c.envs } : {}) };
+    if (over()) { results.push({ ...rec, kind: 'left' }); return; }
     if (c.dis) { rec.eff = 'disabled'; results.push(rec); return; }
     if (c.cur && /tab|button|link/.test(c.kind)) { rec.eff = 'current'; results.push(rec); return; } // the current choice is a no-op by design
     if (c.kind === 'link' && !parent) { const h = c.href; const cur = r.hash; if (h.startsWith('#/') || h.startsWith('#')) { if (h !== cur) { rec.eff = 'nav'; if (/^#\/delivery\/decisions\//.test(h) && !linkTargets.has(h)) { linkTargets.set(h, { done: true }); results.push(await sameBoot(h)); } else if (h.startsWith('#/') && !linkTargets.has(h)) linkTargets.set(h, { route: r.id, vp: vp.w, sel: c.sel, label: c.label }); } else rec.eff = 'self'; } else rec.eff = /^https?:|^mailto:|^\.\/|\.(html|json|zip|yaml)$/.test(h) ? 'external' : 'nav'; results.push(rec); return; }
@@ -241,6 +275,10 @@ async function crawlRoute(ctx, r, vp) {
     if (await el.evaluate((x) => { const l = x.closest('body > .ovm-l'); const o = l ? [...document.querySelectorAll('body > .ovm-l')].filter((y) => y !== l && y._d) : []; /* a menu left open over a control outside it is closed too, as a person clicking away would */ const r0 = x.getBoundingClientRect(), cov = document.elementFromPoint(r0.left + r0.width / 2, r0.top + r0.height / 2)?.closest('body > .ovm-l'); if (!l && cov?._d?.open) o.push(cov); for (const y of o) y._d.open = false; return o.length > 0; })) await p.evaluate(() => new Promise((r) => setTimeout(r, 50))); // the closed menus' toggle lands before the click is armed
     // a draft the page keeps in sessionStorage survives the reload, so an earlier exercise can leave this control disabled
     // a control disabled until a read lands (Upgrade waits for the versions it offers) is given a moment on a loaded runner
+    // a control is judged once the page's checks have answered (the one busy signal, settled): a field check an earlier
+    // sibling's edit started can disable it a moment later, and a click that raced it waited out its timeout on a button
+    // no longer enabled (crawl 2026-12-31: Fix the range > Review and publish, after its range field was edited)
+    await settled();
     const off = () => el.evaluate((x) => x.disabled || x.getAttribute('aria-disabled') === 'true');
     if ((await off()) && (await p.waitForTimeout(1500), await off())) { rec.eff = 'disabled'; results.push(rec); return; }
     // a Remove beside the fields of its own form row (a contact route, a list item) edits the form, never a write: it is
@@ -250,10 +288,15 @@ async function crawlRoute(ctx, r, vp) {
     api = 0; let dl = false, pop = false; const ondl = () => (dl = true), onpop = () => (pop = true); p.on('download', ondl); ctx.on('page', onpop);
     await p.evaluate(() => window.__ctl.arm());
     try {
+      // a suggestion field or a dropdown left open by the control before covers what is below it: a reader moving on to
+      // another control leaves it first (blur closes its popup), as the select branch does
+      await el.evaluate((x) => { const a = document.activeElement; if (a instanceof HTMLElement && a.getAttribute('role') === 'combobox' && !a.contains(x) && !x.contains(a)) a.blur(); }).catch(() => {});
       if (c.kind === 'text') {
         const before = await el.evaluate((x) => x.value ?? x.textContent);
         rec.editable = false;
-        if (!c.ro) { const sample = c.ty === 'number' ? '7' : c.ty === 'email' ? 'qa@example.com' : c.ty === 'url' ? 'https://example.com' : 'qa1'; try { await el.fill(sample, { timeout: 1500 }); const now = await el.evaluate((x) => x.value ?? x.textContent); rec.editable = now === sample || (now !== before && now.replace(sample, '') !== now); } catch { rec.editable = false; } }
+        // a native date field takes only a date inside its own bounds (its min, or its max where the field already holds the min)
+        const dateIn = c.ty === 'date' ? await el.evaluate((x) => (x.min && x.min !== x.value ? x.min : x.max && x.max !== x.value ? x.max : '2026-01-02')) : '';
+        if (!c.ro) { const sample = c.ty === 'date' ? dateIn : c.ty === 'number' ? '7' : c.ty === 'email' ? 'qa@example.com' : c.ty === 'url' ? 'https://example.com' : 'qa1'; try { await el.fill(sample, { timeout: 1500 }); const now = await el.evaluate((x) => x.value ?? x.textContent); rec.editable = now === sample || (now !== before && now.replace(sample, '') !== now); } catch { rec.editable = false; } }
         if (rec.editable && !/^(number|email|url|date|time|datetime-local|month|week|password)$/.test(c.ty)) { const seed = (before && /^[a-z]/i.test(before) ? before : 'pa').slice(0, 2); await el.fill(''); await el.type(seed, { delay: 40 }); await p.waitForTimeout(350); rec.suggest = await el.evaluate((x) => window.__ctl.suggestions(x)); /* a field the baseline suggests on that asks the engine answers late on a busy runner: waited for, a little */ for (let i = 0; i < 8 && !rec.suggest && OPENS[`${r.id}@${vp.w}`]?.[rec.key]?.suggest; i++) { await p.waitForTimeout(250); rec.suggest = await el.evaluate((x) => window.__ctl.suggestions(x)); } }
         dirty = true; rec.eff = rec.editable ? 'value' : 'none';
       } else if (c.kind === 'select') {
@@ -268,9 +311,13 @@ async function crawlRoute(ctx, r, vp) {
       } else if (c.kind === 'slider') {
         const v0 = await el.evaluate((x) => x.value ?? x.getAttribute('aria-valuenow')); await el.focus(); await p.keyboard.press('ArrowRight'); await p.waitForTimeout(200); let v1 = await el.evaluate((x) => x.value ?? x.getAttribute('aria-valuenow')); if (v1 === v0) { await p.keyboard.press('ArrowLeft'); await p.keyboard.press('ArrowLeft'); v1 = await el.evaluate((x) => x.value ?? x.getAttribute('aria-valuenow')); }
         rec.editable = v1 !== v0; rec.eff = rec.editable ? 'value' : 'none'; dirty = true;
+        // a radio already chosen stays chosen when clicked, by design: the one option of its group, never a dead control
+        if (!rec.editable && v0 === 'true' && (await el.evaluate((x) => x.type === 'radio' || x.getAttribute('role') === 'radio').catch(() => false))) rec.eff = 'selected';
       } else if (c.kind === 'toggle') {
         const v0 = await el.evaluate((x) => String(x.checked ?? x.getAttribute('aria-checked'))); await el.click({ timeout: 1500 }); await p.waitForTimeout(250); const v1 = await el.evaluate((x) => String(x.checked ?? x.getAttribute('aria-checked'))).catch(() => 'gone');
         rec.editable = v1 !== v0; rec.eff = rec.editable ? 'value' : 'none'; dirty = true;
+        // a radio already chosen stays chosen when clicked, by design: the one option of its group, never a dead control
+        if (!rec.editable && v0 === 'true' && (await el.evaluate((x) => x.type === 'radio' || x.getAttribute('role') === 'radio').catch(() => false))) rec.eff = 'selected';
       } else {
         // a click control (button, chip, tab, in-dialog link, canvas)
         if (c.kind === 'canvas') { await el.evaluate((x) => x.scrollIntoView({ block: 'center', inline: 'center' })); const bb = await el.boundingBox(); if (bb) { const at = await canvasTarget(p, el, bb); await p.evaluate(() => window.__ctl.arm()); await p.mouse.click(at.x, at.y); } } else { await el.evaluate((x) => { for (const d of document.querySelectorAll('details.mt-gfold[open]')) if (!d.contains(x)) d.open = false; x.scrollIntoView({ block: 'center', inline: 'center' }); /* an isometric model pans into the drawing's middle when it takes focus, as a keyboard reader reaches it */ if (x instanceof SVGElement && x.closest('.iso-n, .iso-p')) x.focus({ preventScroll: true }); }); await el.hover({ timeout: 1500 }).catch(() => {}); /* an unfolded gate chip (Delivery's map) that does not hold the control is closed first, so its list never covers it */ await p.waitForTimeout(60); await el.evaluate(async (x) => { const g = x instanceof SVGElement && x.closest('.iso-n, .iso-p') ? x.closest('svg')?.querySelector('g.vp') : null; if (!g) return; let was = ''; for (let i = 0; i < 12; i++) { const now = (g.getAttribute('transform') || '') + getComputedStyle(g).transform; if (now === was) return; was = now; await new Promise((r) => setTimeout(r, 50)); } }).catch(() => {}); /* the model's pan ends before it is clicked: mid-pan, a neighbour's plate can lie over it on a slow runner */ api = 0; await p.evaluate(() => window.__ctl.arm());
@@ -279,10 +326,14 @@ async function crawlRoute(ctx, r, vp) {
           const hit = await el.evaluate((x) => { if (!(x instanceof SVGElement)) return null; for (const c of [x, ...x.querySelectorAll('*')]) { const b = c.getBoundingClientRect(); if (!b.width || !b.height) continue; for (const [fx, fy] of [[.5, .5], [.5, .8], [.5, .2], [.2, .5], [.8, .5], [.3, .7], [.7, .7], [.3, .3], [.7, .3]]) { const px = b.x + b.width * fx, py = b.y + b.height * fy; const t = document.elementFromPoint(px, py); if (t && x.contains(t)) return { px, py }; } } return null; });
           if (hit) await p.mouse.click(hit.px, hit.py); else await el.click({ timeout: 2000 }); }
         dirty = true; await p.waitForTimeout(450);
+        // the effect is judged once the page's work is done, by the one busy signal every walker waits on (paths-lib quick):
+        // a control still busy (aria-busy) or a read still on its way (__pactoFactsBusy) has not answered yet, capped at 5 s
+        // (crawl 18: a golden path's start read its template past 450 ms on a loaded runner and was judged by its focus alone)
+        await settled();
         let fx = await p.evaluate((t) => window.__ctl.fx(t), el).catch(() => ({ nav: true }));
         // a control whose answer waits on the engine (an action's dialog opens once its plan is read) is given longer on a
         // loaded runner before it counts as doing nothing
-        const quiet = (f) => !f.nav && !f.tip && !f.text && !f.ctl && !f.scroll && !f.focus && !f.toast;
+        const quiet = (f) => !f.nav && !f.tip && !f.text && !f.ctl && !f.scroll && !f.focus && !f.toast && !f.copied;
         if (quiet(fx) && !(await p.evaluate(() => window.__ctl.opened().length).catch(() => 0))) { await p.waitForTimeout(1500); fx = await p.evaluate((t) => window.__ctl.fx(t), el).catch(() => ({ nav: true })); }
         // a click that asks the demo's simulated sign-in leaves for the identity provider on a live host and comes back:
         // the sign-in is answered, and the effect is what the person sees once back (the address it returns to only adds
@@ -297,13 +348,15 @@ async function crawlRoute(ctx, r, vp) {
         // a control the baseline opens something with may open it once its plan is read: a loaded runner waits up to 3 s for it
         if (!fx.nav && OPENS[`${r.id}@${vp.w}`]?.[rec.key]?.opens) for (let i = 0; i < 12 && !(await p.evaluate(() => window.__ctl.opened().length).catch(() => 1)); i++) await p.waitForTimeout(250);
         const opened = !fx.nav && (await p.evaluate(() => window.__ctl.opened().length).catch(() => 0)) > 0;
-        // a glossary term, and an isometric model with no link (focusable as in the 3D copy), answer hover and focus, before
-        // any click, with what they are: the term's sentence in the one #gloss-tip, the model's card in its stage's .iso-tip
+        // a glossary term, an isometric model with no link (focusable as in the 3D copy) and a help button (the builder's
+        // What is this?) answer hover and focus, before any click, with what they are: the term's sentence in the one
+        // #gloss-tip, the model's card in its stage's .iso-tip, the help in the tooltip the button is described by
         if (!fx.tip) fx.tip = await el.evaluate((x) => (x.matches('dfn.term[data-term]') && x.getAttribute('aria-describedby') === 'gloss-tip' && !document.querySelector('#gloss-tip')?.hidden) ||
-          (x.matches('g.iso-n') && !!x.closest('.iso-stage')?.querySelector('.iso-tip:not([hidden])'))).catch(() => false);
+          (x.matches('g.iso-n') && !!x.closest('.iso-stage')?.querySelector('.iso-tip:not([hidden])')) ||
+          (x.matches('button[aria-describedby]') && !!document.getElementById(x.getAttribute('aria-describedby'))?.matches('[role=tooltip]') && !!document.getElementById(x.getAttribute('aria-describedby')).checkVisibility())).catch(() => false);
         // a Copy button that says it copied did its job: "Copied the command" fails only an action that copies instead of acting
         const failToast = fx.toast && FAIL_TOAST.test(fx.toast) && !(/^Copy\b/.test(c.label || '') && /^Copied\b/.test(fx.toast)) ? fx.toast : '';
-        const got = [fx.nav && 'nav', opened && 'open', fx.text && 'text', fx.ctl && 'ctl', fx.scroll && 'scroll', fx.focus && 'focus', fx.tip && 'tip', api && 'api', dl && 'download', pop && 'popup', fx.toast && !failToast && 'toast'].filter(Boolean);
+        const got = [fx.nav && 'nav', opened && 'open', fx.text && 'text', fx.ctl && 'ctl', fx.scroll && 'scroll', fx.focus && 'focus', fx.tip && 'tip', api && 'api', dl && 'download', pop && 'popup', (fx.toast && !failToast || fx.copied) && 'toast'].filter(Boolean);
         rec.eff = failToast && !got.some((g) => /nav|open|text|ctl|api|download|popup/.test(g)) ? 'fail-toast' : got.length ? got.join('+') : 'none';
         if (failToast) rec.toast = failToast;
         // a confirm inside an overlay reaches its signed end on the demo: the simulated sign-in is answered, the undo
@@ -318,10 +371,18 @@ async function crawlRoute(ctx, r, vp) {
           // listed once their count holds for two samples, so a loaded runner lists what a person sees
           for (let i = 0, last = -1, held = 0; i < 20 && held < 2; i++) { const n = await p.evaluate(() => window.__ctl.opened().some((o) => o.querySelector('[aria-busy="true"]')) ? -1 : window.__ctl.list(window.__ctl.opened()).length).catch(() => 0); held = n >= 0 && n === last ? held + 1 : 0; last = n; if (held < 2) await p.waitForTimeout(250); }
           rec.opens = await p.evaluate(() => window.__ctl.overlay(window.__ctl.opened()));
+          // a form never opens on a validation refusal: before the person types anything, what it plans is what is published
+          // (the Producer Upgrade once opened on "missing property 'version'")
+          rec.early = await p.evaluate(() => window.__ctl.opened().flatMap((o) => [...o.querySelectorAll('[data-refusal][data-code]')]).map((x) => x.dataset.code).filter((c) => /^(ContractInvalid|ParameterRequired|ParameterOutOfRange|ArgumentInvalid)$/.test(c)).join(' ')).catch(() => '');
           await lintRoot(true, c.key);
           const kids = await p.evaluate(() => window.__ctl.list(window.__ctl.opened()).filter((c) => c.nth === 0 && c.kind !== 'link'));
-          const order = (k) => /text|select|slider|toggle/.test(k.kind) ? 0 : /^button:(Close|Cancel|✕|×|Back)/.test(k.key) ? 2 : 1;
-          for (const k of kids.filter((k) => !(TOKEN && /^button:(Delete|Retire|Remove|Withdraw|Deprecate|Approve|Confirm|Sign|Publish)/.test(k.key))).sort((a, b) => order(a) - order(b)).slice(0, 16)) await exercise(k, c.key);
+          // a list of pick chips (Change owner's teams) is one control repeated: its first three stand for it, picked right
+          // after the fields (a later Ask an agent or Close hides them), so two dozen chips never push the dialog's own
+          // actions past the 16 exercised
+          const chipOf = (k) => (/^(.*\.chips) > button\.chip\b/.exec(k.sel || '') || [])[1], seen = new Map();
+          const few = (k) => { const g = chipOf(k); if (!g) return true; seen.set(g, (seen.get(g) || 0) + 1); return seen.get(g) <= 3; };
+          const order = (k) => /text|select|slider|toggle/.test(k.kind) ? 0 : chipOf(k) ? 0.5 : /^button:(Close|Cancel|✕|×|Back)/.test(k.key) ? 2 : 1;
+          for (const k of kids.filter((k) => !(TOKEN && /^button:(Delete|Retire|Remove|Withdraw|Deprecate|Approve|Confirm|Sign|Publish)/.test(k.key))).filter(few).sort((a, b) => order(a) - order(b)).slice(0, 16)) await exercise(k, c.key);
         }
       }
     } catch (e) {
@@ -344,8 +405,12 @@ const b = await chromium.launch();
 const jobs = units;
 async function worker(list) {
   for (const { r, vp } of list) {
+    if (over()) { results.push({ route: r.id, vp: vp.w, key: 'route', kind: 'left' }); continue; }
     const ctx = await b.newContext({ viewport: { width: vp.w, height: vp.h }, acceptDownloads: true, ...(TOKEN ? { extraHTTPHeaders: { Authorization: `Bearer ${TOKEN}` } } : {}) });
-    await ctx.addInitScript(PAGE_LIB);
+    jobContext(ctx); await ctx.addInitScript(`window.__hrefNames = ${hrefNames}; window.__controlName = ${controlName};`); await ctx.addInitScript(PAGE_LIB);
+    // a route load starts from the seed even when the page it leaves wrote a held action as it unloaded (kit/acting.ts
+    // commitOnLeave): the demo's kept writes are dropped before boot.js reads them, on the loads that ask (crawlseed=1)
+    await ctx.addInitScript(() => { if (location.search.includes('crawlseed=1')) try { localStorage.removeItem('pacto.demo.writes'); } catch { /* no storage */ } });
     await ctx.route(/^https?:\/\/(?!127\.0\.0\.1|localhost)/, (rt) => rt.abort()).catch(() => {}); // nothing leaves the host under test
     try { await crawlRoute(ctx, r, vp); } catch (e) { results.push({ route: r.id, vp: vp.w, key: 'route:crash', kind: 'route', err: e.message.slice(0, 160) }); }
     await ctx.close();
@@ -358,15 +423,45 @@ await Promise.all(Array.from({ length: P }, (_, k) => worker(jobs.filter((_, i) 
   // the whole view text is judged, not only the heading; a target whose last segment is a hashed id is opened a second
   // time in a fresh browser context, so an id that changes on every boot of the engine fails
   // ponytail: one context reused for the first visit; a fresh one per hashed target (they are a few dozen)
-  const ctx = await b.newContext({ viewport: { width: 1440, height: 900 } }); const p = await ctx.newPage();
+  const ctx = await b.newContext({ viewport: { width: 1440, height: 900 } }); jobContext(ctx); const p = await ctx.newPage();
   await ctx.route(/^https?:\/\/(?!127\.0\.0\.1|localhost)/, (rt) => rt.abort()).catch(() => {});
-  const visit = async (pg, h) => { await pg.goto(`${BASE}${BASE.includes('?') ? '&' : '?'}n=${Math.random()}${h}`, { timeout: 30000 }); await pg.waitForFunction(() => { const a = document.querySelector('#app'), v = document.querySelector('main .view.on') || a; return !!v && a?.getAttribute('aria-busy') !== 'true' && !!v.querySelector('h1, h2, .empty'); }, null, { timeout: 60000 }); const t = await pg.evaluate(() => (document.querySelector('main .view.on') || document.querySelector('#app'))?.innerText || ''); const m = t.match(NOT_THERE); return m ? 'not-found: ' + t.slice(Math.max(0, m.index - 20), m.index + 60).replace(/\s+/g, ' ') : 'draws'; };
+  const visit = async (pg, h) => { await pg.goto(`${BASE}${BASE.includes('?') ? '&' : '?'}n=${Math.random()}${h}`, { timeout: 30000 }); await pg.waitForFunction(() => { const a = document.querySelector('#app'), v = document.querySelector('main .view.on') || a; return !!v && a?.getAttribute('aria-busy') !== 'true' && !!v.querySelector('h1, h2, .empty') && (typeof window.__pactoServe === 'function' || typeof window.__pactoReady === 'undefined'); }, null, { timeout: 60000 }); const t = await pg.evaluate(() => (document.querySelector('main .view.on') || document.querySelector('#app'))?.innerText || ''); const m = t.match(NOT_THERE); return m ? 'not-found: ' + t.slice(Math.max(0, m.index - 20), m.index + 60).replace(/\s+/g, ' ') : 'draws'; };
   for (const [h, from] of linkTargets) {
     if (from.done) continue; // followed in its own boot (sameBoot)
+    if (over()) { results.push({ route: from.route, vp: from.vp, key: 'link-target:' + h, kind: 'left', label: from.label, sel: from.sel }); continue; }
     const err = []; const on = (e) => err.push(e.message.slice(0, 100)); p.on('pageerror', on);
     const rec = { route: from.route, vp: from.vp, key: 'link-target:' + h, kind: 'link-target', label: from.label, sel: from.sel };
-    try { rec.eff = await visit(p, h); if (rec.eff === 'draws' && /-[0-9a-f]{6,}$/.test(h)) { const c2 = await b.newContext({ viewport: { width: 1440, height: 900 } }); const eff2 = await visit(await c2.newPage(), h).catch((e) => 'none: ' + e.message.slice(0, 60)); await c2.close(); if (eff2 !== 'draws') rec.eff = 'unstable: on a second boot ' + eff2; } rec.err = err[0]; } catch (e) { rec.eff = 'none'; rec.err = e.message.slice(0, 100); }
+    try { rec.eff = await visit(p, h); if (rec.eff === 'draws' && /-[0-9a-f]{6,}$/.test(h)) { const c2 = await b.newContext({ viewport: { width: 1440, height: 900 } }); jobContext(c2); const eff2 = await visit(await c2.newPage(), h).catch((e) => 'none: ' + e.message.slice(0, 60)); await c2.close(); if (eff2 !== 'draws') rec.eff = 'unstable: on a second boot ' + eff2; } rec.err = err[0]; } catch (e) { rec.eff = 'none'; rec.err = e.message.slice(0, 100); }
     results.push(rec); p.off('pageerror', on);
+  }
+  await ctx.close();
+}
+// ---- the demo states (R6-39, RC72) ----
+// every state the audit plan names opens from the one switch (?state=<name>, examples/demo/README.md) and draws a page a
+// person can use: a heading or a state notice with its action, never a white page, a raw code or the default story. The
+// first slice visits each on Home (stopped opens its decision page).
+const DEMO_STATES = ['empty', 'loading', 'error', 'large', 'long', 'restricted', 'stopped'];
+if (SH === 0 && !ONLY) {
+  const ctx = await b.newContext({ viewport: { width: 1440, height: 900 } }); jobContext(ctx);
+  for (const st of DEMO_STATES) {
+    const p = await ctx.newPage(); const err = []; p.on('pageerror', (e) => err.push(e.message.slice(0, 100)));
+    const rec = { route: `state-${st}`, vp: 1440, key: `state:${st}`, kind: 'state' };
+    try {
+      await p.goto(`${BASE}${BASE.includes('?') ? '&' : '?'}state=${st}&delay=4000&n=${Math.random().toString(36).slice(2)}#/`, { timeout: 30000 });
+      // the page is judged once its reads end (kit/Waiting's [data-waiting] gone, the engine's start included): read at the
+      // first heading, Home's h1 drew over the starting engine and an empty or failed state was judged before it came
+      // (crawl 2026-12-31: state-error read no Try again); loading is judged while it waits
+      await p.waitForFunction((loading) => loading ? !!document.querySelector('[data-waiting], main [aria-busy=true]') : !!document.querySelector('main h1, main h2, main .empty, main [role=alert]') && !document.querySelector('[data-waiting]'), st === 'loading', { timeout: st === 'large' ? 180000 : 60000, polling: 200 });
+      const seen = await p.evaluate(() => ({ state: (window.__pactoFixture || {}).state || '', text: (document.querySelector('main') || document.body).innerText, alert: !!document.querySelector('[data-load-error] [data-load-error-act]'), empty: !!document.querySelector('main .empty'), hash: location.hash, waiting: !!document.querySelector('[data-waiting], main [aria-busy=true]') }));
+      const why = seen.state !== st ? `the page opened state "${seen.state}"` : err.length ? `a page error: ${err[0]}`
+        : st === 'error' && !seen.alert ? 'no "could not load" with Try again'
+        : st === 'empty' && !seen.empty ? 'no empty state'
+        : st === 'loading' && !seen.waiting ? 'no loading state'
+        : st === 'stopped' && !/decisions\/[^/]+\/pay-agent-promote-expired/.test(seen.hash) ? 'not the stopped decision'
+        : st !== 'error' && NOT_THERE.test(seen.text) ? 'a not-found or raw notice' : '';
+      if (why) rec.err = why;
+    } catch (e) { rec.err = e.message.slice(0, 120); }
+    results.push(rec); await p.close();
   }
   await ctx.close();
 }
@@ -386,12 +481,15 @@ const mockOf = (rk, key) => {
 };
 const realKeys = new Map(results.map((x) => [`${x.route}@${x.vp}|${x.key}`, x]));
 for (const x of results) {
+  if (x.kind === 'left') { F(x, `exercised inside the slice's time budget (JOB_TIMEOUT ${process.env.JOB_TIMEOUT} s)`, 'left: the slice ran out of time first'); continue; }
   if (x.kind === 'route') { F(x, x.key === 'route:reset' ? 'the route loads at the first try' : x.key === 'route:console' ? 'no console error' : x.key === 'route:requestfailed' ? 'no failed request' : 'the route loads without a page error', x.err); continue; }
+  if (x.kind === 'state') { if (x.err) F(x, 'the demo state opens from its switch and draws a page a person can use', x.err); continue; }
   if (x.kind === 'lint') { F(x, 'copy a person can read (copy-lint.mjs ' + x.key.split('lint:').pop() + ')', x.err); continue; }
   if (x.kind === 'sibling') { F(x, 'every card has the controls most of its siblings have', x.err); continue; }
   if (x.end && x.end !== 'signed' && !x.end.startsWith('named: ')) F({ ...x, key: x.key + ' > end' }, 'the write reaches its signed end (Signed as, or the result it names)', x.end);
   if (x.kind === 'layout') { F(x, 'a layout with every text visible and in place', x.err); continue; }
   if (x.kind === 'link-target') { if (x.eff !== 'draws') F(x, `link ${x.key.slice(12)} opens a page`, x.err ? x.err + ' ' + x.eff : x.eff); continue; }
+  if (x.early) F({ ...x, key: x.key + ' > early-refusal' }, 'a dialog opens with no validation refusal before any input', x.early);
   const m = mockOf(`${x.route}@${x.vp}`, x.key);
   // a link to the page it is on does nothing; where the baseline's same link navigates, that is a finding
   if (x.eff === 'self' && m && /nav/.test(m.eff)) { F(x, `navigation (the baseline: ${m.eff})`, 'a link to the current page'); continue; }
@@ -400,7 +498,7 @@ for (const x of results) {
   if (m && (m.eff === 'error' || m.eff === 'none') && (x.err || x.eff === 'none')) continue;
   // a control under an overlay the route itself opens (the drill of home-drill, the accept drawer) is not reachable by
   // design while that overlay is open; a row re-rendered between listing and exercising is not a finding either
-  if (x.err && /covered by .* in #(drill-root|dlg-root)|covered by div\.drawer|vanished before/.test(x.err)) continue;
+  if (x.err && UNREACHABLE.test(x.err)) continue;
   if (x.err) { F(x, 'the control can be exercised', x.err); continue; }
   if (x.eff === 'none') F(x, m ? `an effect (the baseline: ${m.eff})` : 'an observable effect', /text|select|slider|toggle/.test(x.kind) ? 'the value does not change' : 'nothing happened');
   if (m?.suggest && !x.suggest) F(x, 'suggestions when a prefix is typed (the baseline suggests)', 'no suggestions');
@@ -418,7 +516,9 @@ const sameField = (a, b) => { const x = counts(a), y = counts(b); return x === y
 // baseline's parameter field is there when the page edits a parameter field of the same kind
 const PARAMS = /^(offering-create)$/, param = (k) => /^(text|select|toggle):[A-Za-z][\w.]*(\.\*)?$/.test(k) && k !== 'text:svc';
 const sameParam = (rid, a, b) => PARAMS.test(rid) && param(a) && param(b) && a.split(':')[0] === b.split(':')[0];
-for (const { r, vp } of units) { const said = new Set(); for (const [key, m] of Object.entries(MOCK[`${r.id}@${vp.w}`] || {})) {
+// a route width the budget cut short is judged by what it exercised: its unreached fields are left records, not missing
+const cut = new Set(results.filter((x) => x.kind === 'left').map((x) => `${x.route}@${x.vp}`));
+for (const { r, vp } of units.filter(({ r, vp }) => !cut.has(`${r.id}@${vp.w}`))) { const said = new Set(); for (const [key, m] of Object.entries(MOCK[`${r.id}@${vp.w}`] || {})) {
   if (!/^(text|select|slider|toggle)$/.test(m.kind) || !m.editable) continue;
   const leaf = key.split(' > ').pop(); // a dialog field is the same field whatever the label of the button that opened it
   if (said.has(key)) continue; said.add(key); // each baseline field is its own finding (one DEFECTS.md row each)
@@ -428,8 +528,10 @@ const fid = (f) => `${f.route}@${f.vp} ${f.key}`;
 const known = (f) => KNOWN.find((k) => new RegExp(k.match).test(fid(f)) && (!k.got || new RegExp(k.got).test(f.got)));
 let hard = 0; const hitKnown = new Set();
 for (const f of fails) { const k = known(f); if (k) { hitKnown.add(k); console.log(`${k.defect ? 'XFAIL ' + k.defect : 'COVERED ' + k.spec} ${f.route} ${f.vp} ${f.sel} "${f.label}": expected ${f.expected}, got ${f.got}`); } else { hard++; console.log(`FAIL ${f.route} ${f.vp} ${f.sel} "${f.label}" [${f.key}]: expected ${f.expected}, got ${f.got}`); } }
-for (const k of KNOWN) if (!hitKnown.has(k) && routes.some((r) => new RegExp(k.match).test(`${r.id}@`)) ) console.log(`FIXED? ${k.defect || k.spec} (${k.match}) did not fail in this slice: delete its known-defects.yaml entry once every slice agrees`);
+for (const k of KNOWN) if (!hitKnown.has(k) && routes.some((r) => VPS.some((vp) => !cut.has(`${r.id}@${vp.w}`) && new RegExp(routeOf(k.match)).test(`${r.id}@${vp.w}`)))) console.log(`FIXED? ${k.defect || k.spec} (${k.match}) did not fail in this slice: delete its known-defects.yaml entry once every slice agrees`);
 fs.writeFileSync(OUT, JSON.stringify({ results, fails }, null, 1));
 const ex = results.filter((x) => x.eff && !/disabled|current|self/.test(x.eff)).length;
+const left = results.filter((x) => x.kind === 'left');
+if (left.length) console.log(`crawl: the time budget (JOB_TIMEOUT ${process.env.JOB_TIMEOUT} s) left ${left.length} controls, link targets or route widths unexercised, on ${[...cut].join(', ')}`);
 console.log(`crawl: ${hard ? 'FAILS ' + hard : 'ALL PASS'} (${results.length} controls, ${ex} exercised, ${linkTargets.size} link targets, ${routes.length} routes, ${units.length} route widths; ${fails.length - hard} expected failures)`);
 process.exit(hard ? 1 : 0);

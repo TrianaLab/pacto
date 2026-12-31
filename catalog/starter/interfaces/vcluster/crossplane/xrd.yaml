@@ -68,6 +68,9 @@ spec:
                     memberKeyID:
                       type: string
                       description: The key id the member Pacto signs its target snapshots with, once it runs.
+                    issuerCA:
+                      type: string
+                      description: The PEM certificate authority the virtual cluster's API server serves its issuer with.
                 expiresAt:
                   type: string
                   description: When the virtual cluster expires, RFC 3339, with ttlHours.

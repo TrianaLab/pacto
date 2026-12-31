@@ -87,6 +87,9 @@ type DeclareInput struct {
 	ServiceKey string    `json:"serviceKey" minLength:"1" doc:"The inferred service to declare, or external:<identity> to claim an external system, or template:<namespace>/<name> for a golden path a catalog holds"`
 	Accept     []string  `json:"accept,omitempty" maxItems:"64" doc:"The dependencies whose proposed range the declaration accepts, and service.owner or service.domain to accept the field a source proposes"`
 	FromDraft  *DraftRef `json:"fromDraft,omitempty" doc:"Plan accepting this draft instead: its own texts, what nothing backs and an intent digest that covers the draft digest"`
+	// Supersedes is a draft the declaration replaces: its accept saves a new
+	// draft, whatever the person may sign.
+	Supersedes *DraftRef `json:"supersedes,omitempty" doc:"A draft this declaration replaces: accepting it saves a new draft a person who may sign accepts, and the plan's after says so"`
 	// IntentDigest names the plan a signing login was started for.
 	IntentDigest string `json:"intentDigest,omitempty" doc:"The intent a signing login was started for: back from that login, the accepted ranges are the ones it was started with, whatever accept says"`
 	ClaimInput
@@ -110,7 +113,7 @@ type OfferingInput struct {
 // serviceKey is external:<identity>.
 type ClaimInput struct {
 	Owner string `json:"owner,omitempty" maxLength:"253" pattern:"^[a-zA-Z0-9._/-]+$" doc:"The team that owns the external system; set only when serviceKey is external:<identity>"`
-	Name  string `json:"name,omitempty" maxLength:"63" pattern:"^[a-z0-9]([a-z0-9-]*[a-z0-9])?$" doc:"The claimed contract's service name; defaults to the name the visible claim already has, else the identity's last segment"`
+	Name  string `json:"name,omitempty" maxLength:"63" pattern:"^[a-z0-9]([a-z0-9-]*[a-z0-9])?$" doc:"The claimed contract's service name; defaults to the contract that already stands for the system in your view (its claimer, its vendor's contract or one its catalog alias names), whose version series the claim continues, else the identity's last segment"`
 	// Offering has no pattern: an invalid slug is the OfferingInvalid
 	// refusal the CLI and MCP give, never a bare 422.
 	Offering string `json:"offering,omitempty" maxLength:"253" doc:"The platform offering the external system is meant to join, written as display-only metadata on the claimed contract and never as service.offering; joining an offering another team provides writes a draft for that team. Invalid slugs are refused with OfferingInvalid"`
@@ -275,6 +278,7 @@ type DeclareAnswer struct {
 	SignTicket  string          `json:"signTicket,omitempty" doc:"Starts the signing login once: /auth/sign?ticket=<signTicket>&return=<page>; present only with signing mode fresh-login"`
 	SignedIn    bool            `json:"signedIn,omitempty" doc:"Back from a signing login: the login for the intentDigest asked about is still live, unused and unexpired"`
 	Refusal     *DeclareRefusal `json:"refusal,omitempty"`
+	After       *PlanAfter      `json:"after,omitempty" doc:"What follows the declaration once it is sent: the review of the team it goes to as a draft, a draft a person who may sign accepts, the delivery of the service's version, or nothing more"`
 }
 
 // DeclareAcceptAnswer is what accepting a plan wrote, or why nothing was.
@@ -305,7 +309,7 @@ func (s *Server) registerDeclareOperations(api huma.API) {
 				"credentials: pacto.yaml, pacto.inferred.yaml, the version, the proposed ranges, the drafts waiting and whether " +
 				"the person can sign here. It writes nothing. Signed-in and local viewers only.",
 			Tags: []string{"Fleet"},
-		}, func(in *DeclareInput) string { return in.ServiceKey }, d.Plan,
+		}, func(in *DeclareInput) string { return in.ServiceKey }, s.withDeclareAfter(planOrRefusal(d.Plan)),
 		d.CanWrite(), huma.Operation{
 			OperationID: "fleet-declare-accept",
 			Method:      http.MethodPost,
@@ -316,6 +320,19 @@ func (s *Server) registerDeclareOperations(api huma.API) {
 				"on the workload and writes only into the service's bundle repository.",
 			Tags: []string{"Fleet"},
 		}, func(in *DeclareAcceptInput) string { return in.ServiceKey }, d.Accept)
+}
+
+// planOrRefusal is plan with the guarantee every declare answer keeps
+// (R15-fields): it carries a plan or the refusal that says why it has none,
+// so no surface words a missing plan itself.
+func planOrRefusal(plan func(*http.Request, DeclareWorkload, DeclareInput) (*DeclareAnswer, error)) func(*http.Request, DeclareWorkload, DeclareInput) (*DeclareAnswer, error) {
+	return func(r *http.Request, w DeclareWorkload, in DeclareInput) (*DeclareAnswer, error) {
+		a, err := plan(r, w, in)
+		if err == nil && a.Plan == nil && a.Refusal == nil {
+			a.Refusal = Refused(refusal.New(refusal.Unplannable, RequestPath, "Pacto built no declaration plan for "+in.ServiceKey+" and named no reason: plan it again"))
+		}
+		return a, err
+	}
 }
 
 // declares reports whether the caller can be identified for a declaration:

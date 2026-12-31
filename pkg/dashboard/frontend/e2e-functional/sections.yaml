@@ -35,7 +35,7 @@ sections:
   - 'Repositories: CI connection, caller version, last plan, badges'
   - 'One truth per entity: four named dimensions, one computation, used by every page'
   - 'Glossary: one sentence per term, in context and on its own page'
-  - 'Calm live updates: regions the reader is touching queue; one polite summary at most every 30 s'
+  - 'Calm live updates: new data lands at once; while the reader types in a live region it waits in the top bar and lands when they leave the field; one polite summary at most every 30 s'
   - 'Acting safely: confirm with plan and impact, then undo or a signed receipt'
   - 'Command palette (Ctrl or Cmd+K, and "/"): navigate to any entity and run actions'
   - 'My work: what is broken that I own, what waits for me, what changed, my repositories without CI'

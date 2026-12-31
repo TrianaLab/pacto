@@ -29,7 +29,8 @@ const nextPage = "<next page>"
 // internal/mcp, one call each.
 var refusalCases = []refusalCase{
 	{"full", "pacto_skill", map[string]any{"name": "missing.md"}, refusal.ArgumentInvalid, "name"},
-	{"full", "pacto_block_publish", map[string]any{"intent_digest": "sha256:none"}, refusal.IntentRequired, "intent_digest"},
+	{"full", "pacto_block_publish", map[string]any{"intent_digest": "sha256:none", "on_behalf_of": "ana"}, refusal.IntentRequired, "intent_digest"},
+	{"full", "pacto_block_publish", map[string]any{"intent_digest": "sha256:none"}, refusal.ArgumentInvalid, "on_behalf_of"},
 	{"catalog", "pacto_catalog_revision", map[string]any{"name": "x", "scheme": "oci", "digest": "latest"}, refusal.ArgumentInvalid, "digest"},
 	{"full", "pacto_delivery_operation_types", map[string]any{"type": "nope"}, refusal.UnknownType, "type"},
 	{"full", "pacto_delivery_record_get", map[string]any{"namespace": "", "stage": "", "record": ""}, refusal.ArgumentInvalid, "ref"},

@@ -1,0 +1,23 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Bucket on Cloudflare R2",
+  "description": "The cloudflareR2 extensions. The offering's binding sets the account and may set the location hint; a consumer sets none.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "accountId": {
+      "type": "string",
+      "description": "The Cloudflare account the bucket is created in, as its 32-character identifier.",
+      "pattern": "^[0-9a-f]{32}$",
+      "x-pacto-tier": "contract",
+      "x-pacto-owner": "platform"
+    },
+    "location": {
+      "type": "string",
+      "description": "The location hint of the bucket. Unset, Cloudflare picks one near the first request.",
+      "enum": ["wnam", "enam", "weur", "eeur", "apac", "oc"],
+      "x-pacto-tier": "contract",
+      "x-pacto-owner": "platform"
+    }
+  }
+}

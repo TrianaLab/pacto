@@ -1,0 +1,8 @@
+# The installation objects the Composition reads, as the render leg renders
+# with them: the allowed lists, which allow the conformance storage location.
+apiVersion: v1
+kind: ConfigMap
+metadata: {name: pacto-operator-idp-allowed, namespace: pacto-operator-system}
+data:
+  storageLocations: |
+    - backups

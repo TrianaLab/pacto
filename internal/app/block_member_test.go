@@ -141,7 +141,8 @@ func TestMemberPlanNamesPlacements(t *testing.T) {
 	placementsReadBack(t, e)
 	e.svc.sys.refusalRepo = func(string) (*remote.Repository, error) { return nil, errors.New("no credentials") }
 	_, err = k.PlanChange(t.Context(), del)
-	if r, ok := refusal.As(err); !ok || r.Code != refusal.EnvironmentInUse || !strings.Contains(r.Message, "could not be read") {
+	// a read that failed keeps its own code, never a block in use (cold test r11 M13)
+	if r, ok := refusal.As(err); !ok || r.Code != refusal.RegistryUnreadable || !strings.Contains(r.Message, "could not be read") {
 		t.Fatalf("unreadable placements: %v", err)
 	}
 }

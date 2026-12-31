@@ -23,6 +23,7 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/fleet"
 	"github.com/trianalab/pacto/v5/pkg/impact"
 	"github.com/trianalab/pacto/v5/pkg/runrecord"
+	"github.com/trianalab/pacto/v5/pkg/words"
 )
 
 // impactEventFlags are the what-if flags of `pacto impact`, in the order
@@ -260,7 +261,7 @@ func impactArgs(cmd *cobra.Command, args []string) error {
 	case len(set) == 1 && len(args) > 0:
 		return fmt.Errorf("%s takes no <old> <new> arguments, got %d", set[0], len(args))
 	case len(set) == 0 && len(args) != 2:
-		return fmt.Errorf("accepts <old> <new> (2 arguments) or one of --unavailable, --removed, --regressed, --changed, received %d arguments", len(args))
+		return fmt.Errorf("accepts <old> <new> (2 arguments) or one of --unavailable, --removed, --regressed, --changed, received %s", words.Count(len(args), "argument", "arguments"))
 	}
 	return nil
 }
@@ -273,7 +274,7 @@ func runningArgs(cmd *cobra.Command, args []string) error {
 		return fmt.Errorf("--running judges <new> against the revisions that run, so it takes no --%s", f)
 	}
 	if len(args) != 1 {
-		return fmt.Errorf("--running takes one argument, <new>, received %d arguments", len(args))
+		return fmt.Errorf("--running takes one argument, <new>, received %s", words.Count(len(args), "argument", "arguments"))
 	}
 	if !cmd.Flags().Changed("gate-of") {
 		return nil
@@ -701,11 +702,11 @@ func printImpactConsumer(w io.Writer, result *impact.Result, c impact.AffectedCo
 func printClustersRead(w io.Writer, result *impact.Result) {
 	var parts []string
 	if len(result.Clusters) > 0 {
-		words := make([]string, len(result.Clusters))
+		names := make([]string, len(result.Clusters))
 		for i, c := range result.Clusters {
-			words[i] = c.Name + " (" + clusterAgeWords(result.AsOf, c) + ")"
+			names[i] = c.Name + " (" + clusterAgeWords(result.AsOf, c) + ")"
 		}
-		parts = append(parts, strings.Join(words, ", "))
+		parts = append(parts, strings.Join(names, ", "))
 	}
 	if n := result.ClustersPastBound; n > 0 {
 		parts = append(parts, fmt.Sprintf("%d more %s", n, map[bool]string{true: "cluster", false: "clusters"}[n == 1]))
@@ -723,7 +724,7 @@ func printClustersRead(w io.Writer, result *impact.Result) {
 // not complete. An id outside the answer's bounded list is counted, never
 // printed.
 func consumerClusterWords(result *impact.Result, ids []string) string {
-	var words []string
+	var names []string
 	more := 0
 	for _, id := range ids {
 		i := slices.IndexFunc(result.Clusters, func(c fleet.ClusterSummary) bool { return c.ID == id })
@@ -733,15 +734,15 @@ func consumerClusterWords(result *impact.Result, ids []string) string {
 		}
 		c := result.Clusters[i]
 		if c.Status != fleet.SourceAvailable {
-			words = append(words, c.Name+" ("+clusterAgeWords(result.AsOf, c)+")")
+			names = append(names, c.Name+" ("+clusterAgeWords(result.AsOf, c)+")")
 			continue
 		}
-		words = append(words, c.Name)
+		names = append(names, c.Name)
 	}
 	if more > 0 {
-		words = append(words, fmt.Sprintf("%d more %s", more, map[bool]string{true: "cluster", false: "clusters"}[more == 1]))
+		names = append(names, fmt.Sprintf("%d more %s", more, map[bool]string{true: "cluster", false: "clusters"}[more == 1]))
 	}
-	return strings.Join(words, ", ")
+	return strings.Join(names, ", ")
 }
 
 // clusterAgeWords is a cluster's status word (clusterWords), with the age of

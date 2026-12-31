@@ -1,0 +1,56 @@
+{
+  "adapter": [
+    "scratch",
+    "import",
+    "catalog",
+    "inferred",
+    "revision"
+  ],
+  "adoption": [],
+  "agent-access": [],
+  "catalog": [],
+  "cluster-member": [],
+  "environment-offering": [
+    "import"
+  ],
+  "golden-path": [
+    "golden-path",
+    "inferred",
+    "import",
+    "upgrade-origin"
+  ],
+  "interface": [
+    "scratch",
+    "import",
+    "catalog",
+    "inferred",
+    "revision"
+  ],
+  "ladder": [],
+  "offering": [
+    "inferred",
+    "wrap",
+    "catalog",
+    "import"
+  ],
+  "placement": [],
+  "policy": [
+    "import"
+  ],
+  "producer": [
+    "scratch",
+    "import"
+  ],
+  "service": [
+    "scratch",
+    "workload",
+    "external",
+    "revision"
+  ],
+  "settings": [
+    "revision",
+    "adopt-live"
+  ],
+  "source": [],
+  "stage": []
+}

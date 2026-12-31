@@ -1,4 +1,4 @@
-# This file is published verbatim in integrations/kubernetes/docs/gitops-kargo.md.
+# This file is published verbatim in integrations/kubernetes/docs/delivery-operations.md.
 # Kargo runs it after each promotion: impact exit 0 verifies the Freight, exit 1
 # fails it, exit 2 (unverified) fails it unless allow-unverified is "true".
 # In each Kargo project namespace: kubectl -n <project> create serviceaccount pacto-impact

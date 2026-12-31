@@ -41,7 +41,7 @@ func claimHidden(q *fleet.Query, id, name string, p *app.DeclarePlan, err error)
 
 // offeringHiddenMessage is the one refusal of an offering acceptance whose
 // repository holds what the caller may not read.
-const offeringHiddenMessage = "the repository for this offering holds a service you may not read: accept it into another registry path, or with the CLI"
+const offeringHiddenMessage = "The repository for this offering holds a service you may not read: accept it into another registry path, or with the CLI."
 
 // offeringHidden reports whether the repository an acceptance of offer into
 // registry writes to holds what view q (nil: one that shows nothing) does
@@ -74,22 +74,6 @@ func showsService(q *fleet.Query, service string) bool {
 	}
 	_, err := q.GetService(service)
 	return err == nil
-}
-
-// claimerName is the name of the service view q shows claiming the external
-// system id; "" when it is unclaimed or q hides its claimer.
-func claimerName(q *fleet.Query, id string) string {
-	if q == nil {
-		return ""
-	}
-	ev, err := q.GetExternal(id)
-	if err != nil || ev.External.Claim == nil {
-		return ""
-	}
-	if s := q.SnapshotForSerialization().Services[ev.External.Claim.Service]; s != nil {
-		return s.Name
-	}
-	return ""
 }
 
 // baselineRefusal reports whether err is a refusal built from what the

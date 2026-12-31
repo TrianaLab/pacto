@@ -5,6 +5,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/trianalab/pacto/v5/pkg/contract"
 )
 
 // phaseEnvQuery is a postgresql offering with three consumers: orders failed
@@ -146,6 +148,45 @@ func TestEntitiesEnvironmentAllKindsNoPhase(t *testing.T) {
 			if e.Kind != KindTarget || e.Environment != "production" {
 				t.Errorf("kinds %v: %+v is no production target", kinds, e)
 			}
+		}
+	}
+}
+
+// ClaimPhase is a service's claim of an offering as its provider reports it,
+// in any environment; a consumer nothing reports on is unknown.
+func TestClaimPhase(t *testing.T) {
+	q := phaseEnvQuery(t)
+	key := func(name string) ServiceKey {
+		for k, s := range q.snap.Services {
+			if s.Name == name {
+				return k
+			}
+		}
+		t.Fatalf("no service %s", name)
+		return ""
+	}
+	for name, want := range map[string]string{"orders": PhaseBucketFailed, "billing": PhaseBucketFailed, "audit": PhaseBucketUnknown} {
+		if got := q.ClaimPhase(key(name), "postgresql"); got != want {
+			t.Errorf("ClaimPhase(%s) = %q, want %q", name, got, want)
+		}
+	}
+}
+
+// A claim no configuration of the service names is never created: it reads requested (Claimed, not created), never
+// unknown, while a configured claim nothing reports on stays unknown (R17-02).
+func TestClaimPhaseUnconfiguredIsRequested(t *testing.T) {
+	bare := svc24("ledger", "1.0.0", "")
+	bare.Dependencies = []contract.Dependency{{Name: "postgresql", Ref: "oci://" + acme + "/postgresql", Required: true, Compatibility: "^16.0.0"}}
+	q := NewQuery(provisioningSnap(t, 0, &Collection{Revisions: []RawRevision{provider("postgresql"), ociRev(acme, bare, nil), consumer("audit", "1.0.0", "postgresql")}}, nil))
+	for name, want := range map[string]string{"ledger": PhaseBucketRequested, "audit": PhaseBucketUnknown} {
+		var k ServiceKey
+		for sk, s := range q.snap.Services {
+			if s.Name == name {
+				k = sk
+			}
+		}
+		if got := q.ClaimPhase(k, "postgresql"); got != want {
+			t.Errorf("ClaimPhase(%s) = %q, want %q", name, got, want)
 		}
 	}
 }

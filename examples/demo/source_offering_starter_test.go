@@ -3,7 +3,6 @@ package main
 import (
 	"context"
 	"net/http"
-	"os"
 	"slices"
 	"strings"
 	"testing"
@@ -51,7 +50,7 @@ func TestDemoStarterOfferingPublishedIsRequestable(t *testing.T) {
 	if _, _, err := (demoBlockWriter{k: demoBlocks(nil), tab: tab}).Publish(nil, nil, p, ""); err == nil || len(revs) != 1 {
 		t.Errorf("an unidentified caller folded a revision: %v", err)
 	}
-	partners, err := NewEmbedSource(os.DirFS("partners"))
+	partners, err := NewEmbedSource(treeFS("partners"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -134,6 +133,29 @@ func TestDemoOfferingFromAnUnpinnedInterface(t *testing.T) {
 		"implements": "oci://ghcr.io/trianalab/pacto/catalog/interfaces/queue:1.0.0", "adapter": "oci://r/a@sha256:" + strings.Repeat("b", 64)}}})
 	if !isCode(err, refusal.OfferingRefNotPinned) {
 		t.Errorf("an unpinned interface planned: %v", err)
+	}
+}
+
+// TestDemoOfferingFromNoInterfaceOrOwner: a new offering that implements
+// no interface (an empty implements) is refused ParameterRequired at
+// implements, and one that names no owner OwnerRequired at owner, as the
+// app's binding planner refuses each.
+func TestDemoOfferingFromNoInterfaceOrOwner(t *testing.T) {
+	snap, byRef, err := buildDemoFleet(bundlesFS(t), mustPartners(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	q := fleet.NewQuery(snap)
+	w := demoBlockWriter{k: demoBlockKernel(byRef, func() *fleet.Query { return q })}
+	pinned := q.OfferingImplementation("queue").Interface.Ref
+	for _, tc := range []struct {
+		ref, owner, path string
+		code             refusal.Code
+	}{{"", "platform", "implements", refusal.ParameterRequired}, {pinned, "", "owner", refusal.OwnerRequired}} {
+		_, _, err := w.Plan(nil, nil, block.Change{Kind: block.KindOffering, Name: "orders-queue", Version: "0.1.0", Owner: tc.owner, Edit: &block.Edit{Set: map[string]any{"implements": tc.ref}}})
+		if r, ok := refusal.As(err); !ok || r.Code != tc.code || r.Path != tc.path {
+			t.Errorf("%+v: %v", tc, err)
+		}
 	}
 }
 

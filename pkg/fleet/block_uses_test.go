@@ -2,9 +2,11 @@ package fleet
 
 import (
 	"crypto/sha256"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"testing/fstest"
@@ -241,7 +243,7 @@ func TestFleetReadGaps(t *testing.T) {
 	}{
 		"complete":    {FleetSnapshot{Completeness: CompletenessComplete, Limitations: []Limitation{superseded}}, "", ""},
 		"source":      {FleetSnapshot{Completeness: CompletenessPartial, Sources: down, Limitations: []Limitation{superseded, lost}}, "registry down", "registry down"},
-		"owner":       {FleetSnapshot{Completeness: CompletenessPartial, Limitations: []Limitation{superseded, owner}}, "owner unchecked", ""},
+		"owner":       {FleetSnapshot{Completeness: CompletenessPartial, Limitations: []Limitation{superseded, owner}}, "", ""},
 		"hidden":      {FleetSnapshot{Completeness: CompletenessPartial, Limitations: []Limitation{hidden, superseded}}, "", ""},
 		"unexplained": {FleetSnapshot{Completeness: CompletenessPartial, Limitations: []Limitation{superseded}}, "partial", "partial"},
 		"unset":       {FleetSnapshot{}, "unknown", "unknown"},
@@ -255,23 +257,282 @@ func TestFleetReadGaps(t *testing.T) {
 	}
 }
 
-// TestBlockUsesCountsTheRoutesBehindAGateway: the routes whose
-// values.gateway names a gateway service are its uses, each naming its
-// route; a service with no contract read routes nothing.
+// TestBlockUsesCountsTheRoutesBehindAGateway: the routes that set a use
+// of gateway (their offering's schema, read through fleet slots) to a
+// gateway service are its uses, each naming its route; a service with no
+// contract read routes nothing.
 func TestBlockUsesCountsTheRoutesBehindAGateway(t *testing.T) {
-	snap := usesSnap()
-	edge, shop, blank := NewServiceKeyDomain("reg.io/acme", "edge-gw"), NewServiceKey("shop"), NewServiceKey("blank")
-	route := func(name, gw string) contract.Configuration {
-		return contract.Configuration{Name: name, Values: map[string]any{"gateway": gw}}
-	}
-	snap.Services[edge] = &ServiceRecord{Key: edge, Name: "edge-gw"}
-	snap.Services[shop] = &ServiceRecord{Key: shop, Name: "shop", Revisions: []RevisionKey{"s1"}}
-	snap.Services[blank] = &ServiceRecord{Key: blank, Name: "blank", Revisions: []RevisionKey{"b1"}}
-	snap.Revisions["s1"] = &ContractRevision{Key: "s1", ServiceKey: shop, Version: "1.0.0",
-		Contract: &contract.Contract{Configurations: []contract.Configuration{route("route-a", "edge-gw"), route("route-b", "edge-gw"), route("db", "other")}}}
-	snap.Revisions["b1"] = &ContractRevision{Key: "b1", ServiceKey: blank, Version: "1.0.0"}
+	snap := routesFleet(t, `{"properties":{"gateway":{"type":"string","x-pacto-service":"gateway"}}}`)
 	uses, err := BlockUses(snap, block.KindService, block.Ref{Repo: "reg.io/acme/edge-gw"})
-	if err != nil || !slices.Equal(uses, []block.Use{{Service: "shop", Place: "shop route route-a", Route: "route-a"}, {Service: "shop", Place: "shop route route-b", Route: "route-b"}}) {
+	if err != nil || !slices.Equal(uses, []block.Use{{Service: "shop", Place: "shop at route-a.gateway", Via: "route-a.gateway", Serves: "gateway"}, {Service: "shop", Place: "shop at route-b.gateway", Via: "route-b.gateway", Serves: "gateway"}}) {
 		t.Fatalf("%+v %v", uses, err)
+	}
+}
+
+// TestServiceRefUsesUnreadSlotsArePartial: a configuration whose offering
+// schema does not read, and that sets the gateway's name, leaves whether
+// it routes unknown; one that does not set it changes nothing.
+func TestServiceRefUsesUnreadSlotsArePartial(t *testing.T) {
+	snap := routesFleet(t, "")
+	if uses, why := serviceRefUses(NewQuery(snap), NewServiceKeyDomain("reg.io/acme", "edge-gw")); len(uses) != 0 || !strings.Contains(why, "shop route-a") || strings.Contains(why, "shop db") {
+		t.Fatalf("%+v %q", uses, why)
+	}
+	if uses, why := serviceRefUses(NewQuery(snap), NewServiceKeyDomain("reg.io/acme", "nowhere")); len(uses) != 0 || why != "" {
+		t.Fatalf("%+v %q", uses, why)
+	}
+	for v, want := range map[string]bool{"edge-gw": true, "edge-gw@ops": true, "edge-gw/gateway": true, "edge-gwx": false, "x": false} {
+		if setsAnywhere(map[string]any{"a": []any{map[string]any{"b": v}}}, "edge-gw") != want || setsAnywhere([]any{3}, "edge-gw") {
+			t.Errorf("%s", v)
+		}
+	}
+}
+
+// routesFleet holds the edge-gw gateway service, an http-route offering
+// whose schema is schema ("" for none in its bundle), shop with routes
+// route-a and route-b on edge-gw and db on another gateway, and blank,
+// whose contract was not read.
+func routesFleet(t *testing.T, schema string) *FleetSnapshot {
+	t.Helper()
+	const reg = "reg.io/acme"
+	digest := func(name string) string { return fmt.Sprintf("sha256:%x", sha256.Sum256([]byte(name))) }
+	rev := func(c *contract.Contract, files fstest.MapFS) RawRevision {
+		return RawRevision{Bundle: &contract.Bundle{Contract: c, FS: files}, Domain: reg,
+			RequestedRef: "oci://" + reg + "/" + c.Service.Name + ":" + c.Service.Version, Digest: digest(c.Service.Name)}
+	}
+	files := fstest.MapFS{}
+	if schema != "" {
+		files["s.json"] = &fstest.MapFile{Data: []byte(schema)}
+	}
+	route := func(name, gw string) contract.Configuration {
+		return contract.Configuration{Name: name, Ref: "oci://" + reg + "/http-route@" + digest("http-route"), Values: map[string]any{"gateway": gw}}
+	}
+	revs := []RawRevision{
+		rev(&contract.Contract{PactoVersion: "2.4", Service: contract.Service{Name: "http-route", Version: "1.0.0", Offering: "http-route"},
+			Configurations: []contract.Configuration{{Name: "provisioning", Schema: "s.json"}}}, files),
+		rev(&contract.Contract{PactoVersion: "2.4", Service: contract.Service{Name: "edge-gw", Version: "1.0.0"}}, nil),
+		rev(&contract.Contract{PactoVersion: "2.4", Service: contract.Service{Name: "shop", Version: "1.0.0"},
+			Configurations: []contract.Configuration{route("route-a", "edge-gw"), route("route-b", "edge-gw"), route("db", "other")}}, nil),
+	}
+	snap, err := Build(t.Context(), BuildOptions{}, NewMemorySource("oci", "oci", &Collection{Revisions: revs}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	blank := NewServiceKey("blank")
+	snap.Services[blank] = &ServiceRecord{Key: blank, Name: "blank", Revisions: []RevisionKey{"b1"}}
+	snap.Revisions["b1"] = &ContractRevision{Key: "b1", ServiceKey: blank, Version: "1.0.0"}
+	return snap
+}
+
+// TestServiceRefUsesNameEnvironmentAndCluster: a collector whose backend
+// names obs-platform in another environment is a use naming its business
+// domain, environment and cluster.
+func TestServiceRefUsesNameEnvironmentAndCluster(t *testing.T) {
+	const reg = "reg.io/acme"
+	digest := func(name string) string { return fmt.Sprintf("sha256:%x", sha256.Sum256([]byte(name))) }
+	rev := func(c *contract.Contract, files fstest.MapFS) RawRevision {
+		return RawRevision{Bundle: &contract.Bundle{Contract: c, FS: files}, Domain: reg,
+			RequestedRef: "oci://" + reg + "/" + c.Service.Name + ":" + c.Service.Version, Digest: digest(c.Service.Name)}
+	}
+	collector := func(name, value string) contract.Configuration {
+		return contract.Configuration{Name: name, Ref: "oci://" + reg + "/collector@" + digest("collector"), Values: map[string]any{"backend": value}}
+	}
+	svc := func(name string, cfgs ...contract.Configuration) *contract.Contract {
+		return &contract.Contract{PactoVersion: "2.6", Service: contract.Service{Name: name, Version: "1.0.0", Domain: "payments"}, Configurations: cfgs}
+	}
+	target := func(name, cluster, clusterName, env string) RawTarget {
+		t := RawTarget{Scope: "payments", Kind: "deployment", Name: name, Service: name, Domain: reg, Digest: digest(name), Compliance: StatusCompliant}
+		if env != "" {
+			t.Labels = map[string]string{TargetEnvironmentLabel: env}
+		}
+		if cluster != "" {
+			t.Cluster = &Cluster{ID: cluster, Name: clusterName, NameSource: ClusterNameFromContext}
+		}
+		return t
+	}
+	revs := []RawRevision{
+		rev(&contract.Contract{PactoVersion: "2.6", Service: contract.Service{Name: "collector", Version: "1.0.0", Offering: "collector"},
+			Configurations: []contract.Configuration{{Name: "provisioning", Schema: "s.json"}}}, fstest.MapFS{"s.json": {Data: []byte(`{"properties":{"backend":{"type":"string","x-pacto-service":"otlp"}}}`)}}),
+		rev(svc("obs-platform"), nil),
+		rev(svc("checkout", collector("telemetry", "obs-platform@ops")), nil),
+		rev(svc("billing", collector("telemetry", "obs-platform")), nil),
+		rev(svc("ledger", collector("telemetry", "obs-platform")), nil),
+		rev(svc("audit", collector("telemetry", "obs-platform")), nil),
+	}
+	// The ledger target reports no cluster, which leaves the fleet partial.
+	snap, err := Build(t.Context(), BuildOptions{}, NewMemorySource("oci", "oci", &Collection{Revisions: revs}),
+		NewMemorySource("k8s", SourceKindKubernetes, &Collection{Targets: []RawTarget{target("checkout", "uid-b", "B", "dev"), target("billing", "uid-c", "", ""), target("ledger", "", "", "prod")}}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	uses, why := serviceRefUses(NewQuery(snap), NewServiceKeyDomain(reg, "obs-platform"))
+	places := make([]string, len(uses))
+	for i, u := range uses {
+		places[i] = u.Place
+	}
+	want := []string{"payments/audit at telemetry.backend", "payments/billing (cluster uid-c) at telemetry.backend",
+		"payments/checkout (dev, cluster B) at telemetry.backend", "payments/ledger (prod) at telemetry.backend"}
+	if why != "" || !slices.Equal(places, want) || uses[2].Environment != "dev" || uses[2].Cluster != "B" || uses[2].Serves != "otlp" {
+		t.Fatalf("%+v %q", uses, why)
+	}
+}
+
+// TestRoutesBehind (cold test 2, B1): a gateway service's detail lists each
+// route a service's newest contract sends through it; a service nothing
+// sends to lists none.
+func TestRoutesBehind(t *testing.T) {
+	snap := routesFleet(t, `{"properties":{"gateway":{"type":"string","x-pacto-service":"gateway"}}}`)
+	if got := routesBehind(NewQuery(snap), snap.Services[NewServiceKeyDomain("reg.io/acme", "edge-gw")]); !slices.Equal(got, []RouteBehind{{Service: "shop", Configuration: "route-a"}, {Service: "shop", Configuration: "route-b"}}) {
+		t.Errorf("gw routes %+v", got)
+	}
+	for key, rec := range snap.Services {
+		if rec.Name != "edge-gw" {
+			if got := routesBehind(NewQuery(snap), rec); got != nil {
+				t.Errorf("%s lists %+v", key, got)
+			}
+		}
+	}
+}
+
+// TestServicePartsFoldUnderTheirHead: two heads that need one sibling
+// share it, a head whose part needs another folds both under it,
+// a required need left unset is empty, and a service whose configurations
+// need nothing folds nothing.
+func TestServicePartsFoldUnderTheirHead(t *testing.T) {
+	const schema = `{"type":"object","required":["db"],"properties":{"db":{"type":"string","x-pacto-dependency":"postgresql"},"store":{"type":"string","x-pacto-dependency":"bucket"}}}`
+	snap := routesFleet(t, schema)
+	key := NewServiceKeyDomain("reg.io/acme", "shop")
+	rev := NewestRevision(snap, snap.Services[key], func(r *ContractRevision) bool { return r.Contract != nil })
+	set := func(name string, v map[string]any) {
+		i := slices.IndexFunc(rev.Contract.Configurations, func(c contract.Configuration) bool { return c.Name == name })
+		rev.Contract.Configurations[i].Values = v
+	}
+	set("route-a", map[string]any{"db": "db"})
+	set("route-b", map[string]any{"db": "db"})
+	set("db", map[string]any{})
+	got := servicePartsOf(snap, rev)
+	if got == nil || len(got.Head) != 0 || !slices.Equal(got.Shared["db"], []string{"route-a", "route-b"}) {
+		t.Fatalf("shared: %+v", got)
+	}
+	if len(got.Empty) != 1 || got.Empty[0] != (ServiceSlot{Configuration: "db", Path: "db", Offering: "postgresql"}) {
+		t.Fatalf("empty: %+v", got.Empty)
+	}
+	set("route-a", map[string]any{"db": "route-b"})
+	if got := servicePartsOf(snap, rev); got == nil || got.Head["route-b"] != "route-a" || got.Head["db"] != "route-a" || len(got.Shared) != 0 {
+		t.Fatalf("head: %+v", got)
+	}
+	if servicePartsOf(snap, nil) != nil || servicePartsOf(snap, snap.Revisions["b1"]) != nil {
+		t.Fatal("no revision folds")
+	}
+}
+
+// TestServicePartsUnreadSlotsArePartial: a configuration whose slots do not
+// read leaves what it needs unknown, so the fold and the served stack say
+// it is partial, never complete with no part and no empty need.
+func TestServicePartsUnreadSlotsArePartial(t *testing.T) {
+	snap := routesFleet(t, "")
+	rev := NewestRevision(snap, snap.Services[NewServiceKeyDomain("reg.io/acme", "shop")], func(r *ContractRevision) bool { return r.Contract != nil })
+	got := servicePartsOf(snap, rev)
+	if got == nil {
+		t.Fatal("unread slots served as complete: no fold")
+	}
+	b, err := json.Marshal(serviceStack(got, nil, nil))
+	if err != nil || !strings.Contains(string(b), `"unread":"the needs of route-a (`) || !strings.Contains(string(b), "unknown") {
+		t.Fatalf("stack %s %v", b, err)
+	}
+}
+
+// composedStack is the served stack of a service whose lgtm head folds db
+// and store, shares backups with search and leaves its storage need empty.
+func composedStack() *ServiceParts {
+	f := &partsFold{Head: map[string]string{"db": "lgtm", "store": "lgtm"}, Shared: map[string][]string{"backups": {"lgtm", "search"}},
+		Empty: []ServiceSlot{{Configuration: "lgtm", Path: "storage", Offering: "bucket"}}}
+	cfgs := []ConfigurationSummary{
+		{Name: "lgtm", Ref: "oci://r/catalog/offerings/lgtm:1.0.0@sha256:a", Content: &SchemaContent{Title: "Telemetry store"}},
+		{Name: "db", Ref: "oci://r/catalog/offerings/postgresql:17@sha256:b"},
+		{Name: "telemetry", Ref: "oci://r/catalog/offerings/bucket:1.0.0@sha256:c"},
+	}
+	consumed := []OfferingUse{
+		{Provisioning: []ProvisioningStatus{{Entry: "db", Phase: "Failed"}, {Entry: "lgtm", Phase: "Ready"}}},
+		{Requested: []RequestedConfiguration{{Entry: "store"}}, Provisioning: []ProvisioningStatus{{Phase: "Provisioning"}}},
+	}
+	return serviceStack(f, consumed, cfgs)
+}
+
+// TestServiceStackSaysEachPart: the served stack titles each head from its
+// schema, phases it from the provisioning reported for it (claimPhaseOf),
+// words it once (ClaimWords), and judges each head's box and parts line.
+func TestServiceStackSaysEachPart(t *testing.T) {
+	st := composedStack()
+	if len(st.Heads) != 2 {
+		t.Fatalf("heads %+v", st.Heads)
+	}
+	h := st.Heads[0]
+	if h.Configuration != "lgtm" || h.Title != "Telemetry store" || h.Tone != "ok" || h.Worst != "err" || h.Said != "2 parts, 2 not Ready" || len(h.Parts) != 2 {
+		t.Fatalf("head %+v", h)
+	}
+	if s := st.Heads[1]; s.Configuration != "search" || s.Worst != "unknown" || s.Said != "" {
+		t.Fatalf("search %+v", s)
+	}
+}
+
+// TestServiceStackSaysEachHeadsParts: a part is titled from the offering its
+// ref names (else its name) and phased from the provisioning reported for
+// it, a lone request standing for an unnamed entry.
+func TestServiceStackSaysEachHeadsParts(t *testing.T) {
+	h := composedStack().Heads[0]
+	if p := h.Parts[0]; p.Configuration != "db" || p.Title != "postgresql" || p.Offering != "postgresql" || p.Tone != "err" || p.Word != "Problem" {
+		t.Fatalf("db %+v", p)
+	}
+	if p := h.Parts[1]; p.Configuration != "store" || p.Title != "store" || p.Phase != PhaseBucketProvisioning || p.Word != "Creating" {
+		t.Fatalf("store %+v", p)
+	}
+}
+
+// TestServiceStackSaysSharedAndEmpty: a shared part names its heads, and an
+// empty need lists the other configurations of its offering.
+func TestServiceStackSaysSharedAndEmpty(t *testing.T) {
+	st := composedStack()
+	if len(st.Shared) != 1 || st.Shared[0].Configuration != "backups" || !slices.Equal(st.Shared[0].Heads, []string{"lgtm", "search"}) {
+		t.Fatalf("shared %+v", st.Shared)
+	}
+	if len(st.Empty) != 1 || !slices.Equal(st.Empty[0].Existing, []string{"telemetry"}) {
+		t.Fatalf("empty %+v", st.Empty)
+	}
+}
+
+// TestServiceStackJudgesEachHead: a head whose parts are all Ready says so,
+// an empty need of a part warns its head, and no fold is no stack.
+func TestServiceStackJudgesEachHead(t *testing.T) {
+	ready := serviceStack(&partsFold{Head: map[string]string{"db": "lgtm"}}, []OfferingUse{{Provisioning: []ProvisioningStatus{{Entry: "db", Phase: "Ready"}}}}, nil)
+	if h := ready.Heads[0]; h.Said != "1 part, all Ready" || h.Worst != "unknown" {
+		t.Fatalf("ready %+v", h)
+	}
+	warn := serviceStack(&partsFold{Head: map[string]string{"db": "lgtm"}, Empty: []ServiceSlot{{Configuration: "db", Path: "x", Offering: "bucket"}}}, []OfferingUse{{Provisioning: []ProvisioningStatus{{Entry: "db", Phase: "Ready"}, {Entry: "lgtm", Phase: "Ready"}}}}, nil)
+	if h := warn.Heads[0]; h.Worst != "warn" {
+		t.Fatalf("an empty need of a part warns its head: %+v", h)
+	}
+	if serviceStack(nil, nil, nil) != nil {
+		t.Fatal("no fold, no stack")
+	}
+	if tone, word := ClaimWords(PhaseBucketRequested); tone != "warn" || word != "Claimed, not created" {
+		t.Fatalf("%s %s", tone, word)
+	}
+}
+
+// TestTemplateRowsNameStacks: a golden path's rows say what it needs and
+// the first five services created from it, Behind and the rest counted.
+func TestTemplateRowsNameStacks(t *testing.T) {
+	d := &TemplateDetail{Requirements: OfferingUsesPreview{Items: []OfferingUse{{Offering: "bucket"}, {Offering: "bucket"}}}}
+	if got := templateRows(d); !slices.Equal(got, []string{"Needs: 2 buckets"}) {
+		t.Fatalf("%q", got)
+	}
+	for i := range 6 {
+		d.CreatedServices.Items = append(d.CreatedServices.Items, EntityRef{Key: strconv.Itoa(i), Label: "s" + strconv.Itoa(i), Version: "1.0.0"})
+	}
+	d.CreatedServices.Items[1].Version = ""
+	d.CreatedServices.Total = 9
+	d.CreatedBehind = map[string]*OriginBehind{"1": {Version: "0.9.0"}}
+	if got := templateRows(d); got[1] != "Stacks: s0 1.0.0 · s1 0.9.0 Behind · s2 1.0.0 · s3 1.0.0 · s4 1.0.0 · and 4 more" {
+		t.Fatalf("%q", got)
 	}
 }

@@ -1,0 +1,134 @@
+---
+apiVersion: catalog.pacto.trianalab.io/v1
+kind: PactoInstallation
+metadata:
+    name: fixture
+    namespace: fixture
+spec:
+    crossplane:
+        resourceRefs:
+            - apiVersion: helm.toolkit.fluxcd.io/v2
+              kind: HelmRelease
+              name: fixture-pacto
+            - apiVersion: source.toolkit.fluxcd.io/v1
+              kind: OCIRepository
+              name: pacto-installer-fixture-pacto
+            - apiVersion: v1
+              kind: ConfigMap
+              name: fixture-pacto-bootstrap
+status:
+    bootstrapConfigMap: fixture-pacto-bootstrap
+    conditions:
+        - lastTransitionTime: "2024-01-01T00:00:00Z"
+          reason: WatchCircuitClosed
+          status: "True"
+          type: Responsive
+        - lastTransitionTime: "2024-01-01T00:00:00Z"
+          reason: ReconcileSuccess
+          status: "True"
+          type: Synced
+        - lastTransitionTime: "2024-01-01T00:00:00Z"
+          message: 'Unready resources: release, source'
+          reason: Creating
+          status: "False"
+          type: Ready
+    endpoint: http://pacto-operator-dashboard.pacto-operator-system.svc:3000
+    targetsRef: registry.conformance.test/child/pacto-targets
+---
+apiVersion: v1
+data:
+    memberClusters: |
+        []
+    publishersRegistry: ""
+    sharedCatalogs: |
+        []
+kind: ConfigMap
+metadata:
+    annotations:
+        crossplane.io/composition-resource-name: bootstrap
+    labels:
+        crossplane.io/composite: fixture
+        pacto.trianalab.io/service: fixture
+    name: fixture-pacto-bootstrap
+    namespace: fixture
+    ownerReferences:
+        - apiVersion: catalog.pacto.trianalab.io/v1
+          blockOwnerDeletion: true
+          controller: true
+          kind: PactoInstallation
+          name: fixture
+          uid: bd545043-210c-508a-aa42-3b43ad6dca27
+---
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+    annotations:
+        crossplane.io/composition-resource-name: release
+    labels:
+        crossplane.io/composite: fixture
+        pacto.trianalab.io/service: fixture
+    name: fixture-pacto
+    namespace: fixture
+    ownerReferences:
+        - apiVersion: catalog.pacto.trianalab.io/v1
+          blockOwnerDeletion: true
+          controller: true
+          kind: PactoInstallation
+          name: fixture
+          uid: bd545043-210c-508a-aa42-3b43ad6dca27
+spec:
+    chartRef:
+        kind: OCIRepository
+        name: pacto-installer-fixture-pacto
+    commonMetadata:
+        labels:
+            app.kubernetes.io/managed-by: pacto
+            pacto.trianalab.io/service: fixture
+    install:
+        crds: CreateReplace
+        createNamespace: true
+        remediation:
+            retries: 5
+    interval: 10m
+    kubeConfig:
+        secretRef:
+            key: value
+            name: child-kubeconfig
+    releaseName: pacto-operator
+    serviceAccountName: pacto-composition-installer
+    storageNamespace: pacto-operator-system
+    suspend: false
+    targetNamespace: pacto-operator-system
+    timeout: 10m
+    upgrade:
+        remediation:
+            remediateLastFailure: true
+            retries: 5
+    values:
+        registry: registry.conformance.test/child
+---
+apiVersion: source.toolkit.fluxcd.io/v1
+kind: OCIRepository
+metadata:
+    annotations:
+        crossplane.io/composition-resource-name: source
+    labels:
+        crossplane.io/composite: fixture
+        pacto.trianalab.io/service: fixture
+    name: pacto-installer-fixture-pacto
+    namespace: fixture
+    ownerReferences:
+        - apiVersion: catalog.pacto.trianalab.io/v1
+          blockOwnerDeletion: true
+          controller: true
+          kind: PactoInstallation
+          name: fixture
+          uid: bd545043-210c-508a-aa42-3b43ad6dca27
+spec:
+    interval: 1h
+    layerSelector:
+        mediaType: application/vnd.cncf.helm.chart.content.v1.tar+gzip
+        operation: copy
+    ref:
+        digest: sha256:94372d08d795e09e62513f9021ea2ff9debd58df78839c07d91db670536f5a68
+    url: oci://ghcr.io/trianalab/pacto/charts/pacto-operator

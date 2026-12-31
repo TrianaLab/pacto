@@ -26,6 +26,7 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/publish"
 	"github.com/trianalab/pacto/v5/pkg/semver"
 	"github.com/trianalab/pacto/v5/pkg/signing"
+	"github.com/trianalab/pacto/v5/pkg/words"
 )
 
 // Bounds of one read of the contributions an Evidence Server advertises,
@@ -136,7 +137,7 @@ func (r *contributionReader) Read(ctx context.Context, source string, c evidence
 	var lims []fleet.Limitation
 	if len(services) > maxContributedServices {
 		// The services past the bound are unknown, never absent.
-		why := strconv.Itoa(len(services)) + " services contributed, at most " + strconv.Itoa(maxContributedServices) + " are read"
+		why := words.Count(len(services), "service", "services") + " contributed, at most " + strconv.Itoa(maxContributedServices) + " are read"
 		f.Problems = append(f.Problems, why)
 		lims = append(lims, unreadLimitation(source, c.Producer, why))
 		services = services[:maxContributedServices]
@@ -186,16 +187,16 @@ func (r *contributionReader) Read(ctx context.Context, source string, c evidence
 		}
 	}
 	if refused > 0 {
-		f.Problems = append(f.Problems, strconv.Itoa(refused)+" records were unsigned or signed by a key not granted to "+c.Producer)
+		f.Problems = append(f.Problems, words.Count(refused, "record", "records", "was", "were")+" unsigned or signed by a key not granted to "+c.Producer)
 	}
 	if mistagged > 0 {
-		f.Problems = append(f.Problems, strconv.Itoa(mistagged)+" tags name another service or version than their record")
+		f.Problems = append(f.Problems, words.Count(mistagged, "tag", "tags", "names", "name")+" another service or version than "+words.Plural(mistagged, "its", "their")+" record")
 	}
 	if ahead > 0 {
-		f.Problems = append(f.Problems, strconv.Itoa(ahead)+" records are dated in the future, so their age is unknown")
+		f.Problems = append(f.Problems, words.Count(ahead, "record", "records", "is", "are")+" dated in the future, so "+words.Plural(ahead, "its age is", "their age is")+" unknown")
 	}
 	if unread > 0 {
-		why := strconv.Itoa(unread) + " records could not be read: " + firstUnreadCause
+		why := words.Count(unread, "record", "records") + " could not be read: " + firstUnreadCause
 		f.Problems = append(f.Problems, why)
 		lims = append(lims, unreadLimitation(source, c.Producer, why))
 	}

@@ -26,13 +26,16 @@ ok(new Set(ids).size === ids.length, 'route ids are unique');
 
 const probe = (W) => {
   const vis = (e) => { const r = e.getBoundingClientRect(); const s = getComputedStyle(e); return r.width > 0 && r.height > 0 && s.visibility !== 'hidden' && s.display !== 'none'; };
+  // a folded heading (inside a closed <details>, whose content keeps a hidden box in Chrome) sits where the reader finds it:
+  // at the summary of its outermost closed fold, never at the top its hidden box happens to have
+  const shown = (h) => { let at = h; for (let d = h.closest('details:not([open])'); d; d = d.parentElement?.closest('details:not([open])')) at = d.querySelector(':scope > summary') || d; return at; };
   const txt = (e) => (e.textContent || '').replace(/\s+/g, ' ').trim();
   const norm = (s) => s.split(' ').filter((t) => t && !/\d/.test(t)).join(' ');
   const m = document.querySelector('main');
   const hs = [...m.querySelectorAll('h1, h2')].filter(vis).filter((h) => !h.closest('dialog, [role=dialog]'))
-    // a visually hidden heading sits at its positioned ancestor's top (styles.css .visually-hidden): its section is where it is
-    .map((h) => { const r = (h.classList.contains('visually-hidden') ? h.parentElement : h).getBoundingClientRect(); return { key: h.tagName === 'H1' ? 'h1' : `h2:${norm(txt(h))}`, top: r.top + scrollY, left: r.left }; });
-  const btn = [...m.querySelectorAll('button, [role=button], a.btn')].filter(vis).map((e) => (e.getAttribute('aria-label') || txt(e)));
+    // a visually hidden heading sits at its positioned ancestor's top (styles/shell.css .visually-hidden): its section is where it is
+    .map((h) => { const r = shown(h.classList.contains('visually-hidden') ? h.parentElement : h).getBoundingClientRect(); return { key: h.tagName === 'H1' ? 'h1' : `h2:${norm(txt(h))}`, top: r.top + scrollY, left: r.left }; });
+  const btn = [...m.querySelectorAll('button, [role=button], a.btn, a.card[href]')].filter(vis).map((e) => (e.getAttribute('aria-label') || txt(e)));
   return { hs, btn, H: innerHeight, W };
 };
 
@@ -56,8 +59,25 @@ for (const r0 of map.routes) {
     .map((l) => ({ ...l, heading: fill(l.heading) }));
   const r = { ...r0, relations: (r0.relations ?? []).filter((x) => !(w.relations ?? []).includes(x)), actions: (r0.actions ?? []).filter((x) => !(w.actions ?? []).includes(x)) };
   const c = await ctx(); const p = await c.newPage(); const errs = []; p.on('pageerror', (e) => errs.push(e.message));
-  await p.goto(BASE + r.dashboard); await ENV.booted(p); await p.waitForTimeout(1000);
+  await p.goto(BASE + r.dashboard); await ENV.booted(p);
+  // a page draws its sections as their reads end: wait (up to 20 s) until main shows as many headings as the map requires
+  const need = LM.filter((l) => !l.optional).length;
+  // a section a page reads when it comes into view (a service's Versions at its foot) is read as a person reaching it reads
+  // it: the page is scrolled to its end and back before its headings are counted
+  await p.evaluate(async () => { for (let y = 0; y < document.documentElement.scrollHeight; y += innerHeight / 2) { scrollTo(0, y); await new Promise((r) => setTimeout(r, 60)); } scrollTo(0, 0); });
+  await p.waitForFunction((n) => [...document.querySelectorAll('main h1, main h2')].filter((h) => h.getBoundingClientRect().width > 0 && !h.closest('dialog, [role=dialog]')).length >= n, need, { timeout: 20000 }).catch(() => {});
+  // a section still reading says so (aria-busy, its heading's count still '…' or its blocks still read): its heading is read
+  // once it has drawn, so a slow runner never reads the heading of a read in flight (Your platform before its blocks)
+  await p.waitForFunction(() => !document.querySelector('main [aria-busy="true"]'), null, { timeout: 20000 }).catch(() => {});
+  await p.waitForTimeout(1000);
   const s = await p.evaluate(probe, map.viewport.width);
+  // an action a menu holds (More actions, Export) counts as the menu's item: the menu is opened, read and closed
+  for (const m of await p.locator('main button:is([aria-label="More actions"], [aria-label="More"], :text-is("More actions"), :text-is("More"), :text-is("Export"))').filter({ visible: true }).all()) {
+    if (!(await m.click({ timeout: 3000 }).then(() => true, () => false))) continue;
+    await p.waitForTimeout(250);
+    s.btn.push(...(await p.$$eval('.ovm-l a, .ovm-l button, [role=menu] [role=menuitem], [role=menu] button', (A) => A.filter((e) => e.checkVisibility()).map((e) => (e.getAttribute('aria-label') || e.textContent || '').replace(/\s+/g, ' ').trim()))));
+    await p.keyboard.press('Escape'); await p.waitForTimeout(150);
+  }
   const keys = [...new Set(s.hs.map((h) => h.key))];
   const present = LM.filter((l) => !l.optional || keys.some((k) => same(k, l.heading)));
   const inOrder = keys.length === present.length && keys.every((k, i) => same(k, present[i].heading));
@@ -73,7 +93,8 @@ for (const r0 of map.routes) {
     ok(!!A && !!Z && Math.abs(A.top - Z.top) < 30 && Z.left - A.left > 150, `${r.id}: ${rel}`);
   }
   for (const a of r.actions) {
-    const hit = a.endsWith('…') ? s.btn.some((t) => t.startsWith(a.slice(0, -1))) : s.btn.includes(a);
+    // a menu item disabled for this person reads its reason after it ('Change owner · only team platform …'): the action is there
+    const hit = a.endsWith('…') ? s.btn.some((t) => t.startsWith(a.slice(0, -1))) : s.btn.some((t) => t === a || t.startsWith(`${a} · `));
     ok(hit, `${r.id}: action "${a}"`);
   }
   ok(!errs.length, `${r.id}: no page errors ${errs.slice(0, 1).join('')}`);

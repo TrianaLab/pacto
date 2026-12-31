@@ -22,6 +22,7 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/fleet"
 	"github.com/trianalab/pacto/v5/pkg/netguard"
 	"github.com/trianalab/pacto/v5/pkg/otelobserver"
+	"github.com/trianalab/pacto/v5/pkg/words"
 )
 
 // Bounds of the OTLP receiver. ponytail: fixed; a flag when a cluster proves
@@ -363,7 +364,7 @@ func (s *ReceiverSource) Collect(context.Context) (*fleet.Collection, error) {
 		live.Hint, live.Details = s.hint()
 	default:
 		edges = w.edges
-		live.Details = []string{fmt.Sprintf("received %d calls from %d in-cluster senders in the last 15 minutes", w.calls, w.senders)}
+		live.Details = []string{fmt.Sprintf("received %s from %d in-cluster senders in the last 15 minutes", words.Count(w.calls, "call", "calls"), w.senders)}
 	}
 	live.Edges = len(edges)
 	reasons := receiverReasons(w)
@@ -396,16 +397,16 @@ func (s *ReceiverSource) Collect(context.Context) (*fleet.Collection, error) {
 func receiverReasons(w receiverWindow) []string {
 	var out []string
 	if w.protobuf > 0 {
-		out = append(out, fmt.Sprintf("%d requests used protobuf; set encoding: json", w.protobuf))
+		out = append(out, fmt.Sprintf("%s used protobuf; set encoding: json", words.Count(w.protobuf, "request", "requests")))
 	}
 	if w.encoded > 0 {
-		out = append(out, fmt.Sprintf("%d requests used a compression other than gzip; set compression: gzip", w.encoded))
+		out = append(out, fmt.Sprintf("%s used a compression other than gzip; set compression: gzip", words.Count(w.encoded, "request", "requests")))
 	}
 	if w.dropped > 0 {
-		out = append(out, fmt.Sprintf("%d calls dropped beyond %d call pairs or %d names", w.dropped, maxReceiverPairs, maxReceiverNames))
+		out = append(out, fmt.Sprintf("%s dropped beyond %d call pairs or %s", words.Count(w.dropped, "call", "calls"), maxReceiverPairs, words.Count(maxReceiverNames, "name", "names")))
 	}
 	if w.unattributed > 0 {
-		out = append(out, fmt.Sprintf("%d calls are not attributable to a named service", w.unattributed))
+		out = append(out, fmt.Sprintf("%s not attributable to a named service", words.Count(w.unattributed, "call", "calls", "is", "are")))
 	}
 	return out
 }

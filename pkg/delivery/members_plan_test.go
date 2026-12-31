@@ -232,6 +232,11 @@ func TestNoMembersPlanUnchanged(t *testing.T) {
 	from, to := breakingSides()
 	got := planMembers(t, from, to, []PactoView{checkoutPacto("^1.0.0"), ledgerPacto(">=1.0.0")}, Members{})
 	assertGolden(t, "testdata/no-members-plan.json", got)
+	// R18-03 (RC10): a breaking diff and an impact that breaks a consumer pass only in that they ran: each says what it
+	// holds the change on (CiteHolds), so no surface draws them as ok
+	if d, i := verdict(t, got, GateDiff), verdict(t, got, GateImpact); d.Holds() != d.Message || i.Holds() != "breaks checkout" {
+		t.Fatalf("holds: %q %q", d.Holds(), i.Holds())
+	}
 }
 
 func TestAgeWords(t *testing.T) {
@@ -246,6 +251,11 @@ func TestAgeWords(t *testing.T) {
 func assertGolden(t *testing.T, path string, v any) {
 	t.Helper()
 	got, _ := json.MarshalIndent(v, "", "  ")
+	if *updateInstall {
+		if err := os.WriteFile(path, append(got, '\n'), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
 	want, err := os.ReadFile(path)
 	if err != nil {
 		t.Fatal(err)

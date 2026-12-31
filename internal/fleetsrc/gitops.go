@@ -17,6 +17,7 @@ import (
 
 	"github.com/trianalab/pacto/v5/internal/k8sclient"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
+	"github.com/trianalab/pacto/v5/pkg/words"
 	"github.com/trianalab/pacto/v5/pkg/workloadmanager"
 )
 
@@ -477,7 +478,7 @@ func (idx *gitopsIndex) unknownFrom(w fleet.RawInferredService, why string) []fl
 // not list the workload, or lists more than Pacto kept.
 func notListed(kind string, m objectMeta, truncated bool) string {
 	if truncated {
-		return "Pacto read only the first " + strconv.Itoa(maxGitOpsStatusEntries) + " entries " + kind + " " + m.String() + " lists"
+		return "Pacto read only the first " + words.Count(maxGitOpsStatusEntries, "entry", "entries") + " " + kind + " " + m.String() + " lists"
 	}
 	return kind + " " + m.String() + " does not list this workload"
 }

@@ -166,7 +166,7 @@ func TestInspectKustomizationTransformsUnknown(t *testing.T) {
 func TestInspectKustomizationListsOnlyItsResources(t *testing.T) {
 	files := map[string]string{"kustomization.yaml": "resources:\n- a.yaml\n", "a.yaml": obj("v1", "ConfigMap", "c", ""),
 		"unlisted.yaml": obj("rbac.authorization.k8s.io/v1", "ClusterRole", "x", "")}
-	v := wantVerdict(t, "listed", inspectFlux(t, files), Pass, "every one of the 1 objects")
+	v := wantVerdict(t, "listed", inspectFlux(t, files), Pass, "every one of the 1 object")
 	if v.Citation["objects"] != "ConfigMap c" {
 		t.Fatalf("citation %+v", v.Citation)
 	}

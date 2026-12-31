@@ -3,6 +3,7 @@ package fleet
 import (
 	"cmp"
 	"errors"
+	"fmt"
 	"maps"
 	"path"
 	"slices"
@@ -10,8 +11,12 @@ import (
 
 	"github.com/trianalab/pacto/v5/pkg/block"
 	"github.com/trianalab/pacto/v5/pkg/contract"
-	"github.com/trianalab/pacto/v5/pkg/schemax"
 )
+
+// ErrReadInPart is the error BlockUses answers, alone, when the fleet it
+// read holds no fault of its own but was read in part: who uses the block
+// beyond what it shows is unknown.
+var ErrReadInPart = errors.New("the fleet was read in part")
 
 // BlockUses is who uses the block r names in snap, the in-use answer of
 // the block kernel: the consumers of an offering's providers, or of a
@@ -27,7 +32,7 @@ import (
 func BlockUses(snap *FleetSnapshot, kind block.Kind, r block.Ref) ([]block.Use, error) {
 	var gapErr error
 	if gap := ReadGap(snap); gap != "" {
-		gapErr = errors.New("the fleet was read in part (" + gap + ")")
+		gapErr = fmt.Errorf("%w (%s)", ErrReadInPart, gap)
 	}
 	uses, err := blockUses(snap, kind, r)
 	return uses, cmp.Or(err, gapErr)
@@ -51,18 +56,19 @@ func blockUses(snap *FleetSnapshot, kind block.Kind, r block.Ref) ([]block.Use, 
 	var out []block.Use
 	var names []string
 	partial := ""
-	if kind == block.KindOffering {
+	switch kind {
+	case block.KindOffering:
 		out, partial = offeringUses(q, snap, providers)
-	} else {
+	case block.KindService:
+		out, partial = serviceRefUses(q, providers[0])
+	}
+	if kind != block.KindOffering {
 		names = blockConsumers(q, snap, providers, kind == block.KindService && r.Version != "", r.Version)
 	}
 	for _, n := range slices.Concat(names, blockCallers(snap, providers)) {
 		if !slices.ContainsFunc(out, func(u block.Use) bool { return u.Service == n }) {
 			out = append(out, block.Use{Service: n})
 		}
-	}
-	if kind == block.KindService {
-		out = append(out, routeUses(snap, name)...)
 	}
 	for range hidden + q.HiddenDependentsOf(providers) {
 		out = append(out, block.Use{Hidden: true})
@@ -73,25 +79,139 @@ func blockUses(snap *FleetSnapshot, kind block.Kind, r block.Ref) ([]block.Use, 
 	return out, nil
 }
 
-// routeUses is a use per route behind the gateway service gateway: each
-// configuration of a service's newest contract read whose values.gateway
-// names it (the one property x-pacto-service may close), sorted by
-// service and route.
-func routeUses(snap *FleetSnapshot, gateway string) []block.Use {
-	var out []block.Use
-	for _, key := range slices.Sorted(maps.Keys(snap.Services)) {
-		rec := snap.Services[key]
-		rev := NewestRevision(snap, rec, func(r *ContractRevision) bool { return r.Contract != nil })
-		if rev == nil {
-			continue
-		}
-		for _, cfg := range rev.Contract.Configurations {
-			if cfg.Values[schemax.GatewayProperty] == gateway {
-				out = append(out, block.Use{Service: rec.Name, Place: rec.Name + " route " + cfg.Name, Route: cfg.Name})
+// RouteBehind is one configuration that sends to a service through a use:
+// the service whose newest contract sets it and the configuration. On a
+// gateway service these are the routes behind it.
+type RouteBehind struct {
+	Service       string `json:"service"`
+	Configuration string `json:"route"`
+}
+
+// routesBehind are the configurations that send to the service s through
+// a use (serviceRefUses), as its detail lists them; none when nothing
+// does.
+func routesBehind(q *Query, s *ServiceRecord) []RouteBehind {
+	var out []RouteBehind
+	for _, u := range q.refUses(s.Key) {
+		cfg, _, _ := strings.Cut(u.Via, ".")
+		out = append(out, RouteBehind{Service: u.Service, Configuration: cfg})
+	}
+	return out
+}
+
+// serviceRefUses is refUses of provider, partial when a configuration of
+// a service's newest contract whose slots do not read names provider
+// anywhere in its values: whether it uses provider is unknown.
+func serviceRefUses(q *Query, provider ServiceKey) ([]block.Use, string) {
+	out := q.refUses(provider)
+	_, name := ParseServiceKey(provider)
+	var unread []string
+	for _, key := range slices.Sorted(maps.Keys(q.snap.Services)) {
+		rec := q.snap.Services[key]
+		rev := NewestRevision(q.snap, rec, func(r *ContractRevision) bool { return r.Contract != nil })
+		for _, cfg := range revConfigurations(rev) {
+			if _, why := ConfigurationSlots(q.snap, rev, cfg.Name); why != "" && setsAnywhere(cfg.Values, name) {
+				unread = append(unread, rec.Name+" "+cfg.Name+" ("+why+")")
 			}
 		}
 	}
+	if len(unread) > 0 {
+		return out, "the slots of " + strings.Join(unread, ", ") + " were not read, so whether they use " + name + " is unknown"
+	}
+	return out, ""
+}
+
+// refUses is a use per service reference to provider that the newest
+// contract read of a service sets (q.serviceRefs), sorted by place: the
+// configuration and path it sets (Via), the name it uses, and the
+// environment and cluster of the consumer's target in the edge's cluster.
+func (q *Query) refUses(provider ServiceKey) []block.Use {
+	var out []block.Use
+	for _, rel := range q.serviceRefs()[provider] {
+		rec := q.snap.Services[rel.FromService]
+		serves, _, _ := UsedName(q.snap, *rel)
+		env, cluster := ConsumerPlace(q.snap, rec, rel.Cluster)
+		out = append(out, block.Use{Service: rec.Name, Environment: env, Cluster: cluster, Serves: serves, Via: rel.Via, Place: usePlace(rec, env, cluster, rel.Via)})
+	}
+	slices.SortFunc(out, func(a, b block.Use) int {
+		return cmp.Or(strings.Compare(a.Place, b.Place), strings.Compare(a.Via, b.Via))
+	})
 	return out
+}
+
+// serviceRefs is every service reference (RelationshipServiceRef) the
+// newest contract read of a service sets, by provider, in relationship
+// order, once per query: each detail, caller list and use answer reads a
+// provider's own, never every relationship and every service's newest
+// revision again (a caller list per change consumer read them all, 32 MiB
+// per facts answer at x1000).
+func (q *Query) serviceRefs() map[ServiceKey][]*Relationship {
+	return q.Memo("fleet.serviceRefs", func() any { return q.buildServiceRefs() }).(map[ServiceKey][]*Relationship)
+}
+
+func (q *Query) buildServiceRefs() map[ServiceKey][]*Relationship {
+	out := map[ServiceKey][]*Relationship{}
+	newest := map[ServiceKey]*ContractRevision{}
+	for i := range q.snap.Relationships {
+		rel := &q.snap.Relationships[i]
+		if rel.Type != RelationshipServiceRef {
+			continue
+		}
+		rev, ok := newest[rel.FromService]
+		if !ok {
+			rev = NewestRevision(q.snap, q.snap.Services[rel.FromService], func(r *ContractRevision) bool { return r.Contract != nil })
+			newest[rel.FromService] = rev
+		}
+		if rev != nil && rev.Key == rel.FromRevision {
+			out[rel.ToService] = append(out[rel.ToService], rel)
+		}
+	}
+	return out
+}
+
+// usePlace names the use rec sets at via, in env and cluster:
+// "payments/checkout (dev, cluster B) at telemetry.backend".
+func usePlace(rec *ServiceRecord, env, cluster, via string) string {
+	place := rec.Name
+	if rec.BusinessDomain != "" {
+		place = rec.BusinessDomain + "/" + place
+	}
+	switch {
+	case env != "" && cluster != "":
+		place += " (" + env + ", cluster " + cluster + ")"
+	case env != "" || cluster != "":
+		place += " (" + cmp.Or(env, "cluster "+cluster) + ")"
+	}
+	return place + " at " + via
+}
+
+// revConfigurations are the configurations of rev, none for nil.
+func revConfigurations(rev *ContractRevision) []contract.Configuration {
+	if rev == nil {
+		return nil
+	}
+	return rev.Contract.Configurations
+}
+
+// setsAnywhere reports whether v holds the string s at any depth.
+func setsAnywhere(v any, s string) bool {
+	switch x := v.(type) {
+	case string:
+		return x == s || strings.HasPrefix(x, s+"@") || strings.HasPrefix(x, s+"/")
+	case map[string]any:
+		for _, sub := range x {
+			if setsAnywhere(sub, s) {
+				return true
+			}
+		}
+	case []any:
+		for _, sub := range x {
+			if setsAnywhere(sub, s) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // OfferingProviders is every service of snap that provides the offering name.
@@ -248,10 +368,12 @@ func readableCaller(name string) string {
 }
 
 // ReadGap is why snap may miss a use, "" when it is complete or misses only
-// what the caller's permissions hide, which BlockUses counts.
-func ReadGap(snap *FleetSnapshot) string {
-	return gapIgnoring(snap, LimitationHiddenByPermissions)
-}
+// what the caller's permissions hide, which BlockUses counts. An owner claim
+// a revision makes is never one (unified audit RC18): who owns a service
+// says nothing of what it uses, and a fleet read with the owner rule (pacto
+// mcp --fleet) and one read without it (pacto block plan) must answer one
+// use. It is EnvironmentGap: both read the same limitations.
+func ReadGap(snap *FleetSnapshot) string { return EnvironmentGap(snap) }
 
 // EnvironmentGap is why snap may not say whether an environment exists:
 // ReadGap, but an owner claim a revision makes is never one, since who owns
@@ -327,6 +449,72 @@ func originUses(snap *FleetSnapshot, key ServiceKey, repo string) []block.Use {
 		for range path.HiddenCreated {
 			out = append(out, block.Use{Hidden: true})
 		}
+	}
+	return out
+}
+
+// RoutesBehind are the routes behind the gateway service key, as its detail
+// lists them; none when it owns no gateway.
+func (q *Query) RoutesBehind(key ServiceKey) []RouteBehind {
+	s := q.snap.Services[key]
+	if s == nil {
+		return nil
+	}
+	return routesBehind(q, s)
+}
+
+// LadderFollowers is who follows the ladder name under the platform map m
+// (PlatformMap.LadderOf over each service's newest contract in snap), or
+// any ladder of m when name names none of them (the map itself). A service
+// whose contract was not read, or one a label rule over labels Pacto does
+// not read leaves unplaced, may follow it, so it counts; so does a service
+// the view hides, counted, never named. A golden path and an inferred
+// service follow none.
+func LadderFollowers(m block.PlatformMap, snap *FleetSnapshot, name string) []block.Use {
+	return ladderFollowers(m, snap, name, nil)
+}
+
+// LadderBindingsLost is who of LadderFollowers(was, snap, name) the map
+// next takes off that ladder: a follower next places by the same rule on a
+// ladder next holds keeps its binding, as a rename does (the ladder's
+// rules, the default included, move with it), so it does not count; every
+// other follower does, an unread contract, an unknown label rule and a
+// hidden service included. It is what LadderInUse counts when next drops
+// the ladder.
+func LadderBindingsLost(was, next block.PlatformMap, snap *FleetSnapshot, name string) []block.Use {
+	return ladderFollowers(was, snap, name, func(s block.LadderSubject) bool {
+		_, before := was.LadderOf(s)
+		l, after := next.LadderOf(s)
+		return l.Name != "" && before == after
+	})
+}
+
+// ladderFollowers is LadderFollowers without the followers kept says keep
+// their binding (nil keeps none).
+func ladderFollowers(m block.PlatformMap, snap *FleetSnapshot, name string, kept func(block.LadderSubject) bool) []block.Use {
+	whole := !slices.ContainsFunc(m.Ladders, func(l block.MapLadder) bool { return l.Name == name })
+	// A label rule over labels never read leaves the ladder unknown: when no
+	// rule matches, the default may be this ladder too.
+	byLabel := slices.ContainsFunc(m.Assignments, func(a block.MapAssignment) bool { return a.Label != "" })
+	var out []block.Use
+	for _, key := range slices.Sorted(maps.Keys(snap.Services)) {
+		rec := snap.Services[key]
+		if rec.Template || rec.Inferred() {
+			continue
+		}
+		rev := NewestRevision(snap, rec, func(r *ContractRevision) bool { return r.Contract != nil })
+		if rev == nil {
+			out = append(out, block.Use{Service: rec.Name, Place: rec.Name + " (its contract was not read)"})
+			continue
+		}
+		subject := block.LadderSubjectOf(rev.Contract.Service)
+		l, _ := m.LadderOf(subject)
+		if (l.Name == name || whole && l.Name != "" || l.Name == "" && byLabel) && (kept == nil || !kept(subject)) {
+			out = append(out, block.Use{Service: rec.Name})
+		}
+	}
+	if slices.ContainsFunc(snap.Limitations, func(l Limitation) bool { return l.Code == LimitationHiddenByPermissions }) {
+		out = append(out, block.Use{Hidden: true})
 	}
 	return out
 }

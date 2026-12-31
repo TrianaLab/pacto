@@ -397,7 +397,7 @@ func TestInstallationAllowedRoundTrip(t *testing.T) {
 	for i := range many {
 		many[i] = fmt.Sprintf("d%03d.acme.io", i)
 	}
-	in := &AllowedAd{Domains: []string{"z.acme.io", "apps.acme.io\u202e"}, Issuers: many, IdentityProviders: []string{"corp"}}
+	in := &AllowedAd{Domains: []string{"z.acme.io", "apps.acme.io\u202e"}, Issuers: many, IdentityProviders: []string{"corp"}, StorageLocations: []string{"offsite", "default"}}
 	data, err := Encode(Result{AsOf: asOf, Installation: &Installation{Registry: "ghcr.io/acme", Allowed: in}})
 	if err != nil {
 		t.Fatal(err)
@@ -411,7 +411,7 @@ func TestInstallationAllowedRoundTrip(t *testing.T) {
 	}
 	a := res.Installation.Allowed
 	if !slices.Equal(a.Domains, []string{"apps.acme.io", "z.acme.io"}) || len(a.Issuers) != MaxAllowed || a.Issuers[0] != "d000.acme.io" ||
-		!slices.Equal(a.IdentityProviders, []string{"corp"}) {
+		!slices.Equal(a.IdentityProviders, []string{"corp"}) || !slices.Equal(a.StorageLocations, []string{"default", "offsite"}) {
 		t.Errorf("allowed = %+v", a)
 	}
 	if res, _ := Decode(mustEncode(t, Result{AsOf: asOf, Installation: &Installation{}})); res.Installation.Allowed != nil {
@@ -422,9 +422,10 @@ func TestInstallationAllowedRoundTrip(t *testing.T) {
 // TestDeclaredCopiesAllowed: the declared block carries the advertised
 // lists as copies, and nil when none is advertised (unread, never empty).
 func TestDeclaredCopiesAllowed(t *testing.T) {
-	res := Result{Cluster: "uid-1", Installation: &Installation{Allowed: &AllowedAd{Domains: []string{"apps.acme.io"}, Issuers: []string{}, IdentityProviders: []string{"corp"}}}}
+	res := Result{Cluster: "uid-1", Installation: &Installation{Allowed: &AllowedAd{Domains: []string{"apps.acme.io"}, Issuers: []string{}, IdentityProviders: []string{"corp"}, StorageLocations: []string{"default"}}}}
 	d := res.Declared("x")
-	if d.Allowed == nil || !slices.Equal(d.Allowed.Domains, []string{"apps.acme.io"}) || len(d.Allowed.Issuers) != 0 || !slices.Equal(d.Allowed.IdentityProviders, []string{"corp"}) {
+	if d.Allowed == nil || !slices.Equal(d.Allowed.Domains, []string{"apps.acme.io"}) || len(d.Allowed.Issuers) != 0 || !slices.Equal(d.Allowed.IdentityProviders, []string{"corp"}) ||
+		!slices.Equal(d.Allowed.StorageLocations, []string{"default"}) {
 		t.Fatalf("declared allowed = %+v", d.Allowed)
 	}
 	d.Allowed.Domains[0] = "changed"

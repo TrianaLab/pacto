@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/trianalab/pacto/v5/pkg/contract"
+	"github.com/trianalab/pacto/v5/pkg/words"
 )
 
 // Where a field of a declared service comes from: written in its pacto.yaml,
@@ -41,7 +42,7 @@ type FieldsPreview struct {
 	Count     int               `json:"count"`
 	Total     int               `json:"total"`
 	Truncated bool              `json:"truncated"`
-	Hidden    int               `json:"hidden,omitempty" doc:"Fields hidden by your permissions: read from a workload, or naming a service, you may not see"`
+	Hidden    int               `json:"hidden" doc:"Fields hidden by your permissions: read from a workload, or naming a service, you may not see"`
 }
 
 // fieldsOf says where each field of s's current revision comes from: the
@@ -281,7 +282,7 @@ func (p *FieldsPreview) Lines() []string {
 		out = append(out, "  "+strconv.Itoa(more)+" more")
 	}
 	if p.Hidden > 0 {
-		out = append(out, "  "+strconv.Itoa(p.Hidden)+" fields hidden by your permissions")
+		out = append(out, "  "+words.Count(p.Hidden, "field", "fields")+" hidden by your permissions")
 	}
 	return out
 }

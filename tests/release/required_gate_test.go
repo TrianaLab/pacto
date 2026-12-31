@@ -40,6 +40,7 @@ var advisoryJobs = map[string]string{
 	"dependabot-auto-merge.yml:auto-merge": "acts ON the pull request (arms auto-merge) instead of judging it; failing can only leave auto-merge off",
 	"repowise.yml:repowise":                "advisory by design, and says so in its header: change-risk and health scores are noisy as hard gates, so a legitimate large refactor must not block",
 	"ui-rebuild.yml:build":                 "Dependabot-only convenience that rebuilds the committed UI bundle; the real gate on that bundle is ci-ui-drift inside the required ci-static leg",
+	"goldens-refresh.yml:render":           "renders the UI goldens on a refresh-goldens label and commits nothing itself; the gate on the goldens is ui-goldens inside the required aggregate",
 	"security.yml:comment":                 "posts the scan summary as a pull request comment; the pass/fail lives in govulncheck and trivy-image, which security-required gates, so a flaky comment API call must not block a merge",
 }
 

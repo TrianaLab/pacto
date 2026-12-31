@@ -43,6 +43,7 @@ import (
 	core "github.com/trianalab/pacto/v5/pkg/delivery"
 	"github.com/trianalab/pacto/v5/pkg/detect"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
+	"github.com/trianalab/pacto/v5/pkg/words"
 )
 
 // FieldManager owns the state ConfigMap.
@@ -95,7 +96,7 @@ func (r *Reconciler) Sync(ctx context.Context) error {
 	states := map[string]string{}
 	prefixes := objectPrefixes(tags)
 	if len(prefixes) > MaxObjects {
-		states["registry"] = fmt.Sprintf("%d objects declare an adoption, more than %d: the rest wait for the next pass", len(prefixes), MaxObjects)
+		states["registry"] = fmt.Sprintf("%s an adoption, more than %d: the rest wait for the next pass", words.Count(len(prefixes), "object", "objects", "declares", "declare"), MaxObjects)
 		prefixes = prefixes[:MaxObjects]
 	}
 	for _, prefix := range prefixes {

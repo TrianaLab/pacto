@@ -15,6 +15,7 @@ import (
 	"gopkg.in/yaml.v3"
 
 	"github.com/trianalab/pacto/v5/pkg/refusal"
+	"github.com/trianalab/pacto/v5/pkg/words"
 )
 
 // MaxSchemaDocs bounds the YAML documents FromPackage reads from one
@@ -106,7 +107,7 @@ func FromPackage(stream []byte, version string) (Schema, error) {
 	var defs [][]byte
 	for i := 0; ; i++ {
 		if i == MaxSchemaDocs {
-			return Schema{}, fmt.Errorf("the package holds more than %d documents", MaxSchemaDocs)
+			return Schema{}, fmt.Errorf("the package holds more than %s", words.Count(MaxSchemaDocs, "document", "documents"))
 		}
 		var doc map[string]any
 		err := dec.Decode(&doc)

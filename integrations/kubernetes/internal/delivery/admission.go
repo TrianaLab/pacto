@@ -76,7 +76,7 @@ func (r *OperationReconciler) refusal(ctx context.Context, op *dv1.Operation, st
 		return fmt.Sprintf(string(refusal.NotPermitted)+": %s may not raise %s: ask a person to propose it", delivery.ClassPhrase(op.Status.ActorClass), s.Type), nil
 	}
 	if code, why := delivery.AdmitPrincipal(s, op.Status.ActorClass, r.Policy); code != "" {
-		return string(code) + ": " + why, nil
+		return string(code) + ": " + why.String(), nil
 	}
 	if s.Environment != "" {
 		return environmentRefusal(op), nil
@@ -129,7 +129,10 @@ func (r *OperationReconciler) pointerRefusal(ctx context.Context, op *dv1.Operat
 	if err != nil {
 		return "", err
 	}
-	return delivery.AdmitRollback(s, stage.Status, cited, op.Status.ActorClass), nil
+	if code, why := delivery.AdmitRollback(s, stage.Status, cited, op.Status.ActorClass); code != "" {
+		return string(code) + ": " + why.String(), nil
+	}
+	return "", nil
 }
 
 // causeRefusal re-runs a verdict an actor cites as its cause, against this

@@ -17,6 +17,7 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/hex"
+	"encoding/json"
 	"fmt"
 	"maps"
 	"slices"
@@ -42,6 +43,7 @@ import (
 	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/crossplaneadapter"
 	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/evidence"
 	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/installkey"
+	"github.com/trianalab/pacto/v5/pkg/block"
 	"github.com/trianalab/pacto/v5/pkg/contract"
 	"github.com/trianalab/pacto/v5/pkg/detect"
 	"github.com/trianalab/pacto/v5/pkg/evidenceenvelope"
@@ -120,6 +122,9 @@ type Adapter struct {
 	// signers a child Pacto installation's settings declaration verifies
 	// under before the adapter seeds the child with it; empty refuses one.
 	ApproverPolicy string
+	// Budget is the installation's monthly ceiling (the chart's budget
+	// values), passed as --budget; no ceiling passes none.
+	Budget block.Budget
 	// KeyAlgorithm is the algorithm of the adapter key the operator
 	// creates: the installation key algorithm (empty is ed25519).
 	KeyAlgorithm string
@@ -374,6 +379,10 @@ func (a *Adapter) deploymentAC(cfg evidence.Config, trustSum string) *appsv1ac.D
 	}
 	if a.ApproverPolicy != "" {
 		args = append(args, "--approver-policy-configmap="+a.ApproverPolicy)
+	}
+	if a.Budget.Monthly != nil {
+		b, _ := json.Marshal(a.Budget) // ponytail: three plain fields never fail to marshal
+		args = append(args, "--budget="+string(b))
 	}
 	env, regMounts, regVolumes := component.RegistryAccess(cfg.InsecureRegistries, cfg.CredentialsSecret)
 	mounts := append([]*corev1ac.VolumeMountApplyConfiguration{

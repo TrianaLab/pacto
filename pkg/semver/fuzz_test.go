@@ -49,3 +49,32 @@ func FuzzFilter(f *testing.F) {
 		}
 	})
 }
+
+// FuzzWiden proves the widened range is a valid range that accepts the version
+// it widens to, and keeps accepting what the old range accepted.
+func FuzzWiden(f *testing.F) {
+	f.Add("^16.0.0", "17.0.0")
+	f.Add("", "0.3.1")
+	f.Add("^1.0.0", "2.0.0-rc.1")
+	f.Add("", "0.0.4")
+	f.Fuzz(func(t *testing.T, rng, v string) {
+		got := Widen(rng, v)
+		pv, err := msemver.NewVersion(v)
+		if err != nil {
+			if got != "" {
+				t.Fatalf("Widen(%q, %q) = %q for a version that is not semver", rng, v, got)
+			}
+			return
+		}
+		if _, err := msemver.NewConstraint(rng); rng != "" && err != nil {
+			return
+		}
+		c, err := msemver.NewConstraint(got)
+		if err != nil {
+			t.Fatalf("Widen(%q, %q) = %q is no range: %v", rng, v, got, err)
+		}
+		if !c.Check(pv) {
+			t.Fatalf("Widen(%q, %q) = %q excludes %s", rng, v, got, v)
+		}
+	})
+}

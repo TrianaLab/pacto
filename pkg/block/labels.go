@@ -61,7 +61,7 @@ func CheckLabels(objs []Object, want map[string]string) []refusal.Refusal {
 			got, _ := labels[key].(string)
 			legacy := key == LabelManagedBy && slices.Contains(LegacyManagedBy, got)
 			if want[key] == "" || got != want[key] && !legacy {
-				out = append(out, *refusal.New(refusal.ObjectNotLabeled, at, fmt.Sprintf("%s lacks the label %s=%s", at, key, want[key])))
+				out = append(out, *refusal.New(refusal.ObjectNotLabeled, at, fmt.Sprintf("The object %s lacks the label %s=%s", at, key, want[key])))
 			}
 		}
 	}

@@ -7,11 +7,12 @@ import (
 	"strings"
 
 	"github.com/trianalab/pacto/v5/pkg/refusal"
+	"github.com/trianalab/pacto/v5/pkg/words"
 )
 
 // SetupProviders are the providers a block can ship setup steps for, as
 // docs/setup/<provider>.md in its bundle: a closed list.
-var SetupProviders = []string{"aws", "azure", "gcp", "generic"}
+var SetupProviders = []string{"aws", "azure", "cloudflare", "gcp", "generic", "hetzner", "oracle"}
 
 // SetupGeneric is the provider of setup steps that fit any environment.
 const SetupGeneric = "generic"
@@ -56,11 +57,11 @@ func Setup(b Block, provider string) (SetupDoc, error) {
 	name := "docs/setup/" + provider + ".md"
 	steps, ok := b.Files[name]
 	if !ok || len(steps) == 0 {
-		return SetupDoc{}, refusal.New(refusal.ArgumentInvalid, "provider", b.Name+" ships no setup steps for "+provider+" ("+name+")")
+		return SetupDoc{}, refusal.New(refusal.ArgumentInvalid, "provider", "The block "+b.Name+" ships no setup steps for "+provider+" ("+name+")")
 	}
 	for _, f := range []string{name, setupAgentPrompt} {
 		if len(b.Files[f]) > MaxSetupFile {
-			return SetupDoc{}, refusal.New(refusal.ContractInvalid, f, fmt.Sprintf("%s holds %d bytes, more than the %d a setup file may", f, len(b.Files[f]), MaxSetupFile))
+			return SetupDoc{}, refusal.New(refusal.ContractInvalid, f, fmt.Sprintf("The file %s holds %s, more than the %d a setup file may", f, words.Count(len(b.Files[f]), "byte", "bytes"), MaxSetupFile))
 		}
 	}
 	doc := SetupDoc{Provider: provider, Steps: string(steps), AgentPrompt: string(b.Files[setupAgentPrompt])}

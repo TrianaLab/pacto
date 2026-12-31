@@ -2,22 +2,31 @@ package delivery
 
 import (
 	"encoding/json"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/trianalab/pacto/v5/pkg/refusal"
 )
 
 func TestPlanNext(t *testing.T) {
 	stage := StageSpec{Service: ServiceRef{Name: "payments"}, Approval: ApprovalPolicy{Always: true}, Deadlines: Deadlines{Approval: "90m"}}
 	for p, want := range map[Prediction]string{
 		PredictRejected: "Proposing this is refused and nothing changes",
-		PredictProceeds: "Nobody needs to approve it",
+		PredictProceeds: "Nobody else needs to approve it: once you send it, Pacto makes this change",
 		PredictWaits:    "it waits until the conflict clears",
 	} {
 		if got := PlanNext(Plan{Predicted: p}, ClassAgent, stage); len(got) != 1 || !strings.Contains(got[0], want) {
 			t.Fatalf("%s: %v", p, got)
 		}
+	}
+	// a refused plan names each failing verdict with its fix, and only the failing ones
+	refused := PlanNext(Plan{Predicted: PredictRejected, Verdicts: []Verdict{{Gate: "pacto.readiness", Result: Fail, Message: "readiness 50 below 80", Citation: map[string]string{"next": "declare its probes"}},
+		{Gate: "pacto.impact", Result: Pass, Message: "breaks nobody"}}}, ClassHuman, stage)
+	if len(refused) != 2 || refused[1] != "The failing verdict: readiness 50 below 80. To fix: declare its probes" {
+		t.Fatalf("refused: %v", refused)
 	}
 	held := Plan{Type: TypePromote, Predicted: PredictHeld, Floor: Floor{Human: true, Decision: Approve, Owners: []string{"orders"}}}
 	got := strings.Join(PlanNext(held, ClassAgent, stage), "\n")
@@ -137,5 +146,69 @@ func TestPlanAnswerMemberJSON(t *testing.T) {
 	}
 	if b, _ := json.Marshal(PlanAnswer{Plan: Plan{IntentDigest: "sha256:i"}}); !strings.Contains(string(b), `"intentDigest":"sha256:i"`) || strings.Contains(string(b), "members") {
 		t.Fatalf("%s", b)
+	}
+}
+
+// TestAnswerPlanWordsTheCitedCodes: every code a plan verdict cites reaches
+// each surface with the refusal catalog's plain sentence, the one place a
+// code is worded; a verdict that cites no code gains none.
+func TestAnswerPlanWordsTheCitedCodes(t *testing.T) {
+	p := Plan{Verdicts: []Verdict{{Gate: GateBackup, Result: Fail, Citation: map[string]string{"code": "BackupNotAllowed,PlanStale", "next": "deliver it first"}}, {Gate: GateDiff, Result: Pass}}}
+	a := AnswerPlan(p, ClassHuman, StageSpec{})
+	b, _ := refusal.Lookup(refusal.BackupNotAllowed)
+	s, _ := refusal.Lookup(refusal.PlanStale)
+	if got := a.Verdicts[0].Citation; got["meaning"] != b.Meaning+"; "+s.Meaning || got["next"] != "deliver it first" {
+		t.Fatalf("citation %v", got)
+	}
+	if a.Verdicts[1].Citation != nil {
+		t.Fatalf("a verdict that cites no code gains none: %v", a.Verdicts[1])
+	}
+}
+
+// TestPlanRefusals (R15-fields): a refused plan's conflicts and failed
+// verdicts are served as refusals with a catalog code and the parameter each
+// names, so no surface makes a code of its own; a plan not refused has none.
+func TestPlanRefusalsServed(t *testing.T) {
+	if PlanRefusals(Plan{Predicted: PredictProceeds, Conflicts: []string{"PointerMoved: x"}}) != nil {
+		t.Fatal("a plan that is not refused has no refusals")
+	}
+	p := Plan{Predicted: PredictRejected,
+		Conflicts: []string{"PointerMoved: from is \"a\" but the Stage runs \"b\"", "replicas must be between 0 and 10, not 15", "DraftMoved: an info code", "ChangeWindowClosed: weekend",
+			"Pacto cannot tell the revision running in prod yet: reading"},
+		Verdicts: []Verdict{{Result: Fail, Message: "reason: say why", Citation: map[string]string{"code": "GateFailed,ScanTooOld"}}, {Result: Fail, Message: "the scan failed"},
+			{Result: Pass, Message: "fine"}, {Result: Fail}}}
+	var got []string
+	for _, r := range PlanRefusals(p) {
+		got = append(got, string(r.Code)+"@"+r.Path+"|"+r.Message)
+	}
+	want := []string{"PointerMoved@|From is \"a\" but the Stage runs \"b\".", "ArgumentInvalid@replicas|Replicas must be between 0 and 10, not 15.", "Unplannable@|An info code.",
+		"Unplannable@|Weekend.", "Unplannable@|Pacto cannot tell the revision running in prod yet: reading.", "GateFailed@reason|Say why.", "Unplannable@|The scan failed."}
+	if !slices.Equal(got, want) {
+		t.Fatalf("%q", got)
+	}
+	if a := AnswerPlan(p, ClassHuman, StageSpec{}); len(a.Refusals) != len(want) {
+		t.Fatalf("%+v", a.Refusals)
+	}
+}
+
+// A sentence a person reads never carries a conflict's raw code: PlanNext and
+// the Stage's progress say a "Code: message" conflict by its refusal's words
+// (conflictRefusal), whichever code the catalog holds or does not hold.
+func TestConflictSentencesCarryNoCode(t *testing.T) {
+	rawCode := regexp.MustCompile(`\b[A-Z][a-z0-9]+(?:[A-Z][a-z0-9]+)+:`)
+	codes := []string{"ChangeWindowClosed", "NotACatalogCode"}
+	for _, e := range refusal.Catalog() {
+		codes = append(codes, string(e.Code))
+	}
+	for _, c := range codes {
+		p := Plan{Predicted: PredictRejected, Conflicts: []string{c + ": reason: give one"}}
+		for _, line := range PlanNext(p, ClassHuman, StageSpec{}) {
+			if rawCode.MatchString(line) {
+				t.Fatalf("%s: PlanNext says the raw code: %q", c, line)
+			}
+		}
+		if got := conflictRefusal(p.Conflicts[0]).Message; got != "Give one." {
+			t.Fatalf("%s: %q", c, got)
+		}
 	}
 }

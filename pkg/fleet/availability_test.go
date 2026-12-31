@@ -117,7 +117,7 @@ func TestAvailabilityAvailableFreshTarget(t *testing.T) {
 	av := providerAvail(a, "pg")
 	e := envOf(t, av, "prod")
 	wantState(t, e, AvailabilityAvailable, ProvenanceObserved)
-	if av.State != AvailabilityAvailable || e.Reporting != 1 || e.Targets != 1 || e.Reason != "1 of 1 targets reporting, evidence 1h old" || !av.AsOf.Equal(availNow) || e.EvidenceAt == nil {
+	if av.State != AvailabilityAvailable || e.Reporting != 1 || e.Targets != 1 || e.Reason != "1 of 1 target reporting, evidence 1h old" || !av.AsOf.Equal(availNow) || e.EvidenceAt == nil {
 		t.Errorf("availability = %+v", av)
 	}
 }
@@ -137,7 +137,7 @@ func TestAvailabilityInterfaceAbsentDegraded(t *testing.T) {
 	a.target("pg", "pg-1", "db", "prod", time.Hour)
 	e := envOf(t, providerAvail(a, "pg"), "prod")
 	wantState(t, e, AvailabilityDegraded, ProvenanceObserved)
-	if e.Reason != `1 of 2 targets report interface "sql" is not being served` {
+	if e.Reason != `1 of 2 targets reports interface "sql" is not being served` {
 		t.Errorf("reason = %q", e.Reason)
 	}
 }
@@ -198,7 +198,7 @@ func TestAvailabilityUnavailableInferred(t *testing.T) {
 	consumersOf(a, "staging", 1, 1)
 	e := envOf(t, providerAvail(a, "pg"), "staging")
 	wantState(t, e, AvailabilityUnavailable, ProvenanceInferred)
-	if e.Reason != "all 1 consumers cannot reach it and no target reports it" {
+	if e.Reason != "all 1 consumer cannot reach it and no target reports it" {
 		t.Errorf("reason = %q", e.Reason)
 	}
 }
@@ -210,7 +210,7 @@ func TestAvailabilityDegradedUnreachableReport(t *testing.T) {
 	consumersOf(a, "prod", 3, 2)
 	e := envOf(t, providerAvail(a, "pg"), "prod")
 	wantState(t, e, AvailabilityDegraded, ProvenanceInferred)
-	if e.Reason != "1 targets reporting; apps/kubernetes/c0-0 and 1 more cannot reach it" {
+	if e.Reason != "1 target reporting; apps/kubernetes/c0-0 and 1 more cannot reach it" {
 		t.Errorf("reason = %q", e.Reason)
 	}
 }

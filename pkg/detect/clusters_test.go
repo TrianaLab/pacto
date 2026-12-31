@@ -419,11 +419,11 @@ func TestLabelCapKeepsEnvironmentLabelsAndSaysSo(t *testing.T) {
 	if len(got) != MaxCandidateLabels || got["env"] != "prod" {
 		t.Errorf("labels = %v", got)
 	}
-	if s := c.Sources[0]; s.Completeness != Partial || s.Reason != "labels cut to 16 on 1 candidates" {
+	if s := c.Sources[0]; s.Completeness != Partial || s.Reason != "labels cut to 16 on 1 candidate" {
 		t.Errorf("source = %+v", s)
 	}
 	b, _ := EncodeClusters(c)
-	if again := decodeClusters(t, b); again.Sources[0].Reason != "labels cut to 16 on 1 candidates" {
+	if again := decodeClusters(t, b); again.Sources[0].Reason != "labels cut to 16 on 1 candidate" {
 		t.Errorf("re-encoded = %+v", again.Sources[0])
 	}
 }

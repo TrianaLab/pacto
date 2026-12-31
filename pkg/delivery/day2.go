@@ -1,12 +1,15 @@
 package delivery
 
 import (
+	"context"
 	"fmt"
 	"slices"
 	"strings"
 	"time"
 
+	"github.com/trianalab/pacto/v5/pkg/fleet"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
+	"github.com/trianalab/pacto/v5/pkg/words"
 )
 
 // BreakGlassRoles are the fixed roles a break-glass may elevate to. The chart
@@ -89,6 +92,18 @@ func rotateRefusal(in PlanInput) string {
 	return ""
 }
 
+// replicaRange is the one refusal of a replica count outside 0 to top.
+func replicaRange(top int, n int32) string {
+	return fmt.Sprintf("%s: replicas must be between 0 and %d, not %d", refusal.ParameterOutOfRange, top, n)
+}
+
+// ReplicaBound is a PlanSources that reads the most replicas a Stage's
+// namespace has room for under its pod quota (NamespaceQuota.MaxReplicas),
+// false when no quota bounds pods there or it cannot be read.
+type ReplicaBound interface {
+	ReplicaMax(ctx context.Context, stage StageObject) (int, bool)
+}
+
 func admitScale(p Params, reason string, now time.Time) string {
 	exp, err := time.Parse(time.RFC3339, p.ExpiresAt)
 	switch {
@@ -97,7 +112,7 @@ func admitScale(p Params, reason string, now time.Time) string {
 	case err != nil:
 		return string(refusal.ParameterOutOfRange) + ": expiresAt must be an RFC 3339 time, not " + p.ExpiresAt
 	case *p.Replicas < 0 || *p.Replicas > MaxReplicas:
-		return fmt.Sprintf("%s: replicas must be between 0 and %d, not %d", refusal.ParameterOutOfRange, MaxReplicas, *p.Replicas)
+		return replicaRange(MaxReplicas, *p.Replicas)
 	case !now.IsZero() && !exp.After(now):
 		return string(refusal.ParameterOutOfRange) + ": expiresAt " + p.ExpiresAt + " has passed"
 	case !now.IsZero() && exp.Sub(now) > MaxScaleOverride:
@@ -174,10 +189,10 @@ func day2Plan(in PlanInput, p *Plan) {
 		TypeBreakGlass:    "Elevate to " + in.Spec.Params.Role + " in " + in.Spec.Params.Namespace,
 	}[in.Spec.Type]
 	if in.Spec.Type == TypeScaleOverride && in.Spec.Params.Replicas != nil {
-		what += fmt.Sprintf(" to %d replicas until %s", *in.Spec.Params.Replicas, in.Spec.Params.ExpiresAt)
+		what += fmt.Sprintf(" to %s until %s", words.Count(*in.Spec.Params.Replicas, "replica", "replicas"), in.Spec.Params.ExpiresAt)
 	}
 	if in.Spec.Type == TypeBreakGlass {
-		what += fmt.Sprintf(" for %d minutes", in.Spec.Params.Minutes)
+		what += fmt.Sprintf(" for %s", words.Count(in.Spec.Params.Minutes, "minute", "minutes"))
 	}
 	if in.Spec.Type == TypeBreakGlass || in.Class == ClassAgent {
 		p.Floor = Floor{Human: true, Decision: Approve}
@@ -286,10 +301,19 @@ type Day2Facts struct {
 	Pods      *int64   `json:"pods,omitempty" doc:"Its hard pod limit"`
 	PodsUsed  *int64   `json:"podsUsed,omitempty" doc:"The pods it counts as used"`
 	Snapshots []Backup `json:"snapshots" doc:"The backups a restore in the namespace can name, newest first, at most 20"`
+	// Runs is every backup in the namespace that completed or failed,
+	// newest first: what a data box's Backups section shows. Nil when the
+	// backups were not read.
+	Runs []Backup `json:"runs,omitempty" doc:"Every backup in the namespace that completed or failed, newest first, at most 20; absent when unread"`
 	// PointInTimeDays is how far back a point-in-time restore reaches: the
 	// retention policy of the CloudNativePG cluster in the namespace, which
 	// keeps a continuous WAL archive for that long. Nil when none does.
 	PointInTimeDays *int32 `json:"pointInTimeDays,omitempty" doc:"How many days back a point-in-time restore reaches: the retention policy of the namespace's CloudNativePG cluster; absent when none keeps a continuous archive"`
 	PointInTimeVia  string `json:"pointInTimeVia,omitempty" doc:"What keeps that window, as Kind name and its retention policy"`
-	Why             string `json:"why,omitempty" doc:"What could not be read"`
+	// Logs are the continuous logs in the namespace, each with its first
+	// moment: a data box's recovery record reads the one its claim names
+	// (fleet.BoxLogs), so a database created minutes ago never offers a
+	// week (cold test 11 B3).
+	Logs []fleet.ContinuousLog `json:"logs,omitempty" doc:"The continuous logs in the namespace a point-in-time restore replays, each with how long it keeps and its first moment"`
+	Why  string                `json:"why,omitempty" doc:"What could not be read"`
 }

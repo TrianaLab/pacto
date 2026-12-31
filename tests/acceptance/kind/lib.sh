@@ -719,6 +719,9 @@ build_pacto() { # prints the path to a freshly built pacto binary
   local bin; bin="$(mktemp)"
   # A failed build must stop the caller, never leave it an empty mktemp file.
   # From the repository root, so the caller's directory and its go.work never pick the module.
+  # The module proxy drops a stream now and then: the download is retried, and the build runs once, so a compile error
+  # still fails at once.
+  (cd "$_PACTO_ROOT" && bash release/scripts/retry.sh go mod download) >&2 || fail "downloading pacto's modules failed"
   (cd "$_PACTO_ROOT" && go build -o "$bin" ./cmd/pacto) >&2 || fail "building pacto failed"
   echo "$bin"
 }

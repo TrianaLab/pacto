@@ -342,6 +342,11 @@ func escapeKeyPart(s string) string {
 	return strings.ReplaceAll(s, "/", "%2F")
 }
 
+// KeyText is key as a person reads it, its escaping undone (a registry
+// domain's "/" is %2F in a key): text output prints it, never the key
+// itself, and a name typed back from it still matches (matchEntityName).
+func KeyText(key string) string { return unescapeKeyPart(key) }
+
 // unescapeKeyPart reverses escapeKeyPart. "/" is decoded before "%" so that an
 // escaped literal "%2F" (encoded as "%252F") round-trips correctly.
 func unescapeKeyPart(s string) string {
@@ -864,6 +869,13 @@ type Limitation struct {
 	Code    string `json:"code"`
 	Source  string `json:"source,omitempty"`
 	Message string `json:"message"`
+	// Service is the service whose revision the limitation names, so a
+	// page about one service keeps its own and leaves another's out from
+	// this field, never from the message (R15-fields).
+	Service ServiceKey `json:"service,omitempty" doc:"The service whose revision the limitation names, when it names one: a page about another service leaves it out"`
+	// Namespace is the namespace an unreadable-namespace limitation names
+	// (R15-fields): every reader reads it here, never from the message.
+	Namespace string `json:"namespace,omitempty" doc:"K8S_NAMESPACE_UNREADABLE: the namespace the source could not read"`
 }
 
 // SourceError is a sanitized source failure. It never carries secrets, tokens,
@@ -1007,12 +1019,12 @@ type ServiceRecord struct {
 	// depends on or calls, and the services, or callers with no contract, that
 	// depend on or call it, which the caller's permissions hide. They are never
 	// named. Zero outside a restricted answer.
-	HiddenDependencies int `json:"hiddenDependencies,omitempty"`
-	HiddenDependents   int `json:"hiddenDependents,omitempty"`
+	HiddenDependencies int `json:"hiddenDependencies"`
+	HiddenDependents   int `json:"hiddenDependents"`
 	// HiddenPolicyReferrers counts the hidden services that reference this
 	// one through a policy reference and are not already counted in
 	// HiddenDependents. They are never named. Zero outside a restricted answer.
-	HiddenPolicyReferrers int `json:"hiddenPolicyReferrers,omitempty"`
+	HiddenPolicyReferrers int `json:"hiddenPolicyReferrers"`
 	// Template marks a golden path: its newest readable revision declares
 	// service.template and the fleet knows it runs nowhere (see deriveTemplate).
 	// A golden path consumes nothing, provides no offering and stays out of the
@@ -1022,6 +1034,16 @@ type ServiceRecord struct {
 	// readable revision is a canonical interface or an adapter: it is then
 	// that entity kind alone, never a service row, tally or count.
 	Canonical EntityKind `json:"canonical,omitempty" enum:"interface,adapter" doc:"interface or adapter when the service's newest readable revision is a canonical interface or an adapter: listed as that kind, never as a service"`
+	// tried: every revision is a preview's try (see [ServiceRecord.Tried]), set by Build; tries, of a service with a
+	// version of its own, the revisions a preview published, kept out of Revisions (aggregateServices): only a
+	// preview's own readers (its environment, its state) read them, through Query.triesOf.
+	tried bool
+	tries []RevisionKey
+	// External is the outside system the service stands for (see
+	// [markExternalServices]): its identity's, a catalog alias's, its vendor's
+	// or its claimer's contract. It is then that outside system alone, one
+	// entity with one owner record, never a service row, tally or count (RC84).
+	External ExternalKey `json:"external,omitempty" doc:"The outside system this contract stands for (its vendor's or its claimer's contract, or one named by its identity or a catalog alias): listed as that external system alone, never as a service"`
 	// Origin is the golden path the newest readable revision says the service
 	// was created from (service.origin), as DECLARED provenance, with the golden
 	// path revision it resolves to or the reason it resolves to none.
@@ -1029,7 +1051,7 @@ type ServiceRecord struct {
 	// HiddenCreated counts, on a golden path, the services created from it that
 	// the caller's permissions hide. They are never named. Zero outside a
 	// restricted answer.
-	HiddenCreated int `json:"hiddenCreated,omitempty"`
+	HiddenCreated int `json:"hiddenCreated"`
 	// Declaration says whether a contract describes the service.
 	Declaration string `json:"declaration" enum:"declared,inferred" doc:"declared when a contract revision or a Pacto target describes the service; inferred when Pacto only sees a workload no contract Pacto read describes, or only a producer's contribution; workload.declarationUnverified says Pacto could not read the Pacto targets there"`
 	// Workload is what Pacto read from the workload of an inferred service.
@@ -1071,6 +1093,16 @@ func (s *ServiceRecord) Inferred() bool { return s.Declaration == DeclarationInf
 // inferredWorkload reports whether s is an inferred service Pacto read from a
 // workload; a service only a producer's contribution describes has none.
 func (s *ServiceRecord) inferredWorkload() bool { return s.Inferred() && s.Workload != nil }
+
+// Label is the name a reader sees s by: its name, or for a service inferred
+// from a workload "namespace/kind/name", as a target's DisplayName reads (its
+// key keeps the cluster UID). The fleet map and every caller list say it.
+func (s *ServiceRecord) Label() string {
+	if w := s.Workload; s.Inferred() && w != nil {
+		return w.Namespace + "/" + w.Kind + "/" + w.Name
+	}
+	return s.Name
+}
 
 // inferredSource is the source an inferred service was read from: its
 // workload's, else the first that read its contribution.
@@ -1511,15 +1543,20 @@ const (
 	RelationshipDependency = "dependency"
 	RelationshipConfigRef  = "configuration_reference"
 	RelationshipPolicyRef  = "policy_reference"
+	// RelationshipServiceRef is a use: a configuration value at an
+	// x-pacto-service slot (schemax.Slots) naming another service by what
+	// it serves.
+	RelationshipServiceRef = "service_reference"
 )
 
 // ConsumesEdge reports whether rel is a declared, resolved edge through which
 // its source consumes its destination: a dependency or a configuration
-// reference. These are the edges the dependency indexes hold, so graph
+// reference or a service reference (a use). These are the edges the
+// dependency indexes hold, so graph
 // traversal, dependents, hidden counts and impact all count the same consumers.
 func ConsumesEdge(rel Relationship) bool {
 	return rel.Provenance == ProvenanceDeclared && rel.Resolved &&
-		(rel.Type == RelationshipDependency || rel.Type == RelationshipConfigRef)
+		(rel.Type == RelationshipDependency || rel.Type == RelationshipConfigRef || rel.Type == RelationshipServiceRef)
 }
 
 // Relationship is a directed, revision-scoped graph edge. A declared edge
@@ -1548,8 +1585,14 @@ type Relationship struct {
 	Reconciliation string `json:"reconciliation,omitempty"`
 	Required       bool   `json:"required,omitempty"`
 	Compatibility  string `json:"compatibility,omitempty"`
-	Resolved       bool   `json:"resolved"`
-	RequestedRef   string `json:"requestedRef,omitempty"`
+	// Via, on a service reference, is where the consumer sets the use:
+	// "<configuration>.<path>". Cluster is the kube-system UID of the
+	// cluster a target of the consumer running the revision reports, empty
+	// when none reports one.
+	Via          string `json:"via,omitempty" doc:"On a service_reference: where the consumer sets the use, <configuration>.<path>"`
+	Cluster      string `json:"cluster,omitempty" doc:"On a service_reference: the kube-system UID of the cluster a target of the consumer running the revision reports; empty when none reports one"`
+	Resolved     bool   `json:"resolved"`
+	RequestedRef string `json:"requestedRef,omitempty"`
 	// Identity is the identity a declared dependency names: the external
 	// system's, or the SPIFFE ID the provider's workload presents.
 	Identity      string `json:"identity,omitempty"`
@@ -1600,6 +1643,10 @@ type Relationship struct {
 	// hiddenTo is the hidden provider's key, kept off the wire so the declared
 	// count collapses a hidden provider exactly like a visible one.
 	hiddenTo ServiceKey
+	// tried marks an edge of a revision a preview published while its service
+	// has a version of its own (see [triedOnly]): the revision's own page
+	// shows it, the service's dependencies, dependents and uses never do.
+	tried bool
 	// envPairs are the (caller target, callee target) pairs of the raw
 	// observed calls this relationship folds, each end a workload that maps to
 	// exactly one target with an environment; never serialized. A restricted
@@ -1703,7 +1750,7 @@ type ExternalRecord struct {
 	Consumers    []ServiceKey          `json:"consumers" doc:"The services that declare, call or use it"`
 	// ConsumersTotal counts Consumers before an answer bounds them.
 	ConsumersTotal  int `json:"consumersTotal" doc:"How many services declare, call or use it"`
-	HiddenConsumers int `json:"hiddenConsumers,omitempty" doc:"How many consumers the caller's permissions hide"`
+	HiddenConsumers int `json:"hiddenConsumers" doc:"How many consumers the caller's permissions hide"`
 	Folded          int `json:"folded,omitempty" doc:"On the other-egress node, how many external systems it folds"`
 	// JoinedBy is the strongest match among the visible sources: identity,
 	// catalog-alias, host, then normalized-name.
@@ -1713,6 +1760,9 @@ type ExternalRecord struct {
 	Provider *ExternalProvider `json:"provider,omitempty" doc:"The inferred contract published for it under pacto-inferred; never a service, and a range is never checked against it"`
 	// Claim is the declared contract that claims it (see linkExternalClaims).
 	Claim *ExternalClaim `json:"claim,omitempty" doc:"The declared contract that claims this external system; absent while it is unclaimed"`
+	// Vendor is the contract that names the external system's vendor as its
+	// owner (owner.team external/<identity>; see linkExternalVendors).
+	Vendor *ExternalVendor `json:"vendor,omitempty" doc:"The contract whose owner is this external system's vendor (owner team external/<identity>): the system is run outside the organization, not unclaimed by mistake; absent when no contract names it so. It grants no review right"`
 	// Claimants counts the services that each establish a claim on it when
 	// more than one does: then no claim counts and Claim is absent.
 	Claimants int `json:"claimants,omitempty" doc:"How many services claim it when more than one does: no claim counts until all but one are retracted; absent otherwise"`
@@ -1722,7 +1772,7 @@ type ExternalRecord struct {
 	// restricted view the visible ones alone, HiddenResources the rest.
 	Resources       []ManagedResource `json:"resources,omitempty" doc:"The managed resources sources read for it: a cluster object, a Terraform state entry or a cloud inventory item; at most 20"`
 	ResourcesTotal  int               `json:"resourcesTotal,omitempty" doc:"How many managed resources were read for it"`
-	HiddenResources int               `json:"hiddenResources,omitempty" doc:"How many of its managed resources the caller's permissions hide"`
+	HiddenResources int               `json:"hiddenResources" doc:"How many of its managed resources the caller's permissions hide"`
 	// declarations counts, per consumer, the revisions that declare it plus
 	// each observed or inferred source.
 	declarations map[ServiceKey]int
@@ -1776,6 +1826,15 @@ type ExternalClaim struct {
 	// ownerless says the claiming service has no verified owner, computed on
 	// the full snapshot so a restricted view keeps it for a hidden claimer.
 	ownerless bool
+}
+
+// ExternalVendor links an external system to the contract that names its
+// vendor as the owner: a revision whose owner team is external/<identity>.
+// It is a link, never a claim: nobody inside the organization reviews a
+// change to the system through it (unified audit round 1, U43).
+type ExternalVendor struct {
+	Owner   string     `json:"owner" doc:"The vendor team the contract is published under, external/<identity>: the vendor runs the system and is never its owner (ExternalRecord.Owner is)"`
+	Service ServiceKey `json:"service,omitempty" doc:"The service whose contract names it; absent when you may not read that service"`
 }
 
 // ExternalProvider is the inferred contract of an external system: the
@@ -2002,6 +2061,9 @@ type FleetSnapshot struct {
 	// dependents, offering consumers and attention never count it. Readers of a
 	// revision's own references read both lists through declaredEdges.
 	templateEdges []Relationship
+	// offeringProviders indexes the offering providers by name while
+	// buildRelationships resolves dependencies; nil outside it.
+	offeringProviders map[string][]ServiceKey
 
 	// catalog is the external catalog the snapshot was built with (see
 	// [FleetSnapshot.ObservedExternal]); nil means the embedded default.
@@ -2053,6 +2115,9 @@ type FleetSnapshot struct {
 	// carries the cluster the unrestricted snapshot attributes it to, since
 	// the view's own targets and clusters may have lost the ones that place it.
 	reportsPlaced bool
+	// knownClusters is, in a restricted snapshot, how many clusters the
+	// unrestricted one knows (ClusterCount).
+	knownClusters int
 	// revisionsHidden holds, in a restricted snapshot, the visible services
 	// that lost a revision to the view (a golden path visible only as one).
 	revisionsHidden map[ServiceKey]bool
@@ -2176,6 +2241,9 @@ type ProvisioningRecord struct {
 	Composed []string `json:"composed,omitempty" maxItems:"50"`
 	// Objects are the report's native objects, each with one condition.
 	Objects []evidence.ProvisionedObject `json:"objects,omitempty"`
+	// Status are the report's values at the status paths its interface
+	// declares, by core status path: what a use's x-pacto-fills reads.
+	Status map[string]string `json:"status,omitempty"`
 	// cluster is, in a restricted snapshot, the cluster Restrict attributed
 	// the report to from the unrestricted snapshot (see reportCluster).
 	cluster string

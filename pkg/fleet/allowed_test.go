@@ -138,3 +138,71 @@ func TestStaleDetectionListsAreUnread(t *testing.T) {
 		t.Errorf("a stale list was read: %+v", got)
 	}
 }
+
+// TestConsumableAllowedReadsAsTheSchema (cold test r2 C4): when every read
+// installation allows the same values, a field closed against a list reads
+// them as its schema would: an issuer as an enum the form draws as a
+// dropdown, a host with the allowed domains in its description. Lists that
+// differ, or one unread, leave the schema as published.
+func TestConsumableAllowedReadsAsTheSchema(t *testing.T) {
+	const certSchema = `{"type":"object","additionalProperties":false,"required":["host","issuer"],"properties":{
+"host":{"type":"string","description":"The host.","x-pacto-allowed":"domains","x-pacto-tier":"contract"},
+"issuer":{"type":"string","x-pacto-allowed":"issuers","x-pacto-tier":"contract"}}}`
+	q := NewQuery(buildProviders(t,
+		NewMemorySource("oci", "oci", &Collection{Revisions: []RawRevision{csmSpaceRev(certSchema)}}),
+		NewMemorySource("k8s-2", SourceKindKubernetes, &Collection{Cluster: clusterOf("uid-2", "prod-eu", ClusterNameFromContext), Targets: []RawTarget{alwTarget("api", "production")}}),
+		NewMemorySource("detection-2", SourceKindDetection, &Collection{Advisory: true, Providers: []Provider{installRow("uid-2", "prod-eu")}, State: &SourceState{Status: SourceAvailable}})))
+	params := func(ins ...InstallationInput) (OfferingParameter, OfferingParameter) {
+		l, err := q.Entities(EntityFilter{Kinds: []EntityKind{KindOffering}, Consumable: true, Installations: ins})
+		if err != nil {
+			t.Fatal(err)
+		}
+		p := wantProvider(t, l, AcceptancePublisher, csmRule().Signature.Signer)
+		return paramAt(t, p, "host"), paramAt(t, p, "issuer")
+	}
+	host, issuer := params(alwInput("uid-2", &validation.AllowedLists{Domains: []string{"apps.acme.io"}, Issuers: []string{"internal-ca", "public-ca"}}))
+	if !reflect.DeepEqual(issuer.Enum, []any{"internal-ca", "public-ca"}) || issuer.EnumTotal != 2 {
+		t.Errorf("issuer = %+v", issuer)
+	}
+	if len(host.Enum) != 0 || host.Description != "The host. The installation allows hosts under apps.acme.io." {
+		t.Errorf("host = %+v", host)
+	}
+	if _, issuer = params(); len(issuer.Enum) != 0 {
+		t.Errorf("an unread list makes an enum: %+v", issuer)
+	}
+	if _, issuer = params(alwInput("uid-2", &validation.AllowedLists{})); len(issuer.Enum) != 0 {
+		t.Errorf("an empty list makes an enum: %+v", issuer)
+	}
+}
+
+// Installations whose lists differ keep the schema as published; the same
+// list in both reads as it.
+func TestConsumableAllowedDifferingListsStayPerInstallation(t *testing.T) {
+	q := alwFleet(t)
+	a, b := &validation.AllowedLists{Domains: []string{"apps.acme.io"}}, &validation.AllowedLists{Domains: []string{"eu.acme.io"}}
+	if h := alwHost(t, q, alwInput("uid-1", a), alwInput("uid-2", b)); h.Description != "" {
+		t.Errorf("differing lists: %q", h.Description)
+	}
+	if h := alwHost(t, q, alwInput("uid-1", a), alwInput("uid-2", a)); h.Description != "The installation allows hosts under apps.acme.io." {
+		t.Errorf("the same list: %q", h.Description)
+	}
+}
+
+// TestConsumableLeavesDeprecatedFieldsOut (cold test r2 C10): a field its
+// schema marks deprecated (the postgresql offering's backupBucket and
+// backupRetentionDays, replaced by the backup attachment) is no parameter a
+// consumer sets, so the form never draws it and an agent never reads it.
+func TestConsumableLeavesDeprecatedFieldsOut(t *testing.T) {
+	const schema = `{"type":"object","additionalProperties":false,"properties":{
+"class":{"type":"string","enum":["small"],"x-pacto-tier":"contract"},
+"backupRetentionDays":{"type":"integer","deprecated":true,"x-pacto-tier":"tunable"}}}`
+	q := NewQuery(buildProviders(t, NewMemorySource("oci", "oci", &Collection{Revisions: []RawRevision{csmSpaceRev(schema)}})))
+	l, err := q.Entities(EntityFilter{Kinds: []EntityKind{KindOffering}, Consumable: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := wantProvider(t, l, AcceptancePublisher, csmRule().Signature.Signer)
+	if len(p.Parameters) != 1 || p.Parameters[0].Path != "class" {
+		t.Errorf("parameters = %+v", p.Parameters)
+	}
+}

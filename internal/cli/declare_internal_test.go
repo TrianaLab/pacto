@@ -15,6 +15,7 @@ import (
 
 	"github.com/trianalab/pacto/v5/internal/app"
 	"github.com/trianalab/pacto/v5/internal/testutil"
+	"github.com/trianalab/pacto/v5/pkg/block"
 	"github.com/trianalab/pacto/v5/pkg/contract"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
 	"github.com/trianalab/pacto/v5/pkg/signing"
@@ -66,7 +67,9 @@ func TestDeclareCommandPlansWithoutYes(t *testing.T) {
 	var got app.DeclareRequest
 	out, _, err := runRoot(t, declareDeps(t, &got, declarePlanFixture(), nil, nil), nil, "block", "plan", "service", "--start", "workload:billing/invoices", "--dir", "drafts/invoices",
 		"--accept", "ledger", "--accept", "audit", "--namespace", "billing", "--max-items", "50", "--call-window", "2h")
-	want := planText + "nothing was written: run pacto block publish with the same arguments and --intent " + declareIntent + "\n"
+	want := planText + "nothing was written: save the plan with --out plan.json (the same arguments), then a person runs pacto block publish --plan plan.json\n  an agent runs pacto block publish --draft --on-behalf-of <person> --sign-key <agent key> --plan plan.json, which writes a draft the person accepts\n" +
+		"or try it first in a temporary environment: run pacto block preview --plan plan.json --values '" + block.PreviewValuesJSON + "'\n" +
+		"  an agent runs pacto block preview --draft --on-behalf-of <person> --sign-key <agent key> --plan plan.json --values '" + block.PreviewValuesJSON + "'\n"
 	if err != nil || out != want {
 		t.Fatalf("%v\n%s", err, out)
 	}
@@ -199,7 +202,7 @@ func TestDeclareCommandRefusalExitCodes(t *testing.T) {
 			_, _, err := runRoot(t, declareDeps(t, &got, nil, refused, fail), nil, args...)
 			var exit *ExitError
 			if err == nil || errors.As(err, &exit) || jsonExitOf(err).Code != 1 || err.Error() != string(code)+" happened" ||
-				!strings.HasSuffix(refused.Text(), "\n  Next: pacto block publish service --start workload:invoices --intent x") {
+				!strings.HasSuffix(refused.Text(), "\n  Next: pacto block publish service --start workload:invoices --intent x\n  An agent: pacto block publish --draft --on-behalf-of <person> --sign-key <agent key> service --start workload:invoices --intent x") {
 				t.Fatalf("%s %v: %v", code, args, err)
 			}
 		}
@@ -265,7 +268,7 @@ func TestDeclareCommandFromDraftPlanOnly(t *testing.T) {
 	p.Unbacked, p.UnbackedUnchecked = []string{"service.owner team"}, ""
 	out, _, err := runRoot(t, declareDeps(t, &got, p, nil, nil), nil, "block", "plan", "service", "--start", "workload:invoices", "--from-draft", "draft-3")
 	if err != nil || got.FromDraft != "draft-3" || !strings.Contains(out, "\nnot backed by the cluster read or the baseline: service.owner team\n") ||
-		strings.Count(out, "not backed") != 1 || !strings.Contains(out, "--intent "+declareIntent) {
+		strings.Count(out, "not backed") != 1 || !strings.Contains(out, "intent: "+declareIntent) {
 		t.Fatalf("%v %+v\n%s", err, got, out)
 	}
 	p.Unbacked, p.UnbackedUnchecked = nil, "disk full"
@@ -330,7 +333,7 @@ func TestDeclareDraftFlag(t *testing.T) {
 		p.State, p.AcceptCLI = contract.DeclarationDraft, "pacto block plan service --start workload:invoices --registry ghcr.io/acme --from-draft draft-1"
 		return &app.DeclareResult{Plan: p, Executed: true, Draft: true, Tag: "draft-1", Published: "ghcr.io/acme/invoices@sha256:7c1d"}, nil
 	}
-	out, _, err := runRoot(t, declareDeps(t, &got, declarePlanFixture(), nil, run), nil, "block", "publish", "service", "--start", "workload:invoices", "--draft")
+	out, _, err := runRoot(t, declareDeps(t, &got, declarePlanFixture(), nil, run), nil, "block", "publish", "service", "--start", "workload:invoices", "--draft", "--on-behalf-of", "ana")
 	if err != nil || !got.Draft || !got.Agent || !strings.Contains(out, "wrote draft-1 (ghcr.io/acme/invoices@sha256:7c1d): a person accepts it with pacto block plan service --start workload:invoices") {
 		t.Fatalf("%v %+v\n%s", err, got, out)
 	}

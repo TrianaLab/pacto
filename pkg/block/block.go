@@ -94,9 +94,13 @@ type Use struct {
 	Service, Environment, Place string
 	Hidden                      bool
 	Revision                    string `json:",omitempty"`
-	// Route is the configuration of Service that routes through the
-	// gateway service the use is of, "" for any other use.
-	Route string `json:",omitempty"`
+	// Via is where a use (schemax.SlotUse) of another service sets it,
+	// "<configuration>.<path>" ("ingest-route.gateway"), "" for any other
+	// use; Serves is the name it uses and Cluster the cluster its
+	// environment runs in, "" when none is known.
+	Via     string `json:",omitempty"`
+	Serves  string `json:",omitempty"`
+	Cluster string `json:",omitempty"`
 }
 
 // Object is one Kubernetes object as unstructured JSON, without importing
@@ -116,7 +120,11 @@ const (
 )
 
 // Ref is a block's published reference; Digest is set once resolved.
-type Ref struct{ Repo, Version, Digest string }
+type Ref struct {
+	Repo    string `json:"repo"`
+	Version string `json:"version,omitempty"`
+	Digest  string `json:"digest,omitempty"`
+}
 
 // Block is one building block as the kernel reads it.
 type Block struct {
@@ -172,7 +180,10 @@ func (b Block) Declarations() []byte {
 
 // Output is one thing a block produces: an interface, a capability or a
 // connection key, by name.
-type Output struct{ Kind, Name string }
+type Output struct {
+	Kind string `json:"kind" doc:"interface, capability or connection key"`
+	Name string `json:"name" doc:"Its name"`
+}
 
 // Requirement is one thing a block needs from elsewhere: a dependency, an
 // external system, a provider configuration, a producer or a slot. Ref is
@@ -183,15 +194,19 @@ type Output struct{ Kind, Name string }
 // required unless Optional. Observed is the detection that observed a
 // producer Pacto never installs.
 type Requirement struct {
-	Kind, Name, Ref, Readiness, Provider string
-	Optional                             bool
-	Observed                             string
+	Kind      string `json:"kind" doc:"dependency, external, a provider configuration, producer or a block kind for a slot"`
+	Name      string `json:"name" doc:"The name of what it needs"`
+	Ref       string `json:"ref,omitempty" doc:"The OCI reference of a required block, or the block that fills a slot"`
+	Readiness string `json:"readiness,omitempty" doc:"The claim that checks an external requirement once it is set up"`
+	Provider  string `json:"provider,omitempty" doc:"The setup provider its steps are for; generic when empty"`
+	Optional  bool   `json:"optional,omitempty" doc:"A slot that need not be filled"`
+	Observed  string `json:"observed,omitempty" doc:"The detection that observed a producer Pacto never installs"`
 	// Cost is what a producer says its instances cost: CostNone, or "" when
 	// it says nothing, which is a cost.
-	Cost string
+	Cost string `json:"cost,omitempty" doc:"What a producer says its instances cost; empty when it says nothing"`
 	// Environments are the environments a producer makes the offering in
 	// (DM-11), none when it makes it in every one.
-	Environments []string
+	Environments []string `json:"environments,omitempty" doc:"The environments a producer makes the offering in; none means every one"`
 }
 
 // The requirement kinds the kernel reads beyond slots.
@@ -221,6 +236,9 @@ type Trust struct {
 	// signatures by a publisher or a catalog: a classical key or a keyless
 	// identity is refused with PostQuantumSignatureRequired.
 	RequirePostQuantum bool `json:"requirePostQuantum,omitempty" yaml:"requirePostQuantum,omitempty"`
+	// Budget (the chart's budget values) is the installation's monthly
+	// ceiling, read by the planner. Unset is no ceiling.
+	Budget Budget `json:"budget,omitzero" yaml:"budget,omitempty"`
 }
 
 // Provenance is who published a block and where it came from. Signer is
@@ -258,6 +276,14 @@ type Facts struct {
 	// Trust is whose signatures are accepted; nil when no trust policy was
 	// read, which leaves every signature unknown.
 	Trust *Trust
+	// TrustFromCluster is whether Trust is the installation's own
+	// advertisement read from the cluster (a k8s: detection, the operator's
+	// ConfigMap), never a file on the caller's machine (--trust-file or a
+	// file --detected names): only the cluster's raises a key it lists to
+	// the organization's release signer (sec-c SEC-C3-AGENT-01,
+	// SEC-C3-AGENT-04). A caller's file still judges imports, catalogs and
+	// sources.
+	TrustFromCluster bool
 	// Producers is the packages installed on each member, by member name;
 	// nil when unread, which leaves whether a producer is installed unknown.
 	Producers map[string][]InstalledProducer
@@ -285,6 +311,10 @@ type Facts struct {
 	// FQDNEgress says the cluster's CNI enforces FQDN egress policies, so
 	// an external dependency with no cidrs is that policy's to allow.
 	FQDNEgress bool
+	// Claims are the offering instances the installation holds, with what
+	// each costs; nil when unread, which the budget rule counts as an
+	// unknown cost.
+	Claims []Claim
 }
 
 // InstalledProducer is one package a member's inventory reports installed,

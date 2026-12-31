@@ -262,11 +262,15 @@ func TestBundleMode_InstructionsReachClient(t *testing.T) {
 	}
 	defer func() { _ = session.Close() }()
 
-	instr := session.InitializeResult().Instructions
+	// the bundle's guidance is the agent context's; the instructions name pacto_skill among what it serves
+	text := readAgentContext(t, session)
 	for _, want := range []string{"pacto_edit", "demo-svc", "executable tools", "read-only", "pacto_skill"} {
-		if !strings.Contains(instr, want) {
-			t.Errorf("instructions missing %q; got: %s", want, instr)
+		if !strings.Contains(text, want) {
+			t.Errorf("the agent context misses %q; got: %s", want, text)
 		}
+	}
+	if instr := session.InitializeResult().Instructions; !strings.Contains(instr, "pacto_skill") {
+		t.Errorf("the instructions name no pacto_skill: %s", instr)
 	}
 	// capability tools + skill tool are registered too
 	if !toolNames(t, session)["ping"] {

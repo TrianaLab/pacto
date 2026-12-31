@@ -67,6 +67,13 @@ func TestExportHelmJSON(t *testing.T) {
 	_, _, err = runRoot(t, defaultDeps(), nil, "export", "helm", "--context", "gone")
 	r, ok := refusal.As(err)
 	expect(t, ok && r.Code == refusal.ExportClusterUnreachable, "an unreachable member: %v", err)
+	// R17-29 (RC18): its next step runs: the caller's command with --allow-partial
+	expect(t, strings.HasPrefix(r.CLI, "pacto export helm --allow-partial"), "next = %q", r.CLI)
+
+	// any other refusal of the export is the command's error, unchanged
+	_, _, err = runRoot(t, defaultDeps(), nil, "export", "helm", "-o", filepath.Join(t.TempDir(), "c"), "--cluster", "nowhere")
+	r, ok = refusal.As(err)
+	expect(t, ok && r.Code == refusal.ArgumentInvalid && r.Path == "--cluster", "a cluster no context reaches: %v", err)
 }
 
 func TestExportHelmPush(t *testing.T) {

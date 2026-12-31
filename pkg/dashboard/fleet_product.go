@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/danielgtaylor/huma/v2"
@@ -14,6 +15,7 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/block"
 	"github.com/trianalab/pacto/v5/pkg/dashboard/productview"
 	"github.com/trianalab/pacto/v5/pkg/delivery"
+	"github.com/trianalab/pacto/v5/pkg/facts"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
 	"github.com/trianalab/pacto/v5/pkg/impact"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
@@ -62,6 +64,8 @@ func (s *Server) registerProductOperations(api huma.API) {
 	}, fleetGet(s, s.fleetNeighborhood))
 	s.registerRelatedOperation(api)
 	s.registerAffectedOperation(api)
+	s.registerBackupsOperation(api)
+	s.registerPrerequisitesOperation(api)
 	s.registerMapOperations(api)
 
 	huma.Register(api, huma.Operation{
@@ -88,7 +92,9 @@ func (s *Server) registerProductOperations(api huma.API) {
 func (s *Server) fleetOverview(_ context.Context, q *fleet.Query, _ *struct{}) (*ProductOverview, error) {
 	ov := q.Overview()
 	fleet.KeepServedTools(ov.Attention.Items, fleet.NoTools) // the dashboard serves no MCP tool
-	return productview.ToOverview(ov), nil
+	out := productview.ToOverview(ov)
+	out.Facts = facts.SummaryOf(q)
+	return out, nil
 }
 
 type fleetEntitiesInput struct {
@@ -104,6 +110,7 @@ type fleetEntitiesInput struct {
 	Capability      string   `query:"capability" doc:"Capability key a service's revisions declare (service entities): health, metrics or, for an extension, its namespaced ref such as acme.io/cost"`
 	Offering        string   `query:"offering" doc:"Exact platform offering (service.offering) a service provides (service and offering entities)"`
 	Consumes        string   `query:"consumes" doc:"Platform offering (service.offering) slug: keeps the services with a declared, resolved dependency or configuration reference to a provider of it (service entities)"`
+	Serves          string   `query:"serves" maxLength:"253" doc:"Keeps the services whose newest revision has a configuration whose interface serves this name to the services that use it (interface serves[].name): the services a field naming a service by what it serves offers (service entities)"`
 	Phase           string   `query:"phase" enum:"requested,provisioning,ready,failed,deleting,unknown" doc:"With consumes: keeps the consumers with a provisioning status of that offering in this phase (unknown: no phase a provider reported can be trusted)"`
 	Scope           string   `query:"scope"`
 	ViewScope       string   `query:"viewScope" enum:"me,teams,fleet" doc:"The reader scope (scope is the target scope here). Narrows the answer on the server to the services, revisions, targets, owners and domains of the person looking (me), of their teams (teams) or keeps the whole fleet (fleet). A scope that cannot be resolved answers the fleet with a SCOPE_UNRESOLVED limitation; meta.scope says what the answer covers"`
@@ -134,6 +141,7 @@ type fleetEntitiesInput struct {
 	NoCI            bool     `query:"noCi" doc:"Keeps the repositories a declared service names as its source with no verified CI publish; with no kinds it lists repositories"`
 	Category        string   `query:"category" doc:"Keeps the interfaces, adapters and implementing offerings of this interface category, from the contract schema's closed table; with no kinds it lists those three kinds"`
 	Family          string   `query:"family" doc:"Keeps the interfaces, adapters and implementing offerings of this interface family; with no kinds it lists those three kinds"`
+	Origin          string   `query:"origin" doc:"Keeps the offerings imported from the Pacto starter catalog (starter) or the platform's own (own)"`
 	Sort            string   `query:"sort" enum:"name,health,services,nonCompliant,rate,created,failed,consumers,gaps" doc:"Order: name (natural, so 2 before 10), health (least healthy first; owners and domains by non-compliant, failing, unknown, stale and gap services), services (owners with the most services first), nonCompliant (owners and domains with the most non-compliant services first), rate (owners and domains with the highest share of non-compliant services first), created (golden paths that created the most services first), failed (offerings with the most consumers with a failed provisioning request first), consumers (offerings and external systems with the most declared consumers first) or gaps (owners and domains with the most services that leave knowledge out first); absent orders by kind then key"`
 	Limit           int      `query:"limit" minimum:"0" doc:"Max entities to return (negatives rejected; excessive values capped)"`
 	Offset          int      `query:"offset" minimum:"0"`
@@ -179,7 +187,7 @@ func (s *Server) fleetEntities(ctx context.Context, q *fleet.Query, in *fleetEnt
 	}
 	if aud != nil && slices.ContainsFunc(kinds, func(k string) bool { return !slices.Contains(ownableKinds, k) }) {
 		aud, vs, lim = nil, scopeEcho(fleet.ScopeFleet), &fleet.Limitation{Code: fleet.LimitationScopeUnresolved,
-			Message: "A scope narrows services, revisions, targets, owners and domains only, so this answer covers the whole fleet"}
+			Message: "A scope narrows services, revisions, targets, owners, domains and repositories only, so this answer covers the whole fleet"}
 	}
 	if slices.Contains(kinds, string(fleet.KindRepository)) || in.Repository != "" {
 		if q, err = s.withRuns(ctx, q); err != nil {
@@ -193,11 +201,11 @@ func (s *Server) fleetEntities(ctx context.Context, q *fleet.Query, in *fleetEnt
 	res, err := q.Entities(fleet.EntityFilter{
 		Audience: aud, Installations: installations,
 		Text: in.Text, Name: in.Name, Kinds: entityKinds(kinds), Owner: in.Owner, OwnerKey: in.OwnerKey, Domain: in.Domain,
-		BusinessDomain: in.BusinessDomain, Environment: in.Environment, Cluster: in.Cluster, Capability: in.Capability, Offering: in.Offering, Consumes: in.Consumes, Phase: in.Phase,
+		BusinessDomain: in.BusinessDomain, Environment: in.Environment, Cluster: in.Cluster, Capability: in.Capability, Offering: in.Offering, Consumes: in.Consumes, Serves: in.Serves, Phase: in.Phase,
 		Scope: in.Scope, Status: in.Status, SourceHealth: in.SourceHealth, SourceKind: in.SourceKind, Source: in.Source,
 		HasNonCompliant: in.HasNonCompliant, Lifecycle: in.Lifecycle, Failed: in.Failed, Consumable: in.Consumable, Class: in.Class, OutsideContract: in.OutsideContract, NeedsSomeone: in.NeedsSomeone, Linked: in.Linked,
 		Ownership: in.Ownership, Gap: in.Gap, Readiness: in.Readiness, Repository: in.Repository, Caller: in.Caller, Plan: in.Plan, NoCI: in.NoCI,
-		Category: in.Category, Family: in.Family,
+		Category: in.Category, Family: in.Family, Origin: in.Origin,
 		Service: in.Service, Template: in.Template, Declaration: in.Declaration, Group: in.Group, CreatedFrom: in.CreatedFrom, Sort: in.Sort, Limit: in.Limit, Offset: in.Offset,
 	})
 	if err != nil {
@@ -484,7 +492,17 @@ func (s *Server) fleetImpactPost(ctx context.Context, q *fleet.Query, in *fleetI
 	if err != nil {
 		return nil, huma.Error422UnprocessableEntity("toRevisionKey", err)
 	}
-	res, err := s.opts.Impact(s.withAcceptanceReads(ctx), q.SnapshotForSerialization(), oldRef, newRef, b.IncludeObserved)
+	// one analysis per change per query: the changes page's POST and its impact facts (factPortability) read the same
+	// pair, and the analysis is the route's whole cost (1.3 s in the demo's wasm engine at x100)
+	type analysed struct {
+		res *impact.Result
+		err error
+	}
+	a := q.Memo("dashboard.impact\x00"+oldRef+"\x00"+newRef+"\x00"+strconv.FormatBool(b.IncludeObserved), func() any {
+		res, err := s.opts.Impact(s.withAcceptanceReads(ctx), q.SnapshotForSerialization(), oldRef, newRef, b.IncludeObserved)
+		return analysed{res, err}
+	}).(analysed)
+	res, err := a.res, a.err
 	if err != nil {
 		return nil, impactHTTPError(ctx, err)
 	}
@@ -587,6 +605,7 @@ func (s *Server) stubProvidersForSchemaExport() {
 		BlockAsker
 	}{}
 	s.opts.AgentPrompt = func(string, map[string]string) (string, error) { return "", errors.New("schema export only") }
+	s.opts.Recipes = func(context.Context) ([]block.Block, error) { return nil, errors.New("schema export only") }
 	s.opts.Changed = func() <-chan struct{} { return nil }
 }
 

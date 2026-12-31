@@ -12,6 +12,7 @@ import (
 	dynamicfake "k8s.io/client-go/dynamic/fake"
 	k8stesting "k8s.io/client-go/testing"
 
+	"github.com/trianalab/pacto/v5/pkg/block"
 	"github.com/trianalab/pacto/v5/pkg/delivery"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
 )
@@ -119,12 +120,38 @@ func TestProposeAgentTypeItMayNotRaise(t *testing.T) {
 	d, c, _ := deliveryFixture(t, agentUser, nil, nil)
 	_, plan, err := d.Propose(context.Background(), delivery.Request{Namespace: "prod", Stage: "payments-prod", Type: delivery.TypeFreeze, OnBehalfOf: "dana"})
 	var r *refusal.Refusal
-	if !errors.As(err, &r) || r.Code != refusal.NotPermitted || !strings.Contains(r.Message, "an agent may not raise") || plan.IntentDigest == "" {
+	if !errors.As(err, &r) || r.Code != refusal.NotPermitted || !strings.Contains(r.Message, "An agent may not raise") || plan.IntentDigest == "" {
 		t.Fatalf("an agent's freeze: %v %+v", err, plan)
 	}
 	for _, a := range c.Actions() {
 		if a.GetVerb() == "create" && a.GetResource().Resource == "operations" {
 			t.Fatal("an Operation was created")
 		}
+	}
+}
+
+// TestProposeOutsideTheAgentGrantEnvironments (SEC-C2-AGENT-02): an agent
+// whose agent-access grant reaches only dev cannot propose on a Stage of
+// another environment, and nothing is created; a grant that reaches the
+// Stage's environment proposes.
+func TestProposeOutsideTheAgentGrantEnvironments(t *testing.T) {
+	t.Parallel()
+	d, c, _ := deliveryFixture(t, agentUser, nil, nil)
+	st, err := d.Stage(context.Background(), "prod", "payments-prod")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := block.WithAgentEnvironments(context.Background(), []string{"dev"})
+	if _, _, err := d.Propose(ctx, delivery.Request{Namespace: "prod", Stage: "payments-prod", To: dlB, OnBehalfOf: "dana"}); func() bool { r, ok := refusal.As(err); return !ok || r.Code != refusal.NotPermitted }() {
+		t.Fatalf("a proposal outside the grant's environments: %v", err)
+	}
+	for _, a := range c.Actions() {
+		if a.GetVerb() == "create" && a.GetResource().Resource == "operations" {
+			t.Fatal("an Operation was created outside the grant's environments")
+		}
+	}
+	ctx = block.WithAgentEnvironments(context.Background(), []string{st.Spec.Environment})
+	if _, _, err := d.Propose(ctx, delivery.Request{Namespace: "prod", Stage: "payments-prod", To: dlB, OnBehalfOf: "dana"}); err != nil {
+		t.Fatalf("a proposal in the grant's environment: %v", err)
 	}
 }

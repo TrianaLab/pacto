@@ -45,10 +45,11 @@ func analyzeOfferingEvent(snap *fleet.FleetSnapshot, q *fleet.Query, opts Option
 	}
 	observed := res.eventObserved(snap, opts)
 	rows := []AffectedConsumer{}
+	edges, inferred := groupEdges(snap), snapshotInferredEdges(snap)
 	for _, p := range providers {
 		part := &Result{Event: res.Event, Limitations: []fleet.Limitation{}}
 		graph := part.dependents(snap, q, p, ev.Kind == EventRemoved)
-		part.eventFor(snap, q, p, graph, observed)
+		part.eventFor(snap, q, edges, inferred, p, graph, observed)
 		res.Limitations = append(res.Limitations, part.Limitations...)
 		if part.Completeness == fleet.CompletenessPartial {
 			res.Completeness = fleet.CompletenessPartial

@@ -1,4 +1,4 @@
-The **default** server exposes the three contract-file tools below, the building-block tools (`pacto_block_list`, `pacto_block_get`, `pacto_block_check`, `pacto_block_plan`, `pacto_block_publish` and `pacto_block_test`; `pacto_block_plan` with kind `service` and start `scratch` drafts a new contract) and `pacto_capabilities`, which reports what the server serves. A bundle reference and four flags add tools or select a different server. See [Server modes](#server-modes) after this table:
+The **default** server exposes the three contract-file tools below, the building-block tools (`pacto_block_plan` with kind `service` and start `scratch` drafts a new contract) and `pacto_capabilities`, which reports what the server serves; [Server modes](#server-modes) names every tool and the server that serves it. A bundle reference and four flags add tools or select a different server. See [Server modes](#server-modes) after this table:
 
 | Tool | Description |
 |------|-------------|
@@ -10,17 +10,10 @@ These three contract-file tools operate on local contract directories (they read
 
 ### Server modes
 
-The default server exposes the authoring tools above. A bundle reference, `--fleet` and `--delivery` add their tools and combine in one server. `--root` and `--publish` each select a server of their own, and passing either with another mode is an error:
+A bundle reference, `--fleet` and `--delivery` add their tools to the default server and combine in one server. `--root` and `--publish` each select a server of their own, and passing either with another mode is an error. Every tool, by family, with the flags that serve it:
 
-| Invocation | Server |
-|------------|--------|
-| `pacto mcp` | Authoring tools. |
-| `pacto mcp <bundle-ref>` | Authoring tools plus the bundle's OpenAPI operations as executable agent tools, alongside a `pacto_skill` tool for any bundled skills. |
-| `pacto mcp --fleet` | Authoring tools plus read-only [operational-graph](operational-graph.md) query tools. |
-| `pacto mcp --publish` | Authoring tools plus `pacto_publish_plan` and `pacto_publish`, which publish a version to your registry, and `pacto_capabilities`. Stdio only. |
-| `pacto mcp --delivery` | Authoring tools plus the delivery tools over the cluster your kubeconfig points at: read delivery state and the dashboard's delivery views and, for an agent, ask for or cancel a change. There is no approve tool. |
-| `pacto mcp --fleet --delivery [<bundle-ref>]` | Authoring tools plus the tools of every mode named, in one session. |
-| `pacto mcp --root <ref> [--root <ref>]` | A read-only contract catalog discovered from the named roots. Catalog mode registers only catalog tools, and none of them writes to disk. |
+<!-- pacto:tools -->
+<!-- /pacto:tools -->
 
 `--root` is repeatable and takes a local bundle directory or an `oci://` reference. The roots and their dependency closure are resolved once, at startup, through the same reference parsing, credentials and cache the rest of the CLI uses; after that the session is frozen, so every answer reflects startup state even if a registry tag moves. A root that fails to resolve stays visible with a classified reason, and the catalog reports itself as partial. The catalog reads only the named roots and their closure, never refreshes and persists nothing.
 

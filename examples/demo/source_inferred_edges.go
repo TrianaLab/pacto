@@ -27,15 +27,14 @@ func demoInferredEdges(now time.Time) []fleet.ObservedEdge {
 // was created minutes before the demo loaded with a target that runs as it.
 // The workload stops being an inferred service and the fleet records that
 // experiment-service replaced it.
-func demoTakeover(now time.Time) (fleet.RawTarget, fleet.RawInferredService) {
+func demoTakeover(src *EmbedSource, now time.Time) (fleet.RawTarget, fleet.RawInferredService) {
 	created, pacto, seen := now.Add(-9*24*time.Hour), now.Add(-4*time.Minute), now.Add(-2*time.Minute)
-	target := fleet.RawTarget{
+	target := judged(fleet.RawTarget{
 		Scope: "prod", Kind: "Deployment", Name: "experiment-service", Service: "experiment-service",
-		ResolvedRef: demoRegistry + "experiment-service:1.0.0", Compliance: fleet.StatusCompliant,
-		Coverage: &fleet.Coverage{Evaluated: 3, Required: 3}, EvidenceAt: &seen, ReconciledAt: &seen,
+		ResolvedRef: demoRegistry + "experiment-service:1.0.0", ReconciledAt: &seen,
 		Labels:   map[string]string{"env": "production", "region": "eu-west-1", "managed-by": "platform", "app.kubernetes.io/name": "experiment-service"},
 		Workload: &fleet.WorkloadRef{Kind: "Deployment", Name: "experiments"}, CreatedAt: &pacto,
-	}
+	}, bundleContract(src, "experiment-service", "1.0.0"), seen)
 	workload := fleet.RawInferredService{
 		Namespace: "prod", Kind: "Deployment", Name: "experiments", ObservedAt: &seen, CreatedAt: &created,
 		Image: &fleet.InferredValue{Value: "registry.example.com/growth/experiments:0.9.4", From: "spec.template.spec.containers[name=experiments].image"},

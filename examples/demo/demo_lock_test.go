@@ -747,7 +747,7 @@ func TestDemoLinked(t *testing.T) {
 func demoNarrativeFleet(t *testing.T) (*EmbedSource, *fleet.FleetSnapshot) {
 	t.Helper()
 	src := bundlesFS(t)
-	partners, err := NewEmbedSource(os.DirFS("partners"))
+	partners, err := NewEmbedSource(treeFS("partners"))
 	if err != nil {
 		t.Fatal(err)
 	}

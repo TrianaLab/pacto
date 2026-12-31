@@ -47,3 +47,18 @@ func TestDemoCapabilitiesInstallation(t *testing.T) {
 		}
 	}
 }
+
+// TestDemoInstallationAllowsItsBackupLocation (cold test r2 M6): the demo
+// installation advertises the backup storage locations it allows, so the
+// backup offering's storageLocation reads them as its choices, and the
+// location the demo's backups set is one of them.
+func TestDemoInstallationAllowsItsBackupLocation(t *testing.T) {
+	cfg, err := demoInstallationConfig("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	d, _ := cfg(t.Context())
+	if d == nil || d.Allowed == nil || !slices.Contains(d.Allowed.StorageLocations, "default") || len(d.Allowed.StorageLocations) < 2 {
+		t.Fatalf("allowed = %+v, want the demo's storage locations, default among them", d)
+	}
+}

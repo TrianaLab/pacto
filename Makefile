@@ -20,10 +20,10 @@ IMAGE := ghcr.io/trianalab/pacto/dashboard
 .PHONY: build test test-browser-functional test-integration test-fleet-budgets test-ociindex-budgets test-registry-conformance test-acceptance-local test-acceptance-compose perf-envtest \
         test-acceptance-compose-selftest \
         test-browser test-browser-layout-full test-browser-live test-browser-compose docs-screenshots \
-        e2e coverage lint check-section clean docs docs-build docs-demo demo-preview-clean gen-cli-docs gen-agent-context docker-build docker-run \
+        e2e coverage lint check-section clean docs docs-build docs-demo demo-preview-clean gen-cli-docs gen-agent-context gen-llms docker-build docker-run \
         e2e-operational-graph e2e-operational-graph-core e2e-operational-graph-up e2e-operational-graph-status \
         e2e-operational-graph-logs e2e-operational-graph-down e2e-otel e2e-dashboard-wasm e2e-dashboard-kind \
-        e2e-evidence-kind e2e-reconcile-kind e2e-upgrade-kind \
+        e2e-evidence-kind e2e-reconcile-kind e2e-upgrade-kind e2e-day-one \
         e2e-observation-kind e2e-observation-kind-up e2e-observation-kind-status \
         e2e-observation-kind-logs e2e-observation-kind-down \
         e2e-runtime-conformance-kind e2e-runtime-conformance-kind-up e2e-runtime-conformance-kind-status \
@@ -38,10 +38,11 @@ IMAGE := ghcr.io/trianalab/pacto/dashboard
 # Local docs preview includes the in-browser WASM dashboard demo at /demo/.
 DOCS_DEMO := docs/demo
 
-# The docs site serves its own Mermaid rather than fetching one from a CDN, so
-# every mkdocs build needs the frontend's pinned copy staged into the site by
-# release/scripts/mkdocs_mermaid_hook.py. A real file target, not .PHONY: present
-# means installed, so this costs nothing once node_modules exists.
+# The docs site draws its diagrams at build time with the frontend's pinned
+# Mermaid and Playwright (release/scripts/mkdocs_mermaid_hook.py), so every mkdocs
+# build needs that package installed; the renderer installs its own Chromium.
+# A real file target, not .PHONY: present means installed, so this costs nothing
+# once node_modules exists.
 MERMAID_RUNTIME := pkg/dashboard/frontend/node_modules/mermaid/dist/mermaid.min.js
 $(MERMAID_RUNTIME): pkg/dashboard/frontend/package-lock.json
 	cd pkg/dashboard/frontend && npm ci --ignore-scripts --no-audit --no-fund
@@ -61,14 +62,16 @@ test:
 	go test -race ./... -v
 
 # The fleet map's time and byte budgets (Review note N5 of the 509-S12 plan),
-# every dashboard read a page sends (#600 P34) and every agent read's row of
-# pkg/fleet/budgets.json, over MCP and its CLI twin: without the race detector
-# or coverage, so the times are the product's. 3000 services always; 10000
-# with PACTO_SCALE_FULL=1.
+# every dashboard read a page sends (#600 P34), every agent read's row of
+# pkg/fleet/budgets.json, over MCP and its CLI twin, and the snapshot build
+# itself: without the race detector or coverage, so the times are the
+# product's. 3000 services always; 10000 with PACTO_SCALE_FULL=1.
 test-fleet-budgets:
+	CGO_ENABLED=0 go test ./pkg/fleet -run TestBuildBudget -count=1 -v
 	CGO_ENABLED=0 go test ./pkg/dashboard -run 'TestFleetMapBudget|TestFleetRelatedBudget|TestScopedReadsWithinBudget|TestFeedBudget|TestHistoryBudget|TestCompareBudget|TestTeamBudget|TestEveryDashboardReadHasABudgetRow|TestDashboardReadsWithinBudget' -count=1 -v
 	CGO_ENABLED=0 go test ./internal/mcp -run TestAgentBudget -count=1 -v
 	CGO_ENABLED=0 go test ./internal/cli -run TestAgentBudgetCLI -count=1 -v -timeout 30m
+	CGO_ENABLED=0 go test ./examples/demo -run 'TestDemoBootBudget|TestScaleRoutesKeepTheEngine|TestScaleBootMemory' -count=1 -v
 
 # The registry index's p95 budgets (pkg/ociindex/testdata/scale-budgets.json)
 # over 1,000,000 referrers of 10,000 objects in three fake registries: the
@@ -259,21 +262,25 @@ test-browser-layout-full:
 # control-effect crawler over every mapped route at 1440 and 390 (with the copy lint, layout, console and link checks
 # and the extra flow routes of e2e-functional/extra-routes.yaml), the journey specs (one happy and one edge path per
 # use case, plus the CLI/MCP parity journeys) and the detector suite (e2e-functional/run.sh; FAST=1 and ONLY="<jobs>"
-# pass through, e2e-functional/jobs.yaml lists the jobs). FN_LEG picks gate, crawl, journeys, detectors or all
-# (all runs the first three); FN_SHARD=i/n slices crawl, journeys and the detector jobs; FN_GREP narrows the journeys to a --grep over their titles (none runs none; tests/ciselect
+# pass through, e2e-functional/jobs.yaml lists the jobs) and path-graph, every edge of every flow (FN_LEG=paths, part i of
+# n from FN_SHARD=i/n). FN_LEG picks gate, crawl, journeys, detectors, paths or all
+# (all runs the first three); FN_SHARD=i/n slices crawl, journeys and the detector jobs; FN_SPECS (CI: the journeys shard's spec files, dealt by their recorded times in tests/ciselect) runs those journey files instead of a --shard slice; FN_GREP narrows the journeys to a --grep over their titles (none runs none; tests/ciselect
 # computes it from the use-case catalog). The demo is served on FN_PORT. CI runs it in the dashboard-functional job.
 FN_PORT ?= 8026
 FN_LEG ?= all
 FN_SHARD ?= 1/1
 FN_GREP ?=
+FN_SPECS ?=
 test-browser-functional:
 	cd pkg/dashboard/frontend && npm ci --ignore-scripts
-	$(if $(filter gate all,$(FN_LEG)),cd pkg/dashboard/frontend && node e2e-functional/copy-lint.mjs && node e2e-functional/gate.mjs)
-	$(if $(filter crawl journeys detectors all,$(FN_LEG)),$(MAKE) -C examples/demo build && cd pkg/dashboard/frontend && npx playwright install chromium)
+	$(if $(filter gate all,$(FN_LEG)),cd pkg/dashboard/frontend && node --test e2e-functional/*.test.mjs && node e2e-functional/copy-lint.mjs && node e2e-functional/gate.mjs)
+	$(if $(filter crawl journeys detectors paths facts all,$(FN_LEG)),$(MAKE) -C examples/demo build && cd pkg/dashboard/frontend && npx playwright install chromium)
 	$(if $(filter journeys all,$(FN_LEG)),CGO_ENABLED=0 go build -o $(CURDIR)/.functional-pacto ./cmd/pacto)
 	$(if $(filter crawl all,$(FN_LEG)),cd pkg/dashboard/frontend && FN_PORT=$(FN_PORT) FN_SHARD=$(FN_SHARD) bash e2e-functional/crawl.sh)
 	$(if $(filter detectors,$(FN_LEG)),cd pkg/dashboard/frontend && PW_SUITE_PORT=$(PW_SUITE_PORT) BASE="http://127.0.0.1:$(PW_SUITE_PORT)/index.html?live=0" SERVE=../../../examples/demo/dist JOB_SHARD=$(FN_SHARD) bash e2e-functional/run.sh)
-	$(if $(filter journeys all,$(FN_LEG)),$(if $(filter none,$(FN_GREP)),@echo "no journey walks what this change alters; skipped",cd pkg/dashboard/frontend && PW_FUNCTIONAL_PORT=$(FN_PORT) PACTO_BIN=$(CURDIR)/.functional-pacto npx playwright test -c playwright.functional.config.ts --shard=$(FN_SHARD)$(if $(FN_GREP), --pass-with-no-tests --grep '$(FN_GREP)')))
+	$(if $(filter paths,$(FN_LEG)),cd pkg/dashboard/frontend && PG_PARTS=$(lastword $(subst /, ,$(FN_SHARD))) ONLY=path-graph-$$(( $(firstword $(subst /, ,$(FN_SHARD))) - 1 )) PW_SUITE_PORT=$(PW_SUITE_PORT) BASE="http://127.0.0.1:$(PW_SUITE_PORT)/index.html?live=0" SERVE=../../../examples/demo/dist bash e2e-functional/run.sh)
+	$(if $(filter facts,$(FN_LEG)),cd pkg/dashboard/frontend && FD_PARTS=$(lastword $(subst /, ,$(FN_SHARD))) ONLY=fact-divergence-$$(( $(firstword $(subst /, ,$(FN_SHARD))) - 1 )) PW_SUITE_PORT=$(PW_SUITE_PORT) BASE="http://127.0.0.1:$(PW_SUITE_PORT)/index.html?live=0" SERVE=../../../examples/demo/dist bash e2e-functional/run.sh)
+	$(if $(filter journeys all,$(FN_LEG)),$(if $(filter none,$(FN_GREP)),@echo "no journey walks what this change alters; skipped",cd pkg/dashboard/frontend && PW_FUNCTIONAL_PORT=$(FN_PORT) PACTO_BIN=$(CURDIR)/.functional-pacto npx playwright test -c playwright.functional.config.ts $(if $(FN_SPECS),$(FN_SPECS),--shard=$(FN_SHARD))$(if $(FN_GREP), --pass-with-no-tests --grep '$(FN_GREP)')))
 
 # The dashboard screenshots in docs/assets/screenshots, captured from the built WASM
 # demo at 1600x1000 in both themes, so they are reproducible rather than hand-made.
@@ -285,6 +292,7 @@ e2e-dashboard-kind: test-acceptance-kind-dashboard
 e2e-evidence-kind: test-acceptance-kind-evidence
 e2e-reconcile-kind: test-acceptance-kind-reconcile
 e2e-upgrade-kind: test-acceptance-kind-upgrade
+e2e-day-one: test-acceptance-kind-day-one test-acceptance-kind-day-one-agent
 
 # Operator-managed offline observation packaging in a local kind cluster: an
 # externally managed PVC and a ConfigMap each carry a trace export, the operator
@@ -317,7 +325,7 @@ e2e-runtime-conformance-kind-logs:
 e2e-runtime-conformance-kind-down:
 	bash tests/acceptance/kind/runtime-conformance.sh down
 
-# The Kubernetes delivery demo (docs/examples/kubernetes-demo.md): -up leaves it
+# The Kubernetes delivery demo (docs/examples/dashboard-demo.md): -up leaves it
 # running, -story plays the payments story, -browser runs B6 to B10, the agent
 # beat and the dashboard journeys, -reach adds prod-us (a second cluster, applied
 # by Argo CD, following test through signed records
@@ -384,7 +392,12 @@ gen-cli-docs:
 
 # gen-agent-context writes docs/llms.txt, the agent context pacto skills prints.
 gen-agent-context:
-	go run ./cmd/pacto skills > docs/llms.txt
+	go run ./cmd/pacto skills --fleet --delivery > docs/llms.txt
+
+# gen-llms writes docs/llms-full.txt (the agent context plus the pages an agent
+# needs); it reads llms.txt.
+gen-llms: gen-agent-context
+	python3 release/scripts/gen_llms.py
 
 # --- Generated dashboard TypeScript SDK (ADR-6) ---------------------------------
 # Huma/OpenAPI is the single source of truth for dashboard HTTP transport. The
@@ -418,8 +431,8 @@ check-dashboard-sdk-drift: generate-dashboard-sdk
 		exit 1; \
 	}
 
-# Documentation (MkDocs Material). Install via `brew install mkdocs-material`
-# or `pip install -r docs/requirements.txt`. Both targets first build the
+# Documentation (MkDocs Material). Install with `pip install -r docs/requirements.txt`
+# (it pins Material and mkdocs-redirects, which the build needs). Both targets first build the
 # in-browser WASM demo into docs/demo/ so the local preview exposes it, mirroring
 # the deployed site. mkdocs honors site_url, so it serves at root locally
 # and the demo lives at /demo/ both locally and in production.

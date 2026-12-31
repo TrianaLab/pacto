@@ -1,4 +1,7 @@
 <script lang="ts">
+  import FactFig from '../../kit/FactFig.svelte';
+  import { fact, homeOf } from '../../data/facts.registry.ts';
+  import { advisoryOfRow } from '../../data/factRows.ts';
   import Fold from '../../kit/Fold.svelte';
   import PageHeader from '../../PageHeader.svelte';
   // The Home and full-screen map (#v-overview .page: header and headline, the to do list beside the drawing and its
@@ -14,20 +17,30 @@
   import OvFolds from './OvFolds.svelte';
   import SecLens from './SecLens.svelte';
   import OvChip from './OvChip.svelte';
+  import LensBanner from '../../kit/LensBanner.svelte';
   import RenderDrill from './RenderDrill.svelte';
   import RenderBelow from './RenderBelow.svelte';
-  import { SCOPE, LENS_SHOW } from '../../kit/scope.ts';
+  import { SCOPE, homeHref, lensOf } from '../../kit/scope.ts';
   import { GAP_KINDS, toggleGap, type GapKind } from '../../../lib/fleetMap/modes';
-  import { scopeQuery, type HomeExtra } from '../../data/api/home.ts';
+  import { scopeQuery, homeScope, type HomeExtra } from '../../data/shell/home.ts';
   import HomeLead from './HomeLead.svelte';
-  import { groupOf } from '../../data/api/map.ts';
-  import { fmt, plural, withQ } from '../../kit/kit.ts';
-  import { attentionCategoryLabel } from '../../../lib/entityLabels';
+  import Missing from '../../kit/Missing.svelte';
+  import { drill } from '../../kit/drill.ts';
+  import { figSection } from '../../kit/homeFigs.ts';
+  import { groupOf } from '../../data/shell/home.ts';
+  import { fmt, plural, withQ, TAGLINE, DOORS } from '../../kit/kit.ts';
   import { frame } from '../../data/frame.svelte.ts';
-  import type { FleetMapAnswer, ProductAttentionList } from '../../../lib/api.ts';
+  import type { FleetMapAnswer, ProductAttentionList } from '../../data/shell/types.ts';
   import type { Route } from '../../router.ts';
-  type Props = { map: FleetMapAnswer; attention: ProductAttentionList; extra: HomeExtra; route: Route };
-  let { map, attention, extra, route }: Props = $props();
+  // extra: the lead, folds and closing line's reads; a promise paints the page first and fills them in once it answers (r4 M1)
+  // missing: the parts Home could not read (R18-11: a failed attention read is that part's notice, never the whole page)
+  type Props = { map: FleetMapAnswer; attention: ProductAttentionList; extra: HomeExtra | Promise<HomeExtra>; route: Route; missing?: readonly string[] };
+  let { map, attention, extra: extraIn, route, missing = [] }: Props = $props();
+  const UNREAD: HomeExtra = { inflight: null, externals: null, teams: [], clusters: null };
+  let read = $state<HomeExtra | null>(null);
+  // a re-read (a live tick, a query change) keeps the last answer drawn until the new one lands: the folds patch in place
+  $effect(() => { const e = extraIn; let on = true; if (e instanceof Promise) void e.then((x) => { if (on) read = x; }, () => {}); return () => { on = false; }; });
+  const extra = $derived(extraIn instanceof Promise ? read ?? UNREAD : extraIn);
 
   const fs = $derived(route.query.get('full') === '1');
   const p = $derived(route.query);
@@ -35,51 +48,49 @@
   // the map lens is ?layer= (home-07): it once shared ?show= with the team scope, so picking Expected dropped the team;
   // an old link's ?show=expected still reads as the lens, and a lens click clears it
   const lens = $derived((['expected', 'observed'].find((v) => v === (p.get('layer') || p.get('show'))) ?? 'both') as 'both' | 'expected' | 'observed');
-  const only = $derived(p.get('only') === '1');
-  // setMode('gaps') on the headline tile: the map emphasises what is declared but not observed, observed but
-  // not declared and what lacks evidence, on the Both lens, in place; a second
-  // press clears it, and Only problems replaces it
-  let gapsOn = $state(false);
+  // R13-18 (RC32): problems narrow through the one Problems lens (kit/scope lensOf)
+  const only = $derived(lensOf(p) === 'problems');
+  // Gaps only (the map's Show control, R13-18): the map emphasises what is declared but not observed, observed but not
+  // declared and what lacks evidence, on the Both lens, in place; Both, Expected, Observed or the Problems lens leave it
+  // R10-17 (RC32): Gaps only is page state in the address (?gap=1, a layer of Home's one page state), so a reload, Back and
+  // a shared link keep it, and every door that writes the page state can clear it
+  const gapsOn = $derived(p.get('gap') === '1');
   // the gap kinds the mode bar's chips keep: the last one stays, so the mode always shows something
   let gapKinds = $state<Set<GapKind>>(new Set(GAP_KINDS));
   const gaps = $derived(gapsOn && lens === 'both' && !only);
   const GAPCHIP = [['eno', 'expected-only', 'dash', 'var(--c-info)', 'Expected, not observed'], ['one', 'observed-only', 'dot', 'var(--c-warn)', 'Observed, not expected'], ['ins', 'insufficient', 'dot', 'var(--c-neutral)', 'Insufficient evidence']] as const;
-  function kpiPress() { if (gaps) { gapsOn = false; return; } gapsOn = true; if (lens !== 'both' || only) ovGo({ layer: '', only: '', ...(LENS_SHOW.has(p.get('show') ?? '') ? { show: '' } : {}) }); }
   const sec = $derived(p.get('lens') === 'security');
-  const ovGo = (o: Record<string, string>) => (location.hash = withQ('#/', o));
+  const lensOn = $derived(!!lensOf(p));
+  const ovGo = (o: Record<string, string>) => (location.hash = homeHref(o));
   $effect(() => {
     document.body.classList.toggle('fs', fs);
-    document.title = (fs ? 'Fleet map, full screen' : 'Home') + ' - Pacto';
     return () => document.body.classList.remove('fs');
   });
 
-  // the headline: matched over what Pacto can observe; with nothing observable the match is unknown, never 0%
-  const M = $derived(map.match);
-  const f = $derived.by(() => { const s = M?.services, d = M?.dependencies; const a = (k: 'matched' | 'expectedOnly' | 'observedOnly' | 'insufficient') => (s?.[k] ?? 0) + (d?.[k] ?? 0); return { matched: a('matched'), eno: a('expectedOnly'), one: a('observedOnly'), ins: a('insufficient') }; });
-  const KSEG = [['matched', 'var(--c-ok)', 'Matched'], ['eno', 'var(--c-info)', 'Expected, not observed'], ['one', 'var(--c-warn)', 'Observed, not expected'], ['ins', null, 'Insufficient evidence']] as const;
-  const T = $derived(map.totals);
-  // afterHeadline: contract completeness from fleet-map's knowledge tally; none judged reads unknown
-  const C = $derived(map.knowledge?.contractCompleteness);
-  const SECT: Record<string, string> = { interfaces: 'interface documents', configuration: 'configuration schema' };
-  const miss = $derived((C?.mostMissing ?? []).slice(0, 3).map((m) => `${SECT[m.section] ?? m.section} ${fmt(m.count)}`).join(' · '));
-  const sev = $derived(attention.severities);
-  const SEV = [['errors', 'err', '✕', 'Error'], ['warnings', 'warn', '▲', 'Warning'], ['infos', 'info', 'i', 'Info']] as const;
-  const cats = $derived([...(attention.categories ?? [])].sort((a, b) => b.count - a.count).slice(0, 4).map((c) => `${attentionCategoryLabel(c.category)} ${fmt(c.count)}`).join(' · '));
+  const HOME = { label: 'Home' };
   const items = $derived(attention.items ?? []);
-  const nErr = $derived(sev?.errors ?? 0);
+  // R17-01 (rule 7, services.problem=sum): the answer counts the services with an error and with a warning, the served parts
+  // of the services with a problem every other surface counts, never the attention list's findings (35 errors and 28
+  // warnings beside "42 services with problems" and "46 open problems")
+  const FE = $derived(fact('services.error', homeScope())), FWn = $derived(fact('services.warning', homeScope()));
+  const nErr = $derived(FE.state === 'known' ? FE.total : null);
+  // one figure, one place: Home is the home of the open findings (pkg/facts homes.go "findings"), and the attention read
+  // every lens dresses the rail and the folds from is their first page, so Home states their served total on every lens
+  const FO = $derived(fact('findings.open', homeScope()));
   // the answer sentence in the Overview's own pattern; the groups with most errors from the map's own tallies
   const top = $derived([...(map.groups ?? [])].filter((g) => g.attention?.errors).sort((a, b) => b.attention.errors - a.attention.errors).slice(0, 2).map((g) => g.label || g.key));
   const sources = $derived(frame.sources);
   // one line closes the page: what the gate stopped before prod in the last 24 hours, from the run records
-  const stopped = $derived(extra.wins?.find((w) => w.k === 'breaking')?.n ?? 0);
+  // what Pacto stopped before prod in the last day: the served metric.breaking over the Showing scope (RC13), never a stats total
+  const FBK = $derived(fact('metric.breaking', { ...homeScope(), window: '1d' }));
   // the scope decides between what needs you (your team: the queue beside the map) and the whole fleet (installations,
   // the platform and its decisions first, coverage folded)
   const hash = $derived('#' + route.path + '?' + route.query.toString());
   const sc = $derived((void hash, SCOPE.get()));
   const sq = $derived((void hash, scopeQuery()));
   const fleet = $derived(sc === 'fleet');
-  // meMap/enterMe: Home with Me or My teams (and #/me) is the calm map beside your queue; its stylesheet hides
-  // the answer, the tiles, the legend and the rail under body.me-mode, and the class never outlives Home
+  // meMap/enterMe: Home with Me or My teams (and #/me) is the calm map under your queue and the key figures; its
+  // stylesheet hides the legend and the pillars under body.me-mode, and the class never outlives Home
   $effect(() => {
     document.body.classList.toggle('me-mode', !fs && !fleet);
     return () => document.body.classList.remove('me-mode');
@@ -87,57 +98,46 @@
 </script>
 
 <!-- Esc leaves Gaps only, as the mode bar says -->
-<svelte:window onkeydown={(e) => { if (e.key === 'Escape' && gaps && !document.querySelector('.drill, [role=dialog][aria-modal=true]')) gapsOn = false; }} />
+<svelte:window onkeydown={(e) => { if (e.key === 'Escape' && gaps && !document.querySelector('.drill, [role=dialog][aria-modal=true]')) ovGo({ gap: '' }); }} />
+
+{#snippet keyFigures()}
+  <section class="card kf" id="tiles" aria-label="Key figures">
+    {#if fleet}<p class="answer" id="answer">{#if nErr}<strong><FactFig f={FE} /> {nErr === 1 ? 'has' : 'have'} an error and <FactFig f={FWn} /> a warning</strong>{#if top.length}. Most in {top.join(' and ')}{/if}.{:else if attention.meta?.completeness === 'complete'}<strong>Every error is closed: all clear.</strong>{:else}<strong>Pacto knows of no open error.</strong> Pacto's view is {attention.meta?.completeness || 'unknown'}, so a missing problem is unknown.{/if}</p>{/if}
+    <p class="more kf-findings" data-kf-findings><FactFig f={FO} /> open in this view</p>
+    <!-- fleet size, match and completeness are Metrics' figures (spec #706 4.1): Home links there with no number -->
+    <p class="more kf-link" data-kf-metrics><a href={drill(figSection('services'), HOME)}>Fleet size, match and completeness in Metrics</a></p>
+  </section>
+{/snippet}
 
 <div class="page">
-  <PageHeader title={fs ? 'Fleet map' : 'Home'} hId="title" asOf={map.meta?.asOf}>
-    {#snippet tail()}{#if sources}{' · '}{sources.current} of {sources.total} sources{/if}{/snippet}
+  <PageHeader title={fs ? 'Fleet map' : 'Home'} hId="title" asOf={map.meta?.asOf} purpose={fs ? undefined : TAGLINE} links={fs ? undefined : DOORS}>
+    <!-- the header stays one line, so the first thing to do sits above the fold at 1280x800: the tally links to Data sources,
+         which names the sources that did not answer and what Pacto may miss because of them -->
+    {#snippet tail()}{#if sources?.down}{' · '}<a href={homeOf('sources.down')} data-src-tally>Some data sources did not answer</a>{/if}{/snippet}
     {#snippet actions()}{#if !fs}<ShowChip teams={extra.teams} row={false} />{/if}{/snippet}
   </PageHeader>
   {#if !fs}<HomeLead />{/if}
+  <Missing {missing} what="which services have a problem" />
   <!-- full screen hides the lead, never the installations -->
-  {#if fleet}<FedSection {map} {group} kids={extra.installations} name={frame.portal?.name || 'this installation'} />{/if}
-  {#if fleet && !fs}<RenderOvLead />{/if}
-  {#snippet answerTiles()}
-  <!-- setLayout('graph') hides the answer and the tiles: full screen is the map -->
-  <p class="answer" id="answer" hidden={fs}>{#if nErr}<strong>Yes.</strong> {plural(nErr, 'error')} and {plural(sev?.warnings ?? 0, 'warning')} are open{#if top.length}. Most in {top.join(' and ')}{/if}.{:else if attention.meta?.completeness === 'complete'}<strong>No. All clear.</strong>{:else}<strong>No error is known.</strong> Pacto's view is {attention.meta?.completeness || 'unknown'}, so a missing problem is unknown.{/if}</p>
-  {/snippet}
-  {#snippet tilesBlock()}
-  <section class="tiles" id="tiles" aria-label="Headline figures" hidden={fs}>
-    <button type="button" class="tile" id="kpi" aria-pressed={gaps} aria-describedby="kpi-sub" onclick={kpiPress}>
-      <span class="tile-label">Declared ↔ observed match</span>
-      <span class="tile-value" id="kpi-v">{#if M?.percent != null}{M.percent}%<small>of what Pacto can observe</small>{:else}Unknown<small>Pacto observes nothing it can match yet</small>{/if}</span>
-      <span class="tile-fig" id="kpi-spark"><svg width="120" height="40" aria-hidden="true"></svg></span>
-      <span class="tile-sub" id="kpi-sub">{M?.coverage ?? 0}% observed coverage · unknown never counts as matched</span>
-      <span class="wide"><span class="segbar" id="kpi-bar" aria-hidden="true">{#each KSEG as [k, c] (k)}{#if c}<span style="--bg:{c};flex:{f[k]}"></span>{:else}<span class="h" style="flex:{f[k]}"></span>{/if}{/each}</span><span class="keys" id="kpi-keys">{#each KSEG as [k, c, l] (k)}<span>{#if c}<i style="--bg:{c}"></i>{:else}<i class="h"></i>{/if}{l} <b>{fmt(f[k])}</b></span>{/each}</span></span>
-    </button>
-    <a id="cmp-tile" class="tile" href="#/services?gap=any"><span class="tile-label">Contract completeness</span><span class="tile-value">{#if C?.judged}{Math.round((C.fullyDescribed / C.judged) * 100)}%<small>of judged services fully described</small>{:else}Unknown<small>Pacto judges no contract yet</small>{/if}</span><span class="tile-fig"><svg width="120" height="40" aria-hidden="true"></svg></span>
-    <span class="tile-sub">{fmt(C?.fullyDescribed ?? 0)} of {fmt(C?.judged ?? 0)} judged services{#if miss}. Most missing: {miss}{/if}</span>
-    <span class="wide"><span class="segbar" aria-hidden="true"><span style="--bg:var(--c-ok);flex:{C?.fullyDescribed ?? 0}"></span><span style="--bg:var(--c-info);flex:{(C?.judged ?? 0) - (C?.fullyDescribed ?? 0)}"></span></span><span class="keys"><span><i style="--bg:var(--c-ok)"></i>Fully described <b>{fmt(C?.fullyDescribed ?? 0)}</b></span><span><i style="--bg:var(--c-info)"></i>Partly described <b>{fmt((C?.judged ?? 0) - (C?.fullyDescribed ?? 0))}</b></span></span></span></a>
-    <div class="tile">
-      <span class="tile-label">Services</span>
-      <span class="tile-value" id="svc-v">{fmt((T?.services ?? 0) + (T?.externals ?? 0))}</span>
-      <span class="tile-sub" id="svc-sub">{fmt((T?.services ?? 0) - (T?.inferred ?? 0))} declared, {fmt(T?.inferred ?? 0)} inferred, {fmt(T?.externals ?? 0)} external</span>
-      <span class="wide"><span class="segbar" id="svc-bar" aria-hidden="true"></span><span class="keys" id="svc-keys"></span></span>
-    </div>
-    <div class="tile">
-      <span class="tile-label">Problems</span>
-      <span class="wide sev-row" id="att-row" style="margin-top:0">{#each SEV as [k, cls, g, word] (k)}{@const n = sev?.[k] ?? 0}<span class="sev {cls}"><span class="n">{fmt(n)}</span><span class="g" aria-hidden="true">{g}</span>{k === 'infos' ? 'Info' : word + (n === 1 ? '' : 's')}</span>{/each}</span>
-      <span class="tile-sub" id="att-cats" style="--fg:var(--c-text-2)">{cats}</span>
-    </div>
-  </section>
-  {/snippet}
-  {#if fleet && !fs}<Fold id="ov-cov" title="Coverage and match" summary="what runs vs its contract">{@render answerTiles()}{@render tilesBlock()}</Fold>{/if}
-
-<FleetMap scope={sq} items={fs ? null : items} done={extra.done} {fs} gaps={gaps ? gapKinds : null}>{#snippet head()}
+  <!-- R9-11 (RC32): a lens's answer comes first: under a lens the installations and Your platform follow the drawing -->
+  {#if !lensOn}{@render around()}{/if}
+  <!-- the key figures (direction A) top the to do rail, the fleet drawing beside the rail (feedback 6): a figure with its
+  words beside it and its parts under both, each one step from what lies behind it (the match toggles the gaps in the
+  drawing in place, the others open their list and a sparkline its chart in Metrics). Full screen is the map alone. -->
+{#snippet around()}{#if fleet}<FedSection {map} {group} kids={extra.installations} name={frame.portal?.name || 'this installation'} />{/if}
+  {#if fleet && !fs}<RenderOvLead />{/if}{/snippet}
+<div class="home-grid">
+<FleetMap scope={sq} items={fs ? null : items} done={extra.done} {fs} gaps={gaps ? gapKinds : null} rail={fs ? undefined : keyFigures} canGaps>{#snippet head()}
   <OvChip {hash} />
-  <div class="modebar" id="modebar" hidden={!sec && !gaps} role="status">{#if gaps}<b>Gaps only.</b> Everything that matches is dimmed. {#each GAPCHIP as [k, g, ln, col, l] (k)}<button type="button" class="chip" data-gap={k} aria-pressed={gapKinds.has(g)} onclick={() => (gapKinds = toggleGap(gapKinds, g))}><span class="ln {ln}" style="--bd:{col}"></span>{l} {fmt(f[k])}</button>{/each} <button type="button" class="btn" data-clear onclick={() => (gapsOn = false)}>Show everything</button> <span class="more">Esc</span>{:else if sec}{@const V = extra.sec}{@const A = V?.advisories ?? []}<b>Security.</b> {#if V}{plural(V.total, 'open advisory', 'open advisories')} in the running revisions{#if A[0]}, the worst <a href="#/vulnerabilities/{encodeURIComponent(A[0].id)}">{A[0].id}</a> ({A[0].severity}){/if}; {plural(V.unknown, 'service')} Unknown (no SBOM or no fresh scan), never clean. The drawing does not colour services by vulnerability: the lists below name the open advisories and the exceptions in force, and each service's Security section reads its evidence.{:else}Pacto reads no vulnerability evidence for a running revision, so every service is Unknown, never clean.{/if} <a class="btn" href={withQ('#/', { lens: '' })}>Show everything</a>{/if}</div>
-  {#if sec && extra.sec}<SecLens V={extra.sec} base={hash} asOf={map.meta?.asOf} exc={p.get('exc') ?? ''} />{/if}
+  {#if gaps}<div class="modebar" id="modebar" role="status"><b>Gaps only.</b> Everything that matches is dimmed. {#each GAPCHIP as [k, g, ln, col, l] (k)}<button type="button" class="chip" data-gap={k} aria-pressed={gapKinds.has(g)} onclick={() => (gapKinds = toggleGap(gapKinds, g))}><span class="ln {ln}" style="--bd:{col}"></span>{l}</button>{/each} <button type="button" class="btn" data-clear onclick={() => ovGo({ gap: '' })}>Leave Gaps only</button> <span class="more">Esc</span></div>{:else}<!-- R5-18 (RC32): every lens draws the one banner, with its one exit --><LensBanner lens={lensOf(p)}>{#snippet detail()}{#if sec}{@const V = extra.sec}{@const FW = fact('security.advisories', { ...homeScope(), rows: 1 })}{#if V}{@const SM = fact('sbom.missing', homeScope())}<span data-fact="security.advisories"><FactFig f={fact('security.advisories', homeScope())} many={'advisories'} /></span> open in the running revisions{#if FW.state === 'known' && FW.rows.length}{@const w0 = advisoryOfRow(FW.rows[0])}, the worst <a href="#/vulnerabilities/{encodeURIComponent(w0.id)}">{w0.id}</a> ({w0.severity}){/if}; {@const SU = fact('security.unknown', homeScope())}{#if SU.state !== 'known' || SU.total}<span data-fact="security.unknown"><FactFig f={SU} /></span> running with no SBOM or no fresh scan (Unknown, never clean); {/if}{#if SM.state !== 'known' || SM.total}<span data-fact="sbom.missing"><FactFig f={SM} /></span> with a contract ship no SBOM at all, so what they carry is unknown. {/if}The drawing shows the <span data-fact="security.carriers"><FactFig f={fact('security.carriers', homeScope())} /></span> that carry one in red, the rest as grey context; the lists below name the open advisories and the exceptions in force, and each service's Security section reads its evidence.{:else}Pacto reads no vulnerability evidence for a running revision, so every service is unknown, never clean.{/if}{/if}{/snippet}</LensBanner>{/if}
+  {#if sec && extra.sec}<SecLens base={hash} asOf={map.meta?.asOf} exc={p.get('exc') ?? ''} />{/if}
 {/snippet}</FleetMap>
+</div>
+  {#if lensOn}{@render around()}{/if}
   <!-- full screen is the map alone, the screen tall: the answer under it stays on Home -->
-  {#if !fs}<MapList {map} {group} clusters={extra.clusters} {hash} />{/if}
-  {#if !fs}<OvFolds {items} externals={extra.externals} {group} {hash} {map} truncated={attention.truncated} total={attention.total} carriers={extra.sec?.carriers} />{/if}
+  {#if !fs}<MapList {map} {group} {hash} />{/if}
+  {#if !fs}<OvFolds {items} externals={extra.externals} {group} {hash} {map} truncated={attention.truncated} />{/if}
   {#if fleet && !fs}<RenderBelow {map} {attention} {extra} />{/if}
-  {#if !fs}<p class="home-stopped" id="home-stopped"><span>{#if extra.wins}Last 24 h: {stopped ? `${plural(stopped, 'breaking change')} stopped before prod.` : 'no breaking change stopped before prod.'}{:else}Pacto reads no run records here, so what it stopped before prod is unknown.{/if}</span> <a class="btn sm" href="#/delivery">Open Delivery</a></p>{/if}
+  {#if !fs}<p class="home-stopped" id="home-stopped"><span>{#if FBK.state === 'loading'}Reading what Pacto stopped in the last 24 h…{:else if FBK.state === 'known'}<!-- one figure, one place: how many is Metrics' -->Last 24 h: {FBK.total ? 'Pacto stopped breaking changes before prod.' : 'no breaking change stopped before prod.'}{:else}Pacto reads no run records here, so what it stopped before prod is unknown.{/if}</span> <a class="btn sm" href="#/delivery">Open Delivery</a></p>{/if}
 </div>
 <RenderDrill {items} />

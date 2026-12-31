@@ -14,17 +14,17 @@ import (
 )
 
 // policyReferrers groups, by referring service, the declared, resolved and
-// visible policy references to changed. A policy reference is never a
+// visible policy references to changed among the analysis' edges. A policy reference is never a
 // runtime consumption edge (see [fleet.ConsumesEdge]), so the dependents walk
 // never reaches these services.
-func policyReferrers(snap *fleet.FleetSnapshot, changed fleet.ServiceKey) map[fleet.ServiceKey][]fleet.Relationship {
+func policyReferrers(edges *analysisEdges, changed fleet.ServiceKey) map[fleet.ServiceKey][]fleet.Relationship {
 	out := map[fleet.ServiceKey][]fleet.Relationship{}
-	for _, r := range snap.Relationships {
-		if r.Type != fleet.RelationshipPolicyRef || r.Provenance != fleet.ProvenanceDeclared || !r.Resolved || r.Hidden ||
-			r.ToService != changed || r.FromService == changed {
-			continue
+	for from, rels := range edges.into[changed] {
+		for _, r := range rels {
+			if r.Type == fleet.RelationshipPolicyRef && r.Provenance == fleet.ProvenanceDeclared && r.Resolved && !r.Hidden && from != changed {
+				out[from] = append(out[from], r)
+			}
 		}
-		out[r.FromService] = append(out[r.FromService], r)
 	}
 	return out
 }
@@ -76,8 +76,8 @@ func messages(errs []contract.ValidationError, suffix string) string {
 // policy reference as consumers, each checked against the new revision's
 // policy. A referrer that is already a consumer keeps one row: the verdict
 // that accepts least speaks and Via lists both edge types.
-func (r *Result) addPolicyReferrers(snap *fleet.FleetSnapshot, changed fleet.ServiceKey, provider *contract.Bundle, observed []resolvedObservedEdge) {
-	refs := policyReferrers(snap, changed)
+func (r *Result) addPolicyReferrers(snap *fleet.FleetSnapshot, edges *analysisEdges, changed fleet.ServiceKey, provider *contract.Bundle, observed []resolvedObservedEdge) {
+	refs := policyReferrers(edges, changed)
 	keys := make([]fleet.ServiceKey, 0, len(refs))
 	for k := range refs {
 		keys = append(keys, k)
@@ -85,7 +85,7 @@ func (r *Result) addPolicyReferrers(snap *fleet.FleetSnapshot, changed fleet.Ser
 	slices.Sort(keys)
 	unchecked := 0
 	for _, k := range keys {
-		c, stale := consumerBase(snap, k, changed, observed)
+		c, stale := consumerBase(snap, edges, k, changed, observed)
 		c.Depth, c.Direct, c.Provenance, c.Confidence = 1, true, fleet.ProvenanceDeclared, ConfidenceDeclared
 		if stale {
 			c.Confidence = ConfidenceUnknown

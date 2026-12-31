@@ -50,11 +50,11 @@ func TestLiveReadRefusals(t *testing.T) {
 		t.Errorf("no interface: %+v", rep)
 	}
 	f := &fakeLive{}
-	if rep := run(t.Context(), f, iface, ad, nil); len(rep.Refusals) != 1 || !strings.HasSuffix(rep.Refusals[0].Message, ": none found") || len(f.created) > 0 {
+	if rep := run(t.Context(), f, iface, ad, nil); len(rep.Refusals) != 1 || !strings.HasSuffix(rep.Refusals[0].Message, ": none found.") || len(f.created) > 0 {
 		t.Errorf("no XRD: %+v", rep)
 	}
 	f = &fakeLive{xrd: xrd, targetErr: errors.New("forbidden")}
-	if rep := run(t.Context(), f, iface, ad, nil); len(rep.Refusals) != 1 || !strings.HasSuffix(rep.Refusals[0].Message, ": forbidden") {
+	if rep := run(t.Context(), f, iface, ad, nil); len(rep.Refusals) != 1 || !strings.HasSuffix(rep.Refusals[0].Message, ": forbidden.") {
 		t.Errorf("unread XRD: %+v", rep)
 	}
 }

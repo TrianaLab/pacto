@@ -110,7 +110,8 @@ func TestStatusUnknownNeverOk(t *testing.T) {
 	wantPart(t, st, PartDependencies, PartUnknown, "", "cannot read the contract")
 	wantPart(t, st, PartReadiness, PartUnknown, "", "cannot read the contract")
 	st = q.StatusOf(KindService, "lone")
-	wantPart(t, st, PartRuntime, PartUnknown, "", "no operational target reports")
+	// a service no target reports is published and not running yet (cold test 3, C3)
+	wantPart(t, st, PartRuntime, PartUnknown, "", "published, not running yet: no operational target reports")
 	wantPart(t, st, PartHealth, PartUnknown, "", "no operational target reports")
 	wantPart(t, q.StatusOf(KindService, "stale"), PartRuntime, PartUnknown, "STALE_EVIDENCE", "older than the freshness window")
 	wantPart(t, q.StatusOf(KindService, "bare"), PartReadiness, PartUnknown, "MISSING_READINESS", "declares no readiness")
@@ -188,13 +189,32 @@ func TestStatusDependencyStates(t *testing.T) {
 	q := NewQuery(f.snap)
 	wantPart(t, q.StatusOf(KindService, "unres"), PartDependencies, PartUnknown, "UNRESOLVED_DEPENDENCY", "ghost is not resolved")
 	wantPart(t, q.StatusOf(KindService, "out"), PartDependencies, PartWarn, LimitationRangeUnsatisfied, "out accepts prov ^1.0")
-	wantPart(t, q.StatusOf(KindService, "unk"), PartDependencies, PartUnknown, "", "cannot tell whether prov fits the range ^1.0")
+	wantPart(t, q.StatusOf(KindService, "unk"), PartDependencies, PartUnknown, "", "the fleet has no single version of prov to check against the range ^1.0")
 	wantPart(t, q.StatusOf(KindService, "ext"), PartDependencies, PartOK, "", "declares no dependencies")
 	wantPart(t, q.StatusOf(KindService, "hid"), PartDependencies, PartUnknown, "", "hidden from you")
 }
 
 // TestStatusWorstReason: the worst part leads, its reason is the strip's,
 // and on a tie the first part wins.
+// badFieldReason: cold test 11 B2: the reason names the first error's field
+// and message, in the plan's words, and the block and field a person's
+// editor opens; the attention item says the same.
+func badFieldReason(t *testing.T, q *Query, bad *ContractRevision) {
+	t.Helper()
+	bad.Contract.Configurations = []contract.Configuration{{Name: "web"}}
+	bad.Validation = []finding.Finding{{Severity: finding.SeverityWarning, ContractPath: "x", Message: "a warning"},
+		{Severity: finding.SeverityError, ContractPath: "configurations[0].values.host", Message: "host is required"}}
+	cp := part(t, q.StatusOf(KindService, "bad"), PartContract)
+	if cp.Reason != "the contract bad 1.0.0 is not valid at configurations[0].values.host: host is required" || cp.Field != "web.host" {
+		t.Errorf("contract part = %+v", cp)
+	}
+	for _, it := range q.revisionAttention(bad) {
+		if it.Code == "INVALID_CONTRACT" && (it.Reason != cp.Reason || it.Field != cp.Field) {
+			t.Errorf("the attention item says %q at %q, the status %q at %q", it.Reason, it.Field, cp.Reason, cp.Field)
+		}
+	}
+}
+
 func TestStatusWorstReason(t *testing.T) {
 	f := newStripFix()
 	_, bad, tg := f.svc("bad")
@@ -211,9 +231,10 @@ func TestStatusWorstReason(t *testing.T) {
 	q := NewQuery(f.snap)
 
 	st := q.StatusOf(KindService, "bad")
-	if st.Worst != 0 || !strings.Contains(st.Reason, "bad 1.0.0 is structurally invalid") || part(t, st, PartContract).Code != "INVALID_CONTRACT" {
+	if st.Worst != 0 || !strings.Contains(st.Reason, "bad 1.0.0 is not valid") || part(t, st, PartContract).Code != "INVALID_CONTRACT" {
 		t.Errorf("bad = %+v", st)
 	}
+	badFieldReason(t, q, bad)
 	st = q.StatusOf(KindService, "low")
 	p := part(t, st, PartReadiness)
 	if st.Worst != 4 || p.State != PartWarn || p.Code != codeReadinessBelow || !slices.Equal(p.Checks, []string{"runbook", "slo"}) ||

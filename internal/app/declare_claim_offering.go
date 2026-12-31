@@ -33,7 +33,7 @@ func (pl *declarePlanner) claimOffering(ctx context.Context, owner, drafted stri
 		return "", nil
 	}
 	if !contract.ValidSlug(slug) {
-		return "", refusal.New(refusal.OfferingInvalid, "--offering", fmt.Sprintf("%q is not an offering: use lower-case letters, digits and dashes, at most 63, as in service.offering", slug)).WithCLI(pl.req.command(""))
+		return "", refusal.New(refusal.OfferingInvalid, "--offering", fmt.Sprintf("The name %q is not an offering: use lower-case letters, digits and dashes, at most 63, as in service.offering", slug)).WithCLI(pl.req.command(""))
 	}
 	providers, owners, why := pl.offeringProviders(ctx, slug)
 	note := offeringNote(slug, providers, owners, why)
@@ -92,7 +92,7 @@ func (j *offeringJoin) refusal(service string, signer delivery.PublisherIdentity
 			return nil
 		}
 	}
-	msg := signer.Subject + " is no member of " + strings.Join(j.teams, ", ") + ", which provide offering " + j.offering + ": a person among them accepts this draft"
+	msg := "The signer " + signer.Subject + " is no member of " + strings.Join(j.teams, ", ") + ", which provide offering " + j.offering + ": a person among them accepts this draft"
 	if j.policy == nil {
 		return refusal.New(delivery.OwnerPolicyUnverified, "offering:"+j.offering, msg+" (no verified owner policy: "+j.from+")")
 	}
@@ -115,9 +115,7 @@ func (pl *declarePlanner) offeringProviders(ctx context.Context, offering string
 			continue
 		}
 		providers++
-		if t := s.Owner.Team; t != "" && !slices.Contains(owners, t) {
-			owners = append(owners, t)
-		}
+		owners = contract.AppendTeam(owners, s.Owner.Team)
 	}
 	slices.Sort(owners)
 	if snap.Completeness != fleet.CompletenessComplete {

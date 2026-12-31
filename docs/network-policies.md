@@ -23,8 +23,8 @@ The namespace of each placement of `staging` then carries two policies:
 `pacto-staging` denies all ingress and egress, and `pacto-staging-dns` lets
 every pod reach kube-dns on port 53 over UDP and TCP.
 
-An environment the dashboard's canvas creates denies by default: the canvas
-plans the ladder change with `origin: canvas`, and each environment the
+An environment the dashboard's service builder adds denies by default: the
+builder plans the ladder change with `origin: canvas`, and each environment the
 change adds gets `limits.defaultDeny: true`. An environment that already
 runs keeps its value, so turning default deny on is always a reviewed
 change of its own.
@@ -36,7 +36,14 @@ policies, and under profile platform the promoter creates them in the
 namespace beside the service's Flux objects. On every pass the promoter
 keeps them as the service's edges render them now: a policy whose edge
 changed is updated, and one whose edge is gone is deleted. A NetworkPolicy
-Pacto did not create is never touched:
+Pacto did not create is never touched. Each peer names pods only in the
+namespaces Pacto placed services in for that environment, so a pod in any
+other namespace reaches nothing, whatever labels it sets; a plan, which
+reads no placement, renders peers of the service's own namespace. Inside
+those namespaces the `pod-labels` ValidatingAdmissionPolicy refuses
+`pacto.trianalab.io/service` and every `to.pacto.trianalab.io/` label on a
+pod or pod template unless the service's own `<service>-deployer` account
+writes it, or the workload controllers create the pods from that template:
 
 | Connection | Policy | Allows |
 |---|---|---|
@@ -46,6 +53,8 @@ Pacto did not create is never touched:
 | A route | `<service>-route-<configuration>` | Ingress on the routed interface's port from the shared gateway's pods |
 | A data offering | `<service>-to-<configuration>` | Egress to the adapter's `outputs.endpoint` |
 | An external dependency | `<service>-to-<dependency>` | Egress to the dependency's `cidrs` |
+
+### Pod labels
 
 A consumer's pods carry `pacto.trianalab.io/service` and one
 `to.pacto.trianalab.io/<provider>-<interface>` label per interface they
@@ -65,7 +74,7 @@ outputs:
   endpoint: {port: 5432, protocol: TCP, selector: {cnpg.io/podRole: instance}}
 ```
 
-`selector` names the serving pods in any namespace and `cidr` names an
+`selector` names the serving pods in the claim's own namespace and `cidr` names an
 address range outside the cluster. A port the endpoint leaves out comes from
 the interface's `interface.network`, which the `postgresql`, `cache` and
 `queue` interfaces set to 5432, 6379 and 4222 over TCP.
@@ -116,7 +125,7 @@ See the [refusal reference](refusal-reference.md) for the next step of each.
 ## Find what a node or edge renders
 
 Every object a plan renders carries the annotation
-`pacto.trianalab.io/from`, which names the canvas node or edge the object
+`pacto.trianalab.io/from`, which names the builder node or edge the object
 comes from:
 
 | Value | Names |

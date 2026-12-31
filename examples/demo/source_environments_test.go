@@ -79,3 +79,48 @@ func TestDemoEnvironmentDeleteHeld(t *testing.T) {
 		t.Errorf("verdicts = %+v", o.Status.Verdicts)
 	}
 }
+
+// TestDemoStampsFromTheKeptStart: the ends the demo's environments declare
+// are stamped from the start boot.js keeps, never from each load's clock, and
+// a write served at the time it was made stamps that time (cold test 5 B3).
+func TestDemoStampsFromTheKeptStart(t *testing.T) {
+	def := time.Date(2026, 12, 16, 5, 0, 0, 0, time.UTC)
+	if startOf("", def) != def || startOf("soon", def) != def || startOf("0", def) != def {
+		t.Fatal("no kept start: the load's own")
+	}
+	kept := time.Date(2026, 12, 15, 9, 30, 0, 0, time.UTC)
+	if got := startOf("1797327000250", def); !got.Equal(time.UnixMilli(1797327000000).UTC()) {
+		t.Fatalf("kept start = %s", got)
+	}
+	was := demoStart
+	t.Cleanup(func() { demoStart = was })
+	demoStart = kept
+	found := false
+	for _, rev := range demoEnvironmentRevisions() {
+		for _, e := range rev.Bundle.Contract.Environments {
+			if e.Name == "pr-479" {
+				found = true
+				if e.Expires != kept.Add(6*time.Hour).Format(time.RFC3339) {
+					t.Fatalf("pr-479 ends %s, want six hours after the kept start", e.Expires)
+				}
+			}
+		}
+	}
+	if !found {
+		t.Fatal("no pr-479 declared")
+	}
+	made := kept.Add(time.Minute)
+	atWrite(made.UnixMilli(), func() {
+		if !writeNow().Equal(made) {
+			t.Errorf("inside the write: %s", writeNow())
+		}
+	})
+	if !writeClock.IsZero() || time.Since(writeNow()) > time.Minute {
+		t.Fatal("after the write the clock is now again")
+	}
+	atWrite(0, func() {
+		if time.Since(writeNow()) > time.Minute {
+			t.Error("a write with no time stamps now")
+		}
+	})
+}

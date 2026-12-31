@@ -24,6 +24,9 @@ type CloudPolicy struct {
 	Snippets       producer.Snippets `json:"snippets"`
 	ProviderConfig string            `json:"providerConfig"`
 	Unknown        []string          `json:"unknown,omitempty"`
+	// Excluded is the offerings using the producer that allow other cloud
+	// accounts only (allowedAccounts), so the policy grants nothing for them.
+	Excluded []string `json:"excluded,omitempty" doc:"The offerings that use the producer and allow other cloud accounts only, so the policy grants nothing for them"`
 }
 
 // CloudPolicy is the cloud policy of the producer r pins on member, the
@@ -50,8 +53,8 @@ func (k *Kernel) CloudPolicy(ctx context.Context, r Ref, member string) (CloudPo
 	}
 	i := slices.IndexFunc(d.Spec.Identity, func(id producer.Identity) bool { return id.Member == member })
 	if i < 0 {
-		return CloudPolicy{}, refusal.New(refusal.ParameterRequired, "spec.identity", "producer "+d.Name+" names no cloud identity on member "+member+
-			": add one to spec.identity")
+		return CloudPolicy{}, refusal.New(refusal.ParameterRequired, "spec.identity", "The producer "+d.Name+" names no cloud identity on member "+member+
+			": add one to spec.identity.")
 	}
 	offerings, err := offeringsNaming(ctx, k, b.Ref.Repo)
 	return cloudPolicy(d.Spec.Identity[i], member, offerings, err), nil
@@ -74,6 +77,10 @@ func cloudPolicy(id producer.Identity, member string, offerings []Block, err err
 		bind, err := producer.ParseBinding(o.Files[ProducersFile])
 		if err != nil {
 			out.Unknown = append(out.Unknown, "what offering "+o.Name+" creates: "+err.Error())
+		}
+		if out.Account != "" && !bind.Allows(out.Account) {
+			out.Excluded = append(out.Excluded, o.Name)
+			continue
 		}
 		uses = append(uses, producer.Use{Offering: o.Name, Creates: bind.Creates})
 	}

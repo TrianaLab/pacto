@@ -14,6 +14,8 @@
       "const": "crossplane"
     },
     "cluster": {
+      "title": "Member cluster",
+      "x-pacto-format": "a cluster member of this installation",
       "type": "string",
       "minLength": 1,
       "maxLength": 253,

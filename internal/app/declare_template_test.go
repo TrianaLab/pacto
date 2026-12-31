@@ -164,6 +164,24 @@ func TestDeclareTemplateOwnerLeftAsNote(t *testing.T) {
 	}
 }
 
+// TestDeclareTemplateNamesTheChangesOwner: a template accepted with an
+// owner declares it in the golden path's contract (the one owner rule every
+// start reads), the catalog's owner no longer a note, and the replay names it.
+func TestDeclareTemplateNamesTheChangesOwner(t *testing.T) {
+	t.Parallel()
+	e := newDeclareEnv(t)
+	req := e.templateReq()
+	req.Owner = "payments"
+	p, d := e.plan(t, req)
+	if d.bundle.Contract.Service.Owner.Team != "payments" || slices.ContainsFunc(p.Notes, func(n string) bool { return strings.Contains(n, "as owner") }) {
+		t.Fatalf("%v\n%s", p.Notes, d.raw)
+	}
+	req.FromDraft = "draft-1"
+	if got := req.templateCommand(""); !strings.Contains(got, " --owner payments ") {
+		t.Fatalf("the replay names no owner: %s", got)
+	}
+}
+
 // backstageStub serves body as every by-query page.
 func backstageStub(t *testing.T, status int, body string) string {
 	t.Helper()
@@ -189,7 +207,7 @@ func TestDeclareTemplateFoundInCatalog(t *testing.T) {
 func TestDeclareTemplateNotFound(t *testing.T) {
 	t.Parallel()
 	_, err := (&Service{}).InferredTemplate(t.Context(), backstageStub(t, 200, templatePage), "", "template:default/other")
-	if de := refusalOf(t, err); de.Code != refusal.TemplateNotFound || !strings.Contains(de.Message, "no template default/other in the catalog at 127.0.0.1") ||
+	if de := refusalOf(t, err); de.Code != refusal.TemplateNotFound || !strings.HasPrefix(de.Message, "The catalog at 127.0.0.1") || !strings.Contains(de.Message, "holds no template default/other.") ||
 		strings.Contains(de.Message, "partial") || !strings.HasPrefix(de.CLI, "pacto fleet entities --template --backstage-url http://127.0.0.1") {
 		t.Fatalf("%+v", de)
 	}
@@ -219,14 +237,14 @@ func TestDeclareTemplatePastListCap(t *testing.T) {
 func TestDeclareTemplateCatalogUnset(t *testing.T) {
 	t.Parallel()
 	_, err := (&Service{}).InferredTemplate(t.Context(), "", "", templateSubject)
-	if de := refusalOf(t, err); de.Code != refusal.TemplateCatalogUnset || !strings.Contains(de.Message, "pass --backstage-url") ||
+	if de := refusalOf(t, err); de.Code != refusal.TemplateCatalogUnset || !strings.Contains(de.Message, "give backstage_url (--backstage-url <url> on the CLI)") ||
 		de.CLI != templatePlan+" --backstage-url <backstage-url> --registry <registry>" {
 		t.Fatalf("%+v", de)
 	}
 	// A URL the source refuses: the token never travels in clear text.
 	_, err = (&Service{}).InferredTemplate(t.Context(), "http://catalog.acme.io", "s3cret", templateSubject)
 	if de := refusalOf(t, err); de.Code != refusal.TemplateCatalogUnset || strings.Contains(de.Message, "s3cret") ||
-		!strings.HasSuffix(de.Served().Message, ": "+refusal.CauseHidden) || de.Served().Message == de.Message {
+		!strings.HasSuffix(de.Served().Message, ": "+refusal.CauseHidden+".") || de.Served().Message == de.Message {
 		t.Fatalf("%+v", de)
 	}
 }
@@ -250,8 +268,8 @@ func TestDeclareTemplateNameInvalid(t *testing.T) {
 func TestDeclareTemplateCatalogUnavailable(t *testing.T) {
 	t.Parallel()
 	_, err := (&Service{}).InferredTemplate(t.Context(), backstageStub(t, 401, ""), "s3cret", templateSubject)
-	if de := refusalOf(t, err); de.Code != refusal.TemplateCatalogUnavailable || !strings.HasPrefix(de.Message, "the catalog at 127.0.0.1") ||
-		strings.Contains(de.Message, "s3cret") || !strings.HasSuffix(de.Served().Message, " could not be read: "+refusal.CauseHidden) || de.Served().Message == de.Message {
+	if de := refusalOf(t, err); de.Code != refusal.TemplateCatalogUnavailable || !strings.HasPrefix(de.Message, "The catalog at 127.0.0.1") ||
+		strings.Contains(de.Message, "s3cret") || !strings.HasSuffix(de.Served().Message, " could not be read: "+refusal.CauseHidden+".") || de.Served().Message == de.Message {
 		t.Fatalf("%+v", de)
 	}
 }

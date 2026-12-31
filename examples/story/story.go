@@ -68,8 +68,17 @@ var (
 	PayAgent = Persona{Name: "pay-agent", User: "system:serviceaccount:agents:pay-agent"}
 	Dana     = Persona{Name: "dana", User: "dana@example.com", Groups: []string{"team-web"}}
 	Alice    = Persona{Name: "alice", User: "alice@example.com", Groups: []string{"team-payments", "team-payments-leads"}}
-	Carol    = Persona{Name: "carol", User: "carol@example.com", Groups: []string{"team-orders"}}
-	Pat      = Persona{Name: "pat", User: "pat@example.com", Groups: []string{"team-platform"}}
+	// carol is on team commerce-team too (R12-11, R13-08, RC38): every team that owns a demo service has a member who may
+	// act for it, and commerce-team owns orders-service; its group is the policy's team- prefix and the team's own name
+	Carol = Persona{Name: "carol", User: "carol@example.com", Groups: []string{"team-orders", "team-commerce-team"}}
+	// sam is alice's teammate on team payments and lena is on team billing: the person who decides a
+	// destructive operation (a restore) somebody else in their team asked for.
+	Sam  = Persona{Name: "sam", User: "sam@example.com", Groups: []string{"team-payments"}}
+	Lena = Persona{Name: "lena", User: "lena@example.com", Groups: []string{"team-billing"}}
+	// pat is on the platform's own teams too (R14-07, RC38): every team that owns an offering (storage's objectstore,
+	// infra-data's postgresql, data-platform's event bus, the platform-* teams' policies) has a person on the Switch person menu who may act for it
+	Pat = Persona{Name: "pat", User: "pat@example.com", Groups: []string{"team-platform", "team-storage", "team-infra-data", "team-platform-data",
+		"team-platform-security", "team-platform-foundations", "team-platform-foundations-security", "team-data-platform"}}
 	Promoter = Persona{Name: "promoter", User: "system:serviceaccount:pacto-delivery:pacto-operator-delivery"}
 )
 
@@ -109,6 +118,9 @@ type Beat struct {
 	Version string
 	// Actor raises the operation.
 	Actor Persona
+	// Reason is what the person says for an operation whose record keeps
+	// one (an unfreeze says why it is unfrozen).
+	Reason string
 	// From and To are versions of Service; From empty is an empty Stage, To
 	// empty means the beat plans nothing (its outcome is a verify verdict).
 	From, To string
@@ -331,6 +343,7 @@ var Beats = []Beat{
 		Says:    "A missing record freezes payments in prod until alice unfreezes it.",
 		Why:     "A frozen Stage ships nothing automatically, and only a person may unfreeze it.",
 		Service: "payments", Environment: Prod, Type: delivery.TypeUnfreeze, Actor: Alice, Frozen: true,
+		Reason: "the missing record was found in the registry and verifies again",
 		Expect: Outcome{Concluded: "Succeeded/Unverified"},
 	},
 	// agent: pay-agent is a service like any other. Its contract declares its
@@ -532,7 +545,7 @@ func (b Beat) PlanInput(ctx context.Context) (delivery.PlanInput, error) {
 	}
 	in := delivery.PlanInput{
 		Spec: delivery.OperationSpec{Type: b.Type, Stage: b.Service, Facet: delivery.FacetPointer,
-			Params: delivery.Params{From: from.Digest, To: to.Digest}, Actor: delivery.Actor{User: b.Actor.User}},
+			Params: delivery.Params{From: from.Digest, To: to.Digest}, Actor: delivery.Actor{User: b.Actor.User}, Reason: b.Reason},
 		Stage: stage(b.Service, b.Environment), From: from, To: to, Class: b.Actor.Class(),
 		// The story's prod canonicalizes to production; readiness expiry is
 		// judged on the story clock.

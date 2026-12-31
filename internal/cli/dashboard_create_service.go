@@ -90,7 +90,7 @@ func (c *dashboardCreator) mayCreate(ctx context.Context, in dashboard.CreateSer
 	case err != nil:
 		return dashboard.Refuse(http.StatusForbidden, refusal.ReviewFailed, "asking whether you may create services in "+in.Namespace+" failed: "+refusal.Cause(ctx, err))
 	case !ok:
-		return dashboard.Refuse(http.StatusForbidden, refusal.NotAllowed, who.User+" may not create services in "+in.Namespace)
+		return dashboard.Refuse(http.StatusForbidden, refusal.NotAllowed, "The person "+who.User+" may not create services in "+in.Namespace)
 	}
 	return nil
 }
@@ -105,7 +105,7 @@ func (c *dashboardCreator) request(r *http.Request, p dashboard.CreateServicePat
 		req.FromDraft = in.FromDraft.Tag
 	}
 	consumable, partial, asOf := consumableOfferings(p.View, p.Installations)
-	req.Create = &app.CreateFrom{Path: p.Ref, Owner: in.Owner, Namespace: in.Namespace, Repository: in.Repository, Revision: in.Revision, Skeleton: in.Language, Variables: in.Variables,
+	req.Create = &app.CreateFrom{Path: p.Ref, Owner: in.Owner, Domain: p.View.OwnerDomain(in.Owner), Namespace: in.Namespace, Repository: in.Repository, Revision: in.Revision, Skeleton: in.Language, Variables: in.Variables, Without: in.Without,
 		Caller: c.caller(r), Offerings: picksOf(in.Offerings), Consumable: consumable, ConsumablePartial: partial, ConsumableAsOf: asOf,
 		Trust: c.id.trust, ReviewURL: "#/golden-paths/" + url.PathEscape(p.Name) + "/create", AllowedFor: allowedFor(p.View, p.Installations)}
 	if c.push != nil {

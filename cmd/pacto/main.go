@@ -45,7 +45,7 @@ func errorText(err error) string {
 	case err.Error() == r.Error():
 		return r.Text()
 	}
-	return err.Error() + "\n  Next: " + r.CLI
+	return refusal.Redact(err.Error() + "\n  Next: " + r.CLI)
 }
 
 // signalContext returns a context cancelled on SIGINT/SIGTERM so a Ctrl+C aborts

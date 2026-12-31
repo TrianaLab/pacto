@@ -194,3 +194,72 @@ func TestGhKeychain_GhError(t *testing.T) {
 		t.Error("expected Anonymous when gh returns error")
 	}
 }
+
+// hostCounter counts its Resolve calls and answers auth.
+type hostCounter struct {
+	n    *int
+	auth authn.Authenticator
+}
+
+func (c hostCounter) Resolve(authn.Resource) (authn.Authenticator, error) {
+	*c.n++
+	return c.auth, nil
+}
+
+// TestPactoKeychainReadsEachHostOnce: a host's credentials are read once
+// and kept, and a loopback registry runs no helper (unified audit U51).
+func TestPactoKeychainReadsEachHostOnce(t *testing.T) {
+	var plain, helper int
+	user := authn.FromConfig(authn.AuthConfig{Username: "u", Password: "p"})
+	kc := &PactoKeychain{sources: []namedKeychain{{name: "plain", kc: hostCounter{&plain, authn.Anonymous}},
+		{name: "helper", kc: hostCounter{&helper, user}, helper: true}}}
+	remote, _ := name.NewRegistry("ghcr.io")
+	for range 5 {
+		if a, err := kc.Resolve(remote); err != nil || a != user {
+			t.Fatal(a, err)
+		}
+		if c, err := kc.Candidates(remote); err != nil || len(c) != 1 || c[0].Name != "helper" {
+			t.Fatal(c, err)
+		}
+	}
+	if plain != 2 || helper != 2 {
+		t.Fatalf("ghcr.io read %d and %d times, want once per lookup kind", plain, helper)
+	}
+	for _, host := range []string{"127.0.0.1:5055", "localhost:5000", "[::1]:5000"} {
+		local, _ := name.NewRegistry(host, name.Insecure)
+		if a, err := kc.Resolve(local); err != nil || a != authn.Anonymous {
+			t.Fatal(host, a, err)
+		}
+		if c, err := kc.Candidates(local); err != nil || len(c) != 0 {
+			t.Fatal(host, c, err)
+		}
+	}
+	if helper != 2 {
+		t.Fatalf("a loopback registry ran the helper: %d", helper)
+	}
+}
+
+// TestLoopbackReadsTheDockerConfigFile: a loopback registry takes the Docker
+// config file's own auths through the docker source with no helper run, and
+// the file is $DOCKER_CONFIG/config.json, else ~/.docker/config.json.
+func TestLoopbackReadsTheDockerConfigFile(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("DOCKER_CONFIG", dir)
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	if err := os.WriteFile(filepath.Join(dir, "config.json"), []byte(`{"auths":{"127.0.0.1:5055":{"auth":"ZG9jazpwYXNz"}},"credsStore":"never-run"}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	local, _ := name.NewRegistry("127.0.0.1:5055", name.Insecure)
+	c, err := NewKeychain(CredentialOptions{SkipCloud: true}).Candidates(local)
+	if err != nil || len(c) != 1 || c[0].Name != "docker" {
+		t.Fatalf("%v %v", c, err)
+	}
+	if a, _ := c[0].Authenticator.Authorization(); a.Auth != "ZG9jazpwYXNz" {
+		t.Fatalf("%+v", a)
+	}
+	t.Setenv("DOCKER_CONFIG", "")
+	t.Setenv("HOME", "/h")
+	if p, err := dockerConfigPath(); err != nil || p != filepath.Join("/h", ".docker", "config.json") {
+		t.Fatal(p, err)
+	}
+}

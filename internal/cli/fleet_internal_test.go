@@ -41,7 +41,11 @@ func TestFleetFlagNamesMatchDeclaredFlags(t *testing.T) {
 		}
 	}
 	n := 0
-	root.PersistentFlags().VisitAll(func(*pflag.Flag) { n++ })
+	root.PersistentFlags().VisitAll(func(f *pflag.Flag) {
+		if f.Name != "registry" { // pacto fleet's own: it names the index, not a source flag other commands share
+			n++
+		}
+	})
 	if n != len(fleetFlagNames()) {
 		t.Errorf("newFleetCommand declares %d persistent flags, fleetFlagNames lists %d", n, len(fleetFlagNames()))
 	}
@@ -323,6 +327,30 @@ func TestFleetOptionsReadIndex(t *testing.T) {
 	}
 }
 
+// TestFleetRegistryReadsItsIndex (cold test r15 M20): pacto fleet
+// --registry reads <registry>/pacto-index, as pacto mcp --registry does,
+// unless --index names another; pacto ci's own --registry means something
+// else and reads no index from it.
+func TestFleetRegistryReadsItsIndex(t *testing.T) {
+	for args, want := range map[string]string{"--registry r.example/acme": "r.example/acme/pacto-index",
+		"--registry r.example/acme --index r.example/other/pacto-index": "r.example/other/pacto-index", "": ""} {
+		cmd := newFleetCommand(newTestService(t), viper.New(), deps{}, &runRecorder{})
+		if err := cmd.ParseFlags(strings.Fields(args)); err != nil {
+			t.Fatal(err)
+		}
+		if o := fleetOptions(cmd); o.Index != want {
+			t.Errorf("%q: Index %q, want %q", args, o.Index, want)
+		}
+	}
+	ci, _, _ := NewRootCommand(newTestService(t), VersionInfo{Version: "test"}).Find([]string{"ci"})
+	if err := ci.ParseFlags([]string{"--registry", "r.example/acme"}); err != nil {
+		t.Fatal(err)
+	}
+	if o := fleetOptions(ci); o.Index != "" {
+		t.Errorf("pacto ci --registry read an index: %q", o.Index)
+	}
+}
+
 // TestDiscoverFlagReachesFleetOptions pins --discover on every surface that
 // shares the fleet source flags, and fleetOptions hands each value to
 // Discover; pacto impact and pacto ci declare it and say they ignore it.
@@ -361,5 +389,13 @@ func TestFleetSourceArgsRoundTripsDiscover(t *testing.T) {
 	}
 	if got := fleetSourceArgs(cmd); !slices.Equal(got, []string{"--discover=ghcr.io/acme", "--discover=r.example/p"}) {
 		t.Errorf("fleetSourceArgs = %v", got)
+	}
+}
+
+// TestOfferingFromIsReadable (cold test r14 M25): the FROM column prints a
+// registry domain's "/" as it is, never the key's %2F.
+func TestOfferingFromIsReadable(t *testing.T) {
+	if got, _ := newestVersion(&fleet.FleetSnapshot{}, &fleet.ServiceRecord{Key: "reg.io%2Facme/pay"}); got != "reg.io/acme/pay" {
+		t.Fatal(got)
 	}
 }

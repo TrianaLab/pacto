@@ -61,3 +61,16 @@ func TestExportToolBoundsItsAnswer(t *testing.T) {
 		t.Fatalf("answer %v", answer)
 	}
 }
+
+// TestExportClusterUnreachableNextRuns (R17-29, RC18): a cluster no context reaches answers a runnable next step: the same
+// call with allow_partial, and the command with --allow-partial, every argument kept, never prose.
+func TestExportClusterUnreachableNextRuns(t *testing.T) {
+	server := mustNew("test", Authoring{}, exportModes(t, func(_ context.Context, a ExportArgs) (any, error) {
+		return nil, refusal.New(refusal.ExportClusterUnreachable, "--context", "could not read eu-prod")
+	}))
+	r := structuredRefusal(t, callToolOn(t, server, "pacto_export", map[string]any{"format": "helm", "context": []string{"edge"}}))
+	if r.Code != refusal.ExportClusterUnreachable || r.MCP != `pacto_export {"format":"helm","context":["edge"],"allow_partial":true}` ||
+		r.CLI != "pacto export helm -o pacto-installation --context edge --allow-partial" {
+		t.Fatalf("%+v", r)
+	}
+}

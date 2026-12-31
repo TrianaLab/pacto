@@ -267,7 +267,7 @@ func TestClusterInstallRefusals(t *testing.T) {
 	}{
 		"no registry": {e.d, []string{"--from", "argocd"}, "name the registry"},
 		"no from":     {e.d, []string{"--registry", e.repo}, `"from" not set`},
-		"bad engine":  {e.d, []string{"--from", "helm", "--registry", e.repo, "--chart-version", "1.0.0"}, "argocd or flux"},
+		"bad engine":  {e.d, []string{"--from", "kustomize", "--registry", e.repo, "--chart-version", "1.0.0"}, "argocd, flux or helm"},
 		"stale":       {e.d, []string{"--from", "argocd", "--registry", e.repo, "--detected", filepath.Join(staleDir, detect.ConfigMapKey)}, "names no chart version"},
 		"push digest": {e.d, []string{"--from", "flux", "--detected", det, "--push", "--digest", "sha256:x"}, "none of the others can be"},
 		"argo digest": {e.d, []string{"--from", "argocd", "--detected", det, "--digest", "sha256:" + strings.Repeat("0", 64)}, "for Argo CD point an Application"},

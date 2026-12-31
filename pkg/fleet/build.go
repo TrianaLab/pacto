@@ -6,16 +6,20 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	jsonv2 "encoding/json/v2"
 	"io"
 	"io/fs"
 	"maps"
 	"path/filepath"
 	"reflect"
 	"regexp"
+	"runtime"
 	"slices"
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"time"
 	"unicode"
 	"unicode/utf8"
@@ -36,6 +40,7 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/skills"
 	"github.com/trianalab/pacto/v5/pkg/validation"
 	"github.com/trianalab/pacto/v5/pkg/vuln"
+	"github.com/trianalab/pacto/v5/pkg/words"
 )
 
 // Bounds keep the projected snapshot from growing unboundedly on pathological
@@ -207,6 +212,9 @@ func Build(ctx context.Context, opts BuildOptions, sources ...Source) (*FleetSna
 	foldInferredTemplates(snap, templates)
 	attachInferredProviders(snap, cat)
 	linkExternalClaims(snap)
+	linkExternalVendors(snap)
+	joinAliasDependents(snap)
+	markExternalServices(snap)
 	finalizeExternals(snap)
 	reconcileDeclared(snap, undeclaredOnly)
 	matchProvisioning(snap)
@@ -246,14 +254,16 @@ func computeSnapshotID(snap *FleetSnapshot) string {
 		cp.OwnerProvenance, cp.OwnerSource = "", ""
 		clone.Services[k] = &cp
 	}
-	data, err := json.Marshal(&clone)
-	if err != nil {
+	// Streamed into the hash: the bytes json.Marshal would hash, never held
+	// whole (a fleet of thousands of services is hundreds of megabytes).
+	h := sha256.New()
+	if err := jsonv2.MarshalWrite(h, &clone, json.DefaultOptionsV1()); err != nil {
 		// The snapshot is composed of JSON-serializable domain types; a marshal
 		// error is not reachable in practice, but fail safe with a marker rather
 		// than a partial hash.
 		return "sha256:unavailable"
 	}
-	return pdigest.Of(data)
+	return pdigest.Prefix + hex.EncodeToString(h.Sum(nil))
 }
 
 // ContentID is the snapshot's clock-free content identity: SnapshotID's hash
@@ -437,6 +447,33 @@ type sourceResult struct {
 	err error
 }
 
+// readRevision is what [revisionFrom] read from one raw revision.
+type readRevision struct {
+	rev  *ContractRevision
+	lims []Limitation
+}
+
+// readRevisions reads every raw revision on every CPU: reading one parses
+// and validates its bundle and touches nothing shared, so a large fleet's
+// Build is not bound to one core. The results keep the input order, so what
+// the caller folds from them is the same at any parallelism.
+func readRevisions(raws []RawRevision, source string, now time.Time) []readRevision {
+	out := make([]readRevision, len(raws))
+	// One worker per CPU, each taking the next revision, so a fleet of
+	// 10,000 revisions starts a handful of goroutines, never 10,000.
+	var next atomic.Int64
+	var wg sync.WaitGroup
+	for range runtime.GOMAXPROCS(0) {
+		wg.Go(func() {
+			for j := int(next.Add(1)) - 1; j < len(raws); j = int(next.Add(1)) - 1 {
+				out[j].rev, out[j].lims = revisionFrom(raws[j], source, now)
+			}
+		})
+	}
+	wg.Wait()
+	return out
+}
+
 // collectAll runs every source's Collect concurrently with bounded parallelism.
 // Context cancellation is fatal; a source error is captured per-source and
 // classified later.
@@ -509,8 +546,9 @@ func ingestCollection(snap *FleetSnapshot, src Source, col *Collection, now time
 	// disagreement rather than to a source.
 	recordProblems := slices.Clone(clusters.problems[i])
 	refused := contributionRefusals{}
-	for _, raw := range col.Revisions {
-		rev, lims := revisionFrom(raw, src.ID(), now)
+	read := readRevisions(col.Revisions, src.ID(), now)
+	for j, raw := range col.Revisions {
+		rev, lims := read[j].rev, read[j].lims
 		if rev != nil && divertRevision(snap, rev, raw, src.ID(), refused) {
 			// An inferred contract is never a service: it becomes its
 			// external system's provider. A refused contribution is none
@@ -944,7 +982,7 @@ func clusterMergeLimitations(snap *FleetSnapshot, c clusterIndex) {
 // clusterless targets to a snapshot with several clusters.
 func clusterUnknownMulti(id string, n int) Limitation {
 	return Limitation{Code: LimitationClusterUnknown, Source: id,
-		Message: strconv.Itoa(n) + " targets from source " + id + " carry no cluster id, so they cannot be told apart from another cluster's; give the source a cluster id (for the live source: get on namespaces/kube-system)"}
+		Message: words.Count(n, "target", "targets") + " from source " + id + " carry no cluster id, so they cannot be told apart from another cluster's; give the source a cluster id (for the live source: get on namespaces/kube-system)"}
 }
 
 // clusterUnknownMerged is the CLUSTER_UNKNOWN of a source whose clusterless
@@ -958,7 +996,7 @@ func clusterUnknownMerged(id, clusterName string, keys []string) Limitation {
 // one known cluster whose total clusterless targets merged into none.
 func clusterUnknownInfo(total int) Limitation {
 	return Limitation{Code: LimitationClusterUnknown,
-		Message: strconv.Itoa(total) + " targets carry no cluster id; with one known cluster their keys stay unqualified"}
+		Message: words.Count(total, "target", "targets", "carries", "carry") + " no cluster id; with one known cluster their keys stay unqualified"}
 }
 
 // boundedKeyList joins at most 20 keys and counts the rest, so a limitation
@@ -1059,7 +1097,7 @@ func mergeRevisionLock(existing, add *ContractRevision) []Limitation {
 	existing.lockConflict = "two sources contributed this revision with disagreeing pacto.lock " +
 		"resolutions, so the pins it recorded were discarded rather than picked by arrival order"
 	return []Limitation{{
-		Code: LimitationRevisionLockConflict, Source: add.Source,
+		Code: LimitationRevisionLockConflict, Source: add.Source, Service: existing.ServiceKey,
 		Message: "sources disagree on the pacto.lock of revision " + string(existing.Key) +
 			"; its recorded resolutions are not used to resolve dependencies or references",
 	}}
@@ -1122,7 +1160,7 @@ func mergeRevisionDocs(existing, add *ContractRevision) []Limitation {
 	}
 	existing.docConflict = "two sources contributed this revision with different document content, so no document body can be attributed to it"
 	return []Limitation{{
-		Code: LimitationRevisionDocConflict, Source: add.Source,
+		Code: LimitationRevisionDocConflict, Source: add.Source, Service: existing.ServiceKey,
 		Message: "sources disagree on the documents of revision " + string(existing.Key) +
 			"; its document bodies are not served",
 	}}
@@ -1489,13 +1527,13 @@ func revisionFrom(raw RawRevision, source string, now time.Time) (*ContractRevis
 			// digest. Omit the revision rather than assign a contract-only identity
 			// that would be presented as collision-safe when it is not.
 			return nil, []Limitation{{
-				Code: LimitationRevisionUnresolved, Source: source,
+				Code: LimitationRevisionUnresolved, Source: source, Service: serviceKey,
 				Message: "revision " + c.Service.Name + " has no immutable digest and its bundle content could not be hashed (" + err.Error() + "); it is omitted rather than given a non-collision-safe identity",
 			}}
 		}
 		contentID = cd
 		lims = append(lims, Limitation{
-			Code: LimitationRevisionUnresolved, Source: source,
+			Code: LimitationRevisionUnresolved, Source: source, Service: serviceKey,
 			Message: "revision " + c.Service.Name + " has no immutable digest; a content digest was derived, so its identity is not an immutable registry reference",
 		})
 	}
@@ -1537,6 +1575,9 @@ func revisionFrom(raw RawRevision, source string, now time.Time) (*ContractRevis
 	var recLims []Limitation
 	rev.Record, recLims = inferredRecord(b.FS, c, source)
 	rev.recordUnreadable = len(recLims) > 0
+	for i := range recLims {
+		recLims[i].Service = serviceKey
+	}
 	lims = append(lims, recLims...)
 	// Validation needs the contract DOCUMENT, and RawYAML holds it only for a local
 	// read -- every bundle fetched from a registry carries the same document in its
@@ -1583,7 +1624,7 @@ func revisionFrom(raw RawRevision, source string, now time.Time) (*ContractRevis
 		// The bundle ships an SBOM we could not read. Say so, because a missing
 		// summary must never be presented as "this revision declares no packages".
 		lims = append(lims, Limitation{
-			Code: LimitationSBOMUnreadable, Source: source,
+			Code: LimitationSBOMUnreadable, Source: source, Service: serviceKey,
 			Message: "revision " + c.Service.Name + " ships an SBOM that could not be parsed (" + err.Error() + "); its software inventory is unknown, not empty",
 		})
 	} else if s != nil {
@@ -1683,7 +1724,7 @@ func contentDigest(b *contract.Bundle) (string, error) {
 		h.Write([]byte{0})
 		h.Write(b.RawYAML)
 	}
-	return "sha256:" + hex.EncodeToString(h.Sum(nil)), nil
+	return pdigest.Prefix + hex.EncodeToString(h.Sum(nil)), nil
 }
 
 // toolsFrom derives bounded tool summaries from a contract's OpenAPI interfaces,
@@ -1761,8 +1802,9 @@ func docDigest(fsys fs.FS, path string) string {
 	defer f.Close() //nolint:errcheck // read-only
 	h := sha256.New()
 	// One byte past the bound, exactly like the read, so "at the bound" and "over
-	// it" are distinguished the same way in both places.
-	n, err := io.Copy(h, io.LimitReader(f, MaxDocumentBytes+1))
+	// it" are distinguished the same way in both places. The buffer is small:
+	// io.Copy's own 32 KiB one, once per revision, dominated a large fleet's Build.
+	n, err := io.CopyBuffer(h, io.LimitReader(f, MaxDocumentBytes+1), make([]byte, 4<<10))
 	if err != nil || n > MaxDocumentBytes {
 		return ""
 	}
@@ -2174,9 +2216,26 @@ func revisionKeysByService(snap *FleetSnapshot) map[ServiceKey][]RevisionKey {
 
 // aggregateServices groups revisions and targets into logical service records,
 // then derives each service's deterministic owner summary and aggregate status.
+//
+// A revision a preview published (ContractRevision.Tried) is no revision of a
+// service that has a version of its own: it stays in snap.Revisions, where the
+// preview's own pages read it, and never in the service's Revisions or Sources,
+// so nothing derived from them (its owner, domain, summary, status, sources)
+// moves while a preview runs (R17-02). A service only a preview tried keeps its
+// tries and is Tried: no live service (listed).
 func aggregateServices(snap *FleetSnapshot) {
+	live := map[ServiceKey]bool{}
+	for _, rev := range snap.Revisions {
+		if !rev.Tried() {
+			live[NewServiceKeyDomain(rev.Domain, rev.Service)] = true
+		}
+	}
 	for key, rev := range snap.Revisions {
 		s := ensureService(snap, rev.Domain, rev.Service)
+		if s.tried = !live[s.Key]; rev.Tried() && !s.tried {
+			s.tries = append(s.tries, key)
+			continue
+		}
 		s.Revisions = append(s.Revisions, key)
 		for _, src := range rev.Sources {
 			s.Sources = appendUnique(s.Sources, src)
@@ -2771,7 +2830,7 @@ type ownerClaimSet struct {
 // has reports whether o is already one of the claims, by the identity add uses.
 func (c *ownerClaimSet) has(o contract.Owner) bool {
 	if k := o.KeyString(); k != "" {
-		return slices.Contains(c.keys, k)
+		return slices.ContainsFunc(c.keys, func(x string) bool { return contract.SameOwnerKey(x, k) })
 	}
 	return ownerSeen(c.keyless, o)
 }
@@ -2781,7 +2840,7 @@ func (c *ownerClaimSet) add(o contract.Owner) {
 		return
 	}
 	if k := o.KeyString(); k != "" {
-		if !slices.Contains(c.keys, k) {
+		if !slices.ContainsFunc(c.keys, func(x string) bool { return contract.SameOwnerKey(x, k) }) {
 			c.keys = append(c.keys, k)
 		}
 		return
@@ -2938,12 +2997,23 @@ func buildRelationships(snap *FleetSnapshot, cat *externalcatalog.Catalog) {
 	}
 	sort.Slice(revKeys, func(i, j int) bool { return revKeys[i] < revKeys[j] })
 
+	// Each revision's edges are kept apart and joined once at the end: a
+	// Relationship is large, and appending them one revision at a time
+	// copied the whole fleet's edges over and over as the slice grew.
+	rels, tmpl := [][]Relationship{snap.Relationships}, [][]Relationship{snap.templateEdges}
+	snap.offeringProviders = offeringProviders(snap)
+	defer func() { snap.offeringProviders = nil }()
 	for _, rk := range revKeys {
 		rev := snap.Revisions[rk]
 		if rev.Contract == nil {
 			continue
 		}
-		edges := append(revisionDependencyEdges(snap, cat, rk, rev), revisionReferenceEdges(snap, rk, rev)...)
+		edges := slices.Concat(revisionDependencyEdges(snap, cat, rk, rev), revisionReferenceEdges(snap, rk, rev))
+		if triedOnly(snap, rev) {
+			for i := range edges {
+				edges[i].tried = true
+			}
+		}
 		inferred := revisionInferredEdges(snap, rk, rev)
 		edges = append(edges, inferred...)
 		if !snap.Services[rev.ServiceKey].Template {
@@ -2957,9 +3027,17 @@ func buildRelationships(snap *FleetSnapshot, cat *externalcatalog.Catalog) {
 		// A golden path consumes nothing: every edge of every one of its
 		// revisions stays out of Relationships, routed by the service.
 		if snap.Services[rev.ServiceKey].Template {
-			snap.templateEdges = append(snap.templateEdges, edges...)
+			tmpl = append(tmpl, edges)
 		} else {
-			snap.Relationships = append(snap.Relationships, edges...)
+			rels = append(rels, edges)
+		}
+	}
+	snap.Relationships, snap.templateEdges = slices.Concat(rels...), slices.Concat(tmpl...)
+	// A use reads its slots through the configuration references built
+	// above; a golden path's resolve none, so it makes no use edge.
+	for _, rk := range revKeys {
+		if rev := snap.Revisions[rk]; rev.Contract != nil && !snap.Services[rev.ServiceKey].Template {
+			snap.Relationships = append(snap.Relationships, revisionUseEdges(snap, rk, rev)...)
 		}
 	}
 }
@@ -3415,9 +3493,10 @@ func joinExternal(snap *FleetSnapshot, cat *externalcatalog.Catalog, rk Revision
 
 // recordExternalDeclaration records on key's [ExternalRecord] that dependency
 // idx of revision rk declares it, joined by match. A golden path consumes
-// nothing, so no record counts it.
+// nothing, so no record counts it, nor does a preview's try (Tried): it
+// consumes nothing live.
 func recordExternalDeclaration(snap *FleetSnapshot, cat *externalcatalog.Catalog, rk RevisionKey, rev *ContractRevision, idx int, dep contract.Dependency, key ExternalKey, match string) {
-	if snap.Services[rev.ServiceKey].Template {
+	if snap.Services[rev.ServiceKey].Template || rev.Tried() {
 		return
 	}
 	rec := externalRecord(snap, cat, key)
@@ -3579,10 +3658,21 @@ func revisionReferenceEdges(snap *FleetSnapshot, rk RevisionKey, rev *ContractRe
 	return out
 }
 
+// triedOnly says a preview published rev while its service has a version of
+// its own, the rule [newestInUse] picks the current revision by: the
+// published revision stands for the service, so what only a preview tried
+// (and its discard) never reads as the service's current state.
+func triedOnly(snap *FleetSnapshot, rev *ContractRevision) bool {
+	return rev.Tried() && !snap.Services[rev.ServiceKey].tried
+}
+
 // indexConsumption records that revision rk of service from consumes the
 // service to in the revision-accurate and aggregated dependency indexes.
 func indexConsumption(snap *FleetSnapshot, rk RevisionKey, from, to ServiceKey) {
 	snap.forwardDepsByRevision[rk] = appendUnique(snap.forwardDepsByRevision[rk], to)
+	if triedOnly(snap, snap.Revisions[rk]) {
+		return // the preview's own graph reads it by revision; the service's never does
+	}
 	snap.forwardDeps[from] = appendUnique(snap.forwardDeps[from], to)
 	snap.reverseDeps[to] = appendUnique(snap.reverseDeps[to], from)
 }
@@ -3695,8 +3785,45 @@ func resolveDepService(snap *FleetSnapshot, fromDomain string, dep contract.Depe
 		}
 		return key, true
 	}
-	key := lookupServiceInDomain(snap, fromDomain, dep.Name)
+	key := cmp.Or(lookupServiceInDomain(snap, fromDomain, dep.Name), offeringProviderAt(snap, dep))
 	return key, key != ""
+}
+
+// offeringProviderAt is the provider of a platform offering that dep names,
+// published at the repository dep's ref names, in any domain; "" when none
+// or more than one is. An offering lives in the platform's repository, which is
+// rarely its consumer's domain, so a dependency on its provider resolves by
+// that repository, never by a name in another domain.
+func offeringProviderAt(snap *FleetSnapshot, dep contract.Dependency) ServiceKey {
+	repo := ociRepository(dep.Ref)
+	if repo == "" {
+		return ""
+	}
+	byName := snap.offeringProviders
+	if byName == nil { // outside buildRelationships, which indexes them once
+		byName = offeringProviders(snap)
+	}
+	var found []ServiceKey
+	for _, k := range byName[dep.Name] {
+		if publishedAt(snap, k, repo) {
+			found = append(found, k)
+		}
+	}
+	if len(found) != 1 {
+		return "" // none, or two services claim one repository: neither is more right
+	}
+	return found[0]
+}
+
+// offeringProviders are the services that provide an offering, by name.
+func offeringProviders(snap *FleetSnapshot) map[string][]ServiceKey {
+	out := map[string][]ServiceKey{}
+	for k, s := range snap.Services {
+		if s.Offering != "" {
+			out[s.Name] = append(out[s.Name], k)
+		}
+	}
+	return out
 }
 
 // derivedNameReason says why a dependency whose name was derived from ref did
@@ -3817,10 +3944,10 @@ func lockBelongsElsewhere(l *lock.Lock) string {
 // when the own domain holds no match does a revision of another domain answer,
 // and only one read from the exact repository the oci:// ref names: an
 // organization's offerings under acme/offerings consumed by acme/invoices. A
-// revision with no domain (a working tree) never crosses: its registry twin
-// already answers for the service. The
-// repository and the digest together are the identity, so this invents no link.
-// Dependency resolution is untouched.
+// revision with no domain (a working tree) crosses only to a platform
+// offering's provider (offeringRevision): for any other service its registry
+// twin already answers. The repository and the digest together are the
+// identity, so this invents no link.
 // lockNote, when non-empty, explains why the revision's lock could not answer for
 // this reference occurrence; it is preferred over the generic reason when no
 // authoritative identity is available at all.
@@ -3836,7 +3963,7 @@ func resolveRefRevision(snap *FleetSnapshot, from *ContractRevision, ref contrac
 	for _, inScope := range []func(*ContractRevision) bool{
 		func(rev *ContractRevision) bool { return rev.Domain == from.Domain },
 		func(rev *ContractRevision) bool {
-			return repo != "" && from.Domain != "" && rev.Domain != from.Domain && revisionReadFrom(rev, repo)
+			return repo != "" && (from.Domain != "" || offeringRevision(rev)) && rev.Domain != from.Domain && revisionReadFrom(rev, repo)
 		},
 	} {
 		var match *ContractRevision
@@ -3858,6 +3985,14 @@ func resolveRefRevision(snap *FleetSnapshot, from *ContractRevision, ref contrac
 		}
 	}
 	return nil, "the bundle this reference resolves to is not present in this snapshot, so its destination contract is unknown"
+}
+
+// offeringRevision reports whether rev is a revision of a platform
+// offering's provider: a reference from a revision with no domain crosses
+// to it, since an offering lives in the platform's repository and no
+// registry twin of the consumer answers for it there.
+func offeringRevision(rev *ContractRevision) bool {
+	return rev.Contract != nil && rev.Contract.Service.Offering != ""
 }
 
 // revisionReadFrom reports whether rev was read from repo.

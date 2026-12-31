@@ -243,8 +243,8 @@ func TestDeployedTemplateStaysAService(t *testing.T) {
 	if snap.Services[path].Template || !slices.Contains(snap.reverseDeps[NewServiceKeyDomain(acme, "postgresql")], path) {
 		t.Fatalf("template %v, dependents %v", snap.Services[path].Template, snap.reverseDeps)
 	}
-	if ov := q.Overview(); ov.Summary.Services != 2 || ov.Summary.GoldenPaths != 0 {
-		t.Errorf("overview services %d, golden paths %d", ov.Summary.Services, ov.Summary.GoldenPaths)
+	if ov := q.Overview(); declaredCount(q) != 2 || ov.Summary.GoldenPaths != 0 {
+		t.Errorf("overview services %d, golden paths %d", declaredCount(q), ov.Summary.GoldenPaths)
 	}
 	al, _ := q.Attention(AttentionFilter{Category: categoryGoldenPath})
 	if al.Total != 1 || al.Items[0].Code != "GOLDEN_PATH_DEPLOYED" || al.Items[0].Severity != severityWarning ||
@@ -269,23 +269,16 @@ func TestGoldenPathExcludedFromOverview(t *testing.T) {
 	}
 	sum := q.Overview().Summary
 	// gift-cards, postgresql and orders; four revisions; no invalid one.
-	if sum.Services != 3 || sum.Revisions != 3 || sum.InvalidRevisions != 0 || sum.GoldenPaths != 2 || sum.InvalidGoldenPaths != 1 {
+	if declaredCount(q) != 3 || sum.Revisions != 3 || sum.InvalidRevisions != 0 || sum.GoldenPaths != 2 || sum.InvalidGoldenPaths != 1 {
 		t.Errorf("services %d, revisions %d, invalid %d, golden paths %d, invalid golden paths %d",
-			sum.Services, sum.Revisions, sum.InvalidRevisions, sum.GoldenPaths, sum.InvalidGoldenPaths)
+			declaredCount(q), sum.Revisions, sum.InvalidRevisions, sum.GoldenPaths, sum.InvalidGoldenPaths)
 	}
 	// The three services hold knowledge items; the golden paths never count.
 	if sum.Ownership.Total() != 3 || sum.Readiness.Total() != 3 || sum.ServicesNeedingAttention != 3 {
 		t.Errorf("ownership %+v, readiness %+v, needing attention %d", sum.Ownership, sum.Readiness, sum.ServicesNeedingAttention)
 	}
-	domains := 0
-	for _, d := range sum.ByDomain {
-		domains += d.Services
-		if d.Domain == "commerce" && d.Services != 1 {
-			t.Errorf("commerce domain = %+v, want orders only", d)
-		}
-	}
-	if domains != 3 {
-		t.Errorf("domain rows count %d services", domains)
+	if commerce, _ := q.EntityKeys(ServicesFilter(EntityFilter{BusinessDomain: "commerce"}, DeclarationDeclared)); len(commerce) != 1 {
+		t.Errorf("commerce domain = %v, want orders only", commerce)
 	}
 }
 
@@ -351,5 +344,33 @@ func TestGoldenPathHasNoOffering(t *testing.T) {
 	}
 	if d.Offering.Providers.Total != 1 || d.Offering.Providers.Items[0].Service.Label != "postgresql" {
 		t.Errorf("providers = %+v", d.Offering.Providers.Items)
+	}
+}
+
+// TestGoldenPathListsCreatedServicesWithBehind: the golden path lists the
+// services made from it and marks Behind each that came from an older
+// revision than the newest, with the version it came from.
+func TestGoldenPathListsCreatedServicesWithBehind(t *testing.T) {
+	newer := fstest.MapFS{"README.md": {Data: []byte("# http-service 1.1\n")}}
+	hash, err := lock.HashFS(newer)
+	if err != nil {
+		t.Fatal(err)
+	}
+	vouchers := &contract.Contract{PactoVersion: "2.4", Service: contract.Service{Name: "vouchers", Version: "0.1.0", Owner: contract.Owner{Team: "checkout"},
+		Origin: &contract.Origin{Ref: "oci://ghcr.io/acme/http-service:1.1.0", Digest: hash}}}
+	q := goldenFleet(t, ociRev(acme, templated("http-service", "1.1.0"), newer), ociRev(acme, vouchers, nil))
+	d := goldenDetail(t, q, "http-service").Template
+	keys := map[string]string{}
+	for _, it := range d.CreatedServices.Items {
+		keys[it.Label] = it.Key
+	}
+	if len(d.CreatedBehind) != 1 || d.CreatedBehind[keys["gift-cards"]] == nil || d.CreatedBehind[keys["gift-cards"]].Version != "1.0.0" {
+		t.Fatalf("created %+v, behind %+v", d.CreatedServices.Items, d.CreatedBehind)
+	}
+	if d.CreatedBehind[keys["vouchers"]] != nil {
+		t.Error("a service on the newest revision is behind")
+	}
+	if goldenDetail(t, goldenFleet(t), "http-service").Template.CreatedBehind != nil {
+		t.Error("a golden path with one revision marks a service behind")
 	}
 }

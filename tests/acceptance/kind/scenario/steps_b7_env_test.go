@@ -400,7 +400,7 @@ func TestEnvProvisioning(t *testing.T) {
 		t.Fatal(msg)
 	}
 	extra := tr.vars.saved[keyMemberExtra]
-	for _, want := range []string{`"allowed":{"domains":["apps.test"],"issuers":["e2e-ca"]}`, `"compositionInstaller":{"namespaces":["a"]}`, `"key":"UP"`} {
+	for _, want := range []string{`"allowed":{"domains":["apps.test"],"issuers":["e2e-ca"],"storageLocations":["default"]}`, `"compositionInstaller":{"namespaces":["a"]}`, `"key":"UP"`} {
 		if !strings.Contains(extra, want) {
 			t.Errorf("no %q in %s", want, extra)
 		}

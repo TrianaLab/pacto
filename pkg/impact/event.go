@@ -128,12 +128,12 @@ type effectPath struct {
 //
 // ponytail: fixpoint over every edge per round, O(rounds * E) with at most
 // three grades per node; fine under the graph node cap.
-func eventEffects(graph *fleet.GraphResult, snap *fleet.FleetSnapshot) map[fleet.ServiceKey]effectPath {
+func eventEffects(graph *fleet.GraphResult, edges *analysisEdges) map[fleet.ServiceKey]effectPath {
 	order := make([]fleet.ServiceKey, 0, len(graph.Nodes))
 	for _, n := range graph.Nodes {
 		order = append(order, n.Key)
 	}
-	paths := relaxPaths(order, graph.Root, hopGrades(snap, append([]fleet.ServiceKey{graph.Root}, order...)))
+	paths := relaxPaths(order, graph.Root, hopGrades(edges, append([]fleet.ServiceKey{graph.Root}, order...)))
 	out := map[fleet.ServiceKey]effectPath{}
 	for _, n := range order {
 		for _, g := range effectGrades {
@@ -151,20 +151,27 @@ var effectGrades = []string{EffectBreaks, EffectUnknown, EffectMayDegrade}
 
 // hopGrades grades every declared consuming hop between the walked services:
 // required (breaks), optional (may-degrade) or configuration only (unknown).
-func hopGrades(snap *fleet.FleetSnapshot, walked []fleet.ServiceKey) map[fleet.ServiceKey]map[fleet.ServiceKey]string {
+func hopGrades(edges *analysisEdges, walked []fleet.ServiceKey) map[fleet.ServiceKey]map[fleet.ServiceKey]string {
 	in := map[fleet.ServiceKey]bool{}
 	for _, k := range walked {
 		in[k] = true
 	}
 	hops := map[fleet.ServiceKey]map[fleet.ServiceKey]string{}
-	for _, r := range snap.Relationships {
-		if !fleet.ConsumesEdge(r) || r.Hidden || !in[r.FromService] || !in[r.ToService] || r.FromService == r.ToService {
-			continue
+	for to := range in {
+		for from, rels := range edges.into[to] {
+			if !in[from] || from == to {
+				continue
+			}
+			for _, r := range rels {
+				if !fleet.ConsumesEdge(r) || r.Hidden {
+					continue
+				}
+				if hops[from] == nil {
+					hops[from] = map[fleet.ServiceKey]string{}
+				}
+				hops[from][to] = hopGrade(hops[from][to], r)
+			}
 		}
-		if hops[r.FromService] == nil {
-			hops[r.FromService] = map[fleet.ServiceKey]string{}
-		}
-		hops[r.FromService][r.ToService] = hopGrade(hops[r.FromService][r.ToService], r)
 	}
 	return hops
 }
@@ -257,7 +264,7 @@ func analyzeEvent(snap *fleet.FleetSnapshot, opts Options) *Result {
 		res.noteNameInferred(snap, subject)
 	}
 	observed := res.eventObserved(snap, opts)
-	res.eventFor(snap, q, subject, graph, observed)
+	res.eventFor(snap, q, groupEdges(snap), snapshotInferredEdges(snap), subject, graph, observed)
 	res.collectOwnersAndTargets(snap, subject)
 	res.noteUnlisted(snap, q, subject)
 	res.noteStaleConsumers()
@@ -308,20 +315,20 @@ func (r *Result) eventObserved(snap *fleet.FleetSnapshot, opts Options) []resolv
 // graph: its declared and observed consumers, with the resources they asked
 // for and the subject's lifecycle; for a removal its policy referrers; and its
 // uncontracted callers.
-func (r *Result) eventFor(snap *fleet.FleetSnapshot, q *fleet.Query, subject fleet.ServiceKey, graph *fleet.GraphResult, observed []resolvedObservedEdge) {
+func (r *Result) eventFor(snap *fleet.FleetSnapshot, q *fleet.Query, edges *analysisEdges, inferred []fleet.Relationship, subject fleet.ServiceKey, graph *fleet.GraphResult, observed []resolvedObservedEdge) {
 	_, name := fleet.ParseServiceKey(subject)
-	effects := eventEffects(graph, snap)
+	effects := eventEffects(graph, edges)
 	var uses []fleet.OfferingUse
 	if r.Event.Kind == EventRemoved || r.Event.Kind == EventUnavailable {
 		var lims []fleet.Limitation
 		uses, lims = q.UsesOf(subject)
 		r.Limitations = append(r.Limitations, lims...)
 	}
-	for _, cn := range unionConsumers(graph, subject, observed, snapshotInferredEdges(snap)) {
-		r.Consumers = append(r.Consumers, eventConsumer(snap, subject, cn, observed, effects, uses))
+	for _, cn := range unionConsumers(graph, subject, observed, inferred) {
+		r.Consumers = append(r.Consumers, eventConsumer(snap, edges, subject, cn, observed, effects, uses))
 	}
 	if r.Event.Kind == EventRemoved {
-		r.addEventReferrers(snap, subject, observed, uses)
+		r.addEventReferrers(snap, edges, subject, observed, uses)
 	}
 	for _, c := range uncontractedCallers(snap, subject) {
 		c.Effect = EffectUnknown
@@ -373,9 +380,9 @@ func observationSources(snap *fleet.FleetSnapshot, traces bool) []string {
 }
 
 // eventConsumer is the record for one consumer of an event's subject.
-func eventConsumer(snap *fleet.FleetSnapshot, subject fleet.ServiceKey, node consumerNode, observed []resolvedObservedEdge,
+func eventConsumer(snap *fleet.FleetSnapshot, edges *analysisEdges, subject fleet.ServiceKey, node consumerNode, observed []resolvedObservedEdge,
 	effects map[fleet.ServiceKey]effectPath, uses []fleet.OfferingUse) AffectedConsumer {
-	c, declared, seen := consumerEdges(snap, subject, node, "", observed, func(fleet.Relationship, bool, []fleet.Relationship) (string, string) {
+	c, declared, seen := consumerEdges(snap, edges, subject, node, "", observed, func(fleet.Relationship, bool, []fleet.Relationship) (string, string) {
 		// An event changes no contract, so no range can be checked against it.
 		return CompatibilityUnknown, ""
 	})
@@ -449,15 +456,15 @@ func lifecycleEvidence(uses []fleet.OfferingUse, key string) *Evidence {
 
 // addEventReferrers adds the services that reference a removed subject
 // through a policy reference: their effect is unknown.
-func (r *Result) addEventReferrers(snap *fleet.FleetSnapshot, subject fleet.ServiceKey, observed []resolvedObservedEdge, uses []fleet.OfferingUse) {
-	refs := policyReferrers(snap, subject)
+func (r *Result) addEventReferrers(snap *fleet.FleetSnapshot, edges *analysisEdges, subject fleet.ServiceKey, observed []resolvedObservedEdge, uses []fleet.OfferingUse) {
+	refs := policyReferrers(edges, subject)
 	keys := make([]fleet.ServiceKey, 0, len(refs))
 	for k := range refs {
 		keys = append(keys, k)
 	}
 	slices.Sort(keys)
 	for _, k := range keys {
-		c, stale := consumerBase(snap, k, subject, observed)
+		c, stale := consumerBase(snap, edges, k, subject, observed)
 		c.Depth, c.Direct, c.Provenance, c.Confidence = 1, true, fleet.ProvenanceDeclared, ConfidenceDeclared
 		if stale {
 			c.Confidence = ConfidenceUnknown

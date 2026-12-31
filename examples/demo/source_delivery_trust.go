@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"slices"
+	"time"
 
 	"github.com/trianalab/pacto/v5/examples/story"
 	"github.com/trianalab/pacto/v5/pkg/delivery"
@@ -90,13 +91,11 @@ func (d *demoDelivery) raiseTrust(s *delivery.StageObject, at string) {
 	spec := delivery.OperationSpec{Type: delivery.TypeTrust, Stage: s.Metadata.Name, Facet: delivery.FacetTrust, Reason: "new signer " + v.Identity.Subject,
 		Params: delivery.Params{From: s.Status.Pointer, To: v.Digest, Publisher: v.Identity}, Actor: delivery.Actor{User: story.Promoter.User}}
 	spec.IntentDigest = delivery.IntentDigest(spec, s.Spec)
-	class, by := story.Policy.ClassifyBy(delivery.Identity{User: story.Promoter.User})
+	class, _ := story.Policy.ClassifyBy(delivery.Identity{User: story.Promoter.User})
 	p := delivery.PlanFor(context.Background(), delivery.PlanInput{Spec: spec, Stage: s.Spec, Status: s.Status, Class: class, RequireOwnerTeam: story.Policy.RequireOwnerTeam})
-	o := &delivery.OperationObject{Metadata: delivery.ObjectMeta{Namespace: s.Metadata.Namespace, Name: delivery.TrustOperationName(s.Metadata.Name, *v.Identity),
-		UID: "op-trust-" + s.Metadata.Name, CreationTimestamp: at}, Spec: spec}
-	o.Status.ActorClass, o.Status.ActorClassifiedBy = class, by
-	o.Status.Plan, o.Status.Times.Admitted, o.Status.Times.Held, o.Status.Phase, o.Status.Question = &p, at, at, delivery.PhaseHeld, p.Question
-	d.ops = append(d.ops, o)
+	t, _ := time.Parse(time.RFC3339, at)
+	d.admitOnly(s, spec, p, delivery.ObjectMeta{Namespace: s.Metadata.Namespace, Name: delivery.TrustOperationName(s.Metadata.Name, *v.Identity),
+		UID: "op-trust-" + s.Metadata.Name}, t)
 }
 
 // confirmSigner is the promoter consuming a person's approval of a trust

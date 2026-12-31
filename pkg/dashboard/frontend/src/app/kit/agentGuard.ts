@@ -4,8 +4,8 @@
 // propose (a promotion, a rollback, a day-2 operation, Send for approval) stays: a person decides it.
 // ponytail: one guard over the DOM by the control's words, not a prop on every write button; a write control whose
 // words the list misses stays enabled, so the e2e (shell.spec.ts) walks every route as the agent.
-/** What a person reads beside a control an agent may not use. */
-export const AGENTS_PROPOSE = 'Agents propose; a person publishes';
+import { AGENTS_PROPOSE } from './words.ts';
+export { AGENTS_PROPOSE };
 
 export const PERSON_ONLY = /^(?:✓\s*)?(publish|review and publish|approve|reject|accept|sign|reset|delete|remove|retire|deprecate)\b/i;
 

@@ -20,6 +20,7 @@ import (
 
 	"github.com/trianalab/pacto/v5/pkg/logging"
 	"github.com/trianalab/pacto/v5/pkg/oci"
+	"github.com/trianalab/pacto/v5/pkg/words"
 )
 
 // Plugin execution limits. They bound a buggy or hostile plugin:
@@ -88,7 +89,7 @@ func (r *SubprocessRunner) Run(ctx context.Context, name string, req GenerateReq
 
 	err = cmd.Run()
 	if stdout.truncated {
-		return nil, fmt.Errorf("plugin %s: output exceeded %d bytes", name, limit)
+		return nil, fmt.Errorf("plugin %s: output exceeded %s", name, words.Count(limit, "byte", "bytes"))
 	}
 	if err != nil {
 		if ctx.Err() == context.DeadlineExceeded {

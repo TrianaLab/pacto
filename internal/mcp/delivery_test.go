@@ -191,12 +191,12 @@ func TestDeliveryToolsWritesOnlyForAgents(t *testing.T) {
 	if strings.Contains(read+write, "approve") {
 		t.Fatal("there must be no approve tool")
 	}
-	// The instructions name the write tools only where they are served.
-	if in := instructionsFor(Authoring{}, Modes{Delivery: &DeliveryMode{API: &stubDelivery{}, Writes: false}}); strings.Contains(in, "pacto_delivery_operation_propose") {
-		t.Fatalf("human instructions name propose: %s", in)
+	// The agent context gives the write guidance only where the write tools are served.
+	if in := contextOf(t, Authoring{}, Modes{Delivery: &DeliveryMode{API: &stubDelivery{}, Writes: false}}); strings.Contains(in, deliveryWritesInstructions) {
+		t.Fatalf("a person's agent context gives the propose guidance: %s", in)
 	}
-	if in := instructionsFor(Authoring{}, Modes{Delivery: &DeliveryMode{API: &stubDelivery{}, Writes: true}}); !strings.Contains(in, "pacto_delivery_operation_propose") || !strings.Contains(in, "pacto_delivery_cancel") {
-		t.Fatalf("agent instructions name no propose or cancel: %s", in)
+	if in := contextOf(t, Authoring{}, Modes{Delivery: &DeliveryMode{API: &stubDelivery{}, Writes: true}}); !strings.Contains(in, deliveryWritesInstructions) || !strings.Contains(in, "pacto_delivery_cancel") {
+		t.Fatalf("an agent's agent context gives no propose or cancel guidance: %s", in)
 	}
 	for _, tool := range []string{"pacto_delivery_candidates", "pacto_delivery_explain", "pacto_delivery_history", "pacto_delivery_blame", "pacto_delivery_undo_plan", "pacto_delivery_record_verify", "pacto_delivery_record_get", "pacto_delivery_lifecycle", "pacto_delivery_status"} {
 		if !strings.Contains(read, tool) {
@@ -209,8 +209,8 @@ func TestDeliveryToolsWritesOnlyForAgents(t *testing.T) {
 			t.Fatalf("%s must not be registered: %s", gone, write)
 		}
 	}
-	if n := len(strings.Split(write, ",")); n != 14 {
-		t.Fatalf("want 12 read and 2 write delivery tools, got %d: %s", n, write)
+	if n := len(strings.Split(write, ",")); n != 15 {
+		t.Fatalf("want 13 read and 2 write delivery tools, got %d: %s", n, write)
 	}
 }
 
@@ -366,37 +366,27 @@ func TestDeliveryWriteToolCalls(t *testing.T) {
 }
 
 // TestDeliveryProposeKeepsBuiltRefusal: a refusal Pacto built itself (an
-// agent naming no person) keeps its code and path beside the fresh plan.
+// agent naming no person) keeps its code beside the fresh plan, at the
+// argument the agent names (cold test 10, C28).
 func TestDeliveryProposeKeepsBuiltRefusal(t *testing.T) {
 	api := &stubDelivery{plan: delivery.PlanAnswer{Plan: delivery.Plan{IntentDigest: "sha256:i", Predicted: delivery.PredictHeld}}}
 	server := mustNew("v", Authoring{}, Modes{Delivery: &DeliveryMode{API: api, Writes: true}})
 	api.err = refusal.New(refusal.NoPrincipal, "--on-behalf-of", "name the person")
 	res := callToolOn(t, server, "pacto_delivery_operation_propose", map[string]any{"namespace": "prod", "stage": "s"})
-	if r := structuredRefusal(t, res); r.Code != refusal.NoPrincipal || r.Path != "--on-behalf-of" || !strings.Contains(lastText(t, res), "sha256:i") {
+	if r := structuredRefusal(t, res); r.Code != refusal.NoPrincipal || r.Path != "on_behalf_of" || !strings.Contains(lastText(t, res), "sha256:i") {
 		t.Fatalf("a principal refusal after planning: %+v", r)
 	}
 }
 
 // TestDeliveryProposeFailedAfterPlanning: a propose that fails after
-// planning for a reason no refusal names is CallFailed, with the plan.
+// planning for a reason no refusal names is CallFailed, an error that says
+// why, with the fresh plan.
 func TestDeliveryProposeFailedAfterPlanning(t *testing.T) {
 	api := &stubDelivery{plan: delivery.PlanAnswer{Plan: delivery.Plan{IntentDigest: "sha256:i", Predicted: delivery.PredictHeld}}, err: errors.New("the apiserver did not answer")}
 	server := mustNew("v", Authoring{}, Modes{Delivery: &DeliveryMode{API: api, Writes: true}})
 	res := callToolOn(t, server, "pacto_delivery_operation_propose", map[string]any{"namespace": "prod", "stage": "s"})
-	if r := structuredRefusal(t, res); r.Code != refusal.CallFailed || !strings.Contains(lastText(t, res), "sha256:i") {
-		t.Fatalf("a failed propose after planning is CallFailed with the plan: %+v", r)
-	}
-}
-
-// TestDeliveryProposeFailsAfterPlanning: a propose that fails with a plain
-// error after planning still hands back the fresh plan, as an error.
-func TestDeliveryProposeFailsAfterPlanning(t *testing.T) {
-	api := &stubDelivery{plan: delivery.PlanAnswer{Plan: delivery.Plan{IntentDigest: "sha256:i", Predicted: delivery.PredictHeld}}}
-	server := mustNew("v", Authoring{}, Modes{Delivery: &DeliveryMode{API: api, Writes: true}})
-	api.err = errors.New("connection reset")
-	res := callToolOn(t, server, "pacto_delivery_operation_propose", map[string]any{"namespace": "prod", "stage": "s"})
-	if r := structuredRefusal(t, res); !res.IsError || r == nil || !strings.Contains(resultText(t, res), "connection reset") || !strings.Contains(lastText(t, res), "sha256:i") {
-		t.Fatalf("a failed propose after planning returns the fresh plan as an error: %s", resultText(t, res))
+	if r := structuredRefusal(t, res); !res.IsError || r.Code != refusal.CallFailed || !strings.Contains(resultText(t, res), "The apiserver did not answer") || !strings.Contains(lastText(t, res), "sha256:i") {
+		t.Fatalf("a failed propose after planning is CallFailed with the plan: %+v %s", r, resultText(t, res))
 	}
 }
 
@@ -475,11 +465,11 @@ func TestDeliveryHistoryWindowAndService(t *testing.T) {
 		t.Fatalf("walk for payments before nine: %+v of %+v", hs, api.of)
 	}
 	for args, want := range map[string]map[string]any{
-		"service filters the walk; leave stage empty": {"namespace": "prod", "stage": "s", "service": "payments"},
-		"since takes an RFC 3339 time or a duration":  {"namespace": "prod", "stage": "s", "since": "yesterday"},
-		"until takes an RFC 3339 time or a duration":  {"until": "soon"},
-		"domain needs service":                        {"domain": "d"},
-		"since is after until":                        {"since": "2026-11-05T11:00:00Z", "until": "2026-11-05T09:00:00Z"},
+		"The argument service filters the walk; leave stage empty": {"namespace": "prod", "stage": "s", "service": "payments"},
+		"The argument since takes an RFC 3339 time or a duration":  {"namespace": "prod", "stage": "s", "since": "yesterday"},
+		"The argument until takes an RFC 3339 time or a duration":  {"until": "soon"},
+		"The argument domain needs service":                        {"domain": "d"},
+		"The since time is after the until time":                   {"since": "2026-11-05T11:00:00Z", "until": "2026-11-05T09:00:00Z"},
 	} {
 		if res := callToolOn(t, server, "pacto_delivery_history", want); !res.IsError || !strings.Contains(resultText(t, res), args) {
 			t.Fatalf("%v: %s", want, resultText(t, res))
@@ -708,7 +698,7 @@ func TestLifecycleTool(t *testing.T) {
 	}
 	api.err = errors.New("pass exactly one of digest, version or contract")
 	if res := callToolOn(t, server, "pacto_delivery_lifecycle", map[string]any{"service": "payments"}); !res.IsError ||
-		!strings.Contains(resultText(t, res), "pass exactly one") {
+		!strings.Contains(resultText(t, res), "Pass exactly one") {
 		t.Fatal("lifecycle must surface the error")
 	}
 }
@@ -739,7 +729,8 @@ func TestDeliveryRequestArgsCorrelationID(t *testing.T) {
 // incident.
 func TestDeliveryInstructionsNamePrincipalAndCorrelation(t *testing.T) {
 	for _, want := range []string{
-		"names the person it acts for in on_behalf_of, as the Kubernetes username the cluster authenticates them as, never itself, a service account, a system user or the promoter",
+		"on_behalf_of names the person it acts for, never itself or a system user", // the argument says it is the Kubernetes username
+
 		"that person may not approve the change, and planning needs no person",
 		"Pass correlation_id on plan and propose",
 		"it never changes the intent digest",
@@ -793,10 +784,10 @@ func TestDeliveryHistoryAtArg(t *testing.T) {
 	}{
 		{"it takes no since", map[string]any{"at": "1h", "since": "2h"}},
 		{"it takes no since", map[string]any{"at": "1h", "cause": "x"}},
-		{"at takes an RFC 3339 time", map[string]any{"at": "soon"}},
-		{"at is in the future", map[string]any{"at": "2099-01-01T00:00:00Z"}},
-		{"domain needs service", map[string]any{"at": "1h", "domain": "d"}},
-		{"service filters the walk", map[string]any{"at": "1h", "stage": "s", "service": "p"}},
+		{"The argument at takes an RFC 3339 time", map[string]any{"at": "soon"}},
+		{"The argument at is in the future", map[string]any{"at": "2099-01-01T00:00:00Z"}},
+		{"The argument domain needs service", map[string]any{"at": "1h", "domain": "d"}},
+		{"The argument service filters the walk", map[string]any{"at": "1h", "stage": "s", "service": "p"}},
 	} {
 		want, args := c.want, c.args
 		if res := callToolOn(t, server, "pacto_delivery_history", args); !res.IsError || !strings.Contains(resultText(t, res), want) {

@@ -58,14 +58,14 @@ func (s *Server) deliveryLadderConfirm(ctx context.Context, in *ladderConfirmInp
 	if !caller.Policy.IsHuman(caller.Identity) {
 		return nil, Refuse(http.StatusForbidden, refusal.AgentsMayNotApprove, "agents cannot confirm the installation ladder: the apiserver says "+caller.User+" is an agent")
 	}
-	l := inboxLadder(ctx, api, caller, &Listing{})
+	l := s.ladderFor(ctx, api, caller, &Listing{})
 	switch {
 	case l == nil || l.ProposalDigest != in.Body.ProposalDigest:
 		return nil, Refuse(http.StatusConflict, refusal.PlanStale, "the proposal changed since you read it: read it again")
 	case l.Unread != "":
 		return nil, Refuse(http.StatusConflict, refusal.PlanStale, "nothing can be confirmed until the ladder records are read: "+l.Unread)
 	case !l.CanConfirm:
-		return nil, Refuse(http.StatusForbidden, refusal.NotPermitted, "the apiserver does not allow you to approve environmentladders")
+		return nil, Refuse(http.StatusForbidden, refusal.NotPermitted, "you may not confirm the installation ladder: it takes a person the apiserver allows to approve environmentladders, on the team that owns the ladder")
 	}
 	c, ok := deliveryAs[LadderConfirmer](api)
 	if !ok {
@@ -123,8 +123,17 @@ func (s *Server) deliveryDay2Facts(ctx context.Context, in *day2FactsInput) (*da
 	if out.Body.Day2Facts, err = r.Day2Facts(ctx, in.Namespace, in.Stage); err != nil {
 		return nil, err
 	}
-	if q := out.Body.Day2Facts; q.Pods != nil && q.PodsUsed != nil && q.Replicas != nil {
-		out.Body.Max = int32(max(0, min(int64(delivery.MaxReplicas), int64(*q.Replicas)+*q.Pods-*q.PodsUsed)))
+	// the one bound the plan refuses a scale-override past (delivery.ReplicaBound)
+	if q := out.Body.Day2Facts; q.Pods != nil && q.PodsUsed != nil {
+		nq := delivery.NamespaceQuota{Pods: int(*q.Pods), Used: int(*q.PodsUsed)}
+		if q.Replicas != nil {
+			running := int(*q.Replicas)
+			nq.Running = &running
+		}
+		// MaxReplicas never exceeds the bound; the check says so where the value narrows to the wire's int32
+		if m := nq.MaxReplicas(); m >= 0 && m <= delivery.MaxReplicas {
+			out.Body.Max = int32(m)
+		}
 	}
 	return out, nil
 }

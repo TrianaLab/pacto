@@ -99,6 +99,11 @@ func AssemblePlanInput(ctx context.Context, src PlanSources, spec OperationSpec,
 	in := PlanInput{Spec: spec, Stage: stage.Spec, Status: stage.Status, Namespace: stage.Metadata.Namespace, Class: class,
 		Name: stage.Metadata.Name, Cluster: stage.Metadata.Cluster,
 		From: Revision{Digest: spec.Params.From}, To: Revision{Digest: spec.Params.To}, InspectManifests: inspect, Now: now}
+	if b, ok := src.(ReplicaBound); ok && spec.Type == TypeScaleOverride {
+		if n, ok := b.ReplicaMax(ctx, stage); ok {
+			in.ReplicaMax = &n
+		}
+	}
 	if out, done, err := assembleOwnReads(ctx, src, in, stage, now); done {
 		return out, err
 	}
@@ -143,7 +148,7 @@ func assembleOwnReads(ctx context.Context, src PlanSources, in PlanInput, stage 
 	case in.Spec.Type == TypeProvision:
 		out, err := assembleProvision(ctx, src, in, stage, now)
 		return out, true, err
-	case in.Spec.Type == TypeRestore:
+	case in.Spec.Type == TypeRestore || in.Spec.Type == TypeBackup: // a backup reads what a restore reads
 		return assembleRestore(ctx, src, in, stage), true, nil
 	case in.Spec.Type == TypeDeleteData:
 		return assembleDeleteData(ctx, src, in), true, nil

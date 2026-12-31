@@ -57,8 +57,10 @@ func canonicalKind(rev *ContractRevision) EntityKind {
 
 // listed reports whether s is a service row, tally or count: no canonical
 // interface or adapter, which Build classifies once (see
-// [ServiceRecord.Canonical]) and which lists as its own kind alone.
-func (s *ServiceRecord) listed() bool { return s.Canonical == "" }
+// [ServiceRecord.Canonical]) and which lists as its own kind alone, and no
+// service only a preview tried ([ServiceRecord.Tried]): a try is no live
+// service.
+func (s *ServiceRecord) listed() bool { return s.Canonical == "" && s.External == "" && !s.tried }
 
 // canonicalListRefs is one row per service Build classified as kind (an
 // interface or an adapter).
@@ -203,6 +205,23 @@ func validTaxonomyFilter(family bool) func(string) bool {
 // interface, adapter and offering rows classified so.
 func taxonomyMatches(r EntityRef, f EntityFilter) bool {
 	return (f.Category == "" || r.Category == f.Category) && (f.Family == "" || r.Family == f.Family)
+}
+
+// The offering origins [EntityFilter.Origin] keeps.
+const (
+	OriginStarter = "starter"
+	OriginOwn     = "own"
+)
+
+func validOrigin(v string) bool { return v == OriginStarter || v == OriginOwn }
+
+// originMatches keeps an offering row of the origin asked: imported from the
+// Pacto starter catalog, or the platform's own; an unset origin keeps every row.
+func originMatches(r EntityRef, origin string) bool {
+	if origin == "" {
+		return true
+	}
+	return slices.ContainsFunc(r.ImportedFrom, func(c string) bool { return strings.Contains(c, StarterCatalog) }) == (origin == OriginStarter)
 }
 
 // TaxonomyText is the closed table as one line, for flag help and errors:

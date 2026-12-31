@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import { FAMILY } from '../src/app/data/api/findings';
+import { familyOf } from '../src/app/data/api/findings';
 import type { ProductAttentionList } from '../src/lib/api';
 
 // The whitespace check (#600 M15o): a drawing that is mostly empty space reads as broken. For every fitted focus
@@ -62,7 +62,7 @@ export async function oneOfEachFamily(page: Page): Promise<Item[]> {
   // and kind for an entity that is no service (an external system, a source: its drill is keyed by kind and key)
   const RANK: Record<string, number> = { error: 0, warning: 1, info: 2 };
   for (const it of items.slice().sort((a, b) => RANK[a.severity] - RANK[b.severity])) {
-    const k = it.service ? FAMILY[it.category] : `${FAMILY[it.category]}:${it.entity?.kind}`;
+    const k = it.service ? familyOf(it.category) : `${familyOf(it.category)}:${it.entity?.kind}`;
     if (!seen.has(k)) seen.set(k, it);
   }
   return [...seen.values()];

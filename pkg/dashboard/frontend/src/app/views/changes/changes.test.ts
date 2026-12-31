@@ -3,7 +3,7 @@
 // resolves to a key or to nothing, and the history and the compare read fleet-history and fleet-compare.
 import { describe, it, expect, afterEach, vi } from 'vitest';
 import { mount, unmount, flushSync, type Component } from 'svelte';
-import fixtures from './changes.fixtures.json';
+import fixtures from './changes.fixtures.json' with { type: 'json' };
 import Sankey from './Sankey.svelte';
 import ViewChanges from './ViewChanges.svelte';
 import ViewExtChanges from './ViewExtChanges.svelte';
@@ -32,7 +32,7 @@ const draw = (C: Component<any>, props: Record<string, unknown>) => { // eslint-
 const canonHtml = (html: string) => { const t = document.createElement('template'); t.innerHTML = html; return canonAll(t.content); };
 
 const meta = { schemaVersion: '1', snapshotId: 's1', asOf: '2026-11-30T10:00:00Z', completeness: 'complete', sourceCounts: { total: 1, available: 1, partial: 0, stale: 0, unavailable: 0 }, clusters: [{ id: 'c1', name: 'eu-prod', status: 'available', targets: 3 }] } as ProductImpact['meta'];
-const ref = (label: string, kind = 'service') => ({ kind, key: label, label, href: '' });
+const ref = (label: string, kind = 'service') => ({ kind, key: label, label, href: '', hiddenConsumers: 0, hiddenProviders: 0 });
 const consumer = (name: string, verdict: string, confidence: string, extra: Partial<Consumer> = {}) => ({ service: ref(name), path: [], pathTotal: 1, pathTruncated: false, depth: 1, direct: true, confidence, compatibilityVerdict: verdict, provenance: 'declared', owner: 'team-' + name, clusters: ['c1'], ...extra }) as Consumer;
 const preview = { items: [], total: 0, count: 0, truncated: false };
 function impact(over: Partial<ProductImpact> = {}): ProductImpact {
@@ -42,7 +42,7 @@ function impact(over: Partial<ProductImpact> = {}): ProductImpact {
     changes: { total: 2, count: 2, truncated: false, breaking: 1, potential: 0, nonBreaking: 1, items: [{ path: 'interfaces.api.PUT /orders/{id}/cancel', type: 'removed', classification: 'BREAKING' }, { path: 'configuration.retryBudget', type: 'added', classification: 'NON_BREAKING' }] },
     consumers: {
       items: [consumer('checkout', 'incompatible', 'contractual'), consumer('ledger', 'unknown', 'inferred', { unseen: true }), consumer('reports', 'compatible', 'declared')],
-      highlights: [], total: 3, matching: 3, count: 3, limit: 50, offset: 0, truncated: false, refused: 0, direct: 3, beyondRanking: 0, noOwner: 0, owners: 3,
+      highlights: [], total: 3, matching: 3, count: 3, limit: 50, offset: 0, truncated: false, refused: 0, direct: 3, directIncompatible: 1, beyondRanking: 0, noOwner: 0, owners: 3,
       byVerdict: [], byConfidence: [], byOwner: [], byOutcome: [{ key: 'incompatible', count: 1 }, { key: 'unknown', count: 1 }, { key: 'compatible', count: 1 }, { key: 'unclassified', count: 0 }], unseen: 1,
     },
     ...over,
@@ -65,18 +65,45 @@ describe('the sankey', () => {
 describe('a service\'s Changes', () => {
   const props = { svc, revs, pair: [revs[1], revs[0]], mode: '' as const, imp: impact(), landed: [], code: null, page: 1 };
 
+  it('says incomplete evidence in words with hashes behind Details, and lands only this service with readable times (cold test minor 5)', () => {
+    const h = 'sha256:' + 'a'.repeat(64);
+    const limitations = { total: 1, count: 1, truncated: false, items: [{ code: 'EXTERNAL_CATALOG_MISMATCH', message: `the record ${h} does not match the catalog` }] };
+    const landed = [{ key: 'a', label: 'billing 2.0.0', svc: 'billing', href: '', at: '2026-11-30T10:00:00Z' }, { key: 'b', label: 'orders 1.1.0', svc: 'orders', href: '', at: '2026-11-30T10:05:00Z' }];
+    const body = draw(ViewChanges, { ...props, imp: impact({ limitations } as never), landed });
+    const lim = body.querySelector('[aria-labelledby="chg-lim-h"]')!;
+    const shown = [...lim.querySelectorAll('.rows > li')].map((li) => [...li.childNodes].filter((n) => !(n instanceof HTMLElement && n.tagName === 'DETAILS')).map((n) => n.textContent).join(''));
+    // text diet: the row names what is incomplete; the server's words and the code open under Why
+    expect(shown[0]).toBe('External catalog does not match');
+    expect(lim.querySelector('.rows > li details')!.textContent).toContain('the record of an unnamed revision does not match the catalog');
+    expect(lim.querySelector('.rows > li details')!.textContent).toContain('EXTERNAL_CATALOG_MISMATCH');
+    const strip = body.querySelector('[data-live="landed"]')!;
+    expect(strip.textContent).toContain('billing 2.0.0');
+    expect(strip.textContent).not.toContain('orders');
+    expect(strip.textContent).not.toContain('2026-11-30T');
+  });
+
+  it('a pair Pacto could not compare stays picked in the selectors the message names (R14-35)', () => {
+    const body = draw(ViewChanges, { ...props, pair: null, imp: null, miss: { a: '9.0.0', b: '1.3.0' } });
+    const sel = (k: string) => body.querySelector<HTMLSelectElement>(`[data-chg="${k}"]`)!;
+    expect([sel('from').value, sel('to').value]).toEqual(['9.0.0', '1.3.0']);
+    expect(sel('from').selectedOptions[0].textContent).toBe('9.0.0 · not found');
+    expect(body.querySelector('[data-cmp-none]')!.textContent).toContain('could not compare 9.0.0 with 1.3.0');
+  });
   it('lists the consumers a breaking change affects, with their confidence', () => {
     const body = draw(ViewChanges, props);
     expect(body.querySelector('.gate .stamp')!.textContent).toBe('Blocked');
     const rows = [...body.querySelectorAll('.tv tbody tr')].map((tr) => [...tr.querySelectorAll('td')].map((td) => td.textContent));
     expect(rows).toEqual([['checkout', 'team-checkout', 'contractual'], ['ledger', 'team-ledger', 'inferred'], ['reports', 'team-reports', 'declared']]);
     const inc = body.querySelector('.vlane.vl-err')!;
-    expect(inc.querySelector('.vh b')!.textContent).toBe('1');
+    // one figure, one place: the lane names its verdict; its count is the Sankey's beside it
+    expect(inc.querySelector('.vh')!.textContent).toBe('✕Incompatible');
     expect(inc.querySelector('a.chipl')!.getAttribute('title')).toBe('eu-prod / checkout, owner team-checkout, confidence contractual');
-    // a label longer than its column ends in an ellipsis and keeps its full text in the title (#600 M13b3)
+    // a label longer than its column wraps on whole parts (audit r3 W37), cut only past two lines, and keeps its full text in the title (#600 M13b3)
     const lane = [...body.querySelectorAll('.sankey text')].find((t) => t.textContent!.startsWith('✕ removes'))!;
-    expect(lane.textContent).toBe('✕ removes interfaces.api.PUT …removes interfaces.api.PUT /orders/{id}/cancel');
+    expect([...lane.querySelectorAll('tspan')].map((x) => x.textContent)).toEqual(['✕ removes interfaces.api.', 'PUT /orders/{id}/cancel']);
     expect(lane.querySelector('title')!.textContent).toBe('removes interfaces.api.PUT /orders/{id}/cancel');
+    // R14-33: the wrapped lines read as words, one space between them
+    expect(lane.textContent).toContain('✕ removes interfaces.api. PUT /orders/{id}/cancel');
   });
 
   it('counts a consumer on a cluster Pacto cannot see as unknown, never as compatible', () => {
@@ -84,17 +111,25 @@ describe('a service\'s Changes', () => {
     const unk = body.querySelector('.vlane.vl-unknown a.chipl')!;
     expect(unk.textContent).toContain('ledger');
     expect(unk.getAttribute('title')).toContain('on a cluster Pacto cannot see right now');
-    expect(body.querySelector('.gate b')!.textContent).toContain('1 on a cluster Pacto cannot see right now count as unknown');
+    expect(body.querySelector('.gate b')!.textContent).toContain('consumers on a cluster Pacto cannot see right now count as unknown');
   });
+  // one figure, one place: the gate's sentence says some, every or none; the counts are the Sankey's and the lanes'
   it('counts its callers for real: the direct ones, apart from the services that reach it through them', () => {
     let body = draw(ViewChanges, props);
-    expect(body.querySelector('.gate b')!.textContent).toContain('1 of 3 callers is incompatible;');
+    expect(body.querySelector('.gate b')!.textContent).toContain('Some callers are incompatible;');
     unmount(app!); app = undefined; document.body.innerHTML = '';
     const base = impact();
     const far = consumer('reports-ui', 'unknown', 'inferred', { direct: false, depth: 2 });
     body = draw(ViewChanges, { ...props, imp: { ...base, consumers: { ...base.consumers, items: [...base.consumers.items!, far], total: 4, direct: 3 } } });
-    expect(body.querySelector('.gate b')!.textContent).toContain('1 of 3 callers is incompatible, and 1 more service depends on it through them');
+    expect(body.querySelector('.gate b')!.textContent).toContain('Some callers are incompatible, and more services depend on it through them');
     expect(body.querySelector('.gate .stamp')!.textContent).toBe('Blocked');
+  });
+
+  it('flow audit B1: the callers sentence reads the server\'s direct consumers by outcome, never one page of them', () => {
+    // TODO PR #680: ProductImpact.consumers.directByOutcome[] comes from the server; this answer lists 3 and counts 19 of 58
+    const base = impact();
+    const body = draw(ViewChanges, { ...props, imp: { ...base, consumers: { ...base.consumers, direct: 58, total: 58, directIncompatible: 19, directByOutcome: [{ key: 'incompatible', count: 19 }, { key: 'unknown', count: 39 }] } } });
+    expect(body.querySelector('.gate b')!.textContent).toContain('Some callers are incompatible');
   });
 
   it('pages the consumers table past 50 matching consumers (the parity map\'s Previous page and Next page)', () => {
@@ -109,7 +144,7 @@ describe('a service\'s Changes', () => {
 
   it('shows the answer\'s asOf and says a partial answer is partial', () => {
     const body = draw(ViewChanges, { ...props, imp: impact({ meta: { ...meta, completeness: 'partial' } }) });
-    expect(body.querySelector('.asof-t')!.textContent).toMatch(/Nov 30, 2026/);
+    expect(body.querySelector('.asof-t')!.textContent).toMatch(/^2026-11-30 \d\d:\d\d$/);
     expect(body.querySelector('.gate .more')!.textContent).toContain('Partial answer');
   });
 
@@ -118,7 +153,7 @@ describe('a service\'s Changes', () => {
     const imp = impact({ event: { kind: 'removed', service: 'billing' }, consumers: { ...impact().consumers, items: [held], byOutcome: [{ key: 'breaks', count: 1 }] } });
     const body = draw(ViewChanges, { ...props, pair: null, mode: 'removed', imp });
     expect(body.querySelector('.chg-f')!.getAttribute('data-mode')).toBe('removed');
-    expect(body.querySelector('.gate b')!.textContent).toContain('If billing is removed, 3 consumers lose a dependency.');
+    expect(body.querySelector('.gate b')!.textContent).toContain('Its consumers lose a dependency');
     const row = body.querySelector('[aria-labelledby="chg-res-h"] li')!;
     expect(row.textContent).toBe('gift-cardsPostgreSQLInstance prod/gift-cards-db in production: Ready · 1 more Pacto cannot name');
   });
@@ -139,7 +174,15 @@ describe('a service\'s Changes', () => {
     const body = draw(ViewChanges, { ...props, imp: impact({ limitations: { total: 4, count: 4, truncated: false, items } }) });
     const box = body.querySelector('[aria-labelledby="chg-lim-h"]')!;
     expect([...box.querySelectorAll(':scope > ul .mono')].map((x) => x.textContent)).toEqual(['A', 'B']);
-    expect(box.querySelector('details summary')!.textContent).toBe('More details (2)');
+    expect(box.querySelector(':scope > details > summary')!.textContent).toBe('More details');
+  });
+
+  it('flow audit B6: a limitation names its keys in words outside its Details fold', () => {
+    const items = [{ code: 'EVIDENCE_STALE', message: 'evidence older than 24h before asOf' }];
+    const body = draw(ViewChanges, { ...props, imp: impact({ limitations: { total: 1, count: 1, truncated: false, items } }) });
+    const s = body.querySelector('[aria-labelledby="chg-lim-h"] li details .s')!;
+    expect(s.textContent).toContain('before as of');
+    expect(s.textContent).not.toContain('asOf');
   });
 
   it('asks an offering\'s question of every provider and offers no compare', () => {
@@ -149,18 +192,19 @@ describe('a service\'s Changes', () => {
     expect(body.querySelector('.crumb a, nav a[href^="#/offerings/"]')).not.toBeNull();
   });
 
-  it('is the service\'s Changes tab: running now, the next version preselected, the older ones and View file', () => {
+  it('is the service\'s Changes tab: running now, the next version preselected, the older ones and View file', async () => {
     let body = draw(ViewChanges, props);
     expect([...body.querySelectorAll('nav.tabs a')].map((a) => [a.textContent, a.getAttribute('aria-current')])).toEqual([['Overview', null], ['Changes', 'page'], ['History', null], ['Cost', null]]);
-    expect([...body.querySelectorAll('.chg-vers li')].map((l) => l.textContent)).toEqual(['Running now1.4.0 · View file', 'Next2.0.0, not running yet', 'Older1.3.0']);
+    // V07: the versions list moved to the service's Overview; Changes keeps none of its own
+    expect(body.querySelector('.chg-vers')).toBeNull();
     expect(body.querySelector('#chg-next-h')!.textContent).toBe('What would my next change break?');
     unmount(app!); app = undefined; document.body.innerHTML = '';
     // with the newest running there is no next change: the page says so instead of comparing older versions
     body = draw(ViewChanges, { ...props, svc: { ...svc, version: '2.0.0' }, pair: null, imp: null });
     expect(body.querySelector('#chg-next-h')!.textContent).toBe('What would my next change break?');
     expect(body.querySelector('.empty b')!.textContent).toBe('No unpublished change yet');
-    expect(body.querySelector('.chg-vers [data-ver="next"]')!.textContent).toBe('Nextnothing newer than 2.0.0');
   });
+  // U07 (RC06): the versions list and each version's state are the server's (pkg/facts service.versionStates, its Go tests)
   it('says a service with one revision has nothing to compare', () => {
     const body = draw(ViewChanges, { ...props, revs: revs.slice(0, 1), pair: null, imp: null });
     expect(body.querySelector('.empty b')!.textContent).toBe('billing has one revision');
@@ -171,9 +215,11 @@ describe('an external system\'s Changes', () => {
   it('reads the move of its inferred contract and never counts a consumer as fine', () => {
     const imp = impact({ gate: 'unverified', external: { identity: 'stripe', change: { from: '0.0.1', to: '0.0.2', checked: false, openapiTo: 'sha256:b' } }, consumers: { ...impact().consumers, items: [consumer('checkout', '', 'inferred', { effect: 'attention' }), consumer('ledger', '', 'inferred', { effect: 'unknown' })], byOutcome: [{ key: 'attention', count: 1 }, { key: 'unknown', count: 1 }] } });
     const body = draw(ViewExtChanges, { name: 'stripe', ext: { key: 'stripe', name: 'Stripe', version: '', owner: '' }, imp, page: 1 });
-    expect(body.querySelector('h2')!.textContent).toBe('Who does a change to stripe reach?');
+    expect(body.querySelector('h2')!.textContent).toBe('Who does a change to it reach?');
     expect(body.querySelector('.faside .stamp')!.textContent).toBe('Unverified');
-    expect([...body.querySelectorAll('.faside a.chipl')].map((a) => [a.textContent, a.classList.contains('muted')])).toEqual([['i checkout', false], ['? ledger', true]]);
+    expect([...body.querySelectorAll('.faside a.chipl')].map((a) => [a.getAttribute('aria-label'), a.textContent, a.classList.contains('muted')])).toEqual([['checkout: affected', 'checkout', false], ['ledger: unknown', 'ledger', true]]);
+    // R7-06: titled Changes like every other changes page, and a partial answer never sits beside a bare 0 unknown
+    expect(body.querySelector('h1')!.textContent).toContain('stripe · Changes');
     expect(body.querySelector('.sankey')!.textContent).toContain('OpenAPI document moved');
   });
 });
@@ -200,15 +246,18 @@ describe('the changes data', () => {
     ];
     let body = draw(ViewChanges, { ...props, imp: impact({ refusals, refusalsTotal: 2 }) });
     const box = body.querySelector('.chg-ref')!;
-    expect(box.querySelector('b')!.textContent).toBe('Refused.');
-    expect([...box.querySelectorAll('.t1')].map((x) => x.textContent)).toEqual(['DependencyRangeBroken', 'DependencyRangeBroken']);
+    expect(box.querySelector('b')!.textContent).toBe('Would it be stopped? Yes, because:'); // question wording (R6-26)
+    // each refusal reads as its cause and one next step (flow audit B6): the code stays on data-code, never as text
+    expect([...box.querySelectorAll('[data-refusal]')].map((x) => x.getAttribute('data-code'))).toEqual(['DependencyRangeBroken', 'DependencyRangeBroken']);
+    expect(box.textContent).not.toContain('DependencyRangeBroken');
+    expect(box.textContent).toContain('Checkout accepts ^1.0.');
     expect(box.querySelector('code')!.textContent).toBe('pacto impact a b');
-    expect(box.textContent).not.toContain('Nothing applied');
+    expect(box.textContent).not.toContain('Pacto applied nothing');
     unmount(app!); app = undefined; document.body.innerHTML = '';
     const proposed = { key: 'oci://r/billing@sha256:p', v: '3.0.0', tag: 'proposed' };
     body = draw(ViewChanges, { ...props, pair: [revs[1], proposed], proposal: proposed.key, imp: impact({ refusals, refusalsTotal: 2 }) });
-    expect(body.querySelector('.chg-ref b')!.textContent).toBe('Refused: billing 3.0.0.');
-    expect(body.querySelector('.chg-ref')!.textContent).toContain('Nothing applied.');
+    expect(body.querySelector('.chg-ref b')!.textContent).toBe('Would it be stopped? Yes: billing 3.0.0, because:');
+    expect(body.querySelector('.chg-ref')!.textContent).toContain('Pacto applied nothing.');
     // a proposal is no revision to pick: the page names it instead of offering From and To
     expect(body.querySelector('.chg-prop')!.textContent).toBe('1.4.0 → 3.0.0 proposed, not published');
     expect(body.querySelector('[data-chg="to"]')).toBeNull();
@@ -231,10 +280,15 @@ describe('the changes data', () => {
     expect(pairOf(revs, { ...svc, version: '2.0.0' }, null)).toBeNull();
     expect(pairOf(revs, { ...svc, version: '2.0.0' }, '1.4.0..2.0.0')!.map((r) => r.v)).toEqual(['1.4.0', '2.0.0']);
   });
-  it('reads what runs now as the oldest version its targets run; none named is unknown', () => {
-    expect(runningVersion(['2.2.0', '2.1.3', '', '2.1.3'])).toBe('2.1.3');
-    expect(runningVersion(['10.0.0', '9.1.0'])).toBe('9.1.0');
-    expect(runningVersion(['', ''])).toBe('');
+  it('reads what runs now as the oldest version its targets run, in the server\'s semver order; none named is unknown', async () => {
+    // R15-fields: the order is the server's (POST /api/versions/order); a prerelease runs before its release
+    const order = vi.spyOn(api, 'versionOrder').mockImplementation(async (vs) => ({ versions: [...vs].reverse() }));
+    order.mockResolvedValueOnce({ versions: ['2.2.0', '2.2.0-rc.1'] });
+    expect(await runningVersion(['2.2.0-rc.1', '2.2.0', '', '2.2.0-rc.1']), 'the server\'s order, never string order').toBe('2.2.0-rc.1');
+    expect(order).toHaveBeenCalledWith(['2.2.0-rc.1', '2.2.0']);
+    expect(await runningVersion(['', ''])).toBe('');
+    order.mockRejectedValueOnce(new Error('down'));
+    expect(await runningVersion(['10.0.0', '9.1.0']), 'an order Pacto could not read is unknown').toBe('');
   });
   it('never reads Clear with an incompatible caller', () => {
     expect(gateOf('clear', { inc: 1 })).toEqual(['Blocked', 'err']);
@@ -285,20 +339,27 @@ const hist = (over: Partial<HistoryWindow> = {}): HistoryWindow => ({
 }) as HistoryWindow;
 
 describe('the history section', () => {
-  it('groups the window\'s revisions by major and minor and folds a run of compatible patches', () => {
+  it('groups the window\'s revisions by major and minor and folds a run of compatible patches', async () => {
     history.replaceState(null, '', '#/services/billing/contract?gx=1.0,2.0');
+    // a group's breaking count is served (pkg/facts history.groupBreaking over every revision of the group)
+    const { serveFacts, settle } = await import('../../data/facts.testkit.ts');
+    serveFacts({ 'history.groupBreaking|||||billing@2.0': { total: 1, known: true, rows: ['2.0.0'], unit: 'breaking change' } });
     const body = draw(HistorySection, { name: 'billing', read: { full: hist(), win: hist(), a: 0, b: 1 }, curVer: '2.0.1' });
+    await settle();
     expect([...body.querySelectorAll('.vgt')].map((e) => e.textContent)).toEqual(['3.x › 3.0', '2.x › 2.0', '1.x › 1.0']);
-    expect(body.querySelector('.vfold b')!.textContent).toBe('3 compatible patches');
+    expect(body.querySelector('.vfold b')!.textContent).toBe('compatible patches');
     expect(body.querySelector('.vs2.on .vstep2')!.getAttribute('href')).toBe('#/services/billing/v/2.0.1');
-    expect(body.querySelector('.vg.open .pill.e')!.textContent).toBe('✕ 1');
+    expect(body.querySelector('.vg.open .pill.e')!.textContent?.replace(/\s+/g, ' ')).toBe('✕ 1');
     expect(body.querySelector('h2')!.textContent).toBe('How has this contract changed over time?');
   });
 
-  it('links a compared pair to who it breaks on the Impact page, as the Impact page links back to the diff (M15l P14)', () => {
-    history.replaceState(null, '', '#/services/billing/contract?compare=1.0.0..2.0.1');
+  it('opens a compared pair in the one version-diff view, the service\'s Changes tab (R13-28)', () => {
+    history.replaceState(null, '', '#/services/billing/contract');
     const body = draw(HistorySection, { name: 'billing', read: { full: hist(), win: hist(), a: 0, b: 1 } });
-    expect(body.querySelector('[data-cmp-impact]')!.getAttribute('href')).toBe('#/services/billing/changes?compare=1.0.0..2.0.1');
+    const f = body.querySelector<HTMLFormElement>('[data-hcmp]')!;
+    f.querySelector<HTMLInputElement>('[name=a]')!.value = '1.0.0'; f.querySelector<HTMLInputElement>('[name=b]')!.value = '2.0.1';
+    f.dispatchEvent(new Event('submit', { cancelable: true }));
+    expect(location.hash).toBe('#/services/billing/changes?compare=1.0.0..2.0.1');
   });
 
   it('compares what runs with the latest, or the revision before the latest when the latest runs (contracts-03)', () => {
@@ -324,7 +385,7 @@ describe('the history section', () => {
     expect(body.textContent).toContain('Undated: no source says when it read these revisions');
     expect(body.textContent).not.toMatch(/Window\s+–/);
     expect(body.querySelector('[data-hd=from]')).toBeNull();
-    expect(body.querySelector('.vgh .more')!.textContent).toBe('1 revision · undated');
+    expect(body.querySelector('.vgh .more')!.textContent).toBe('undated');
   });
 
   it('picks A then B and opens their compare', () => {
@@ -360,15 +421,25 @@ describe('the history section', () => {
 });
 
 describe('the compare of two revisions', () => {
+  // R11-31 (RC56): an added list names what it adds
+  it('names each dependency it adds', () => {
+    const cmp = { service: ref('billing'), a: { key: 'r1', version: '1.0.0' }, b: { key: 'r2', version: '1.1.0' }, classification: 'NON_BREAKING', completeness: 'complete', steps: 1, meta,
+      changes: [{ category: 'dependencies', path: 'dependencies', type: 'added', to: 'ledger, payments', classification: 'NON_BREAKING', introducedBy: { key: 'r2', version: '1.1.0' } }] } as RevisionCompare;
+    const body = draw(AggDiff, { name: 'billing', cmp });
+    expect(body.querySelector('[data-diff-named]')!.textContent).toBe('ledger, payments');
+  });
   it('lists every change by section with the revision that introduced it', () => {
     const cmp = { service: ref('billing'), a: { key: 'r1', version: '1.0.0' }, b: { key: 'r6', version: '2.0.1' }, classification: 'BREAKING', completeness: 'complete', steps: 5, meta,
       changes: [{ category: 'operations', path: 'PUT /x', type: 'removed', classification: 'BREAKING', introducedBy: { key: 'r5', version: '2.0.0' } }, { category: 'configuration', path: 'retryBudget', type: 'added', classification: 'NON_BREAKING' }] } as RevisionCompare;
     const body = draw(AggDiff, { name: 'billing', cmp });
     expect(body.querySelector('h2')!.textContent).toBe('What changed from 1.0.0 to 2.0.1?');
     const removed = body.querySelector('.vdiff section')!;
-    expect(removed.querySelector('.dchip.del')!.textContent).toBe('✕removes PUT /xintroduced in 2.0.0');
+    expect(removed.querySelector('.dchip.del')!.textContent).toBe('✕removes PUT /xremoved in 2.0.0');
     const nc = [...body.querySelectorAll('.vdiff section')].find((s) => s.querySelector('h3')!.textContent === 'Not comparable')!;
-    expect(nc.querySelector('.dchip.unk')!.textContent).toContain('adds retryBudget');
+    expect(nc.querySelector('.dchip.unk')!.textContent).toContain('adds retry budget');
+    // R7-06: the empty sections fold into one line, never a box that says none
+    expect([...body.querySelectorAll('.vdiff section h3')].map((h) => h.textContent)).toEqual(['Operations removed', 'Not comparable']);
+    expect(body.querySelector('[data-diff-empty]')!.textContent).toMatch(/^No change in operations added, accepted ranges, configuration/);
   });
 });
 
@@ -378,6 +449,30 @@ describe('pathWords', () => {
     const { pathWords } = await import('./changes.ts');
     expect(pathWords('openapi.paths[/payments/{id}].methods[GET].responses[200].content.application/json.schema.properties.currency')).toBe('GET /payments/{id} response 200 field currency');
     expect(pathWords('openapi.paths[/orders].methods[POST].requestBody.content.application/json.schema.properties.total')).toBe('POST /orders request body field total');
-    expect(pathWords('service.version')).toBe('service.version');
+    expect(pathWords('service.version')).toBe('version') // R8-18: a contract key reads as the field it names;
+    // R7-06: an OpenAPI path with no method reads as its endpoint
+    expect(pathWords('openapi.paths[/status]')).toBe('the /status endpoint');
+    // flow audit B6: a contract key never reads as a label
+    expect(pathWords('pactoVersion')).toBe('contract format');
+    expect(pathWords('configurations.db.values.backupBucket')).toBe('configurations.db.values.backup bucket');
+    // an AsyncAPI payload reads as its channel's message, and the field name is a value a page draws apart
+    expect(pathWords('asyncapi.channels[payment.refunded].publish.message.payload.required[charge_id]')).toBe('the payment.refunded message required field charge_id');
+    expect(pathWords('asyncapi.channels[payment.refunded].publish.message.payload.properties.charge_id')).toBe('the payment.refunded message field charge_id');
+    const { fieldSplit } = await import('./changes.ts');
+    expect(fieldSplit('POST /refunds field charge_id')).toEqual(['POST /refunds field ', 'charge_id']);
+    expect(fieldSplit('the /status endpoint')).toEqual(['the /status endpoint', '']);
+  });
+});
+
+// R9-23 (RC56): every change a compare draws names what it changes, for each change type the diff answers
+describe('changeText names what changed', () => {
+  it('names the added entries, the contract format moved to and a description', async () => {
+    const { changeText } = await import('./changes.ts');
+    const c = (x: Record<string, string>) => changeText({ classification: 'NON_BREAKING', ...x } as never);
+    expect(c({ type: 'added', path: 'dependencies', newValue: 'ledger, billing' })).toBe('adds dependencies: ledger, billing');
+    expect(c({ type: 'changed', path: 'pactoVersion', oldValue: '2.4', newValue: '2.6' })).toBe('moves to contract format 2.6 from 2.4');
+    expect(c({ type: 'changed', path: 'schema.description' })).toBe("changes the schema's description");
+    for (const type of ['added', 'removed', 'changed']) expect(c({ type, path: 'service.version' })).not.toMatch(/\bundefined\b| : /);
+    expect(c({ type: 'removed', path: 'schema.properties.backups', oldValue: '{"additionalProperties":false}' }), 'a schema object is named, never dumped').toBe('removes field backups');
   });
 });

@@ -17,6 +17,7 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/fleet"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
 	"github.com/trianalab/pacto/v5/pkg/signing"
+	"github.com/trianalab/pacto/v5/pkg/words"
 )
 
 // memberRemotes are the hub's approved members, each a read-only remote
@@ -162,7 +163,7 @@ func (m *memberRecordDelivery) stage(ctx context.Context, s memberStream) *deliv
 		m.note(where + ": reading the records: " + refusal.Cause(ctx, err))
 		return nil
 	case len(l.Unreadable) > 0:
-		m.note(fmt.Sprintf("%s: %d records did not verify under member-recorder:%s", where, len(l.Unreadable), m.member.Name))
+		m.note(fmt.Sprintf("%s: %s did not verify under member-recorder:%s", where, words.Count(len(l.Unreadable), "record", "records"), m.member.Name))
 	}
 	if len(l.Records) == 0 {
 		return nil

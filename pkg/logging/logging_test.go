@@ -31,6 +31,20 @@ func TestNew_VerboseAllowsInfo(t *testing.T) {
 	}
 }
 
+// TestNewText: a text command's audit record is always on and one text
+// line, never JSON; New keeps JSON (cold test r16 M18).
+func TestNewText(t *testing.T) {
+	var text, js bytes.Buffer
+	Audit(WithLogger(context.Background(), NewText(&text, false)), "declaration written", slog.String("changeSet", "cs-1"))
+	Audit(WithLogger(context.Background(), New(&js, false)), "declaration written", slog.String("changeSet", "cs-1"))
+	if got := text.String(); strings.HasPrefix(got, "{") || !strings.Contains(got, `level=AUDIT msg="declaration written" changeSet=cs-1`) {
+		t.Errorf("text audit: %q", got)
+	}
+	if !strings.HasPrefix(js.String(), "{") || !strings.Contains(js.String(), `"level":"AUDIT"`) {
+		t.Errorf("json audit: %q", js.String())
+	}
+}
+
 func TestNew_Quiet(t *testing.T) {
 	var buf bytes.Buffer
 	lg := New(&buf, false)
@@ -155,5 +169,18 @@ func TestIdentityKeepsURLShapedName(t *testing.T) {
 	Audit(WithLogger(context.Background(), New(&buf, false)), "a", "caller", Identity("https://idp#alice"))
 	if !strings.Contains(buf.String(), `"caller":"https://idp#alice"`) {
 		t.Fatalf("an identity lost its subject: %s", buf.String())
+	}
+}
+
+// TestAuditRecordEchoesNoCredential (unified audit RC61): an audit record
+// whose values echo an argument passes it through the one redactor
+// (refusal.Redact), in a string and in an error alike.
+func TestAuditRecordEchoesNoCredential(t *testing.T) {
+	var buf bytes.Buffer
+	Audit(WithLogger(context.Background(), New(&buf, false)), "block publish",
+		"next", `pacto_block_plan {"values":{"entries":[{"name":"STRIPE_KEY","value":"sk_live_abcdef123456"}]}}`,
+		"error", errors.New(`refused: {"db":{"password":"hunter2unshaped"}}`))
+	if out := buf.String(); strings.Contains(out, "sk_live_abcdef123456") || strings.Contains(out, "hunter2unshaped") || !strings.Contains(out, "block publish") {
+		t.Fatal(out)
 	}
 }

@@ -60,7 +60,7 @@ const MaxCorrelationID = 128
 // bidirectional overrides and escape sequences are refused.
 func CheckCorrelationID(id string) error {
 	if len(id) > MaxCorrelationID {
-		return fmt.Errorf("the correlation id is %d bytes; at most %d printable ASCII characters are allowed", len(id), MaxCorrelationID)
+		return fmt.Errorf("the correlation id is %s; at most %d printable ASCII characters are allowed", words.Count(len(id), "byte", "bytes"), MaxCorrelationID)
 	}
 	for i := range len(id) {
 		if id[i] < 0x20 || id[i] > 0x7e {
@@ -238,6 +238,10 @@ type PlanInput struct {
 	// RestoreTarget is a restore's target namespace as the reader sees it
 	// (PlanSources.Namespace); nil when it was not read.
 	RestoreTarget *NamespaceView
+	// Backups is the backup inventory of the namespace a restore reads
+	// from (BackupSource), nil when it was not read: the restore gate then
+	// does not judge whether a backup exists.
+	Backups *BackupInventory
 	// Offerings are the signature checks of the offerings a provision's
 	// configuration references name (PlanSources.Offerings).
 	Offerings []OfferingRevision
@@ -276,6 +280,9 @@ type PlanInput struct {
 	// BreakGlassMinutes is the published ClassPolicy.BreakGlassMinutes: the
 	// longest break-glass elevation, zero when break-glass is off.
 	BreakGlassMinutes int32
+	// ReplicaMax is, for a scale-override, the most replicas the Stage's
+	// namespace has room for (ReplicaBound); nil when Pacto read no quota.
+	ReplicaMax *int
 	// DeclaredGates are the gate blocks the platform map's ladder step into
 	// the Stage lists, which a promote plans as verdicts cited by the
 	// block (declaredGates); nil when none applies.
@@ -353,7 +360,7 @@ func planByType(ctx context.Context, in PlanInput, p *Plan) {
 		promoteGates(ctx, in, p)
 		if in.Stage.Approval.Always && !p.Floor.Human {
 			p.Floor = Floor{Human: true, Decision: Approve}
-			p.Question = "This Stage asks a person to approve every promote. Approve " + short(p.To) + "?"
+			p.Question = "This Stage asks a person to approve every promote. Approve " + RevisionWord(p) + "?"
 		}
 		levelPromote(in, p)
 		wavesGate(in, p)
@@ -379,7 +386,7 @@ func planByType(ctx context.Context, in PlanInput, p *Plan) {
 		}
 		planProvisionOp(in, p)
 		routeToServiceTeam(in, p)
-	case TypeRestore:
+	case TypeRestore, TypeBackup:
 		planRestoreOp(in, p)
 		routeToServiceTeam(in, p)
 	case TypeDeleteData:
@@ -566,13 +573,45 @@ func admitRefusal(in PlanInput) string {
 	if why := pausedRefusal(in); why != "" {
 		return why
 	}
+	if why := reasonRefusal(in); why != "" {
+		return why
+	}
 	if why := AdmitDay2(in.Spec, in.Namespace, in.Now, in.BreakGlassMinutes); why != "" {
 		return why
+	}
+	if r := in.Spec.Params.Replicas; in.Spec.Type == TypeScaleOverride && in.ReplicaMax != nil && r != nil && int(*r) > *in.ReplicaMax {
+		return replicaRange(*in.ReplicaMax, *r) + ": the namespace's pod quota leaves room for no more"
 	}
 	if why := rotateRefusal(in); why != "" {
 		return why
 	}
 	return AdmitAcknowledge(in.Spec, in.Stage)
+}
+
+// reasonAsks are the operations whose record keeps the reason a person gives,
+// and what that reason answers.
+var reasonAsks = map[string]string{
+	TypeFreeze:        "why it is frozen",
+	TypeUnfreeze:      "why it is unfrozen",
+	TypeRestart:       "why it restarts",
+	TypeScaleOverride: "why it is overridden",
+	TypeBreakGlass:    "why access is elevated",
+}
+
+// reasonRefusal is why an operation a person or an agent raises, of a type
+// that keeps a reason, is refused for the one it gives, by the one reason
+// rule (validation.ReasonRefusal), or "". The message starts with the
+// parameter it names, reason. What the controller raises on its own says
+// its own why.
+func reasonRefusal(in PlanInput) string {
+	ask, ok := reasonAsks[in.Spec.Type]
+	if !ok || (in.Class != ClassHuman && in.Class != ClassAgent) {
+		return ""
+	}
+	if r := validation.ReasonRefusal("reason", ask, in.Spec.Reason); r != nil {
+		return string(r.Code) + ": reason: " + r.Message
+	}
+	return ""
 }
 
 // planPromoteRefusal is why a promote is rejected before any gate runs, or "":
@@ -599,7 +638,7 @@ func holdForRecords(in PlanInput, p *Plan) {
 		return
 	}
 	p.Floor.Human, p.Floor.Decision = true, Approve
-	p.Question = "This Stage requires records, and " + why + ". Approve the " + in.Spec.Type + " to " + short(p.To) + " without a record yet?"
+	p.Question = "This Stage requires records, and " + why + ". Approve the " + path.Base(in.Spec.Type) + " to " + RevisionWord(p) + " without a record yet?"
 }
 
 // ConditionRecordStoreReady is the recorder's Stage condition.
@@ -623,7 +662,7 @@ func RecordsUnavailable(spec StageSpec, st StageStatus) string {
 	case st.Conditions[i].Status != "True":
 		return "the recorder is not writing its records (" + st.Conditions[i].Reason + ": " + st.Conditions[i].Message + ")"
 	case st.Stream.Seq-st.Stream.RecordedSeq > MaxRecordsPending:
-		return fmt.Sprintf("%d operations wait for a record, more than %d", st.Stream.Seq-st.Stream.RecordedSeq, MaxRecordsPending)
+		return fmt.Sprintf("%s for a record, more than %d", words.Count(st.Stream.Seq-st.Stream.RecordedSeq, "operation", "operations", "waits", "wait"), MaxRecordsPending)
 	}
 	return ""
 }
@@ -776,7 +815,7 @@ func promoteGates(ctx context.Context, in PlanInput, p *Plan) {
 			return
 		}
 		p.Floor = Floor{Human: true, Decision: AcceptUnknown}
-		p.Question = "Pacto cannot tell whether pacto publish published " + short(p.To) + ": " + pub.Message + ". Accept the unknown?"
+		p.Question = "Pacto cannot tell whether pacto publish published " + RevisionWord(p) + ": " + pub.Message + ". Accept the unknown?"
 		return
 	}
 	ownCause(ctx, in, p, func(ctx context.Context, in PlanInput, p *Plan) { p.Verdicts = append(p.Verdicts, diffGate(ctx, in)) })
@@ -790,7 +829,7 @@ func promoteGates(ctx context.Context, in PlanInput, p *Plan) {
 				return
 			}
 			p.Floor = Floor{Human: true, Decision: AcceptUnknown}
-			p.Question = "Pacto cannot see enough to judge " + short(p.To) + ": " + diffV.Message + ". Accept the unknown?"
+			p.Question = "Pacto cannot see enough to judge " + RevisionWord(p) + ": " + diffV.Message + ". Accept the unknown?"
 		}
 		return
 	}
@@ -1105,7 +1144,7 @@ func ownerGate(in PlanInput, p *Plan) {
 	if p.Floor.Human {
 		p.Question = msg + ". " + p.Question
 	} else {
-		p.Question = msg + ". Approve " + short(p.To) + "?"
+		p.Question = msg + ". Approve " + RevisionWord(p) + "?"
 	}
 	p.Floor.Human, p.Floor.Decision = true, Approve
 	askServiceTeam(in, p)
@@ -1172,7 +1211,7 @@ func suitesGate(in PlanInput, p *Plan) {
 		return
 	}
 	p.Floor = Floor{Human: true, Decision: AcceptUnknown}
-	p.Question = "Pacto cannot verify " + short(p.To) + ": " + msg + ". Accept the unknown?"
+	p.Question = "Pacto cannot verify " + RevisionWord(p) + ": " + msg + ". Accept the unknown?"
 }
 
 // publishedGate admits only a version pacto publish published. From a
@@ -1320,8 +1359,21 @@ func diffGate(ctx context.Context, in PlanInput) Verdict {
 		v.Citation["owner"] = strings.Join(owner, ", ")
 	}
 	v.Message = classWords(d.Classification.String()) + ": " + words.Count(len(d.Changes), "contract change", "contract changes")
+	if d.Classification == diff.Breaking || d.Classification == diff.PotentialBreaking {
+		v.Citation[CiteHolds] = v.Message
+	}
 	return v
 }
+
+// CiteHolds is the citation of a verdict that passed only in that it ran: its finding is one a person looks at (a breaking
+// contract diff; an impact that breaks consumers, which asks their owners). Unified audit R18-03 (RC10): "✓ Diff: ok,
+// Breaking: 10 contract changes" and "✓ Impact: ok, breaks checkout, orders" drew a tick over what holds the change, so
+// every surface that draws a verdict (the step evaluation's gate result, the operation dialogs' checks) reads this one key
+// and never draws such a verdict as ok. Its value is the finding, in words.
+const CiteHolds = "holds"
+
+// Holds is what v's finding holds the change on, in words; "" for a verdict that holds nothing (see CiteHolds).
+func (v Verdict) Holds() string { return v.Citation[CiteHolds] }
 
 // impactGate projects the change onto the graph. The floor follows the design:
 // an incompatible consumer asks that consumer's owners; anything Pacto cannot
@@ -1363,6 +1415,7 @@ func impactGate(ctx context.Context, in PlanInput, p *Plan) {
 			owners = serviceTeam(in)
 		}
 		v.Message = "breaks " + strings.Join(names, ", ")
+		v.Citation[CiteHolds] = v.Message
 		p.Floor = Floor{Human: true, Decision: Approve, Owners: owners, Consumers: names}
 		p.Question = breaksQuestion(in.Stage.Service.Name+" "+res.NewVersion, incompatible, unmet) +
 			" Approve shipping it anyway? Asked of: " + ownersOrAnyone(owners, in.RequireOwnerTeam)
@@ -1376,7 +1429,9 @@ func impactGate(ctx context.Context, in PlanInput, p *Plan) {
 		p.Floor = Floor{Human: true, Decision: AcceptUnknown}
 		p.Question = "Pacto cannot see enough to clear " + in.Stage.Service.Name + " " + res.NewVersion + ": " + v.Message + ". Accept the unknown?"
 	default:
-		v.Message = words.Count(len(res.Consumers), "consumer", "consumers") + ", none incompatible"
+		// RC10: who the change reaches is counted once, on the step's record (the dashboard joins this plan's floor with
+		// the callers the fleet sees); the verdict says none breaks and never counts its own set of consumers
+		v.Message = "no consumer it reaches is incompatible"
 	}
 	p.Verdicts = append(p.Verdicts, v)
 }
@@ -1435,7 +1490,7 @@ func bumpRefusal(res *impact.Result) string {
 	need := diff.RequiredBump(cls, res.OldVersion)
 	if err := diff.CheckBump(res.OldVersion, res.NewVersion, need); err != nil {
 		return fmt.Sprintf("%s is %s but not a %s bump over %s, so consumer ranges cannot judge it (%v)",
-			res.NewVersion, res.Classification, need, res.OldVersion, err)
+			res.NewVersion, strings.ToLower(classWords(res.Classification)), need, res.OldVersion, err)
 	}
 	return ""
 }
@@ -1586,7 +1641,7 @@ func unreadReason(snap *fleet.FleetSnapshot) []string {
 	case n == 1:
 		return []string{"1 cluster publishes to this hub and is not a member, so consumers there are unknown: approve or remove it (pacto cluster list)"}
 	case n > 1:
-		return []string{strconv.Itoa(n) + " clusters publish to this hub and are not members, so consumers there are unknown: approve or remove them (pacto cluster list)"}
+		return []string{words.Count(n, "cluster", "clusters", "publishes", "publish") + " to this hub and " + words.Plural(n, "is not a member", "are not members") + ", so consumers there are unknown: approve or remove them (pacto cluster list)"}
 	}
 	return nil
 }
@@ -1725,6 +1780,11 @@ func countText(n, noun string) string {
 }
 
 // short trims a digest for messages.
+// RevisionWord names p's revision in a person's question: the version its
+// contract declares, never the digest (unified audit RC22: a digest stays
+// behind Code); "this revision" when no contract names one.
+func RevisionWord(p *Plan) string { return cmp.Or(p.ToVersion, "this revision") }
+
 func short(d string) string {
 	if d == "" {
 		return "(none)"

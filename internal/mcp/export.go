@@ -12,6 +12,7 @@ import (
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/trianalab/pacto/v5/pkg/refusal"
+	"github.com/trianalab/pacto/v5/pkg/words"
 )
 
 // ExportProvider renders what Pacto installed and governs in the format a
@@ -67,6 +68,16 @@ func exportHandler(p ExportProvider) mcpsdk.ToolHandlerFor[ExportArgs, any] {
 			return nil, nil, refusal.New(refusal.ArgumentInvalid, "format", fmt.Sprintf("unknown export format %q: pacto_export writes helm", a.Format))
 		}
 		v, err := p(ctx, a)
+		if r, ok := refusal.As(err); ok && r.Code == refusal.ExportClusterUnreachable {
+			// R17-29 (RC18): the step past a cluster no context reaches is runnable: the same export with allow_partial, as a
+			// call and as the command that writes it, every argument kept (fixing the context is the person's other way)
+			partial := a
+			partial.AllowPartial = true
+			raw, _ := json.Marshal(partial) //nolint:errchkjson // the decoded arguments always re-encode
+			c := *r
+			c.MCP, c.CLI = "pacto_export "+string(raw), exportCommand(partial)
+			return nil, nil, &c
+		}
 		if err != nil {
 			return nil, nil, err
 		}
@@ -84,7 +95,7 @@ func exportHandler(p ExportProvider) mcpsdk.ToolHandlerFor[ExportArgs, any] {
 		answer["fileList"] = slices.Sorted(maps.Keys(files))
 		answer["truncated"] = true
 		answer["command"] = exportCommand(a)
-		answer["note"] = fmt.Sprintf("the chart is %d bytes, over the %d this answer holds: run command to write its files", len(b), maxExportAnswer)
+		answer["note"] = fmt.Sprintf("the chart is %s, over the %d this answer holds: run command to write its files", words.Count(len(b), "byte", "bytes"), maxExportAnswer)
 		r, err := jsonResult(answer)
 		return r, nil, err
 	}

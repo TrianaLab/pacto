@@ -7,11 +7,11 @@ import (
 	"io"
 	"path/filepath"
 	"slices"
-	"strings"
 	"time"
 
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/trianalab/pacto/v5/pkg/block"
 	"github.com/trianalab/pacto/v5/pkg/contract"
 	"github.com/trianalab/pacto/v5/pkg/delivery"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
@@ -27,6 +27,10 @@ type Modes struct {
 	Bundle   *BundleMode
 	// Blocks serves the building-block tools over the kernel.
 	Blocks *BlockMode
+	// Door, when set, reads the signed recipe blocks pacto bootstrap runs:
+	// a server that reaches no installation (no fleet, no delivery) answers
+	// the door from them in pacto_capabilities.
+	Door func(ctx context.Context) ([]block.Block, error)
 	// Transport is how the server answers (stdio or http), as
 	// pacto_capabilities reports it.
 	Transport string
@@ -38,6 +42,11 @@ type Modes struct {
 	// callers (a fleet-only server), so installation does not read it as
 	// absent.
 	DeliveryHidden bool
+	// DeliveryUnserved, when set, is why a server started with --delivery
+	// serves no delivery tools (no cluster to read, with the kubeconfig's
+	// error): pacto_capabilities answers it as deliveryReason (unified
+	// audit V23).
+	DeliveryUnserved string
 	// State is what every server of this process shares (the snapshots
 	// cursors read); nil builds one for this server alone.
 	State *AgentState
@@ -65,6 +74,11 @@ type FleetMode struct {
 	// Refresh is how often a live server reads Src while an agent
 	// subscribes; zero is 30 seconds.
 	Refresh time.Duration
+	// TurnedOnBy is the flag that turned the fleet on without --fleet
+	// (--registry or a fleet source), "" for --fleet itself; Index is the
+	// organization index it reads, "" for none. pacto_capabilities says
+	// both (cold test r15 M21).
+	TurnedOnBy, Index string
 }
 
 // DeliveryMode serves the delivery tools for one caller. Writes registers
@@ -117,7 +131,7 @@ func New(version string, a Authoring, m Modes) (*mcpsdk.Server, error) {
 	if state == nil {
 		state = NewAgentState()
 	}
-	opts := mcpsdk.ServerOptions{Instructions: instructionsFor(a, m)}
+	opts := mcpsdk.ServerOptions{}
 	if m.SessionID != "" {
 		opts.GetSessionID = func() string { return m.SessionID }
 	}
@@ -147,7 +161,7 @@ func New(version string, a Authoring, m Modes) (*mcpsdk.Server, error) {
 		topicResources(server, state.hub, src, m.Fleet.Opts.View, dw)
 	}
 	if m.Blocks != nil {
-		registerBlockTools(server, m.Blocks, state.blocks)
+		registerBlockTools(server, m.Blocks.withInstallation(m.Fleet), state.blocks)
 	}
 	registerAgentFlows(server, src, m)
 	if m.Delivery != nil {
@@ -163,25 +177,8 @@ func New(version string, a Authoring, m Modes) (*mcpsdk.Server, error) {
 	}
 	registerFeedback(server, version, state.feedback, m.Feedback)
 	registerCapabilitiesTool(server, a, m)
+	server.AddReceivingMiddleware(unservedHints, sessionInstructions)
 	return server, nil
-}
-
-// agentContextSentence points every server's agent at its agent context
-// and the flow prompts, at pacto_impact before a contract change is
-// published (or where it is served) and at pacto_feedback.
-func agentContextSentence(m Modes) string {
-	prompts := make([]string, len(flowPrompts))
-	for i, p := range flowPrompts {
-		prompts[i] = p.prompt.Name + " (" + strings.ToLower(p.prompt.Title[:1]) + p.prompt.Title[1:] + ")"
-	}
-	impact := "Run pacto_impact on a contract change before you publish it"
-	if m.Fleet == nil || m.Fleet.Opts.Impact == nil {
-		impact += ": start pacto mcp --fleet to serve it"
-	}
-	return "Read " + agentContextURI + " for the model, the tools, the refusal codes and the safe flows. " +
-		"Before a change of more than one step, read the prompt that matches it and follow its steps in order: " +
-		strings.Join(prompts[:len(prompts)-1], ", ") + " and " + prompts[len(prompts)-1] + ". " +
-		impact + ". When a tool's answer did not help you, report it with pacto_feedback."
 }
 
 // registerAgentFlows adds what leads an agent through the common flows: the
@@ -198,46 +195,11 @@ func registerAgentFlows(server *mcpsdk.Server, src FleetQuerySource, m Modes) {
 	}
 	registerFlows(server, src, view, reads)
 	registerPrompts(server)
-	registerAgentContext(server)
-}
-
-// instructionsFor opens with the agent context sentence, so a client that
-// shows only the start of the instructions still points its agent at the
-// flow prompts, pacto_impact and pacto_feedback, then joins the texts of the
-// contract tools and of every active mode, in registration order.
-func instructionsFor(a Authoring, m Modes) string {
-	parts := []string{agentContextSentence(m), baseFor(a)}
-	if m.Blocks != nil {
-		parts = append(parts, blockSentence(m.Blocks))
-	}
-	if m.Fleet != nil {
-		parts = append(parts, fleetInstructions)
-		if m.Fleet.Opts.Stats != nil {
-			parts = append(parts, statsInstructions)
-		}
-		if m.Fleet.Opts.Audit != nil {
-			parts = append(parts, auditInstructions)
-		}
-		if m.Fleet.Opts.Clusters != nil {
-			parts = append(parts, clustersInstructions)
-		}
-	}
-	if m.Delivery != nil {
-		parts = append(parts, deliveryInstructions)
-		if m.Delivery.Writes {
-			parts = append(parts, deliveryWritesInstructions)
-		}
-		if m.Delivery.Reads != nil {
-			parts = append(parts, deliveryReadsInstructions)
-		}
-	}
+	var bundle string
 	if m.Bundle != nil {
-		parts = append(parts, capabilityInstructions(m.Bundle.Bundle, m.Bundle.Opts))
+		bundle = capabilityInstructions(m.Bundle.Bundle, m.Bundle.Opts)
 	}
-	if m.Fleet != nil && m.Fleet.Live {
-		parts = append(parts, "Subscribe to "+strings.Join(topicURIs(), ", ")+" to be notified of what changes.")
-	}
-	return strings.Join(append(parts, capabilitiesInstructions), "\n\n")
+	registerAgentContext(server, bundle)
 }
 
 // editOptions is what pacto_edit adds on a server with modes

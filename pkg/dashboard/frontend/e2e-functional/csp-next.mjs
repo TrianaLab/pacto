@@ -1,4 +1,5 @@
 import * as ENV from './env.mjs';
+import { jobContext } from './serve-mem.mjs';
 // csp-next (#600, M3): the ported dashboard runs under the dashboard's Content-Security-Policy with no violation. The page
 // is served with the policy as a response header (the demo's DEMO_CSP, which TestDemoCSPMatchesDashboard keeps equal to
 // pkg/dashboard.ContentSecurityPolicy plus the engine's wasm and worker allowances), as e2e/csp.spec.ts collects the
@@ -12,7 +13,7 @@ const mk = fs.readFileSync(path.join(ENV.HERE, '../../../../examples/demo/Makefi
 const CSP = mk.match(/^DEMO_CSP\s*:=\s*(.+)$/m)[1].trim();
 const isReset = (e) => /ERR_CONNECTION|ERR_EMPTY_RESPONSE|ERR_ABORTED|ECONNRESET|page.goto: Timeout/.test(e.message);
 const b = await chromium.launch(); const bad = []; const seen = [];
-const c = await b.newContext({ viewport: { width: 1440, height: 900 } });
+const c = await b.newContext({ viewport: { width: 1440, height: 900 } }); jobContext(c);
 await c.route((u) => u.origin === ENV.ORIGIN && /\.html$/.test(u.pathname), async (route) => {
   const f = ENV.SERVE && path.join(ENV.SERVE, decodeURIComponent(new URL(route.request().url()).pathname.slice(1)));
   const body = f && fs.existsSync(f) ? fs.readFileSync(f) : await (await route.fetch()).body();

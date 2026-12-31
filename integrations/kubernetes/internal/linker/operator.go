@@ -25,6 +25,7 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/ocireferrer"
 	"github.com/trianalab/pacto/v5/pkg/orgindex"
 	"github.com/trianalab/pacto/v5/pkg/publish"
+	"github.com/trianalab/pacto/v5/pkg/words"
 )
 
 // Config is what the operator hands the linker.
@@ -97,7 +98,7 @@ type registryReader struct {
 func (r registryReader) Entry(ctx context.Context, tag string) (orgindex.Entry, error) {
 	desc, err := r.repo.Resolve(ctx, tag)
 	if err == nil && desc.Size > orgindex.MaxManifestBytes {
-		err = fmt.Errorf("the manifest is %d bytes, over the %d-byte bound", desc.Size, orgindex.MaxManifestBytes)
+		err = fmt.Errorf("the manifest is %s, over the %d-byte bound", words.Count(desc.Size, "byte", "bytes"), orgindex.MaxManifestBytes)
 	}
 	var raw, body []byte
 	var layer ocispec.Descriptor

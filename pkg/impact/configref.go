@@ -34,6 +34,43 @@ func worstPerRevision(snap *fleet.FleetSnapshot, refs []fleet.Relationship, prov
 	return verdict, note
 }
 
+// splitUses parts refs into the configuration and policy references and
+// the service references (uses).
+func splitUses(refs []fleet.Relationship) (others, uses []fleet.Relationship) {
+	for _, r := range refs {
+		if r.Type == fleet.RelationshipServiceRef {
+			uses = append(uses, r)
+		} else {
+			others = append(others, r)
+		}
+	}
+	return others, uses
+}
+
+// usesVerdict checks that next, the changed service's new contract, still
+// serves what each use names (fleet.UsedName), the configuration a value
+// names included: incompatible when it no longer does, unknown when a use
+// cannot be read, compatible otherwise. The use that accepts it least
+// speaks.
+func usesVerdict(snap *fleet.FleetSnapshot, uses []fleet.Relationship, next *contract.Contract) (verdict, note string) {
+	served := fleet.Serves(snap, next)
+	verdict = CompatibilityCompatible
+	for _, u := range uses {
+		serves, cfg, unread := fleet.UsedName(snap, u)
+		v, n := CompatibilityCompatible, ""
+		switch {
+		case unread != "":
+			v, n = CompatibilityUnknown, "the use at "+u.Via+" was not read ("+unread+"), so whether "+next.Service.Name+" still serves it is unknown"
+		case cfg != "" && !slices.Contains(served[serves], cfg), len(served[serves]) == 0:
+			v, n = CompatibilityIncompatible, next.Service.Name+"@"+next.Service.Version+" no longer serves "+serves+", which "+u.Via+" uses"
+		}
+		if verdictRank(v) > verdictRank(verdict) {
+			verdict, note = v, n
+		}
+	}
+	return verdict, note
+}
+
 // revisionConfigRefVerdict checks the values rev gives the named configuration
 // references against provider. A selection rev's version makes an error is
 // incompatible. It is unknown when the values or the schema cannot be read or

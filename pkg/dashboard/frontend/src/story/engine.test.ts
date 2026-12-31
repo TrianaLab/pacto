@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { STORAGE_KEY, createStory, parseDeepLink, progress, resume, type StoryFrame, type StoryStorage } from './engine.ts';
+import { STORAGE_KEY, createStory, progress, resume, type StoryFrame, type StoryStorage } from './engine.ts';
 
 // A frame table shaped like the real one (P6): the opening, eight story frames, all in one story.
 function table(): StoryFrame[] & { flags: Record<string, boolean>; skipped: string[] } {
@@ -169,6 +169,26 @@ describe('story engine', () => {
     expect(s.canNext()).toBe(false);
   });
 
+  it('a layer closed with Escape over a held frame keeps its detection: Escape closes only the topmost layer', () => {
+    const frames = table();
+    const s = createStory({ frames, frame: 'callers' });
+    s.layerEscaped(); // nothing detected yet: nothing to keep
+    frames.flags.callers = true;
+    s.tick();
+    s.layerEscaped();
+    frames.flags.callers = false; // the dialog the frame opened is gone
+    s.tick();
+    expect(s.state).toMatchObject({ frame: 'callers', phase: 'holding', detected: true });
+    expect(s.canNext()).toBe(true);
+    s.next();
+    s.back();
+    frames.flags.callers = true;
+    s.tick();
+    frames.flags.callers = false;
+    s.tick();
+    expect(s.state.detected, 'a new visit to the frame starts over').toBe(false);
+  });
+
   it('TestOneStoryKeepsEveryFrame', () => {
     const s = createStory({ frames: table(), frame: 'published' });
     expect(s.frames.map((f) => f.id)).toContain('why');
@@ -189,10 +209,6 @@ describe('story engine', () => {
   });
 
   it('TestDeepLinkUnknownFrameOpensOpening', () => {
-    // an old link's short=1 is ignored: there is one story
-    expect(parseDeepLink('?frame=callers&short=1')).toEqual({ story: null, frame: 'callers' });
-    expect(parseDeepLink('?story=delivery&frame=why')).toEqual({ story: 'delivery', frame: 'why' });
-    expect(parseDeepLink('')).toEqual({ story: null, frame: null });
     expect(createStory({ frames: table(), frame: 'nope' }).state.frame).toBe('open');
     expect(createStory({ frames: table(), frame: null }).state.frame).toBe('open');
   });

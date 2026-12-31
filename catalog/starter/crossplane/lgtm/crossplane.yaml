@@ -1,0 +1,13 @@
+# The Configuration package of the lgtm interface: its XRD, which every lgtm
+# adapter package depends on.
+apiVersion: meta.pkg.crossplane.io/v1
+kind: Configuration
+metadata:
+  name: lgtm
+  annotations:
+    meta.crossplane.io/maintainer: Pacto
+    meta.crossplane.io/source: github.com/trianalab/pacto
+    meta.crossplane.io/description: A Grafana LGTM stack that receives OpenTelemetry from the services it admits
+spec:
+  crossplane:
+    version: ">=v2.0.0"

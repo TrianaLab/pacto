@@ -10,15 +10,16 @@ import (
 	"strings"
 
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
+	"github.com/trianalab/pacto/v5/pkg/positioning"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
 	"github.com/trianalab/pacto/v5/pkg/validation"
 )
 
-// contractIntro opens every server's instructions: what Pacto and a contract are.
-const contractIntro = "Pacto tells you which services a change breaks before it ships, and checks what is actually running. " +
-	"A contract (pacto.yaml) describes one cloud-native service: who owns it, what it offers, " +
+// contractIntro follows the promise (newBareServer) on every authoring
+// server: what a contract is and that delivery is opt-in.
+const contractIntro = "A contract (pacto.yaml) describes one service: who owns it, what it offers, " +
 	"which services it calls and which of their versions it accepts, its configuration, workload and state. " +
-	"Delivery (a publish section, signing and Stages) is opt-in: a contract that only describes a service needs none of it. " +
+	"Delivery (a publish section, signing and Stages) is opt-in. " +
 	"When it is on, delivery promotes the versions the contract graph clears and gates each promotion within the approvals the team set. "
 
 // schemaSentence describes pacto_schema, the one contract tool every server offers.
@@ -34,30 +35,25 @@ const stdioInstructions = contractIntro +
 // blockReadsSentence names the building-block reads every block mode serves.
 const blockReadsSentence = "Use pacto_block_list, pacto_block_get, pacto_block_check and pacto_block_test to find, read, check and test building blocks. "
 
-// blockSentence is what a server says of the block tools it serves: every
-// block an agent writes, a new contract included, goes through them.
-func blockSentence(b *BlockMode) string {
+// blockSentence is what the agent context says of the block tools s
+// serves: every block an agent writes, a new contract included, goes
+// through them; the kinds pacto_block_plan plans are the agent context's
+// Block kinds.
+func blockSentence(s served) string {
 	switch {
-	case b.Writes:
-		return blockReadsSentence + "Use pacto_block_plan before any block write and pacto_block_publish to write the plan's draft: with kind service, " +
-			"start scratch drafts a new contract (with a dir, read from an existing service folder as pacto init reads it), start workload " +
-			"declares a running workload and accept takes the ranges a service accepts; with kind golden-path, start golden_path creates a " +
-			"service from a golden path pacto fleet entities --template lists. " + plannedKinds(b)
-	case b.Drafts:
+	case s("pacto_block_publish"):
+		// the starts each task takes are the task index's (tasks.Build), never a second list here
+		return blockReadsSentence + "Use pacto_block_plan before any block write and pacto_block_publish, on behalf of the person you act for, to write the plan's draft; " +
+			"start scratch with a dir pactifies an existing service folder."
+	case s("pacto_block_drafts"):
 		return blockReadsSentence + "pacto_block_plan plans every kind here as a draft a person publishes: with kind service, start scratch drafts a new " +
 			"contract from a name and an owner, and edit set to contract fields (add_environments, add_configuration_refs and the rest the tool lists) " +
-			"changes a published service; pacto_block_publish runs beside you, from pacto mcp --transport stdio. " + plannedKinds(b)
-	case b.Plans:
+			"changes a published service; pacto_block_publish runs beside you, from pacto mcp --transport stdio."
+	case s("pacto_block_plan"):
 		return blockReadsSentence + "pacto_block_plan with kind service and start scratch drafts a new contract from a name and an owner here; " +
 			"every other plan and pacto_block_publish run beside you, from pacto mcp --transport stdio."
 	}
 	return blockReadsSentence + "Plan and publish blocks beside you with pacto_block_plan and pacto_block_publish, from pacto mcp --transport stdio."
-}
-
-// plannedKinds names every kind b's pacto_block_plan plans with its
-// purpose, from the kind registry, so the instructions never drift from it.
-func plannedKinds(b *BlockMode) string {
-	return "The kinds it plans: " + kindsDoc(b) + "."
 }
 
 // remoteInstructions describe the contract tools an HTTP server offers: only
@@ -68,14 +64,6 @@ const remoteInstructions = contractIntro + schemaSentence + remoteAuthoringSente
 // not offer them.
 const remoteAuthoringSentence = "Over this HTTP server only pacto_schema is offered from the contract-file tools; " +
 	"pacto_edit and pacto_check run beside the agent over stdio, from pacto mcp --transport stdio."
-
-// baseFor is the instructions for the contract tools a server registers.
-func baseFor(a Authoring) string {
-	if a.Remote {
-		return remoteInstructions
-	}
-	return stdioInstructions
-}
 
 // Validator runs the `pacto validate` path for the bundle in dir: lockfile
 // verification, recursive policies[].ref resolution relative to dir, and every
@@ -109,17 +97,15 @@ type Authoring struct {
 // surface must stay read-only cannot go through newServer, because two of the
 // authoring tools write to the filesystem; it still comes through here so every
 // mode shares one implementation identity and one place options are set.
+//
+// Every server's instructions are rendered per session from what the
+// session is served (sessionInstructions, tasks.Instructions); until then
+// they are the promise alone, so no server shape leads with anything else.
 func newBareServer(version string, opts mcpsdk.ServerOptions) *mcpsdk.Server {
+	opts.Instructions = positioning.Text()
 	server := mcpsdk.NewServer(&mcpsdk.Implementation{Name: "pacto", Version: version}, &opts)
 	server.AddReceivingMiddleware(argumentRefusals)
 	registerRefusals(server)
-	return server
-}
-
-// newServer builds a server with the given instructions and the authoring tools.
-func newServer(version, instructions string, a Authoring, opts EditOptions) *mcpsdk.Server {
-	server := newBareServer(version, mcpsdk.ServerOptions{Instructions: instructions})
-	registerTools(server, a, opts)
 	return server
 }
 
@@ -186,8 +172,9 @@ func refusalResult(r *refusal.Refusal, extra map[string]any, text ...string) *mc
 	if sc == nil {
 		sc = map[string]any{}
 	}
+	*r = r.Redacted() // no echoed argument reads as a credential (unified audit RC61)
 	sc["refusal"] = r
-	res := textResult(r.Text())
+	res := textResult(r.MCPText())
 	for _, t := range text {
 		res.Content = append(res.Content, &mcpsdk.TextContent{Text: t})
 	}
@@ -249,7 +236,7 @@ func servedRefusals(next mcpsdk.MethodHandler) mcpsdk.MethodHandler {
 			return res, err
 		}
 		served := r.Served()
-		was, now := r.Text(), served.Text()
+		was, now := r.MCPText(), served.MCPText()
 		sc["refusal"] = &served
 		for _, c := range out.Content {
 			if t, ok := c.(*mcpsdk.TextContent); ok && t.Text == was {

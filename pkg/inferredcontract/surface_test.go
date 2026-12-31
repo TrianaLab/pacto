@@ -113,20 +113,6 @@ func TestBundleDeterministic(t *testing.T) {
 	}
 }
 
-func TestServiceNameFromIdentity(t *testing.T) {
-	long := strings.Repeat("a", 62) + ".bcdefgh"
-	for id, want := range map[fleet.ExternalKey]string{
-		"stripe":                           "stripe",
-		"host/corp-legacy.example":         "corp-legacy-example",
-		"aws/rds/123456789012/eu-west-1/x": "x",
-		fleet.ExternalKey("host/" + long):  strings.Repeat("a", 62),
-	} {
-		if got := ServiceName(id); got != want {
-			t.Errorf("ServiceName(%s) = %q, want %q", id, got, want)
-		}
-	}
-}
-
 func TestNewCallerPublishesNothing(t *testing.T) {
 	ctx := context.Background()
 	one := stripeFleet(t, []string{"api.stripe.com"})

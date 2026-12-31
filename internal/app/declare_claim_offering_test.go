@@ -161,7 +161,7 @@ func TestClaimOfferingPartialFleetIsDraft(t *testing.T) {
 	acc := e.claimDraft("draft-1")
 	acc.Fleet = req.Fleet
 	_, err := e.svc.Declare(t.Context(), acc)
-	if de := refusalOf(t, err); de.Code != "OWNER_SIGNER_NOT_ALLOWED" || !strings.Contains(de.Message, "who may accept joining offering postgresql is unknown") {
+	if de := refusalOf(t, err); de.Code != "OWNER_SIGNER_NOT_ALLOWED" || !strings.Contains(de.Message, "Who may accept joining offering postgresql is unknown") {
 		t.Fatalf("%+v", de)
 	}
 }

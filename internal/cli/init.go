@@ -19,6 +19,7 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/contract"
 	"github.com/trianalab/pacto/v5/pkg/override"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
+	"github.com/trianalab/pacto/v5/pkg/words"
 	"golang.org/x/term"
 )
 
@@ -35,6 +36,7 @@ func newInitCommand(svc *app.Service, v *viper.Viper) *cobra.Command {
 	var cluster pactify.ClusterOptions
 	var fromCluster bool
 	var from, trust, variables, language string
+	var without []string
 	var runPlugins []string
 	var confirm bool
 	cmd := &cobra.Command{
@@ -85,7 +87,7 @@ Review and publish) the promoter applies from OCI.
 the workload. --domain is the business domain, such as payments. An AI agent
 is a service too: its tools are an mcp interface, the model it calls is a
 dependency and its eval suite is a checks entry; see
-https://pacto.run/latest/contract-reference/checks/#an-agent-is-a-service.
+https://pacto.run/latest/contract-reference/#an-agent-is-a-service.
 
 Several folders are each pactified, with a summary at the end. --cluster
 drafts a contract for every workload in the namespaces that no Pacto
@@ -101,8 +103,10 @@ it stopped while listing workloads prints the command that resumes with
 --continue. Drafts are only
 written, never published, and a draft that is not valid fails the command.
 
-With --from the service is created from a golden path: an oci:// reference or
-a directory whose contract declares service.template. The path's contract is
+With --from the service is created from a golden path: an oci:// reference,
+a directory whose contract declares service.template, or the name of a
+starter catalog golden path (http-postgres) that names no folder here, read
+from the starter catalog at this version. The path's contract is
 copied with its identity reset: the name, version 0.1.0, --owner (required)
 and --domain, with --values and --set applied over any field and
 service.origin recording the path it came from. A path read from a registry
@@ -119,7 +123,9 @@ path's template variables, checked against its template/variables.schema.json
 files each one names. --language picks the skeleton the service starts from
 among the ids the path's service.template.skeletons lists (go, python, java,
 node or dotnet in the starter catalog): its files are copied into the service
-and service.origin.skeleton records it. A file that changes CI, code owners, a Dockerfile or a
+and service.origin.skeleton records it. --without leaves out an offering the
+path requests (its dependency, configurations and environment values); one
+the path does not request is refused. A file that changes CI, code owners, a Dockerfile or a
 secret reference is listed under Sensitive. When a template key of --trust verified the path's
 signature, the path's own files are written with no prompt; otherwise, and for a file a plugin
 returns, it is written only once you confirm it at the prompt or pass --confirm-sensitive
@@ -150,8 +156,8 @@ changes nothing.`,
 			if err := fromChecks(from, trust, runPlugins, fromCluster, len(args), overrides); err != nil {
 				return err
 			}
-			if from == "" && (variables != "" || confirm || language != "") {
-				return errors.New("--variables, --language and --confirm-sensitive go with --from")
+			if from == "" && fromOnly(variables, language, confirm, without) {
+				return errors.New("--variables, --language, --without and --confirm-sensitive go with --from")
 			}
 			if err := clusterChecks(fromCluster, len(args), cluster); err != nil {
 				return err
@@ -175,7 +181,7 @@ changes nothing.`,
 			if len(args) == 1 {
 				opts.Dir = args[0]
 			}
-			in := app.InitFrom{From: from, Overrides: overrides, RunPlugins: runPlugins, ConfirmSensitive: confirmSensitive(cmd, confirm), Skeleton: language}
+			in := app.InitFrom{From: from, Overrides: overrides, RunPlugins: runPlugins, ConfirmSensitive: confirmSensitive(cmd, confirm), Skeleton: language, Without: without}
 			if variables != "" {
 				if err := readValues(variables, &in.Variables); err != nil {
 					return refusal.New(refusal.ArgumentInvalid, "--variables", "reading "+variables+": "+err.Error())
@@ -208,10 +214,11 @@ changes nothing.`,
 	f.IntVar(&cluster.MaxItems, "max-items", 0, "with --cluster: the most items read per kind of object; a kind cut short reads as partial (default 10000)")
 	f.DurationVar(&cluster.CallWindow, "call-window", 0, "with --cluster: how far back a call counts as a dependency (at least 1m, default 24h)")
 	f.StringVar(&cluster.Continue, "continue", "", "with --cluster: resume the read where a run --max-items stopped while listing workloads left off")
-	f.StringVar(&from, "from", "", "a golden path to create the service from: an oci:// reference or a directory")
+	f.StringVar(&from, "from", "", "a golden path to create the service from: an oci:// reference, a directory or a starter catalog golden path's name, such as http-postgres")
 	f.StringVar(&trust, "trust", "", "the trust config the golden path's signature is verified with: a PEM public key or a trust config file (default $PACTO_DELIVERY_TRUST)")
 	f.StringVar(&variables, "variables", "", "with --from: a YAML or JSON file of the golden path's template variables, checked against its template/variables.schema.json")
 	f.StringVar(&language, "language", "", "with --from: the skeleton the service starts from, one of the ids the golden path's service.template.skeletons lists (default: its only one)")
+	f.StringSliceVar(&without, "without", nil, "with --from: an offering the golden path requests that the service leaves out, such as postgresql; repeat it for more")
 	f.BoolVar(&confirm, "confirm-sensitive", false, "with --from: write the sensitive files an unverified golden path or a plugin gives (CI, code owners, a Dockerfile or a secret reference) without asking")
 	f.StringSliceVar(&runPlugins, "run-plugins", nil, "run these plugins the golden path names, by name (see the plan's plugin steps); each step prints the binary it runs")
 	f.String("external-catalog", "", "organization external catalog to merge over the default, as oci://REPOSITORY@sha256:DIGEST; a tag is refused (also PACTO_EXTERNAL_CATALOG)")
@@ -223,6 +230,11 @@ changes nothing.`,
 // externalCatalogKey is the viper key of the organization external catalog
 // every local completion merges over the default.
 const externalCatalogKey = "external-catalog"
+
+// fromOnly says a flag that goes only with --from is set.
+func fromOnly(variables, language string, confirm bool, without []string) bool {
+	return variables != "" || confirm || language != "" || len(without) > 0
+}
 
 // fromChecks refuses what cannot go with --from, and what needs it.
 func fromChecks(from, trust string, runPlugins []string, fromCluster bool, folders int, overrides override.Overrides) error {
@@ -331,7 +343,7 @@ func printReadCoverage(cmd *cobra.Command, b *pactify.Bulk) {
 		}
 	}
 	if hidden != (contract.InferredHidden{}) {
-		_, _ = fmt.Fprintf(w, "Hidden: %d callers and %d services you may not read\n", hidden.Callers, hidden.Services)
+		_, _ = fmt.Fprintf(w, "Hidden: %s and %s you may not read\n", words.Count(hidden.Callers, "caller", "callers"), words.Count(hidden.Services, "service", "services"))
 	}
 	if b.Continue != "" {
 		_, _ = fmt.Fprintln(w, "Continue: "+resumeCommand(cmd, b.Continue))

@@ -347,7 +347,7 @@ func (t *TokenLogin) Login(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	rv, err := t.review(r.Context(), token)
-	if why := refuseReviewed(rv, err, in.Link); why != "" {
+	if why := refuseReviewed(rv, err, in.Link).String(); why != "" {
 		refuse(http.StatusUnauthorized, why)
 		return
 	}
@@ -370,26 +370,26 @@ func (t *TokenLogin) Login(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
-// refuseReviewed says why a reviewed token signs nobody in, or "".
-func refuseReviewed(rv Reviewed, err error, link bool) string {
+// refuseReviewed says why a reviewed token signs nobody in, or no words.
+func refuseReviewed(rv Reviewed, err error, link bool) refusal.Text {
 	var rf *TokenRefusal
 	var both *notAccepted
 	switch {
 	case errors.As(err, &rf) || errors.Is(err, ErrTokenReviewForbidden) || errors.Is(err, ErrReviewUnavailable):
-		return err.Error()
+		return refusal.Sentence(err.Error())
 	case errors.As(err, &both) && !errors.Is(both.audience, errNotForAudience):
-		return "the dashboard could not review this token: " + both.audience.Error()
+		return refusal.Sentence("the dashboard could not review this token: " + both.audience.Error())
 	case errors.As(err, &both) && link:
-		return "the sign-in link was not accepted: " + strings.TrimPrefix(both.audience.Error(), errNotForAudience.Error()+": ")
+		return refusal.Sentence("the sign-in link was not accepted: " + strings.TrimPrefix(both.audience.Error(), errNotForAudience.Error()+": "))
 	case err != nil:
-		return "the cluster did not accept this token: " + err.Error()
+		return refusal.Sentence("the cluster did not accept this token: " + err.Error())
 	case rv.Person.User == "":
-		return "the cluster did not say who this token is"
+		return refusal.Sentence("the cluster did not say who this token is")
 	case link && rv.Bearer:
-		return (&TokenRefusal{Code: refusal.SignInLinkNeedsDashboardToken,
-			Message: "a sign-in link carries only a token minted for the dashboard: paste your own token in the form instead"}).Error()
+		return refusal.Sentence((&TokenRefusal{Code: refusal.SignInLinkNeedsDashboardToken,
+			Message: "a sign-in link carries only a token minted for the dashboard: paste your own token in the form instead"}).Error())
 	}
-	return ""
+	return refusal.Text{}
 }
 
 // session returns the request's live token session. A session ends when its
@@ -422,7 +422,7 @@ func (t *TokenLogin) session(r *http.Request) (tokenSession, bool) {
 	if rv, err := t.review(r.Context(), cp.token); err != nil || rv.Person.User != cp.person.User || rv.Bearer != cp.bearer {
 		why := "the cluster names another user or another kind of session for its token"
 		if err != nil {
-			why = refuseReviewed(rv, err, !cp.bearer)
+			why = refuseReviewed(rv, err, !cp.bearer).String()
 		}
 		Refused(r.Context(), r, "dashboard ended a token session", "reason", why)
 		t.mu.Lock()

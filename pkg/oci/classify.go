@@ -8,6 +8,7 @@ import (
 	v1 "github.com/google/go-containerregistry/pkg/v1"
 
 	"github.com/trianalab/pacto/v5/pkg/semver"
+	"github.com/trianalab/pacto/v5/pkg/words"
 )
 
 // The bounds a registry listing reads a candidate bundle's manifest and config
@@ -32,7 +33,7 @@ var kindFieldsVersion, _ = semver.Parse("2.4", semver.Lenient)
 // The kind is whatever the pusher wrote: it picks candidates, never proves one.
 func ClassifyManifest(raw []byte) (kind string, decided bool, err error) {
 	if len(raw) > MaxBundleManifestBytes {
-		return "", false, fmt.Errorf("manifest exceeds %d bytes", MaxBundleManifestBytes)
+		return "", false, fmt.Errorf("manifest exceeds %s", words.Count(MaxBundleManifestBytes, "byte", "bytes"))
 	}
 	m, err := v1.ParseManifest(bytes.NewReader(raw))
 	if err != nil {
@@ -61,7 +62,7 @@ func ClassifyManifest(raw []byte) (kind string, decided bool, err error) {
 // KindService; 2.4 and later is undecided, and only the pulled contract tells.
 func KindFromConfig(raw []byte) (kind string, decided bool, err error) {
 	if len(raw) > MaxBundleConfigBytes {
-		return "", false, fmt.Errorf("config exceeds %d bytes", MaxBundleConfigBytes)
+		return "", false, fmt.Errorf("config exceeds %s", words.Count(MaxBundleConfigBytes, "byte", "bytes"))
 	}
 	cf, err := v1.ParseConfigFile(bytes.NewReader(raw))
 	if err != nil {

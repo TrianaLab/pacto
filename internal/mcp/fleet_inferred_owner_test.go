@@ -24,7 +24,7 @@ func TestMCPFleetGetCarriesInferredOwner(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	res := callHandler(t, fleetGetTool(), fleetGetHandler(fleet.NewQuery(snap), nil), map[string]any{"service": "ledger"})
+	res := callHandler(t, fleetGetTool(), fleetGetHandler(fleet.NewQuery(snap), nil, nil), map[string]any{"service": "ledger"})
 	var out fleet.ServiceView
 	decode(t, res, &out)
 	s := out.Service
@@ -53,7 +53,7 @@ func TestMCPFleetGetErrorBudgetNotReadOverHTTP(t *testing.T) {
 		t.Fatal(err)
 	}
 	var out fleet.ServiceView
-	decode(t, callHandler(t, fleetGetTool(), fleetGetHandler(fleet.NewQuery(snap), nil), map[string]any{"service": "ledger", "errorBudget": true}), &out)
+	decode(t, callHandler(t, fleetGetTool(), fleetGetHandler(fleet.NewQuery(snap), nil, nil), map[string]any{"service": "ledger", "errorBudget": true}), &out)
 	if b := out.ErrorBudgets; b == nil || b.Read != fleet.BudgetsNotRead || b.Reason != httpNotRead || b.Items == nil {
 		t.Fatalf("over HTTP the budgets are not read: %+v", b)
 	}
@@ -61,12 +61,12 @@ func TestMCPFleetGetErrorBudgetNotReadOverHTTP(t *testing.T) {
 		return fleet.ServiceErrorBudgets{Read: fleet.BudgetsHidden, Reason: "forbidden", Items: []fleet.StageErrorBudget{}}
 	}
 	out = fleet.ServiceView{}
-	decode(t, callHandler(t, fleetGetTool(), fleetGetHandler(fleet.NewQuery(snap), read), map[string]any{"service": "ledger", "errorBudget": true}), &out)
+	decode(t, callHandler(t, fleetGetTool(), fleetGetHandler(fleet.NewQuery(snap), read, nil), map[string]any{"service": "ledger", "errorBudget": true}), &out)
 	if b := out.ErrorBudgets; b == nil || b.Read != fleet.BudgetsHidden {
 		t.Fatalf("the reader answers: %+v", b)
 	}
 	out = fleet.ServiceView{}
-	decode(t, callHandler(t, fleetGetTool(), fleetGetHandler(fleet.NewQuery(snap), read), map[string]any{"service": "ledger"}), &out)
+	decode(t, callHandler(t, fleetGetTool(), fleetGetHandler(fleet.NewQuery(snap), read, nil), map[string]any{"service": "ledger"}), &out)
 	if out.ErrorBudgets != nil {
 		t.Fatalf("unasked, none: %+v", out.ErrorBudgets)
 	}

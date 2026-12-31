@@ -3,6 +3,7 @@ package app
 import (
 	"cmp"
 	"context"
+	"fmt"
 	"strings"
 
 	"gopkg.in/yaml.v3"
@@ -75,7 +76,7 @@ func republish(ctx context.Context, plan func(context.Context, block.Change) (bl
 // never written.
 func (s *Service) publishDeclaration(ctx context.Context, st declStore, values map[string]any, d DocumentPlan, a block.Approval) (block.Ref, error) {
 	if st.repo == "" {
-		return block.Ref{}, refusal.New(refusal.ArgumentInvalid, "registry", "the "+st.what()+" declaration is published under the registry: pass --registry")
+		return block.Ref{}, refusal.New(refusal.ArgumentInvalid, "registry", "the "+st.what()+" declaration is published under the registry: "+refusal.NameRegistry)
 	}
 	bc := BlockCallerOf(ctx)
 	o := bc.Declare.Signing
@@ -85,9 +86,9 @@ func (s *Service) publishDeclaration(ctx context.Context, st declStore, values m
 	case err != nil:
 		return block.Ref{}, err
 	case c.Source == signerNone:
-		return block.Ref{}, refusal.New(refusal.SignerUnavailable, "--sign-key", "a "+st.what()+" declaration is signed, and "+c.Why+": log in, or pass --sign-key for keys no person must decide")
+		return block.Ref{}, refusal.New(refusal.SignerUnavailable, "--sign-key", "a "+st.what()+" declaration is signed, and "+c.Why+": log in, or "+refusal.Arg("--sign-key <key>")+" for keys no person must decide")
 	case len(d.NeedsPerson) > 0 && (a.Agent || c.Class != delivery.ClassHuman):
-		return block.Ref{}, refusal.New(refusal.SettingNeedsPerson, d.NeedsPerson[0], "only a person changes "+strings.Join(d.NeedsPerson, ", ")+": hand the plan to a person, who publishes it")
+		return block.Ref{}, refusal.New(refusal.SettingNeedsPerson, d.NeedsPerson[0], "only a person changes "+block.FieldsSaid(d.NeedsPerson)+": hand the plan to a person, who publishes it")
 	}
 	doc, _ := yaml.Marshal(values) // decoded values always marshal
 	tag, dgst, err := s.writeDeclaration(ctx, c.Signer, st, d.Base, delivery.SettingsDeclaration{Values: string(doc), Agent: a.Agent,
@@ -112,7 +113,7 @@ func (s *Service) InstalledMap(ctx context.Context, registry string) (*block.Pla
 	}
 	m, err := block.ParsePlatformMap(values)
 	if err != nil {
-		return nil, "", refusal.New(refusal.RegistryUnreadable, st.repo, st.repo+"@"+dgst+" carries no readable platform map: "+err.Error())
+		return nil, "", refusal.New(refusal.RegistryUnreadable, st.repo, "The revision "+st.repo+"@"+dgst+" carries no readable platform map: "+err.Error())
 	}
 	return &m, dgst, nil
 }
@@ -183,4 +184,19 @@ func (s *Service) newestDeclarations(ctx context.Context, repo, what string, sto
 		}
 	}
 	return out, nil
+}
+
+// SeedDeclaration writes values as the first declaration of the
+// installation document of kind (ladder, policy, stage or placement) named
+// name under registry, signed by signer: how cmd/seedregistry ships one
+// block of every kind with no person to sign (unified audit V22). A
+// planned publish goes through the kernel instead.
+func (s *Service) SeedDeclaration(ctx context.Context, signer delivery.Signer, kind block.Kind, registry, name, values string) error {
+	st, ok := map[block.Kind]declStore{block.KindLadder: ladderStore(registry), block.KindPolicy: gateStore(registry, name),
+		block.KindStage: stageStore(registry, name), block.KindPlacement: placementStore(registry, name)}[kind]
+	if !ok {
+		return fmt.Errorf("no installation document of kind %s to seed", kind)
+	}
+	_, _, err := s.writeDeclaration(ctx, signer, st, "", delivery.SettingsDeclaration{Values: values})
+	return err
 }

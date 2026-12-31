@@ -750,14 +750,14 @@ steps:
       - pacto: [block, publish, settings, --registry, "${REG_HOST}/acme", --values-json, "${VALUES}", --intent, "${INTENT}", --draft,
           --on-behalf-of, alice@acme.test, --sign-key, "${WORK}/agent.pem", -o, json]
         env: {GITHUB_ACTIONS: "", GITLAB_CI: "", GITHUB_SERVER_URL: "", GITHUB_REPOSITORY: "", CI_PROJECT_URL: "", SIGSTORE_ID_TOKEN: "", ACTIONS_ID_TOKEN_REQUEST_URL: "", COSIGN_PASSWORD: ""}
-        expect: {exit: any, json: [{path: "{.refusal.code}", equals: SettingNeedsPerson}]}
-        because: an agent's sensitive settings change is refused SettingNeedsPerson
+        expect: {json: [{path: "{.needsPerson[0]}", equals: SettingNeedsPerson}, {path: "{.pending[0]}", empty: false}]}
+        because: an agent's sensitive settings change is held for a person (SettingNeedsPerson) as a pending draft
       - check:
           not:
             pacto: [block, list, --kind, settings, --registry, "${REG_HOST}/acme"]
             env: {GITHUB_ACTIONS: "", GITLAB_CI: "", GITHUB_SERVER_URL: "", GITHUB_REPOSITORY: "", CI_PROJECT_URL: ""}
             expect: {exit: any, matches: ['(?m)^settings\t']}
-          because: the agent's refused change published no declaration
+          because: the agent's held change published no declaration
       - get: {kind: configmap, name: pacto-operator-settings, namespace: "${NS}"}
         expect: {json: [{path: "${SETTINGS_ANN}digest}", empty: true}]}
         because: the operator applied no settings nobody published

@@ -15,6 +15,7 @@ import (
 	"github.com/google/go-containerregistry/pkg/v1/mutate"
 	"github.com/google/go-containerregistry/pkg/v1/static"
 	"github.com/google/go-containerregistry/pkg/v1/types"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/runtime"
 	dynamicfake "k8s.io/client-go/dynamic/fake"
 	k8stesting "k8s.io/client-go/testing"
@@ -376,7 +377,7 @@ func TestInstallationTrustPinRollback(t *testing.T) {
 		"spec": map[string]any{"service": map[string]any{"name": "payments"}, "candidates": map[string]any{"registry": map[string]any{}}},
 		"status": map[string]any{"publisher": map[string]any{"source": "policy", "policyDigest": "sha256:p", "policyAt": "2026-11-18T00:00:00Z",
 			"pinAt": "2026-11-18T00:00:00Z"}}})
-	e.publishing(&delivery.PublisherConfig{StreamsRepository: streams, PinSigner: e.pinSigner()}, stage)
+	e.publishing(&delivery.PublisherConfig{StreamsRepository: streams, PinSigner: e.pinSigner()}, stage, obj("v1", "Namespace", "", "prod", nil))
 	e.pin(trustPayments, "alice", e.trustApproval("u1", ""), "u1", "2026-11-17T00:00:00Z")
 	in, err := e.d.InstallationTrust(context.Background())
 	if err != nil || in.Unguarded != "" || in.PolicyDigest != "sha256:p" {
@@ -385,6 +386,17 @@ func TestInstallationTrustPinRollback(t *testing.T) {
 	got, _, dropped, err := in.Pins(context.Background(), trustPayments)
 	if err != nil || len(got) != 0 || !strings.Contains(dropped, "the newest pin of payments in prod is gone; no older pin is used") {
 		t.Fatalf("pins %+v %q %v", got, dropped, err)
+	}
+	// a caller who may list Stages only per namespace keeps the guards of
+	// the Stages it reads, never Unguarded
+	e.d.Dynamic.(*dynamicfake.FakeDynamicClient).PrependReactor("list", "stages", func(a k8stesting.Action) (bool, runtime.Object, error) {
+		if a.GetNamespace() == "" {
+			return true, nil, apierrors.NewForbidden(gvrStages.GroupResource(), "", errors.New("cluster-wide"))
+		}
+		return false, nil, nil
+	})
+	if in, err := e.d.InstallationTrust(context.Background()); err != nil || in.Unguarded != "" || in.PolicyDigest != "sha256:p" {
+		t.Fatalf("Stages listable per namespace only: %+v %v", in, err)
 	}
 	e.d.Dynamic.(*dynamicfake.FakeDynamicClient).PrependReactor("list", "stages", func(k8stesting.Action) (bool, runtime.Object, error) {
 		return true, nil, errors.New("forbidden")

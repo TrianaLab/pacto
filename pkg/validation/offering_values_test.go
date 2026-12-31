@@ -72,7 +72,7 @@ func TestBlockFindings(t *testing.T) {
 		{"below the minimum", map[string]any{"storageGi": 2}, nil,
 			[]wantRefusal{{finding.CodeParameterOutOfRange, "values.storageGi", float64(10), nil}}},
 		{"class not offered", map[string]any{"class": "medium"}, nil,
-			[]wantRefusal{{finding.CodeClassNotOffered, "values.class", "small", []any{"small", "large"}}}},
+			[]wantRefusal{{finding.CodeClassNotOffered, "values.class", nil, []any{"small", "large"}}}},
 		{"near undeclared name", map[string]any{"storegeGi": 20}, nil,
 			[]wantRefusal{{finding.CodeParameterNotDeclared, "values.storegeGi", "storageGi", nil}}},
 		{"far undeclared name", map[string]any{"zzz": 1}, nil,
@@ -102,7 +102,7 @@ func TestBlockFindings(t *testing.T) {
 			[]wantRefusal{
 				{finding.CodeTierNotTunable, "environments[dev].values.engine", nil, nil},
 				{finding.CodeParameterOutOfRange, "environments[prod].values.storageGi", float64(10), nil},
-				{finding.CodeClassNotOffered, "values.class", "small", []any{"small", "large"}},
+				{finding.CodeClassNotOffered, "values.class", nil, []any{"small", "large"}},
 				{finding.CodeParameterOutOfRange, "values.storageGi", float64(500), nil},
 				{finding.CodeParameterNotDeclared, "values.zzz", nil, nil},
 			}},
@@ -121,10 +121,10 @@ func TestCheckOfferingValuesMessages(t *testing.T) {
 	got := BlockFindings(schema, map[string]any{"storageGi": 900, "class": "medium", "zzz": 1},
 		map[string]map[string]any{"prod": {"engine": "postgres"}}, nil, nil)
 	for i, want := range []string{
-		"environments[prod].values.engine is contract-tier in this offering, so it cannot change per environment: set it once in values, or ask the offering owner to mark it x-pacto-tier: tunable",
-		"values.class names a class this offering does not offer: use one of small, large",
-		"values.storageGi is outside this offering's parameters: use a value of type integer, >= 10, <= 500",
-		"values.zzz is not a parameter of this offering",
+		"The field environments[prod].values.engine is contract-tier in this offering, so it cannot change per environment: set it once in values, or ask the offering owner to mark it x-pacto-tier: tunable.",
+		"The field values.class names a class this offering does not offer: use one of small, large.",
+		"The field values.storageGi is outside this offering's parameters: use a value of type integer, >= 10, <= 500.",
+		"The field values.zzz is not a parameter of this offering.",
 	} {
 		if got[i].Message != want {
 			t.Errorf("message %d = %q, want %q", i, got[i].Message, want)
@@ -148,7 +148,7 @@ func TestCheckOfferingValuesRefusesSensitiveLiteral(t *testing.T) {
 		t.Fatalf("got %#v\nwant %#v", short(got), want)
 	}
 	for _, r := range got[:4] {
-		if !strings.HasSuffix(r.Message, " is sensitive: set it through a Secret reference, never a literal") {
+		if !strings.HasSuffix(r.Message, " is sensitive: set it through a Secret reference, never a literal.") {
 			t.Errorf("message %q", r.Message)
 		}
 		for _, secret := range []string{"hunter2", "root-secret", "s3cr3t"} {
@@ -202,9 +202,10 @@ func TestSecretReferenceHidesConstraint(t *testing.T) {
 	schema := decodeSchema(t, `{"type":"object","additionalProperties":false,"properties":{
 	  "keyAlgorithm":{"type":"string","enum":["RSA","ECDSA"]},
 	  "host":{"type":"string","writeOnly":true,"x-pacto-allowed":"domains"},
+	  "cert":{"type":"string","writeOnly":true,"x-pacto-dependency":"certificate"},
 	  "token":{"type":"string"}}}`)
 	ref := map[string]any{"secretKeyRef": map[string]any{"name": "s", "key": "k"}}
-	got := BlockFindings(schema, map[string]any{"keyAlgorithm": ref, "host": ref, "token": ref}, nil, nil, &AllowedLists{Domains: []string{"apps.acme.io"}})
+	got := BlockFindings(schema, map[string]any{"keyAlgorithm": ref, "host": ref, "token": ref, "cert": ref}, nil, nil, &AllowedLists{Domains: []string{"apps.acme.io"}})
 	var fields []string
 	for _, f := range got {
 		if f.Code != finding.CodeSecretValueUnchecked || !strings.Contains(f.Message, "Secret s, whose value Pacto never reads") {
@@ -212,7 +213,7 @@ func TestSecretReferenceHidesConstraint(t *testing.T) {
 		}
 		fields = append(fields, f.Field)
 	}
-	if !reflect.DeepEqual(fields, []string{"values.host", "values.keyAlgorithm"}) {
+	if !reflect.DeepEqual(fields, []string{"values.cert", "values.host", "values.keyAlgorithm"}) {
 		t.Fatalf("fields = %v", fields)
 	}
 }
@@ -222,7 +223,7 @@ func TestCheckOfferingValuesNested(t *testing.T) {
 	got := short(BlockFindings(schema, map[string]any{"tls": map[string]any{"mode": "strict", "mdoe": "x"}}, nil, nil, nil))
 	want := []wantRefusal{
 		{finding.CodeParameterNotDeclared, "values.tls.mdoe", "mode", nil},
-		{finding.CodeParameterOutOfRange, "values.tls.mode", "off", []any{"off", "require"}},
+		{finding.CodeParameterOutOfRange, "values.tls.mode", nil, []any{"off", "require"}},
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("got %#v\nwant %#v", got, want)
@@ -243,7 +244,7 @@ func TestCheckOfferingValuesOpenSchemaRefusesAll(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			got := BlockFindings(decodeSchema(t, text), map[string]any{"storageGi": 20}, nil, nil, nil)
 			if len(got) != 1 || got[0].Code != "OfferingSchemaOpen" || got[0].Field != "values" ||
-				!strings.HasSuffix(got[0].Message, ": its owner fixes it before anyone consumes it") {
+				!strings.HasSuffix(got[0].Message, ": its owner fixes it before anyone consumes it.") {
 				t.Fatalf("got %#v", got)
 			}
 		})
@@ -263,7 +264,7 @@ func TestTargetOutsideListIsTargetNotAllowed(t *testing.T) {
 	}
 	for marked, code := range map[bool]string{true: "TargetNotAllowed", false: "ParameterOutOfRange"} {
 		got := BlockFindings(schema(marked), map[string]any{"target": "prod-us"}, nil, nil, nil)
-		if len(got) != 1 || string(got[0].Code) != code || marked && got[0].Message != "values.target names a target this offering does not list: use one of in-cluster, prod-eu" {
+		if len(got) != 1 || string(got[0].Code) != code || marked && got[0].Message != "The field values.target names a target this offering does not list: use one of in-cluster, prod-eu." {
 			t.Errorf("marked %v: %+v", marked, got)
 		}
 	}
@@ -280,9 +281,9 @@ func TestBlockFindingsRefuseABadKeyAtTheKey(t *testing.T) {
 	values := map[string]any{"ladders": []any{map[string]any{"name": "a", "gates": map[string]any{"production": "g"}},
 		map[string]any{"name": "b", "gates": map[string]any{"production": "g", "dev>staging": "g"}}}}
 	got := BlockFindings(schema, values, nil, ConfigRefs{}, nil)
-	want := " is not a key this offering's parameters take: use a key <from>><to>, matching ^[a-z]+>[a-z]+$, such as staging>production"
+	want := " is not a key this offering's parameters take: use a key <from>><to>, matching ^[a-z]+>[a-z]+$, such as staging>production."
 	if len(got) != 2 || got[0].Field != "values.ladders.0.gates.production" || got[1].Field != "values.ladders.1.gates.production" ||
-		got[0].Code != finding.CodeParameterOutOfRange || got[0].Message != got[0].Field+want {
+		got[0].Code != finding.CodeParameterOutOfRange || got[0].Message != "The field "+got[0].Field+want {
 		t.Fatalf("%+v", got)
 	}
 }
@@ -313,8 +314,24 @@ func TestKeyBound(t *testing.T) {
 	if got := keyBound(doc, nil); got != "the schema allows" {
 		t.Fatalf("got %q", got)
 	}
-	r := ResolvedConfigRef{Offering: &contract.Contract{Service: contract.Service{Name: "pg"}}}
-	if got := nextStep(string(finding.CodeParameterOutOfRange), r, 0, doc, []string{"m", "abcd"}, "", &kind.PropertyNames{Property: "abcd"}); got != "rename it to a key at most 3 characters long; pacto fleet get pg lists the parameters" {
+	r := ResolvedConfigRef{Ref: "oci://r/pg:1.0.0", Offering: &contract.Contract{Service: contract.Service{Name: "pg"}}}
+	if got := nextStep(string(finding.CodeParameterOutOfRange), r, 0, doc, []string{"m", "abcd"}, "", &kind.PropertyNames{Property: "abcd"}); got != "rename it to a key at most 3 characters long; pacto block get oci://r/pg:1.0.0 --detail input_schema lists the parameters" {
 		t.Fatalf("got %q", got)
+	}
+}
+
+// TestRequiredDefaultCountsAsGiven: a required parameter with a schema
+// default is never missing, as the starter vcluster's kubernetesVersion
+// (cold test r11 C26); one with no default still is.
+func TestRequiredDefaultCountsAsGiven(t *testing.T) {
+	doc := map[string]any{"type": "object", "additionalProperties": false, "required": []any{"class", "kubernetesVersion"}, "properties": map[string]any{
+		"class":             map[string]any{"type": "string", "enum": []any{"small"}},
+		"kubernetesVersion": map[string]any{"type": "string", "enum": []any{"1.36"}, "default": "1.36"},
+	}}
+	if got := BlockFindings(doc, map[string]any{"class": "small"}, nil, nil, nil); len(got) != 0 {
+		t.Fatalf("%+v", got)
+	}
+	if got := BlockFindings(doc, map[string]any{}, map[string]map[string]any{"test": {}}, nil, nil); len(got) != 1 || got[0].Field != "environments[test].values.class" {
+		t.Fatalf("%+v", got)
 	}
 }

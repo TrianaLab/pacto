@@ -14,7 +14,7 @@ ci-test: envtest setup-envtest
 	@echo "==> Running unit/integration tests with coverage..."
 	@pkgs="$$(go list ./... | grep -v /e2e | grep -v /cmd | grep -v /api/ | grep -v /loader | grep -v /test/$(if $(GO_AFFECTED), | grep -Fx $(foreach p,$(GO_AFFECTED),-e $(p))))"; \
 	if [ -z "$$pkgs" ]; then echo "    no affected package: unit tests skipped"; exit 0; fi; \
-	KUBEBUILDER_ASSETS="$$($(ENVTEST) use $(ENVTEST_K8S_VERSION) --bin-dir $(LOCALBIN) -p path)" \
+	KUBEBUILDER_ASSETS="$$($(ENVTEST) use -i $(ENVTEST_K8S_VERSION) --bin-dir $(LOCALBIN) -p path)" \
 		go test $$pkgs -coverprofile=cover.out || exit 1; \
 	bash ../../scripts/ci/cover-exact.sh cover.out
 
@@ -65,7 +65,7 @@ ci-lint: golangci-lint
 # script and diffs. Bump: hack/vendor-flux.sh <version> <upgrade from>, then
 # make helm-golden-update.
 FLUX_DIR ?= charts/pacto-operator/files/flux
-FLUX_VERSION_DOCS := charts/pacto-operator/README.md docs/profiles.md docs/delivery-setup.md
+FLUX_VERSION_DOCS := charts/pacto-operator/README.md docs/installation.md docs/delivery-setup.md
 .PHONY: flux-vendor-check
 flux-vendor-check: ## Check the vendored upstream Flux against its VERSION pin.
 	@echo "==> Checking the vendored upstream Flux..."

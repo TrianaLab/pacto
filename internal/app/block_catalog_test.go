@@ -90,7 +90,7 @@ func newCatEnv(t *testing.T, tagMode bool) *catEnv {
 	host := strings.TrimPrefix(srv.URL, "http://")
 	reg := publish.NewClient(anonymous, host)
 	e := &catEnv{host: host, registry: host + "/acme", reg: reg, vendor: newKeypair(t), hits: hits,
-		svc: &Service{BundleStore: oci.NewClient(anonymous, oci.WithInsecureRegistries(host)), sys: sysDeps{publishRegistry: func() publish.Registry { return reg }, refusalRepo: anonRepo}}}
+		svc: &Service{BundleStore: oci.NewClient(anonymous, oci.WithInsecureRegistries(host)), sys: sysDeps{publishRegistry: func() publish.Registry { return reg }, refusalRepo: anonRepo, keyIsPerson: true}}}
 	pem, _ := delivery.PublicKeyPEM(e.vendor.GetPublicKey())
 	e.trust = writeTemp(t, "vendor.pub", pem)
 	dir := t.TempDir()
@@ -318,7 +318,7 @@ func TestCatalogKeepsExistingName(t *testing.T) {
 	ctx := WithBlockCaller(t.Context(), BlockCaller{RunTrust: RunTrust{Key: e.trust}})
 	k := e.svc.BlockKernel()
 	p, _ = k.PlanChange(ctx, e.change())
-	if _, err := k.Publish(ctx, p, block.Approval{Agent: true}); err != nil {
+	if _, err := k.Publish(ctx, p, block.Approval{Agent: true, OnBehalfOf: "dana"}); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -363,7 +363,7 @@ func TestCatalogPublishWithoutSignerRefuses(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, err = k.Publish(ctx, p, block.Approval{Agent: true})
+	_, err = k.Publish(ctx, p, block.Approval{Agent: true, OnBehalfOf: "dana"})
 	if r, ok := refusal.As(err); !ok || r.Code != refusal.BlockSignatureUnverified || r.CLI != signCatalogCLI {
 		t.Fatal(err)
 	}
@@ -555,6 +555,41 @@ func TestCatalogDefaultRef(t *testing.T) {
 	}
 }
 
+// TestCatalogDefaultRefIsWhatTheReleasePublishes (cold test r12 B6): the
+// default the help names is the coordinate of the starter-catalog release
+// unit and the reference the release job pushes at the core version, so a
+// release of this version publishes the catalog a release build imports.
+func TestCatalogDefaultRefIsWhatTheReleasePublishes(t *testing.T) {
+	raw, err := os.ReadFile("../../release/units/starter-catalog/package.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var unit struct {
+		Pacto struct{ Coordinate string } `json:"pacto"`
+	}
+	if err := json.Unmarshal(raw, &unit); err != nil || unit.Pacto.Coordinate != defaultCatalogPack {
+		t.Fatalf("the release unit publishes %q, the default is %s (%v)", unit.Pacto.Coordinate, defaultCatalogPack, err)
+	}
+	wf, err := os.ReadFile("../../.github/workflows/release.yml")
+	if err != nil || !strings.Contains(string(wf), "REF: "+defaultCatalogPack+":${{ needs.detect.outputs.core_version }}") {
+		t.Fatalf("the release job pushes no %s at the core version (%v)", defaultCatalogPack, err)
+	}
+}
+
+// TestCatalogDefaultRefAbsentSaysWhatToDo: a default catalog the registry
+// does not hold says the release publishes it and names --catalog.
+func TestCatalogDefaultRefAbsentSaysWhatToDo(t *testing.T) {
+	e := newCatEnv(t, false)
+	_, _, _, err := catalogPlanner{e.svc}.readPack(t.Context(), block.Ref{Repo: e.registry + "/nothing", Version: "1.0.0"})
+	if r, _ := refusal.As(err); r == nil || r.Code != refusal.RegistryUnreadable || strings.Contains(r.CLI, "--catalog") {
+		t.Fatalf("%+v", r)
+	}
+	if r := missingPack(defaultCatalogPack+":9.9.9", errors.New("name unknown")); !strings.Contains(r.Message, "the release of Pacto 9.9.9 publishes it") ||
+		!strings.Contains(r.CLI, "--catalog <repository>:<version>") || !strings.Contains(r.CLI, "go run ./cmd/seedregistry") {
+		t.Fatalf("%+v", r)
+	}
+}
+
 func TestCatalogWritesIndexEntries(t *testing.T) {
 	e := newCatEnv(t, false)
 	e.publish(t)
@@ -585,7 +620,7 @@ func TestCatalogPlanCodeHoldsConfigurations(t *testing.T) {
 // TestCatalogPlanRefusesDroppedLegacyCompositions (D21): a package whose
 // Configuration, applied, drops a Composition an XR in the caller's
 // cluster still names is BlockInUse naming the XR; an unread cluster
-// refuses too, and no XR left plans.
+// refuses as ClusterUnreachable (r11 M13), and no XR left plans.
 func TestCatalogPlanRefusesDroppedLegacyCompositions(t *testing.T) {
 	e := newCatEnv(t, false)
 	var answer []string
@@ -604,7 +639,7 @@ func TestCatalogPlanRefusesDroppedLegacyCompositions(t *testing.T) {
 		t.Fatalf("%v", err)
 	}
 	answer, readErr = nil, errors.New("forbidden")
-	if _, err := e.svc.BlockKernel().PlanChange(ctx, e.change()); !isRefusal(err, refusal.BlockInUse) || !strings.Contains(err.Error(), "were not read: forbidden") {
+	if _, err := e.svc.BlockKernel().PlanChange(ctx, e.change()); !isRefusal(err, refusal.ClusterUnreachable) || !strings.Contains(err.Error(), "was not read") || !strings.Contains(err.Error(), "forbidden") {
 		t.Fatalf("%v", err)
 	}
 	readErr = nil

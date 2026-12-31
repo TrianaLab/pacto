@@ -315,9 +315,45 @@ var (
 )
 
 // adapterProvider is the one cloud provider line the tree holds: an
-// adapter package declaring the Crossplane provider it composes through,
-// pinned by digest on the next line (TestCatalogPinsByDigest).
-var adapterProvider = regexp.MustCompile(`^\s*-\s*provider: xpkg\.upbound\.io/upbound/provider-[a-z0-9-]+$`)
+// adapter package declaring the Crossplane provider it composes through
+// (an upbound provider, or the Terraform provider that runs a vendor's
+// own Terraform provider), pinned by digest on the next line
+// (TestCatalogPinsByDigest).
+var adapterProvider = regexp.MustCompile(`^\s*-\s*provider: (xpkg\.upbound\.io/upbound/provider-[a-z0-9-]+|xpkg\.crossplane\.io/crossplane-contrib/provider-terraform)$`)
+
+// TestOffClusterAdaptersStateTheirCost: an adapter whose instances run
+// outside the installation, billed by a provider, states what each class
+// costs: a price, a dated free allowance, or an explicit empty price where
+// the provider's page shows none, which a plan counts as unknown cost.
+func TestOffClusterAdaptersStateTheirCost(t *testing.T) {
+	priced := map[string]bool{"bucket-cloudflare-r2": true, "cache-upstash": true, "postgresql-gcp-cloud-sql": true, "postgresql-azure-flexible-server": true}
+	for _, e := range entries(source(t), catalogpack.KindAdapter) {
+		if !priced[e.Name] {
+			continue
+		}
+		delete(priced, e.Name)
+		b, err := os.ReadFile(filepath.Join(tree, e.Path, "producers.yaml"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		doc, err := producer.ParseBinding(b)
+		if err != nil {
+			t.Fatalf("%s: %v", e.Name, err)
+		}
+		classes := slices.Sorted(maps.Keys(doc.Classes))
+		if got := slices.Sorted(maps.Keys(doc.Cost.Classes)); !slices.Equal(got, classes) {
+			t.Errorf("%s prices classes %v, want every class %v", e.Name, got, classes)
+		}
+		for class, p := range doc.Cost.Classes {
+			if a := p.Allowance; a != nil && (a.Checked != "2026-12-20" || !strings.HasPrefix(a.Source, "https://")) {
+				t.Errorf("%s/%s: allowance %+v is not dated 2026-12-20 with an https source", e.Name, class, a)
+			}
+		}
+	}
+	if len(priced) > 0 {
+		t.Errorf("the catalog has no adapters %v", slices.Sorted(maps.Keys(priced)))
+	}
+}
 
 func TestCatalogHasNoCredentials(t *testing.T) {
 	walkFiles(t, func(p string, b []byte) {
@@ -419,21 +455,21 @@ func TestCatalogManifestListsEveryEntry(t *testing.T) {
 			t.Errorf("%s: published at %s", e.Name, e.Ref)
 		}
 	}
-	if kinds[catalogpack.KindOffering] != 17 || kinds[catalogpack.KindTemplate] != 4 || kinds[catalogpack.KindPackage] != 40 ||
-		kinds[catalogpack.KindInterface] != 17 || kinds[catalogpack.KindAdapter] != 23 || p.Name != "starter-catalog" {
+	if kinds[catalogpack.KindOffering] != 18 || kinds[catalogpack.KindTemplate] != 5 || kinds[catalogpack.KindPackage] != 47 ||
+		kinds[catalogpack.KindInterface] != 18 || kinds[catalogpack.KindAdapter] != 29 || p.Name != "starter-catalog" {
 		t.Fatalf("pack %s lists %v", p.Name, kinds)
 	}
 	// A golden path names each canonical interface it consumes (MQ1) at
 	// the digest the pack lists, and says so in its references.
 	gp := built.Bundles["http-postgres"]
-	for ref, version := range map[string]string{"postgresql": "1.1.0", "bucket": "1.0.0"} {
+	for ref, version := range map[string]string{"postgresql": "1.1.0", "bucket": "1.0.0", "backup": "1.2.0"} {
 		want := "oci://" + base + "/catalog/interfaces/" + ref + ":" + version + "@" + digests["interface/"+ref]
 		if !strings.Contains(string(gp.RawYAML), want) {
 			t.Errorf("http-postgres does not reference %s", want)
 		}
 	}
 	for _, e := range p.Entries {
-		if e.Name == "http-postgres" && !slices.Equal(e.References, []string{"interfaces/postgresql", "interfaces/bucket"}) {
+		if e.Name == "http-postgres" && !slices.Equal(e.References, []string{"interfaces/postgresql", "interfaces/bucket", "interfaces/backup"}) {
 			t.Errorf("http-postgres references %v", e.References)
 		}
 	}
@@ -478,4 +514,23 @@ func TestCatalogDocsVoice(t *testing.T) {
 			t.Errorf("the voice check misses %q", line)
 		}
 	}
+}
+
+// TestFieldDescriptionsSayNoAdapterKind (cold test r2 C4): a consumer reads
+// an interface's or an offering's field descriptions (the form's help, an
+// agent's input schema), so they speak in plain words; an adapter's own
+// object kind, such as cert-manager's ClusterIssuer, stays in its adapter.
+func TestFieldDescriptionsSayNoAdapterKind(t *testing.T) {
+	walkFiles(t, func(p string, b []byte) {
+		field := strings.HasSuffix(p, ".schema.json") || strings.HasSuffix(p, "xrd.yaml")
+		if field && !strings.Contains(filepath.ToSlash(p), "/adapters/") && strings.Contains(string(b), "ClusterIssuer") {
+			t.Errorf("%s names ClusterIssuer: say an issuer from the installation's allowed list", p)
+		}
+		// cold test 5 M7: the form's help says cache servers; Valkey is its adapter's (the XRD stays the one its
+		// Valkey package publishes)
+		portable := strings.Contains(filepath.ToSlash(p), "/interfaces/") || strings.Contains(filepath.ToSlash(p), "/offerings/")
+		if strings.HasSuffix(p, ".schema.json") && portable && strings.Contains(string(b), "Valkey") {
+			t.Errorf("%s names Valkey: say what the field means in plain words", p)
+		}
+	})
 }

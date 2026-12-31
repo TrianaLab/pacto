@@ -7,21 +7,22 @@ one entry point and one certificate.
 
 ## What a new service starts with
 
-- The `gateway` configuration on the `gateway` interface: class `internal`
-  and one `http` listener on port 80 for the host the `hostname` variable
-  names. Each environment provisions it through the offering your platform
-  map names for the interface there.
+- The `gateway` configuration on the `gateway` interface: class `public`
+  and one `https` listener on port 443 for the host the `hostname` variable
+  names, serving the certificate `tls.certificate` names. Each environment
+  provisions it through the offering your platform map names for the
+  interface there.
+- The `gateway-tls` configuration on the `certificate` interface, for the
+  same host, signed by the issuer the `issuer` variable names (default
+  `public-ca`). A public route through the gateway takes this certificate,
+  so it is accepted rather than refused with `PublicRouteWithoutTLS`.
 - No skeleton and no workload: the gateway is infrastructure only.
 - A readiness section of three required checks with `minScore` 80: a valid
   certificate, a dashboard and a runbook.
 
-## Make it public
+## Give it a DNS name
 
-A public gateway serves HTTPS with a certificate. Add a `certificate`
-configuration and point `tls.certificate` at it, then set `class` to
-`public` and the listener to `https` on port 443. A public gateway with no
-certificate is refused with `PublicGatewayWithoutTLS`. To give it a DNS
-name, add a `dns-record` configuration with a `name` and a `type` and no
+Add a `dns-record` configuration with a `name` and a `type` and no
 `target`, and point `dns.record` at it: the adapter points the record at
 the gateway's address.
 
@@ -34,17 +35,18 @@ configurations:
       class: public
       listeners:
         - {protocol: https, port: 443, hostname: edge.apps.example.io}
-      tls: {certificate: edge-tls}
+      tls: {certificate: gateway-tls}
       dns: {record: edge-dns}
-  - name: edge-tls
-    ref: oci://<registry>/certificate:2.0.0@sha256:<digest>
-    configuration: provisioning
-    values: {host: edge.apps.example.io, issuer: letsencrypt}
   - name: edge-dns
     ref: oci://<registry>/dns-record:2.1.0@sha256:<digest>
     configuration: provisioning
     values: {name: edge.apps.example.io, type: CNAME}
 ```
+
+## Make it internal
+
+An internal gateway serves inside the cluster only: set `class` to
+`internal`. Routes through it are internal too.
 
 ## Attach a route
 

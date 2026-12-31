@@ -214,7 +214,7 @@ func TestFleetOfferingsConsumableFromAccepted(t *testing.T) {
 		t.Fatal(err)
 	}
 	ans := offeringsAnswer(q.SnapshotForSerialization(), res)
-	if len(ans.Offerings) != 1 || ans.Offerings[0].From != "ghcr.io%2Facme/pg 17.0.0" {
+	if len(ans.Offerings) != 1 || ans.Offerings[0].From != "ghcr.io/acme/pg 17.0.0" {
 		t.Fatalf("offerings = %+v", ans.Offerings)
 	}
 	if p := ans.Offerings[0].Consumable.Providers[0]; ans.Offerings[0].AsOf != p.Revision.FetchedAt {

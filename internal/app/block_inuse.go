@@ -3,7 +3,6 @@ package app
 import (
 	"context"
 	"errors"
-	"maps"
 	"path"
 	"slices"
 
@@ -66,6 +65,9 @@ func (s *Service) placementUses(ctx context.Context, r block.Ref) ([]block.Use, 
 // itself. A service whose contract was not read, or one a label rule
 // over labels Pacto does not read leaves unplaced, may follow it, so it
 // counts; so does a service the caller cannot see, counted, never named.
+// Asked for a next map (withLadderNext, the map a ladder plan proposes),
+// it is only the followers next takes off the ladder
+// (fleet.LadderBindingsLost): a rename keeps every binding it moves.
 func (s *Service) ladderUses(ctx context.Context, r block.Ref) ([]block.Use, error) {
 	m := BlockCallerOf(ctx).Map
 	if m == nil {
@@ -75,35 +77,18 @@ func (s *Service) ladderUses(ctx context.Context, r block.Ref) ([]block.Use, err
 	if err != nil {
 		return nil, err
 	}
-	return followers(*m, snap, path.Base(r.Repo)), nil
+	if next, ok := ctx.Value(ladderNextKey{}).(*block.PlatformMap); ok && next != nil {
+		return fleet.LadderBindingsLost(*m, *next, snap, path.Base(r.Repo)), nil
+	}
+	return fleet.LadderFollowers(*m, snap, path.Base(r.Repo)), nil
 }
 
-// followers is ladderUses over m and snap for the ladder name.
-func followers(m block.PlatformMap, snap *fleet.FleetSnapshot, name string) []block.Use {
-	whole := !slices.ContainsFunc(m.Ladders, func(l block.MapLadder) bool { return l.Name == name })
-	// A label rule over labels never read leaves the ladder unknown: when no
-	// rule matches, the default may be this ladder too.
-	byLabel := slices.ContainsFunc(m.Assignments, func(a block.MapAssignment) bool { return a.Label != "" })
-	var out []block.Use
-	for _, key := range slices.Sorted(maps.Keys(snap.Services)) {
-		rec := snap.Services[key]
-		if rec.Template || rec.Inferred() {
-			continue
-		}
-		rev := fleet.NewestRevision(snap, rec, func(r *fleet.ContractRevision) bool { return r.Contract != nil })
-		if rev == nil {
-			out = append(out, block.Use{Service: rec.Name, Place: rec.Name + " (its contract was not read)"})
-			continue
-		}
-		l, _ := m.LadderOf(block.LadderSubjectOf(rev.Contract.Service))
-		if l.Name == name || whole && l.Name != "" || l.Name == "" && byLabel {
-			out = append(out, block.Use{Service: rec.Name})
-		}
-	}
-	if slices.ContainsFunc(snap.Limitations, func(l fleet.Limitation) bool { return l.Code == fleet.LimitationHiddenByPermissions }) {
-		out = append(out, block.Use{Hidden: true})
-	}
-	return out
+type ladderNextKey struct{}
+
+// withLadderNext is ctx asking a ladder's uses for the followers next
+// takes off it.
+func withLadderNext(ctx context.Context, next *block.PlatformMap) context.Context {
+	return context.WithValue(ctx, ladderNextKey{}, next)
 }
 
 // fleetBlockUses is blockUses for the kinds the fleet answers: an offering,
@@ -140,4 +125,45 @@ func (s *Service) useView(ctx context.Context, repo string) (*fleet.FleetSnapsho
 	}
 	dir := path.Dir(repo)
 	return s.Fleet(ctx, FleetOptions{ReadIndex: oci.InstallationRepository(dir, oci.IndexRepository), Discover: []string{dir}})
+}
+
+// blockRuns is the environments the service published at repo runs in,
+// as the caller's fleet view reports its targets, each once and sorted;
+// none when the view cannot be read or reports no environment for it, so
+// the kernel judges no route against it.
+func (s *Service) blockRuns(ctx context.Context, repo string) []string {
+	snap, err := s.useView(ctx, repo)
+	if err != nil {
+		return nil
+	}
+	return runsIn(snap, path.Base(repo))
+}
+
+// blockSignedHead is the digest of the newest signature-verified revision of
+// the service published at repo in the caller's fleet view, the one
+// delivery reads (fleet.Query.SignedRevision), and whether Pacto read a
+// signature verdict for any of its revisions; "" and false when the view
+// cannot be read.
+func (s *Service) blockSignedHead(ctx context.Context, repo string) (string, bool) {
+	snap, err := s.useView(ctx, repo)
+	if err != nil {
+		return "", false
+	}
+	rev, judged := fleet.NewQuery(snap).SignedRevision(path.Dir(repo), path.Base(repo))
+	if rev == nil {
+		return "", judged
+	}
+	return rev.Digest, true
+}
+
+// runsIn is the environments snap's targets of service run in.
+func runsIn(snap *fleet.FleetSnapshot, service string) []string {
+	var out []string
+	for _, t := range snap.Targets {
+		if t.Service == service && t.Environment != "" && !slices.Contains(out, t.Environment) {
+			out = append(out, t.Environment)
+		}
+	}
+	slices.Sort(out)
+	return out
 }

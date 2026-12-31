@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"strings"
 
 	"github.com/google/go-containerregistry/pkg/authn"
 	"github.com/google/go-containerregistry/pkg/name"
@@ -16,6 +17,7 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/boundio"
 	"github.com/trianalab/pacto/v5/pkg/contract"
 	"github.com/trianalab/pacto/v5/pkg/logging"
+	"github.com/trianalab/pacto/v5/pkg/words"
 )
 
 // BundleStore handles push and pull of contract bundles to/from OCI registries.
@@ -187,7 +189,15 @@ func (c *Client) doWithAuth(ctx context.Context, res authn.Resource, ref string,
 // parseRef parses an OCI reference string. When
 // the ref's registry host is marked insecure, name.Insecure is applied for that
 // parse only, so that host is reached over plain HTTP without affecting others.
+//
+// A reference that names no registry host is refused: go-containerregistry
+// would read it from Docker Hub, so a repository path built from an empty
+// registry (".", "pacto-sources") reached a registry no caller named, and
+// with no route out every such read hung until its retries ran out.
 func (c *Client) parseRef(ref string) (name.Reference, error) {
+	if !namesRegistry(ref) {
+		return nil, &InvalidRefError{Ref: ref, Err: errNoRegistry}
+	}
 	r, err := name.ParseReference(ref)
 	if err != nil {
 		return nil, &InvalidRefError{Ref: ref, Err: err}
@@ -198,6 +208,16 @@ func (c *Client) parseRef(ref string) (name.Reference, error) {
 		}
 	}
 	return r, nil
+}
+
+// errNoRegistry is why a reference that names no registry host is refused.
+var errNoRegistry = errors.New("the reference names no registry host (such as registry.example.com/team/service)")
+
+// namesRegistry says ref's first path segment is a registry host, by
+// go-containerregistry's own rule: it holds a "." or a ":", or is localhost.
+func namesRegistry(ref string) bool {
+	host, _, found := strings.Cut(ref, "/")
+	return found && (strings.ContainsAny(host, ".:") || host == "localhost")
 }
 
 // Do parses ref with the client's plain-HTTP hosts and runs op against it under
@@ -348,9 +368,9 @@ func (c *Client) Layer(ctx context.Context, ref string, limit int64) (string, []
 		}
 		switch l := m.Layers; {
 		case len(l) != 1:
-			return fmt.Errorf("%s holds %d layers; a deploy artifact holds one", ref, len(l))
+			return fmt.Errorf("%s holds %s; a deploy artifact holds one", ref, words.Count(len(l), "layer", "layers"))
 		case l[0].Size > limit:
-			return fmt.Errorf("the layer of %s is %d bytes, over the %d Pacto reads", ref, l[0].Size, limit)
+			return fmt.Errorf("the layer of %s is %s, over the %d Pacto reads", ref, words.Count(l[0].Size, "byte", "bytes"), limit)
 		}
 		layer, err := remote.Layer(r.Context().Digest(m.Layers[0].Digest.String()), opts...)
 		var rc io.ReadCloser
@@ -362,7 +382,7 @@ func (c *Client) Layer(ctx context.Context, ref string, limit int64) (string, []
 		}
 		defer func() { _ = rc.Close() }()
 		if data, err = boundio.ReadAll(rc, limit); errors.Is(err, boundio.ErrTooLarge) {
-			err = fmt.Errorf("the layer of %s is over the %d bytes Pacto reads", ref, limit)
+			err = fmt.Errorf("the layer of %s is over the %s Pacto reads", ref, words.Count(limit, "byte", "bytes"))
 		}
 		mediaType = string(m.Layers[0].MediaType)
 		return err

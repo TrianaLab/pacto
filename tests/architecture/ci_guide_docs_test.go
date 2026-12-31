@@ -58,8 +58,8 @@ func TestCIGuideDocumentsInMemoryMigration(t *testing.T) {
 			t.Errorf("docs/ci.md does not mention %q", want)
 		}
 	}
-	if !strings.Contains(readRepoFile(t, "docs", "contract-reference", "validation.md"), "migratedFrom") {
-		t.Error("docs/contract-reference/validation.md does not document migratedFrom")
+	if !strings.Contains(readRepoFile(t, "docs", "contract-reference", "index.md"), "migratedFrom") {
+		t.Error("docs/contract-reference/index.md does not document migratedFrom")
 	}
 }
 
@@ -73,7 +73,7 @@ func TestCIGuideImpactRecipeRefusesPartial(t *testing.T) {
 	}
 	for _, path := range [][]string{
 		{"docs", "ci.md"},
-		{"integrations", "kubernetes", "docs", "delivery-records.md"},
+		{"integrations", "kubernetes", "docs", "delivery-setup.md"},
 		{"integrations", "kubernetes", "charts", "pacto-operator", "templates", "NOTES.txt"},
 	} {
 		if !strings.Contains(strings.Join(strings.Fields(readRepoFile(t, path...)), " "), "provisioning and usage record (cost included)") {
@@ -87,21 +87,21 @@ func TestCIGuideImpactRecipeRefusesPartial(t *testing.T) {
 // only once it declares service.name.
 func TestCIGuidesStateDefaultGateAndPublishName(t *testing.T) {
 	ci := readRepoFile(t, "docs", "ci.md")
-	intro, _, _ := strings.Cut(ci, "## ")
-	for _, want := range []string{"passes with a warning", "fail-on:\nunverified", "declares `service.name`"} {
-		if !strings.Contains(intro, want) {
-			t.Errorf("the docs/ci.md intro does not say %q", want)
+	flat := strings.Join(strings.Fields(ci), " ")
+	for _, want := range []string{"passes with a warning", "fail-on: unverified", "declares `service.name`"} {
+		if !strings.Contains(flat, want) {
+			t.Errorf("docs/ci.md does not say %q", want)
 		}
 	}
-	from := readRepoFile(t, "docs", "ci-from-pipeline.md")
+	from := ci
 	for _, row := range []string{"| `pacto diff ", "| `pacto impact "} {
 		i := strings.Index(from, row)
 		if i < 0 {
-			t.Fatalf("docs/ci-from-pipeline.md has no %q row", row)
+			t.Fatalf("docs/ci.md has no %q row", row)
 		}
 		line, _, _ := strings.Cut(from[i:], "\n")
 		if !strings.Contains(line, "`unverified`") {
-			t.Errorf("docs/ci-from-pipeline.md %s row does not say a change with consumers reads unverified", row)
+			t.Errorf("docs/ci.md %s row does not say a change with consumers reads unverified", row)
 		}
 	}
 }

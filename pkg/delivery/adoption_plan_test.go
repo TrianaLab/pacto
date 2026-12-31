@@ -17,7 +17,7 @@ const bundleDigest = "sha256:9f2c00000000000000000000000000000000000000000000000
 
 var deployYAML = "apiVersion: apps/v1\nkind: Deployment\nmetadata:\n  name: api\nspec:\n  replicas: 2\n"
 
-// argoInput is the UX of the plan's Goal: Application payments/payments on
+// argoInput is the UX of the plan's Goal: Application payments in namespace payments on
 // a Git source, its signed bundle applying the same Deployment.
 func argoInput(t *testing.T) AdoptionInput {
 	t.Helper()
@@ -49,7 +49,7 @@ func planCodes(p AdoptionPlan) []refusal.Code {
 func TestPlanAdoptionArgoGitToOCI(t *testing.T) {
 	p := PlanAdoption(argoInput(t))
 	want := AdoptionPlan{
-		Declaration: "add pacto.trianalab.io/delivery: oci to Application payments/payments",
+		Declaration: "add pacto.trianalab.io/delivery: oci to Application payments in namespace payments",
 		Patch:       p.Patch,
 		Object:      DeclaredObject{Kind: KindApplication, Namespace: "payments", Name: "payments"}, Step: AdoptionOCI,
 		Stage: "payments-staging",
@@ -98,7 +98,7 @@ func TestPlanAdoptionRefusesParentOwnedSource(t *testing.T) {
 	in := argoInput(t)
 	in.Parent = &workloadmanager.Manager{Name: workloadmanager.ArgoCD, Product: "Argo CD", OwnerKind: "Application", OwnerNamespace: "argocd", OwnerName: "root", Evidence: "tracking annotation"}
 	p := PlanAdoption(in)
-	if !slices.Equal(planCodes(p), []refusal.Code{refusal.SourceOwnedByParent}) || !strings.Contains(p.Refusals[0].CLI, "Application argocd/root") {
+	if !slices.Equal(planCodes(p), []refusal.Code{refusal.SourceOwnedByParent}) || !strings.Contains(p.Refusals[0].CLI, "Application root in namespace argocd") {
 		t.Fatalf("%+v", p.Refusals)
 	}
 	for _, want := range []string{"repoURL: oci://ghcr.io/acme/payments-deploy", "targetRevision: " + bundleDigest, ApplyRefLabel + ": payments-staging",
@@ -270,18 +270,18 @@ func TestPlanAdoptionGateSwitchesNothing(t *testing.T) {
 	in.Obj = map[string]any{}
 	in.Step = AdoptionGate
 	p := PlanAdoption(in)
-	if p.Source != nil || p.Objects != nil || len(p.Refusals) != 0 || p.Declaration != "add pacto.trianalab.io/gate: impact to Application payments/payments" ||
+	if p.Source != nil || p.Objects != nil || len(p.Refusals) != 0 || p.Declaration != "add pacto.trianalab.io/gate: impact to Application payments in namespace payments" ||
 		p.Revert != "publish a revert; the gate stops" {
 		t.Fatalf("%+v", p)
 	}
 	in.Step = AdoptionObserve
 	in.Obj = map[string]any{"metadata": map[string]any{"annotations": map[string]any{AnnotationGate: "impact"}}}
-	if p := PlanAdoption(in); p.Declaration != "remove pacto.trianalab.io/gate and pacto.trianalab.io/delivery from Application payments/payments" ||
+	if p := PlanAdoption(in); p.Declaration != "remove pacto.trianalab.io/gate and pacto.trianalab.io/delivery from Application payments in namespace payments" ||
 		p.Revert != "publish the gate step again" {
 		t.Fatalf("%+v", p)
 	}
 	in.Step = AdoptionGate
-	if p := PlanAdoption(in); p.Declaration != "unchanged on Application payments/payments" {
+	if p := PlanAdoption(in); p.Declaration != "unchanged on Application payments in namespace payments" {
 		t.Fatal(p.Declaration)
 	}
 	// An object that already applies from OCI, which Pacto never switched,
@@ -324,5 +324,25 @@ func TestPlanAdoptionReleaseOfASwitchedSourceReturns(t *testing.T) {
 	in.Recorded = nil
 	if p := PlanAdoption(in); p.Source != nil {
 		t.Fatalf("an object that applied from OCI before Pacto moves a source: %+v", p.Source)
+	}
+}
+
+// Every declaration sentence names its object as NamedIn reads it, and no
+// other object: a switch's reason is that sentence, and the CLI finds the
+// switch of an object by it, so the words that write it and the words that
+// read it can never drift apart.
+func TestDeclarationSentenceIsNamedIn(t *testing.T) {
+	steps := []AdoptionStep{AdoptionObserve, AdoptionGate, AdoptionOCI}
+	for _, o := range []DeclaredObject{{Kind: KindApplication, Namespace: "payments", Name: "payments"}, {Kind: KindKustomization, Namespace: "flux-system", Name: "a"}} {
+		other := o
+		other.Name += "-other"
+		for _, current := range steps {
+			for _, step := range steps {
+				s := declarationSentence(o, current, step)
+				if !o.NamedIn(s) || other.NamedIn(s) {
+					t.Errorf("%s -> %s: %q names %v: %t, %v: %t", current, step, s, o, o.NamedIn(s), other, other.NamedIn(s))
+				}
+			}
+		}
 	}
 }

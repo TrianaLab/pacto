@@ -410,7 +410,7 @@ func TestStageMissingIsNoStage(t *testing.T) {
 	_, err := d.Stage(context.Background(), "team-a", "invoices-production")
 	r, ok := refusal.As(err)
 	if !ok || r.Code != refusal.NoStage || r.MCP != "pacto_delivery_status" || !apierrors.IsNotFound(err) ||
-		!strings.Contains(err.Error(), "reading Stage team-a/invoices-production: stage: no Stage invoices-production in namespace team-a") {
+		!strings.Contains(err.Error(), "reading Stage team-a/invoices-production: stage: No Stage invoices-production in namespace team-a") {
 		t.Fatalf("a missing Stage read %v (%+v)", err, r)
 	}
 }
@@ -558,7 +558,7 @@ func TestStatusNamesApplierOverlaps(t *testing.T) {
 	d.ApplierSources = func(context.Context) ([]block.Source, error) { return []block.Source{argo, flux}, nil }
 	s, err := d.Status(context.Background(), delivery.StatusQuery{Service: "payments"})
 	if err != nil || len(s.Stages) != 1 || len(s.Stages[0].ApplierOverlap) != 1 || s.Stages[0].ApplierOverlap[0].Code != refusal.ApplierOverlap ||
-		!strings.Contains(s.Stages[0].ApplierOverlap[0].Message, "argocd argo-prod and flux flux-mirror") {
+		!strings.Contains(s.Stages[0].ApplierOverlap[0].Message, "The argocd source argo-prod and the flux source flux-mirror") {
 		t.Fatalf("status = %+v, %v", s, err)
 	}
 	d.ApplierSources = func(context.Context) ([]block.Source, error) { return nil, errors.New("registry down") }

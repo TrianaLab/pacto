@@ -158,3 +158,28 @@ func TestProducerPrivilegedFieldsLoaded(t *testing.T) {
 		t.Fatalf("%+v %v", refused, person)
 	}
 }
+
+// claimPlanner is fakePlanner writing decl as the plan's declarations.
+type claimPlanner struct {
+	fakePlanner
+	decl string
+}
+
+func (d *claimPlanner) Plan(ctx context.Context, c Change) (Plan, error) {
+	p, err := d.fakePlanner.Plan(ctx, c)
+	p.Declarations = []byte(d.decl)
+	return p, err
+}
+
+// TestOfferingPlanRefusesDirectClaims: an offering draft that declares a
+// configuration with a ref is refused with OfferingClaimsDirectly at the
+// ref.
+func TestOfferingPlanRefusesDirectClaims(t *testing.T) {
+	pl := &claimPlanner{fakePlanner: fakePlanner{files: observed}, decl: "pactoVersion: \"2.6\"\nservice: {name: pg, version: 1.0.0, offering: postgresql}\n" +
+		"configurations: [{name: db, ref: 'oci://reg.io/acme/postgresql:1.0.0'}]\n"}
+	k := NewKernel(Options{Planners: map[Kind]Planner{KindOffering: pl}})
+	p, err := k.PlanChange(t.Context(), Change{Kind: KindOffering, Name: "pg"})
+	if r, ok := refusal.As(err); !ok || r.Code != refusal.OfferingClaimsDirectly || r.Path != "configurations[0].ref" || p.Refusals[0].Code != refusal.OfferingClaimsDirectly {
+		t.Fatalf("%+v %v", p.Refusals, err)
+	}
+}

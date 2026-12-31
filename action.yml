@@ -1,10 +1,10 @@
 name: Pacto Contract CI
-description: Plan every Pacto contract in a pull request, show who a change breaks and publish on merge
+description: Let agents change your platform safely. Plan Pacto contracts in pull requests, show who a change breaks and publish on merge.
 author: TrianaLab
 
 branding:
   icon: shield
-  color: purple
+  color: orange
 
 # The caller pacto ci init writes runs this action in two jobs: plan on pull
 # requests (contents: read, packages: read, pull-requests: write,

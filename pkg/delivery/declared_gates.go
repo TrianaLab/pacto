@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/trianalab/pacto/v5/pkg/refusal"
+	"github.com/trianalab/pacto/v5/pkg/words"
 )
 
 // DeclaredGate is one gate block the platform map's ladder step lists for
@@ -57,7 +58,7 @@ func declaredGates(ctx context.Context, in PlanInput, p *Plan) {
 		p.Verdicts = append(p.Verdicts, v)
 		switch {
 		case v.Citation["code"] == string(refusal.ErrorBudgetLow):
-			holdFor(p, Approve, "the gate "+g.Name+": "+v.Message, "The gate "+g.Name+": "+v.Message+". Approve "+short(p.To)+"?")
+			holdFor(p, Approve, "the gate "+g.Name+": "+v.Message, "The gate "+g.Name+": "+v.Message+". Approve "+RevisionWord(p)+"?")
 		case v.Result != Unknown:
 		case v.Citation["window"] == "closed":
 			p.Conflicts = append(p.Conflicts, conflictWindowClosed+g.Name+": "+v.Message)
@@ -66,7 +67,7 @@ func declaredGates(ctx context.Context, in PlanInput, p *Plan) {
 		case v.Citation["code"] == string(refusal.WaveFailed):
 			holdFor(p, Approve, "the gate "+g.Name+": "+v.Message, "The gate "+g.Name+": "+v.Message+". Approve the next wave of "+short(p.To)+"?")
 		case gateType(g) == "approval":
-			holdFor(p, Approve, "the gate "+g.Name+" "+v.Message, "The gate "+g.Name+" "+v.Message+". Approve "+short(p.To)+"?")
+			holdFor(p, Approve, "the gate "+g.Name+" "+v.Message, "The gate "+g.Name+" "+v.Message+". Approve "+RevisionWord(p)+"?")
 			for _, a := range stringList(g.Values["approvers"]) {
 				if !slices.Contains(p.Floor.Owners, a) {
 					p.Floor.Owners = append(p.Floor.Owners, a)
@@ -77,6 +78,10 @@ func declaredGates(ctx context.Context, in PlanInput, p *Plan) {
 		}
 	}
 }
+
+// gateTypeVulnerability is the type of a gate block pacto.vulnerabilities
+// judges.
+const gateTypeVulnerability = "vulnerability"
 
 // gateType is the type g declares, "" when it was not read.
 func gateType(g DeclaredGate) string {
@@ -110,24 +115,24 @@ func declaredVerdict(ctx context.Context, in PlanInput, p *Plan, g DeclaredGate)
 		count := max(number(g.Values["count"]), 1)
 		if count > len(approvers) {
 			// ponytail: the promoter counts one approval per listed approver.
-			return Verdict{Result: Fail, Message: fmt.Sprintf("asks for %d approvals from %d approvers, which the promoter cannot count: list %d approvers", count, len(approvers), count)}
+			return Verdict{Result: Fail, Message: fmt.Sprintf("asks for %s from %s, which the promoter cannot count: list %s", words.Count(count, "approval", "approvals"), words.Count(len(approvers), "approver", "approvers"), words.Count(count, "approver", "approvers"))}
 		}
 		return unknown("holds until " + strings.Join(approvers, ", ") + " approve, never the requester")
 	case "window":
 		return windowVerdict(g.Values, in.Now)
 	case "progressive":
 		return progressiveVerdict(ctx, in, p, g)
-	case "vulnerability":
-		return vulnerabilityVerdict(ctx, in, vulnerabilityGateOf(g.Values))
+	case gateTypeVulnerability:
+		return vulnerabilityVerdict(ctx, in, VulnerabilityGateOf(g.Values))
 	}
 	return unknown("Pacto has no evaluator for a " + gateType(g) + " gate yet, so it is unknown")
 }
 
-// vulnerabilityGateOf is the pacto.vulnerabilities tuning a vulnerabilities
+// VulnerabilityGateOf is the pacto.vulnerabilities tuning a vulnerabilities
 // gate block declares: the same fields as a Stage's gates.vulnerabilities,
 // judged by the same evaluator, so the gate reads the same on the map step
 // and on one Stage.
-func vulnerabilityGateOf(values map[string]any) VulnerabilityGate {
+func VulnerabilityGateOf(values map[string]any) VulnerabilityGate {
 	sev, _ := values["minSeverity"].(string)
 	age, _ := values["maxScanAge"].(string)
 	return VulnerabilityGate{MinSeverity: sev, MaxScanAge: age}

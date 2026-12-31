@@ -107,6 +107,7 @@ describe('story chrome', () => {
   it('starts at the first frame of Fix once the engine is ready', async () => {
     const world = vi.fn(async () => {});
     open({ world });
+    await vi.advanceTimersByTimeAsync(0);
     q('[data-testid="story-start"]')!.click();
     await vi.advanceTimersByTimeAsync(0);
     expect(location.search).toBe('?frame=proposal');
@@ -114,10 +115,28 @@ describe('story chrome', () => {
     expect(world).toHaveBeenCalledWith(1);
   });
 
+  it('marks frame 1 ready as soon as its control is drawn, never a timer tick later (the story timing budget)', async () => {
+    const mark = vi.spyOn(performance, 'mark');
+    open();
+    await vi.advanceTimersByTimeAsync(0);
+    q('[data-testid="story-start"]')!.click();
+    await vi.advanceTimersByTimeAsync(0);
+    const ready = () => mark.mock.calls.filter(([n]) => n === 'pacto:frame1-ready').length;
+    expect(ready()).toBe(0);
+    const b = document.createElement('button');
+    b.id = 't-proposal';
+    b.getBoundingClientRect = () => new DOMRect(10, 100, 100, 30);
+    document.body.appendChild(b);
+    await Promise.resolve();
+    expect(ready(), 'before the next tick').toBe(1);
+    mark.mockRestore();
+  });
+
   it('the opening offers one Start and no shorter story', async () => {
     open();
     expect(byText('Shorter story')).toBeFalsy();
     expect(q('[data-testid="story-short"]')).toBeNull();
+    await vi.advanceTimersByTimeAsync(0);
     q('[data-testid="story-start"]')!.click();
     await vi.advanceTimersByTimeAsync(0);
     expect(location.search).toBe('?frame=proposal');
@@ -277,7 +296,7 @@ describe('story chrome', () => {
   it('the ending lists what changed and the platform, then Explore freely leaves', async () => {
     history.replaceState(null, '', '/demo/?frame=explore');
     const changes = vi.fn(async () => ({
-      changed: [{ action: 'published', what: 'payments-service 2.2.1' }, { action: 'approved', what: 'payments-service 2.2.1' }],
+      changed: [{ action: 'published', what: 'payments-service 2.3.0' }, { action: 'approved', what: 'payments-service 2.3.0' }],
       services: 92, domains: 18,
     }));
     open({ changes });
@@ -286,7 +305,7 @@ describe('story chrome', () => {
     expect(card.querySelector('h2')?.textContent).toBe('Fix a problem');
     expect(card.textContent).toContain('Fix a fixed service');
     expect(card.textContent).toContain('Narration of explore.');
-    expect(card.textContent).toContain('approved payments-service 2.2.1');
+    expect(card.textContent).toContain('approved payments-service 2.3.0');
     expect(card.textContent).toContain('92 services in 18 domains');
     expect(byText('Install Pacto')?.getAttribute('href')).toBe('../installation/');
     expect(q('[data-testid="story-bar"]')?.textContent).toContain('Story complete');
@@ -301,11 +320,39 @@ describe('story chrome', () => {
 describe('the demos', () => {
   it('a demo picked from the menu starts at its first step, its name in the address', async () => {
     open();
+    await vi.advanceTimersByTimeAsync(0);
     q('[data-story-pick="delivery"]')!.click();
     await vi.advanceTimersByTimeAsync(0);
     expect(location.search).toBe('?story=delivery&frame=see');
     expect(q('[data-act="see"]')?.textContent).toContain('Waiting');
     expect(JSON.parse(storage.getItem(STORAGE_KEY)!)).toEqual({ story: 'delivery', frame: 'see' });
+  });
+
+  it('keeps every demo disabled until the engine is ready, then starts the one clicked (C9)', async () => {
+    let up = () => {};
+    open({ ready: new Promise<void>((r) => { up = r; }) });
+    const picks = () => [...document.querySelectorAll<HTMLButtonElement>('[data-story-pick]')];
+    expect(picks().every((b) => b.disabled)).toBe(true);
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(q('.sx-fine')?.textContent).toBe('Starting the engine, 2 s: the demos open when it is ready.');
+    up();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(picks().every((b) => !b.disabled)).toBe(true);
+    q('[data-story-pick="delivery"]')!.click();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(location.search).toBe('?story=delivery&frame=see');
+  });
+
+  it('marks the demo a link starts while the engine starts, never the first one (C9)', async () => {
+    history.replaceState(null, '', '/demo/?story=delivery');
+    let up = () => {};
+    open({ ready: new Promise<void>((r) => { up = r; }) });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(q('[data-story-pick="delivery"]')?.getAttribute('aria-busy')).toBe('true');
+    expect(q('[data-story-pick="fix"]')?.getAttribute('aria-busy')).toBe('false');
+    up();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(location.search).toBe('?story=delivery&frame=see');
   });
 
   it('?story with no frame (a page\'s Show me how) starts that demo at once', async () => {
@@ -342,6 +389,27 @@ describe('the spotlight shows only what the reader can see', () => {
     expect(q('[data-testid="story-spotlight"]'), 'uncovered: the spotlight').not.toBeNull();
     expect(t.hasAttribute('data-story-target')).toBe(true);
     expect(q('[data-testid="story-waiting"]')).toBeNull();
+  });
+
+  it('a note (the toast) that covers the target moves to the top of the window, so the reader can press it', async () => {
+    history.replaceState(null, '', '/demo/?frame=callers');
+    const t = q('#t-callers')!;
+    rect(t, 700);
+    const toast = document.createElement('div');
+    toast.id = 'toast';
+    document.body.appendChild(toast);
+    const up = () => document.documentElement.hasAttribute('data-toast-up');
+    toast.getBoundingClientRect = () => new DOMRect(0, up() ? 80 : 690, 400, 40);
+    document.elementsFromPoint = () => [up() ? t : toast];
+    open();
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(up(), 'the toast moved off the target').toBe(true);
+    expect(q('[data-testid="story-spotlight"]')).not.toBeNull();
+    // gone, it leaves no mark behind
+    toast.hidden = true;
+    await vi.advanceTimersByTimeAsync(500);
+    expect(up()).toBe(false);
+    toast.remove();
   });
 
   it('scrolls the box that hides the target before it points at it', async () => {

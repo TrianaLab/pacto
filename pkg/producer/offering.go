@@ -9,12 +9,14 @@ import (
 	"io/fs"
 	"maps"
 	"net"
+	"regexp"
 	"slices"
 	"strings"
 
 	"gopkg.in/yaml.v3"
 
 	"github.com/trianalab/pacto/v5/pkg/refusal"
+	"github.com/trianalab/pacto/v5/pkg/words"
 )
 
 // OfferingFile is the bundle file of an offering that names what makes
@@ -47,12 +49,19 @@ type Binding struct {
 	// (pacto block plan offering --start wrap drafts it): what Pacto adopted
 	// outlives a removal, so its provisions are always kept on delete.
 	Adopts bool `json:"adopts,omitempty" yaml:"adopts,omitempty" doc:"True when the offering's claims adopt a workload that already runs; its provisions are always kept on delete"`
-	// Cost is what the producers say an instance costs: none, or unset,
+	// Cost is what the producers say an instance costs: none, a monthly
+	// price per class and the free allowance it draws from, or unset,
 	// which is a cost.
-	Cost      string  `json:"cost,omitempty" yaml:"cost,omitempty" doc:"none when an instance costs nothing; unset is a cost"`
+	Cost      Cost    `json:"cost,omitzero" yaml:"cost,omitempty" doc:"none when an instance costs nothing, or a monthly price and the free allowance it draws from per class; unset is a cost"`
 	RendersOn string  `json:"rendersOn,omitempty" yaml:"rendersOn,omitempty" doc:"workload (the default) or control-plane"`
 	Creates   []GVK   `json:"creates,omitempty" yaml:"creates,omitempty" doc:"The object kinds the producer may create for a claim, by group and kind"`
 	Outputs   Outputs `json:"outputs,omitzero" yaml:"outputs,omitempty" doc:"What a claim gives the consuming workload"`
+	// AllowedAccounts is the cloud accounts (an AWS account, a GCP project,
+	// an Azure subscription) the offering's claims may reach: a producer's
+	// generated cloud policy on a member whose identity is in another
+	// account leaves the offering out (builder round 10 B7). Empty is every
+	// account a producer's identity names.
+	AllowedAccounts []string `json:"allowedAccounts,omitempty" yaml:"allowedAccounts,omitempty" doc:"The cloud accounts (AWS account, GCP project, Azure subscription) the offering's claims may reach; empty is every account a producer's identity names"`
 
 	// An implementing offering binds adapters of its interface (D9): the
 	// default adapter and its platform values, a default per class, and
@@ -260,6 +269,23 @@ func (b *Binding) WorkloadSecret(resource string) (string, bool) {
 	return strings.Replace(b.Outputs.Secret, SecretNamePlaceholder, resource, 1), true
 }
 
+// WorkloadKeys is every connection key b gives the workload: outputs.keys,
+// then each key outputs.keyMap renames that they leave out (an adapter's
+// keyMap may rename a key of its interface its own keys omit), sorted. A
+// nil binding gives none.
+func (b *Binding) WorkloadKeys() []string {
+	if b == nil {
+		return nil
+	}
+	keys := slices.Clone(b.Outputs.Keys)
+	for _, k := range slices.Sorted(maps.Keys(b.Outputs.KeyMap)) {
+		if !slices.Contains(keys, k) {
+			keys = append(keys, k)
+		}
+	}
+	return keys
+}
+
 // ComposedSecretAllowed is the one rule for a core Secret a producer
 // composes, which Allowed (before apply), the conformance kit's render and
 // live legs and the provider adapter (after apply) all apply: the Secret
@@ -336,7 +362,7 @@ type IdentityOutput struct {
 // carry) or an adapter's own file (D10). An empty file names nothing.
 func ParseBinding(data []byte) (Binding, error) {
 	if len(data) > MaxOfferingFileBytes {
-		return Binding{}, fmt.Errorf("%s is %d bytes, at most %d", OfferingFile, len(data), MaxOfferingFileBytes)
+		return Binding{}, fmt.Errorf("%s is %s, at most %d", OfferingFile, words.Count(len(data), "byte", "bytes"), MaxOfferingFileBytes)
 	}
 	var b Binding
 	dec := yaml.NewDecoder(bytes.NewReader(data))
@@ -387,10 +413,12 @@ func (b Binding) valid() error {
 	switch {
 	case b.RendersOn != RendersOnWorkload && b.RendersOn != RendersOnControlPlane:
 		return fmt.Errorf("%s: rendersOn is %q, either %s or %s", OfferingFile, b.RendersOn, RendersOnWorkload, RendersOnControlPlane)
+	case len(b.AllowedAccounts) > maxBindingEntries:
+		return fmt.Errorf("%s allows %d cloud accounts, at most %d", OfferingFile, len(b.AllowedAccounts), maxBindingEntries)
 	case len(b.Producers) > maxBindingEntries || len(b.Creates) > maxBindingEntries:
-		return fmt.Errorf("%s names %d producers and %d kinds it creates, at most %d each", OfferingFile, len(b.Producers), len(b.Creates), maxBindingEntries)
+		return fmt.Errorf("%s names %s and %s it creates, at most %d each", OfferingFile, words.Count(len(b.Producers), "producer", "producers"), words.Count(len(b.Creates), "kind", "kinds"), maxBindingEntries)
 	case len(b.AdapterRefs()) > maxBindingEntries || len(b.Classes) > maxBindingEntries || len(b.Fields) > maxBindingEntries*4:
-		return fmt.Errorf("%s binds %d adapters, %d classes and %d fields, at most %d, %d and %d", OfferingFile, len(b.AdapterRefs()), len(b.Classes), len(b.Fields), maxBindingEntries, maxBindingEntries, maxBindingEntries*4)
+		return fmt.Errorf("%s binds %s, %s and %s, at most %d, %d and %d", OfferingFile, words.Count(len(b.AdapterRefs()), "adapter", "adapters"), words.Count(len(b.Classes), "class", "classes"), words.Count(len(b.Fields), "field", "fields"), maxBindingEntries, maxBindingEntries, maxBindingEntries*4)
 	case b.Observed != nil && (b.Observed.Name == "" || b.Observed.Detection == "" || len(b.Producers) > 0):
 		return fmt.Errorf("%s: an observed producer names its name and detection, and the file names no producer by ref beside it", OfferingFile)
 	}
@@ -404,6 +432,9 @@ func (b Binding) validParts() error {
 		return fmt.Errorf("%s: target names its apiVersion and kind", OfferingFile)
 	}
 	if err := b.Outputs.valid(b.IsAdapter()); err != nil {
+		return err
+	}
+	if err := b.Cost.valid(b.Classes); err != nil {
 		return err
 	}
 	return b.validEntries()
@@ -476,10 +507,10 @@ func (b Binding) validEntries() error {
 // none reads as the classes b binds per class, else DefaultClass) in every environment in available; its adapters'
 // rules together are [CheckAdapters].
 func CheckBinding(b Binding, available, classes []string) []refusal.Refusal {
+	out := checkAccounts(b)
 	if b.Implementing() {
-		return checkImplementing(b, available, classes)
+		return append(out, checkImplementing(b, available, classes)...)
 	}
-	var out []refusal.Refusal
 	for _, env := range available {
 		if b.Producers[env] == "" {
 			out = append(out, *refusal.New(refusal.OfferingWithoutProducer, "producers."+env,
@@ -487,8 +518,8 @@ func CheckBinding(b Binding, available, classes []string) []refusal.Refusal {
 		}
 	}
 	for i, g := range b.Creates {
-		if why := Denied(g); why != "" {
-			out = append(out, *refusal.New(refusal.ProducerResourceNotAllowed, fmt.Sprintf("creates[%d]", i), why))
+		if why := Denied(g); why.String() != "" {
+			out = append(out, *refusal.New(refusal.ProducerResourceNotAllowed, fmt.Sprintf("creates[%d]", i), why.String()))
 		}
 	}
 	if b.RendersOn == RendersOnControlPlane && len(b.Outputs.Keys) > 0 && b.Outputs.SecretStore == "" {
@@ -497,9 +528,31 @@ func CheckBinding(b Binding, available, classes []string) []refusal.Refusal {
 	return out
 }
 
+// account is an AWS account ID, a GCP project ID or an Azure subscription ID.
+var account = regexp.MustCompile(`^[a-z0-9][-a-z0-9]{4,61}[a-z0-9]$`)
+
+// checkAccounts refuses an allowed cloud account that names none, at its
+// index.
+func checkAccounts(b Binding) []refusal.Refusal {
+	var out []refusal.Refusal
+	for i, a := range b.AllowedAccounts {
+		if !account.MatchString(a) {
+			out = append(out, *refusal.New(refusal.ParameterOutOfRange, fmt.Sprintf("allowedAccounts[%d]", i),
+				fmt.Sprintf("The account %q is no cloud account: use an AWS account ID such as 123456789012, a GCP project ID or an Azure subscription ID", a)))
+		}
+	}
+	return out
+}
+
+// Allows reports whether b lets its claims reach the cloud account: every
+// account when it names none.
+func (b Binding) Allows(account string) bool {
+	return len(b.AllowedAccounts) == 0 || slices.Contains(b.AllowedAccounts, account)
+}
+
 func secretStoreRequired() refusal.Refusal {
 	return *refusal.New(refusal.ParameterRequired, "outputs.secretStore",
-		"a control-plane offering's connection keys never cross the member link: name the secrets-store offering they land in, or give an identity output instead")
+		"A control-plane offering's connection keys never cross the member link: name the secrets-store offering they land in, or give an identity output instead.")
 }
 
 // checkImplementing is CheckBinding of an offering that binds adapters.
@@ -519,7 +572,7 @@ func checkImplementing(b Binding, available, classes []string) []refusal.Refusal
 	refs := b.AdapterRefs()
 	for _, at := range slices.Sorted(maps.Keys(refs)) {
 		if !pinned(refs[at]) {
-			out = append(out, *refusal.New(refusal.OfferingRefNotPinned, at, refs[at]+" names no sha256 digest, so the adapter it binds may change: pin it with @sha256:<digest>"))
+			out = append(out, *refusal.New(refusal.OfferingRefNotPinned, at, "The reference "+refs[at]+" names no sha256 digest, so the adapter it binds may change: pin it with @sha256:<digest>"))
 		}
 	}
 	return out
@@ -584,16 +637,16 @@ func CheckAdapters(b Binding, adapters map[string]BoundAdapter) []refusal.Refusa
 // accessGroups are the API groups whose kinds grant access to a cluster.
 var accessGroups = []string{"rbac.authorization.k8s.io", "admissionregistration.k8s.io", "apiextensions.k8s.io", "certificates.k8s.io"}
 
-// Denied is why an offering may never create g, "" when it may: a kind
-// that grants access, or a Secret, which only outputs.keys gives.
-func Denied(g GVK) string {
+// Denied is why an offering may never create g, no words when it may: a
+// kind that grants access, or a Secret, which only outputs.keys gives.
+func Denied(g GVK) refusal.Text {
 	switch {
 	case slices.Contains(accessGroups, g.Group) || g.Group == "" && (g.Kind == "Namespace" || g.Kind == "ServiceAccount"):
-		return KindName(g) + " grants access, and Pacto never lets an offering create access"
+		return refusal.Sentence("The kind " + KindName(g) + " grants access, and Pacto never lets an offering create access")
 	case g.Group == "" && g.Kind == "Secret":
-		return "a Secret comes only through outputs.keys, never through creates"
+		return refusal.Sentence("a Secret comes only through outputs.keys, never through creates")
 	}
-	return ""
+	return refusal.Text{}
 }
 
 // KindName is g as group/kind, the kind alone for the core group.

@@ -15,7 +15,7 @@ const linkInferredFrom = "inferred-from"
 
 // declareDocs is where a person reads how a declaration takes over its
 // inferred service.
-const declareDocs = "https://pacto.run/latest/operational-graph-inferred/#when-a-declaration-replaces-an-inferred-service"
+const declareDocs = "https://pacto.run/latest/operational-graph-reference/#when-a-declaration-replaces-an-inferred-service"
 
 // workloadNote is a limitation that names a workload, with that workload and
 // the services whose declarations it is about, so Restrict can drop it.
@@ -108,20 +108,7 @@ func replaceByInferredFrom(snap *FleetSnapshot, inputs []inferredInput) []inferr
 // newer revision whose inferred record Pacto cannot read may retract it, so
 // the claim is not trusted: unknown is never positive.
 func inferredFromClaims(snap *FleetSnapshot, byWorkload map[workloadKey][]inferredInput) map[workloadKey][]inferredClaim {
-	newest, unreadable := map[ServiceKey]*ContractRevision{}, map[ServiceKey]*ContractRevision{}
-	for _, rev := range snap.Revisions {
-		if rev.recordUnreadable {
-			if cur := unreadable[rev.ServiceKey]; cur == nil || LessRevisionChrono(cur, rev) {
-				unreadable[rev.ServiceKey] = rev
-			}
-		}
-		if rev.Record == nil || rev.Record.Declaration == nil || rev.Record.Declaration.State != contract.DeclarationDeclared {
-			continue
-		}
-		if cur := newest[rev.ServiceKey]; cur == nil || LessRevisionChrono(cur, rev) {
-			newest[rev.ServiceKey] = rev
-		}
-	}
+	newest, unreadable := newestDeclarations(snap)
 	claims := map[workloadKey][]inferredClaim{}
 	for _, svc := range slices.Sorted(maps.Keys(newest)) {
 		rev := newest[svc]
@@ -141,6 +128,30 @@ func inferredFromClaims(snap *FleetSnapshot, byWorkload map[workloadKey][]inferr
 		claims[wk] = append(claims[wk], inferredClaim{rev: rev, by: rev.Record.Declaration.Asker.Subject})
 	}
 	return claims
+}
+
+// newestDeclarations is, per service, its newest revision whose record
+// declares it and its newest revision whose inferred record Pacto cannot
+// read. A preview's try counts in neither.
+func newestDeclarations(snap *FleetSnapshot) (newest, unreadable map[ServiceKey]*ContractRevision) {
+	newest, unreadable = map[ServiceKey]*ContractRevision{}, map[ServiceKey]*ContractRevision{}
+	for _, rev := range snap.Revisions {
+		if rev.Tried() {
+			continue // a preview's try never hands a workload over: what runs live stays whose it was
+		}
+		if rev.recordUnreadable {
+			if cur := unreadable[rev.ServiceKey]; cur == nil || LessRevisionChrono(cur, rev) {
+				unreadable[rev.ServiceKey] = rev
+			}
+		}
+		if rev.Record == nil || rev.Record.Declaration == nil || rev.Record.Declaration.State != contract.DeclarationDeclared {
+			continue
+		}
+		if cur := newest[rev.ServiceKey]; cur == nil || LessRevisionChrono(cur, rev) {
+			newest[rev.ServiceKey] = rev
+		}
+	}
+	return newest, unreadable
 }
 
 // namesWorkload reports whether a declaration's inferredFrom may name a

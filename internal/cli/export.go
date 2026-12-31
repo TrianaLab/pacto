@@ -144,7 +144,7 @@ func newExportHelmCommand(svc *app.Service, v *viper.Viper, d deps) *cobra.Comma
 			"and objects a controller owns, and strips status, uid, resourceVersion, managedFields, generation, creationTimestamp, " +
 			"generateName and owner references. Secret values are never exported: where the cluster holds an External Secrets store of Pacto's, " +
 			"a Secret becomes an ExternalSecret reading a store path; otherwise each key becomes a required value the installer supplies. " +
-			"The objects keep their ownership labels, so a Pacto that comes up against a cluster installed from the chart adopts them.\n\n" +
+			"The objects keep their ownership labels, so a Pacto that comes up against a cluster installed from the chart adopts them; only app.kubernetes.io/managed-by is left to Helm, which sets it on everything it installs.\n\n" +
 			"The chart is versioned by the installation revision, a digest of what it holds, unless --version names one. " +
 			"It also reads the hub's approved members, through the operator detection the hub holds or the registry --registry or --detected names, " +
 			"and reaches each through the kubeconfig context that reaches it. " +
@@ -206,6 +206,13 @@ func runExportHelm(cmd *cobra.Command, svc *app.Service, v *viper.Viper, d deps)
 	opts.Version, _ = f.GetString("version")
 	opts.Namespaces, _ = f.GetStringArray("pacto-namespace")
 	res, err := svc.ExportHelm(cmd.Context(), opts)
+	if r, ok := refusal.As(err); ok && r.Code == refusal.ExportClusterUnreachable {
+		// R17-29 (RC18): the step past a cluster no context reaches is the caller's own command with --allow-partial,
+		// every flag they set kept (fixing the context is the person's other way)
+		c := *r
+		c.CLI = callerStep(cmd, strings.TrimSpace(cmd.CommandPath()+" --allow-partial"), "")
+		return &c
+	}
 	if err != nil {
 		return err
 	}
@@ -312,7 +319,7 @@ func detectedJoins(ctx context.Context, d deps, namespaces []string, policyNS st
 // export never mixes with files already there.
 func writeChartDir(dir string, files map[string][]byte) error {
 	if entries, _ := os.ReadDir(dir); len(entries) > 0 {
-		return refusal.New(refusal.ArgumentInvalid, "--output", dir+" is not empty: name a new folder")
+		return refusal.New(refusal.ArgumentInvalid, "--output", "The folder "+dir+" is not empty: name a new folder")
 	}
 	for p, b := range files {
 		path := filepath.Join(dir, filepath.FromSlash(p))

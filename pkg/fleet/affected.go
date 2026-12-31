@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/trianalab/pacto/v5/pkg/contract"
 	"github.com/trianalab/pacto/v5/pkg/vuln"
 )
 
@@ -53,7 +54,10 @@ type AffectedAnswer struct {
 	Total        int             `json:"total" doc:"The items the status filter keeps, over every page"`
 	MaxScanAge   string          `json:"maxScanAge" doc:"The scan age applied, a Go duration: the query's, else the installation's vulnerabilities.scanMaxAge, else 168h"`
 	Items        []AffectedItem  `json:"items"`
-	NextOffset   *int            `json:"-"`
+	// GatesUnread is why each item's Gates are absent (R15-fields): the
+	// surface could not read the Stages' vulnerability gates.
+	GatesUnread string `json:"gatesUnread,omitempty" doc:"Why no item names its vulnerability gates: the Stages or the installation's vulnerability settings could not be read; absent when they were read"`
+	NextOffset  *int   `json:"-"`
 }
 
 // AffectedSummary counts the revisions in scope by status (before the
@@ -74,6 +78,10 @@ type AffectedSummary struct {
 	// key, at most MaxAffectedDependents: the list a "who depends" figure
 	// draws, so its count and its drawing are one query.
 	Dependents []AffectedConsumer `json:"dependents" doc:"The distinct services that depend on an affected or under-investigation revision, by key, at most 50: the services consumers counts"`
+	// MissingSBOM is the distinct services with a revision in scope that
+	// reads unknown for want of an SBOM: the services whose exposure no scan
+	// can tell (the sbom.missing figure).
+	MissingSBOM int `json:"missingSbom" doc:"The distinct services with a revision unknown for want of an SBOM"`
 }
 
 // AffectedItem is one revision's verdict, where it runs, its owner and the
@@ -92,10 +100,14 @@ type AffectedItem struct {
 	Exception   *AffectedException `json:"exception,omitempty" doc:"The exception that covers the finding when coveredBy is exception"`
 	RunsIn      []AffectedTarget   `json:"runsIn"`
 	RunsInTotal int                `json:"runsInTotal"`
+	Production  bool               `json:"production,omitempty" doc:"A target that runs the revision is in production by its environment's name (ProductionEnvironment, the one production predicate), over every target, not only those runsIn lists; absent when none is"`
 	Owner       string             `json:"owner,omitempty"`
 	Consumers   AffectedConsumers  `json:"consumers"`
 	LastScan    time.Time          `json:"lastScan,omitzero"`
 	Scanner     string             `json:"scanner,omitempty"`
+	// Gates are the promotion gate's own verdicts (R15-fields): set by
+	// delivery.AffectedGates.Judge, never by Affected.
+	Gates []AffectedGate `json:"gates,omitempty" doc:"What pacto.vulnerabilities says of the revision on each Stage of its service that runs it (its gates.vulnerabilities, or a vulnerability gate block on the platform map's step into it), once per environment: the verdict a promote there gets now, the worst when both run"`
 
 	rev       *ContractRevision
 	consumers []ServiceKey
@@ -131,6 +143,34 @@ type AffectedTarget struct {
 	Cluster     string    `json:"cluster,omitempty"`
 }
 
+// AffectedGate is what the vulnerability gate into one environment says of
+// an [AffectedItem]'s revision: the result, its refusal catalog code, the
+// gate's message and the limits it applied.
+type AffectedGate struct {
+	Environment string `json:"environment"`
+	Production  bool   `json:"production,omitempty" doc:"The environment is production by its name (ProductionEnvironment); absent when it is not"`
+	Result      string `json:"result" enum:"Pass,Fail,Unknown"`
+	Code        string `json:"code,omitempty" enum:"VulnerabilityBlocksPromotion,VulnerabilityUnknown,ScanTooOld,EvidenceUnsigned" doc:"The refusal catalog code of a Fail or an Unknown"`
+	Message     string `json:"message" doc:"What the gate says, in words"`
+	MinSeverity string `json:"minSeverity" doc:"The lowest severity that refuses: the installation's, or the Stage's where stricter"`
+	MaxScanAge  string `json:"maxScanAge" doc:"How old a scan may be: the installation's, or the Stage's where stricter"`
+}
+
+// Evidence is the signed evidence and the exceptions read for the item's
+// revision: what the promotion gate judges.
+func (it AffectedItem) Evidence() (vuln.Evidence, []vuln.Exception) {
+	return revisionEvidence(it.rev), it.rev.exceptions
+}
+
+// Contract is the item's revision's contract, nil when it was not read:
+// the ladder a promote of it follows is the one its service names.
+func (it AffectedItem) Contract() *contract.Contract {
+	if it.rev == nil {
+		return nil
+	}
+	return it.rev.Contract
+}
+
 // AffectedConsumers are the services that declare a dependency on the
 // revision's service, at most MaxAffectedConsumers of Total.
 type AffectedConsumers struct {
@@ -142,6 +182,7 @@ type AffectedConsumers struct {
 type AffectedConsumer struct {
 	Service ServiceKey `json:"service"`
 	Owner   string     `json:"owner,omitempty"`
+	Via     string     `json:"via,omitempty" doc:"On a dependent: the first affected service, by name, it depends on"`
 }
 
 // Affected judges every revision the viewer may see against aq, sorted by
@@ -212,7 +253,7 @@ func (q *Query) affectedItems(aq AffectedQuery, vq vuln.Query) []AffectedItem {
 	running := q.runningByRevision()
 	var items []AffectedItem
 	for _, rev := range q.snap.Revisions {
-		if ts := running[rev.Key]; !aq.Running || len(ts) > 0 {
+		if ts := running[rev.Key]; !rev.Tried() && (!aq.Running || len(ts) > 0) { // a preview's try is affected nowhere live
 			items = append(items, q.affectedItem(rev, ts, vq, o))
 		}
 	}
@@ -252,6 +293,7 @@ func (q *Query) affectedItem(rev *ContractRevision, targets []*TargetRecord, vq 
 	runs := make([]AffectedTarget, 0, len(targets))
 	for _, t := range targets {
 		runs = append(runs, AffectedTarget{Target: t.Key, Environment: t.Environment, Cluster: t.Cluster})
+		it.Production = it.Production || ProductionEnvironment(t.Environment, nil)
 	}
 	slices.SortFunc(runs, func(a, b AffectedTarget) int { return cmp.Compare(a.Target, b.Target) })
 	it.RunsIn, it.RunsInTotal, _ = boundSlice(runs, MaxAffectedRunsIn)
@@ -313,7 +355,7 @@ func newerRevisionFirst(a, b *ContractRevision) int {
 
 func (q *Query) affectedSummary(items []AffectedItem) AffectedSummary {
 	var s AffectedSummary
-	services, owners, consumers := map[ServiceKey]bool{}, map[string]bool{}, map[ServiceKey]bool{}
+	services, owners, consumers, noSBOM := map[ServiceKey]bool{}, map[string]bool{}, map[ServiceKey]string{}, map[ServiceKey]bool{}
 	for _, it := range items {
 		switch it.Status {
 		case vuln.StatusAffected:
@@ -332,6 +374,9 @@ func (q *Query) affectedSummary(items []AffectedItem) AffectedSummary {
 				s.UnknownByReason = map[string]int{}
 			}
 			s.UnknownByReason[it.Reason]++
+			if it.Reason == vuln.ReasonNoSbom {
+				noSBOM[it.ServiceKey] = true
+			}
 			continue
 		}
 		services[it.ServiceKey] = true
@@ -339,13 +384,58 @@ func (q *Query) affectedSummary(items []AffectedItem) AffectedSummary {
 			owners[it.Owner] = true
 		}
 		for _, c := range it.consumers {
-			consumers[c] = true
+			if _, seen := consumers[c]; !seen {
+				consumers[c] = it.Service
+			}
 		}
 	}
-	s.Services, s.Owners, s.Consumers = len(services), len(owners), len(consumers)
+	s.Services, s.Owners, s.Consumers, s.MissingSBOM = len(services), len(owners), len(consumers), len(noSBOM)
 	s.Dependents = []AffectedConsumer{}
 	for _, k := range slices.Sorted(maps.Keys(consumers))[:min(len(consumers), MaxAffectedDependents)] {
-		s.Dependents = append(s.Dependents, AffectedConsumer{Service: k, Owner: q.serviceOwner(k)})
+		s.Dependents = append(s.Dependents, AffectedConsumer{Service: k, Owner: q.serviceOwner(k), Via: consumers[k]})
 	}
 	return s
+}
+
+// AffectedDependents is every service that depends on a revision aq affects
+// or that is under investigation, each once, sorted by key: the full set
+// AffectedSummary.Consumers counts and Dependents pages at
+// MaxAffectedDependents.
+func (q *Query) AffectedDependents(aq AffectedQuery) ([]ServiceKey, error) {
+	aq.Offset, aq.Limit = 0, 0 // every item
+	a, err := q.Affected(aq)
+	if err != nil {
+		return nil, err
+	}
+	seen := map[ServiceKey]bool{}
+	for _, it := range a.Items {
+		if it.Status != vuln.StatusAffected && it.Status != vuln.StatusUnderInvestigation {
+			continue
+		}
+		for _, c := range it.consumers {
+			seen[c] = true
+		}
+	}
+	return slices.Sorted(maps.Keys(seen)), nil
+}
+
+// ExceptionCovers is the one scope of a vulnerability exception on service
+// over items, one advisory's affected revisions: the versions the advisory
+// finds affected (status affected: neither cleared by a trusted VEX
+// statement, still under investigation, unknown nor not found), sorted and
+// each once. With withdraw it is the versions an exception covers now. A
+// planner sets it as the plan's Covers, so the review, the record and the
+// Audit log name the same revisions (R16-09).
+func ExceptionCovers(items []AffectedItem, service string, withdraw bool) []string {
+	var out []string
+	for _, it := range items {
+		if it.Service != service || it.Revision.Version == "" {
+			continue
+		}
+		if withdraw && it.Exception != nil || !withdraw && it.Status == vuln.StatusAffected {
+			out = append(out, it.Revision.Version)
+		}
+	}
+	slices.Sort(out)
+	return slices.Compact(out)
 }

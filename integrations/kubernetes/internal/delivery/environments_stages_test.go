@@ -311,7 +311,7 @@ func TestManagedStageWriteFailures(t *testing.T) {
 	t.Cleanup(func() { maxManagedObjects = saved })
 	maxManagedObjects = 1
 	v := pe.pass(t)
-	if r := rowOf(t, pe.rows(t), "payments", "production"); !strings.HasPrefix(r.Reason, "Pacto keeps at most 1 objects") ||
+	if r := rowOf(t, pe.rows(t), "payments", "production"); !strings.HasPrefix(r.Reason, "Pacto keeps at most 1 object") ||
 		!strings.Contains(v.CompletenessReason, "the private state is full") {
 		t.Fatalf("production %+v view %+v", r, v)
 	}
@@ -359,5 +359,14 @@ func TestUnreadableKustomizationIsPartial(t *testing.T) {
 	pe.publish(t, "payments", delivered("payments"), nil)
 	if v := pe.pass(t); !pe.missedHas(t, v, "Kustomization flux-system/p: boom") {
 		t.Fatalf("view %+v", v)
+	}
+}
+
+// TestRecordsReadsStageBlocks: a Stage a Stage block created is recorded
+// in the private state, whatever object list holds it.
+func TestRecordsReadsStageBlocks(t *testing.T) {
+	s := managedState{StageBlocks: []stageBlock{{Block: "pay-stg", Namespace: "team-a", Name: "pay-stg"}}}
+	if !s.records("team-a", "pay-stg") || s.records("team-a", "other") {
+		t.Fatal("records misreads the Stage blocks")
 	}
 }

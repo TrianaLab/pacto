@@ -145,7 +145,7 @@ func TestPrintExplainDeclarationLines(t *testing.T) {
 		"  workload  inferred  service  from cluster:manifest billing/Deployment/invoices deploy.yaml (read from the cluster 2026-11-14T09:58:12Z)\n",
 		"\nDeclared by ana@acme.com (https://accounts.google.com) from k8s:billing/Deployment/invoices; signer not checked: run pacto pull --verify-identity\n",
 		"Cluster read: 1 of 2 sources complete\n",
-		"Hidden from the cluster read: 2 services, 1 callers\n",
+		"Hidden from the cluster read: 2 services, 1 caller\n",
 	} {
 		if !strings.Contains(out, want) {
 			t.Errorf("missing %q in:\n%s", want, out)

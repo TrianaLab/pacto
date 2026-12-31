@@ -44,6 +44,14 @@
       "x-pacto-dependency": "bucket",
       "x-pacto-tier": "contract"
     },
+    "backup": {
+      "type": "string",
+      "description": "The name of another configuration of this service that backs the database up. The database and what it runs on carry the label the backup selects.",
+      "pattern": "^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$",
+      "maxLength": 63,
+      "x-pacto-dependency": "backup",
+      "x-pacto-tier": "contract"
+    },
     "extensions": {
       "type": "object"
     }

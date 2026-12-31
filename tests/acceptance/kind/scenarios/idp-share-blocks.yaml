@@ -241,11 +241,11 @@ setup:
     do:
       - catalogPush: {base: "${REG_HOST}/upstream", version: "${PACK_VERSION}", key: "${KEYS}/upstream.key"}
         save: PACK
-      - catalogImport: {pack: "${PACK}", registry: "${REG_HOST}/acme", trustKey: "${KEYS}/upstream.pub", signKey: "${KEYS}/org.key", skipPackages: [postgresql-aws-rds]}
+      - catalogImport: {pack: "${PACK}", registry: "${REG_HOST}/acme", trustKey: "${KEYS}/upstream.pub", signKey: "${KEYS}/org.key", skipPackages: [postgresql-aws-rds, postgresql-gcp-cloud-sql, postgresql-azure-flexible-server]}
       # As many as the plan applies: the starter catalog grows story by story.
       - platformJQ:
           run: [cat, "${WORK}/catalog-plan.json"]
-          filter: '.declarations | split("\n---\n") | .[1:] | map(select(test("(?m)^kind: Configuration$")) | select(test("(?m)^  name: postgresql-aws-rds$") | not)) | length'
+          filter: '.declarations | split("\n---\n") | .[1:] | map(select(test("(?m)^kind: Configuration$")) | select(test("(?m)^  name: postgresql-(aws-rds|gcp-cloud-sql|azure-flexible-server)$") | not)) | length'
         save: CFG_COUNT
       - platformJQ:
           run: [kubectl, get, configurations.pkg.crossplane.io, -o, json]
@@ -277,11 +277,11 @@ steps:
         because: pacto block test fails no check on team-cache in A
       - platformJQ:
           input: ${REPORT}
-          filter: '[.Checks[] | select(.Verdict == "failed") | .Check] | join(",") == ""'
+          filter: '[.checks[] | select(.verdict == "failed") | .check] | join(",") == ""'
         because: pacto block test fails no check on team-cache
       - platformJQ:
           input: ${REPORT}
-          filter: .Verdict
+          filter: .verdict
           raw: true
         save: A_VERDICT
       - pacto: [block, test, "${A_REF}", --attach, --sign-key, "${KEYS}/a.key", --rekor-url=]
@@ -312,13 +312,17 @@ steps:
         with: {out: "${KEYS}/catalog-roots.json", a: "${KEYS}/root-a.json", b: "${KEYS}/root-c.json"}
       - use: merge-roots-3
         with: {out: "${ROOTS}", a: "${KEYS}/root-a.json", b: "${KEYS}/root-c.json", c: "${KEYS}/root-person.json"}
-      - run: [jq, -n, --rawfile, a, "${KEYS}/a.pub", --arg, reg, "${REG_HOST}", --arg, aci, "${A_CI}", --arg, cci, "${C_CI}", --arg, gh, "${GH_ISSUER}",
-          '{publishers: [{key: $$a}], catalogs: [{name: "a", ref: ($$reg + "/a/catalogs/a:1.0.0"), identity: $$aci, issuer: $$gh}, {name: "c", ref: ($$reg + "/c/catalogs/c:1.0.0"), identity: $$cci, issuer: $$gh}]}']
+      # B also trusts the agent's key to publish sources on argo.acme.io
+      # (step overlap): only the cluster's own lists raise a key to the
+      # organization's publishing identity (sec-c SEC-C3-AGENT-04).
+      - keys: {dir: "${KEYS}", ed25519: [agent]}
+      - run: [jq, -n, --rawfile, a, "${KEYS}/a.pub", --rawfile, g, "${KEYS}/agent.pub", --arg, reg, "${REG_HOST}", --arg, aci, "${A_CI}", --arg, cci, "${C_CI}", --arg, gh, "${GH_ISSUER}",
+          '{publishers: [{key: $$a}, {key: $$g, kinds: ["source"]}], catalogs: [{name: "a", ref: ($$reg + "/a/catalogs/a:1.0.0"), identity: $$aci, issuer: $$gh}, {name: "c", ref: ($$reg + "/c/catalogs/c:1.0.0"), identity: $$cci, issuer: $$gh}]}']
         save: TRUST_B_BODY
       - write: {path: "${TRUST_B}", content: "${TRUST_B_BODY}"}
       - write: {path: "${WORK}/blocks-values.yaml", content: "{\"blocks\": ${TRUST_B_BODY}}"}
       - run: [helm, upgrade, pacto-operator, "${PACTO_CHART}", -n, "${NS}", --reuse-values, -f, "${WORK}/blocks-values.yaml",
-          --set-file, "delivery.publishers.trustedRoot=${KEYS}/catalog-roots.json", --wait, --timeout, 300s]
+          --set-file, "delivery.publishers.trustedRoot=${KEYS}/catalog-roots.json", --set, "sources.allowedHosts={argo.acme.io}", --wait, --timeout, 300s]
         because: helm upgrade with blocks.publishers and blocks.catalogs rolls out
       - run: [kubectl, -n, "${NS}", rollout, status, deployment/pacto-operator, --timeout=180s]
         because: the operator is Ready after the blocks upgrade
@@ -446,13 +450,19 @@ steps:
   - name: overlap
     title: an agent's second applier over Argo CD's namespace is refused ApplierOverlap
     do:
-      # The agent runs the CLI with its own key, reading sources.allowedHosts
-      # from its trust file (the chart's sources values): an Argo CD source
-      # claims namespace payments of eu-prod, and a Flux source over it names
-      # both.
-      - keys: {dir: "${KEYS}", ed25519: [agent]}
-      - write: {path: "${WORK}/trust-agent.yaml", content: "sources:\n  allowedHosts: [argo.acme.io]\n"}
-      - pacto: [block, publish, source/argo-prod, --registry, "${REG_HOST}/acme", --trust-file, "${WORK}/trust-agent.yaml", --sign-key, "${KEYS}/agent.key",
+      # The agent runs the CLI with its own key, which B's installation
+      # trusts to publish sources (blocks.publishers, kinds [source]) and
+      # whose sources.allowedHosts lists argo.acme.io, both read from the
+      # cluster (--detected k8s:): an Argo CD source claims namespace
+      # payments of eu-prod, and a Flux source over it names both.
+      # A key the installation does not trust for the kind names no person,
+      # so its publish only drafts (unified audit R12-13); the same list in a
+      # trust file or a detection file the agent writes judges the change
+      # but never raises its key (sec-c SEC-C3-AGENT-01, SEC-C3-AGENT-04).
+      - run: [jq, -n, --rawfile, k, "${KEYS}/agent.pub", '{sources: {allowedHosts: ["argo.acme.io"]}, publishers: [{key: $$k, kinds: ["source"]}]}']
+        save: TRUST_AGENT
+      - write: {path: "${WORK}/trust-agent.yaml", content: "${TRUST_AGENT}"}
+      - pacto: [block, publish, source/argo-prod, --registry, "${REG_HOST}/acme", --detected, "k8s:${NS}/pacto-operator-detected", --sign-key, "${KEYS}/agent.key",
           --rekor-url=, -o, json, --values-json, '{"type":"argocd","url":"https://argo.acme.io","project":"payments","cluster":"eu-prod","namespace":"payments"}']
         because: the agent publishes the Argo CD source argo-prod
       - platformJQ:
@@ -598,11 +608,11 @@ steps:
         because: pacto block test fails team-cache 1.1.0, which breaks consumers within major 1
       - platformJQ:
           input: ${REPORT11}
-          filter: '[.Checks[] | select(.Check == 7)][0] | .Verdict == "failed" and any(.Refusals[]; .code == "VersionBumpRequired")'
+          filter: '[.checks[] | select(.check == 7)][0] | .verdict == "failed" and any(.refusals[]; .code == "VersionBumpRequired")'
         because: check 7 fails team-cache 1.1.0 with VersionBumpRequired
       - platformJQ:
           input: ${REPORT11}
-          filter: '[.Checks[] | select(.Check == 7)][0].Refusals[0].message'
+          filter: '[.checks[] | select(.check == 7)][0].refusals[0].message'
           raw: true
         save: BUMP
       - pass: "VersionBumpRequired: ${BUMP}"

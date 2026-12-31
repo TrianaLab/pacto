@@ -56,7 +56,7 @@ func TestRetireVersionInUse(t *testing.T) {
 	k := NewKernel(Options{Planners: map[Kind]Planner{KindService: &fakePlanner{}}, Uses: port.read})
 	p, err := k.PlanChange(t.Context(), Change{Kind: KindService, Name: "pay", Registry: "reg.io/acme", Version: "1.0.0", Action: ActionRetire})
 	// the refusal counts the consumers the plan's impact lists, one each
-	if codeOf(err) != refusal.VersionInUse || !strings.Contains(err.Error(), "2 consumers still accept only 1.0.0: orders and checkout in production") ||
+	if codeOf(err) != refusal.VersionInUse || !strings.Contains(err.Error(), "Pacto counts 2 consumers that still accept only 1.0.0: orders and checkout in production") ||
 		len(p.Impact) != 2 || p.Impact[1] != (Affected{Service: "checkout in production", Why: "accepts only 1.0.0"}) ||
 		port.refs[0] != (Ref{Repo: "reg.io/acme/pay", Version: "1.0.0"}) || port.kinds[0] != KindService {
 		t.Fatalf("%v %+v", err, port)
@@ -220,6 +220,9 @@ func TestIntentDigestCoversBase(t *testing.T) {
 	if p.IntentDigest != folded("sha256:intent", "sha256:1", "") || p.plannerIntent != "sha256:intent" {
 		t.Fatalf("%+v", p)
 	}
+	if ReviewedIntent(Plan{IntentDigest: p.plannerIntent, BaseDigest: p.BaseDigest, FactsDigest: p.FactsDigest}) != p.IntentDigest {
+		t.Fatal("the reviewed intent is not the plan's")
+	}
 	other := Plan{Kind: p.Kind, Change: p.Change, IntentDigest: "sha256:intent"}
 	if _, err := k.Publish(t.Context(), other, Approval{}); codeOf(err) != refusal.PlanStale || !strings.Contains(err.Error(), "the plan you passed") {
 		t.Fatal(err)
@@ -370,7 +373,7 @@ func TestRetireReadInPartListsWhatItSees(t *testing.T) {
 	port := &usesPort{uses: []Use{{Service: "orders"}}, err: errors.New("the fleet was read in part (a cluster is not a member)")}
 	k := NewKernel(Options{Planners: map[Kind]Planner{KindService: &fakePlanner{}}, Uses: port.read})
 	p, err := k.PlanChange(t.Context(), Change{Kind: KindService, Name: "pay", Registry: "reg.io/acme", Version: "1.0.0", Action: ActionRetire})
-	if codeOf(err) != refusal.VersionInUse || !strings.Contains(err.Error(), "1 consumer still accepts only 1.0.0: orders") || !strings.Contains(err.Error(), "could not be read (the fleet was read in part") ||
+	if codeOf(err) != refusal.VersionInUse || !strings.Contains(err.Error(), "Pacto counts 1 consumer that still accepts only 1.0.0: orders") || !strings.Contains(err.Error(), "could not be read (the fleet was read in part") ||
 		len(p.Impact) != 1 || p.Impact[0].Service != "orders" {
 		t.Fatalf("%v %+v", err, p.Impact)
 	}
@@ -389,7 +392,7 @@ func TestUnplannedRemovalStillReadsUses(t *testing.T) {
 		t.Fatalf("%+v %v", p, err)
 	}
 	for _, c := range []Change{{Kind: KindAgentAccess, Name: "bot", Action: ActionDelete}, {Kind: KindCatalog, Name: "starter"}} {
-		if _, err := k.PlanChange(t.Context(), c); codeOf(err) != refusal.ArgumentInvalid || !strings.Contains(err.Error(), "no planner is registered") {
+		if _, err := k.PlanChange(t.Context(), c); codeOf(err) != refusal.ArgumentInvalid || !strings.Contains(err.Error(), "No planner is registered") {
 			t.Errorf("%s %s: %v", c.Kind, c.Action, err)
 		}
 	}
@@ -418,5 +421,69 @@ func TestLadderAndPlacementDeleteInUse(t *testing.T) {
 		if _, err := k.Publish(t.Context(), p, Approval{}); codeOf(err) != code || !strings.Contains(err.Error(), "billing") {
 			t.Fatal(kind, err)
 		}
+	}
+}
+
+// TestBlockInUseNamesUsersWithEnvironmentAndCluster: a plan of a service
+// that drops the configuration serving otlp while a collector uses it is
+// BlockInUse naming the user with its environment and cluster; a use of
+// another name, a kept name and a head that does not read change nothing,
+// and uses that cannot be read refuse the drop.
+func TestBlockInUseNamesUsersWithEnvironmentAndCluster(t *testing.T) {
+	checkout := Use{Service: "checkout", Environment: "dev", Cluster: "B", Serves: "otlp", Via: "telemetry.backend", Place: "payments/checkout (dev, cluster B)"}
+	plan := func(decl string, reg Resolver, uses []Use, err error) error {
+		k := NewKernel(Options{Planners: map[Kind]Planner{KindService: contractPlanner{decl: decl}}, Registry: reg,
+			Uses: func(context.Context, Kind, Ref) ([]Use, error) { return uses, err }})
+		_, perr := k.PlanChange(t.Context(), Change{Kind: KindService, Name: "obs-platform", Registry: "reg.io/acme"})
+		return perr
+	}
+	dropped := "pactoVersion: \"2.6\"\nservice: {name: obs-platform, version: 1.1.0, domain: platform}\n"
+	err := plan(dropped, otlpRegistry(), []Use{checkout, {Service: "billing", Serves: "logs", Via: "a.b"}}, nil)
+	var r *refusal.Refusal
+	if !errors.As(err, &r) || r.Code != refusal.BlockInUse || !strings.Contains(r.Message, "obs-platform no longer serves otlp, and 1 configuration still uses obs-platform (payments/checkout (dev, cluster B))") {
+		t.Fatalf("%v", err)
+	}
+	if err := plan(dropped, otlpRegistry(), nil, errors.New("down")); !refusedWith(err, refusal.BlockInUse) || !strings.Contains(err.Error(), "could not be read: down") {
+		t.Fatalf("unread uses: %v", err)
+	}
+	if err := plan(obsService("obs-platform", "payments/checkout", "stack"), otlpRegistry(), []Use{checkout}, nil); err != nil {
+		t.Fatalf("kept: %v", err)
+	}
+	if err := plan(dropped, otlpRegistry(), []Use{{Service: "billing", Serves: "logs", Via: "a.b"}}, nil); err != nil {
+		t.Fatalf("no user of otlp: %v", err)
+	}
+	broken := otlpRegistry().add(Block{Ref: Ref{Repo: "reg.io/acme/obs-platform", Digest: "sha256:bad"}, Kind: KindService, Files: map[string][]byte{"pacto.yaml": []byte("{not")}})
+	if err := plan(dropped, broken, []Use{checkout}, nil); err != nil {
+		t.Fatalf("an unread head: %v", err)
+	}
+	k := NewKernel(Options{Planners: map[Kind]Planner{KindService: contractPlanner{decl: dropped}}, Uses: func(context.Context, Kind, Ref) ([]Use, error) { return []Use{checkout}, nil }})
+	if c := k.headContract(t.Context(), Plan{Name: "obs-platform"}); c != nil {
+		t.Fatalf("no registry: %+v", c)
+	}
+}
+
+func TestUsesStillWording(t *testing.T) {
+	use := Use{Service: "orders", Via: "route.gateway"}
+	for n, want := range map[int]string{0: "", 1: "1 configuration still uses edge-gw", 3: "3 configurations still use edge-gw"} {
+		if got := usesStill(slices.Repeat([]Use{use}, n), "edge-gw"); got != want {
+			t.Errorf("%d: %q", n, got)
+		}
+	}
+}
+
+// TestBase: the block a plan was planned on is its repository at the plan's
+// base digest; a plan that read no head has none, and an unreadable base is
+// the registry's refusal.
+func TestBase(t *testing.T) {
+	k, reg, _, p := servicePlanAt(t)
+	if b, err := k.Base(t.Context(), p); err != nil || b.Ref.Digest != "sha256:1" {
+		t.Fatalf("%+v %v", b, err)
+	}
+	if _, err := k.Base(t.Context(), Plan{Kind: KindService, Name: "new"}); codeOf(err) != refusal.NotPublished {
+		t.Fatal(err)
+	}
+	reg.err = errors.New("down")
+	if _, err := k.Base(t.Context(), p); codeOf(err) != refusal.RegistryUnreadable {
+		t.Fatal(err)
 	}
 }

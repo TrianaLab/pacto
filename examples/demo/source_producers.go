@@ -6,10 +6,14 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"maps"
+	"path"
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 
+	"github.com/Masterminds/semver/v3"
 	"gopkg.in/yaml.v3"
 
 	"github.com/trianalab/pacto/v5/examples/story"
@@ -46,7 +50,7 @@ func makerDigest(s string) string {
 func demoProducerBlock(name, version, doc string) block.Block {
 	return block.Block{Ref: block.Ref{Repo: producer.Repository(demoProducerRegistry, name), Version: version, Digest: makerDigest(name + " declaration " + version)},
 		Kind: block.KindProducer, Name: name, Files: map[string][]byte{producer.File: []byte(doc)},
-		Provenance: block.Provenance{Signer: "oidc:alice@northwind.example"}}
+		Provenance: block.Provenance{Signer: "oidc:alice@example.com"}}
 }
 
 func demoProducerBlocks() []block.Block {
@@ -72,7 +76,7 @@ func demoPostgresOffering(producers []block.Block) block.Block {
 		Requires: []block.Requirement{
 			{Kind: block.RequirementProducer, Name: story.Prod, Ref: aws, Environments: []string{story.Prod}},
 			{Kind: block.RequirementProducer, Name: story.Test, Ref: cnpg, Environments: []string{story.Test}}},
-		Provenance: block.Provenance{Signer: "oidc:alice@northwind.example"}}
+		Provenance: block.Provenance{Signer: "oidc:alice@example.com"}}
 }
 
 // producerBlocks is the tab's block registry: the producers, then postgresql,
@@ -127,7 +131,7 @@ func demoBlockKernel(byRef map[string]*contract.Bundle, q func() *fleet.Query) *
 // gate planners plan against them and the kernel reads the newest map.
 func demoTabKernel(byRef map[string]*contract.Bundle, q func() *fleet.Query, tab *tabPublished) *block.Kernel {
 	producers := demoProducerBlocks()
-	reg := tabBlocks{tab: tab, own: append(append(producerBlocks(producers), demoPostgresOffering(producers)), append(append(append(demoSettingsHistory(), demoAgentAccess()...), demoPlacements()...), append(append(demoGateBlocks(), demoCatalogBlocks()...), demoPlatformMap())...)...)}
+	reg := tabBlocks{tab: tab, q: q, own: append(append(producerBlocks(producers), demoPostgresOffering(producers)), append(append(append(demoSettingsHistory(), demoAgentAccess()...), demoPlacements()...), append(append(append(demoGateBlocks(), demoCatalogBlocks()...), demoSourceBlocks()...), demoPlatformMap())...)...)}
 	if byRef != nil {
 		reg.fleet = embedBlocks(byRef)
 	}
@@ -136,13 +140,18 @@ func demoTabKernel(byRef map[string]*contract.Bundle, q func() *fleet.Query, tab
 	}
 	inventory := map[string][]block.InstalledProducer{demoHubName: {held("cloudnative-pg", "0.23.0"), held("provider-aws", "1.14.0")}, "eu-prod": {}}
 	svc := demoServicePlanner{q: q, byRef: byRef, tab: tab}
-	return block.NewKernel(block.Options{Registry: reg, Planners: map[block.Kind]block.Planner{block.KindOffering: demoContractEdits{demoOfferingPlanner{svc}, svc, reg.own}, block.KindService: svc, block.KindSource: demoSourcePlanner{}, block.KindProducer: demoProducerPlanner{},
+	return block.NewKernel(block.Options{Registry: reg, Signer: demoKernelSigner, Planners: map[block.Kind]block.Planner{block.KindOffering: demoContractEdits{demoOfferingPlanner{svc}, svc, reg.own}, block.KindService: svc, block.KindSource: demoSourcePlanner{reg}, block.KindProducer: demoProducerPlanner{},
 		block.KindSettings: demoDocumentPlanner{kind: block.KindSettings}, block.KindAgentAccess: demoDocumentPlanner{kind: block.KindAgentAccess},
-		block.KindLadder: demoDocumentPlanner{kind: block.KindLadder, tab: tab}, block.KindPolicy: demoDocumentPlanner{kind: block.KindPolicy, tab: tab}, block.KindPlacement: demoDocumentPlanner{kind: block.KindPlacement}, block.KindCatalog: demoDocumentPlanner{kind: block.KindCatalog},
+		block.KindLadder: demoDocumentPlanner{kind: block.KindLadder, tab: tab, q: q}, block.KindPolicy: demoDocumentPlanner{kind: block.KindPolicy, tab: tab}, block.KindPlacement: demoDocumentPlanner{kind: block.KindPlacement}, block.KindCatalog: demoDocumentPlanner{kind: block.KindCatalog},
 		block.KindGoldenPath: demoContractEdits{demoGoldenPathPlanner{q}, svc, reg.own}, block.KindAdoption: demoAdoptionPlanner{},
 		block.KindInterface: demoContractEdits{demoCanonicalPlanner{svc}, svc, reg.own}, block.KindAdapter: demoContractEdits{demoCanonicalPlanner{svc}, svc, reg.own}},
-		Inventory: demoInventory{},
-		Uses:      demoUses(q),
+		Inventory:  demoInventory{},
+		Repository: demoRepository(q),
+		Uses:       demoUses(q),
+		Runs:       tab.runsOf,
+		// where a target reports a service running, apart from its Stages: a gateway with Stages that runs nothing yet is
+		// delivered there, not running (the fleet's prerequisites read, cold test 17 B2)
+		Running: func(_ context.Context, repo string) []string { return q().TargetEnvironments(path.Base(repo)) },
 		Facts: func(context.Context) block.Facts {
 			return block.Facts{Read: true, Producers: inventory, Map: tab.platformMap()}
 		}})
@@ -154,6 +163,68 @@ type tabBlocks struct {
 	tab   *tabPublished
 	own   producerBlocks
 	fleet embedBlocks
+	// q is the fleet the tab reads: a service listing lists its published
+	// services (fleetServiceBlocks), so the registry index declare, the
+	// builder's Add list and the route panel read holds what the fleet's
+	// revisions were read from (R13-11)
+	q func() *fleet.Query
+}
+
+func (r tabBlocks) query() *fleet.Query {
+	if r.q == nil {
+		return nil
+	}
+	return r.q()
+}
+
+// fleetServiceBlocks is the newest published (never a preview's) revision
+// of every service repository snap read, as a service block, by repository.
+func fleetServiceBlocks(snap *fleet.FleetSnapshot) []block.Block {
+	serviceBlocksMu.Lock()
+	defer serviceBlocksMu.Unlock()
+	if serviceBlocksOf != snap {
+		serviceBlocksOf, serviceBlocks = snap, readServiceBlocks(snap)
+	}
+	return serviceBlocks
+}
+
+// serviceBlocks is fleetServiceBlocks memoized for the one snapshot the tab
+// reads now (serviceBlocksOf): a listing per request never walks every
+// revision again.
+var (
+	serviceBlocksMu sync.Mutex
+	serviceBlocksOf *fleet.FleetSnapshot
+	serviceBlocks   []block.Block
+)
+
+func readServiceBlocks(snap *fleet.FleetSnapshot) []block.Block {
+	newest := map[string]block.Block{}
+	for _, r := range snap.Revisions {
+		repo, digest, ok := strings.Cut(strings.TrimPrefix(r.ResolvedRef, contract.OCIScheme), "@")
+		if !ok || r.Tried() || r.Contract == nil {
+			continue
+		}
+		b := block.FromBundle(block.Ref{Repo: repo, Version: r.Version, Digest: digest}, r.Contract, nil)
+		if was, seen := newest[repo]; b.Kind == block.KindService && (!seen || newerVersion(b.Version, was.Version)) {
+			newest[repo] = b
+		}
+	}
+	out := make([]block.Block, 0, len(newest))
+	for _, repo := range slices.Sorted(maps.Keys(newest)) {
+		out = append(out, newest[repo])
+	}
+	return out
+}
+
+// newerVersion reports whether a is a newer version than b (an unreadable
+// one is never newer).
+func newerVersion(a, b string) bool {
+	va, err := semver.NewVersion(a)
+	if err != nil {
+		return false
+	}
+	vb, err := semver.NewVersion(b)
+	return err != nil || va.GreaterThan(vb)
 }
 
 func (r tabBlocks) Resolve(ctx context.Context, ref block.Ref) (block.Block, error) {
@@ -168,8 +239,21 @@ func (r tabBlocks) Resolve(ctx context.Context, ref block.Ref) (block.Block, err
 }
 
 func (r tabBlocks) List(ctx context.Context, q block.ListQuery) (block.ListPage, error) {
+	// a listing filters by name before it holds a block, as the registry's own lister does (internal/app block list):
+	// registry.held asks one name per service, and a copy of every service block per question was the cost at scale
 	page, err := r.own.List(ctx, q)
-	page.Blocks = append(r.tab.list(q), page.Blocks...)
+	page.Blocks = slices.DeleteFunc(append(r.tab.list(q), page.Blocks...), func(b block.Block) bool { return !q.Named(b.Name) })
+	if fq := r.query(); fq != nil && err == nil && q.Kind == block.KindService {
+		named := map[string]bool{}
+		for _, b := range page.Blocks {
+			named[b.Name] = true
+		}
+		for _, b := range fleetServiceBlocks(fq.SnapshotForSerialization()) {
+			if !named[b.Name] && q.Named(b.Name) {
+				page.Blocks = append(page.Blocks, b)
+			}
+		}
+	}
 	return page, err
 }
 
@@ -179,7 +263,10 @@ func (r tabBlocks) Head(ctx context.Context, repo string) (string, error) {
 			return b.Ref.Digest, nil
 		}
 	}
-	return r.own.Head(ctx, repo)
+	if d, err := r.own.Head(ctx, repo); d != "" || err != nil || r.fleet == nil {
+		return d, err
+	}
+	return r.fleet.Head(ctx, repo)
 }
 
 func (tabBlocks) Previous(context.Context, block.Ref) (block.Ref, error) { return block.Ref{}, nil }
@@ -202,22 +289,44 @@ func (demoProducerPlanner) Plan(_ context.Context, c block.Change) (block.Plan, 
 	if c.Edit == nil || c.Edit.Values == nil {
 		return block.Plan{}, refusal.New(refusal.ArgumentInvalid, "values", "a producer plan takes its declaration as values, nothing else")
 	}
-	pkg, _ := c.Edit.Values["package"].(string)
-	decl, _ := yaml.Marshal(map[string]any{"kind": "Producer", "name": c.Name, "spec": c.Edit.Values}) // decoded values always marshal
+	// a change to a published producer sets only what changed, over its newest declaration (the Edit and the cloud
+	// identity of Data sources send one field): a package it already names is never asked for again (round 9 B6)
+	spec, version := demoProducerSpec(c.Name)
+	for k, v := range c.Edit.Values {
+		spec[k] = v
+	}
+	pkg, _ := spec["package"].(string)
+	// the version as the installation drafts it: the change's, the package tag's, else the newest declaration's
+	decl, _ := yaml.Marshal(map[string]any{"kind": "Producer", "name": c.Name, "version": producer.DraftVersion(c.Version, pkg, version), "spec": spec}) // decoded values always marshal
 	out := block.Plan{Name: c.Name, Declarations: decl, IntentDigest: digestOf("producer\n" + string(decl))}
 	out.Refusals = demoProducerRefusals(pkg)
 	return out, nil
+}
+
+// demoProducerSpec is the spec and version of the newest declaration of
+// the producer name, or an empty spec for a producer the tab does not declare.
+func demoProducerSpec(name string) (map[string]any, string) {
+	for _, b := range demoProducerBlocks() {
+		var d struct {
+			Version string         `yaml:"version"`
+			Spec    map[string]any `yaml:"spec"`
+		}
+		if b.Name == name && yaml.Unmarshal(b.Files[producer.File], &d) == nil && d.Spec != nil {
+			return d.Spec, d.Version
+		}
+	}
+	return map[string]any{}, ""
 }
 
 // demoProducerRefusals is what the tab's installation refuses in a package
 // reference before it reads the package.
 func demoProducerRefusals(pkg string) []refusal.Refusal {
 	if strings.TrimSpace(pkg) == "" {
-		return []refusal.Refusal{*refusal.New(refusal.ParameterRequired, "package", "name the package: an OCI reference pinned by digest")}
+		return []refusal.Refusal{*refusal.New(refusal.ParameterRequired, "package", "Name the package: an OCI reference pinned by digest.")}
 	}
 	ref, digest, pinned := strings.Cut(strings.TrimPrefix(pkg, "oci://"), "@sha256:")
 	if !pinned || len(digest) != 64 || strings.Trim(digest, "0123456789abcdef") != "" {
-		return []refusal.Refusal{*refusal.New(refusal.ParameterOutOfRange, "package", pkg+" is not pinned by digest: add @sha256:<digest> so every cluster installs the same bytes")}
+		return []refusal.Refusal{*refusal.New(refusal.ParameterOutOfRange, "package", "The package "+pkg+" is not pinned by digest: add @sha256:<digest> so every cluster installs the same bytes")}
 	}
 	if !slices.ContainsFunc(demoTrustedPublishers, func(p string) bool { return strings.HasPrefix(ref, p+"/") }) {
 		return []refusal.Refusal{*refusal.New(refusal.BlockPublisherNotTrusted, "package", "its publisher is no publisher trusted for producer: add it in Settings, or pick a package from "+strings.Join(demoTrustedPublishers, ", "))}

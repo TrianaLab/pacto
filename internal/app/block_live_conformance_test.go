@@ -269,17 +269,6 @@ func TestAttachConformance(t *testing.T) {
 	}
 }
 
-// TestVerifiedGuarantees: a guarantee the live leg verified, by its head
-// name, reads verified; the others keep their status and the input is
-// left as it was.
-func TestVerifiedGuarantees(t *testing.T) {
-	gs := []adapterkit.Guarantee{{Name: "restore.pitr", Status: "declared"}, {Name: "readiness", Status: "declared"}}
-	got := verifiedGuarantees(gs, []string{"restore"})
-	if got[0].Status != adapterkit.GuaranteeVerified || got[1].Status != "declared" || gs[0].Status != "declared" {
-		t.Fatalf("%+v (input %+v)", got, gs)
-	}
-}
-
 // TestKubeLiveErrors: the live cluster passes on every read that fails,
 // finds no XRD of a kind none defines and reads a cluster-scoped kind
 // without a namespace.

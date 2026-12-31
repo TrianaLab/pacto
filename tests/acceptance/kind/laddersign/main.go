@@ -67,6 +67,7 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/ocireferrer"
 	"github.com/trianalab/pacto/v5/pkg/signing"
 	"github.com/trianalab/pacto/v5/pkg/signing/testutil"
+	"github.com/trianalab/pacto/v5/pkg/words"
 )
 
 // tb is the testing.TB testutil.New asks for, outside a test: a fatal error
@@ -156,7 +157,7 @@ func run(ctx context.Context, ss *testutil.Sigstore, r request, out io.Writer) e
 	if err != nil {
 		return err
 	}
-	_, err = fmt.Fprintf(out, "confirmed %d rungs of %s as %s; recorded %s\n", len(rungs), r.cluster, r.email, ref)
+	_, err = fmt.Fprintf(out, "confirmed %s of %s as %s; recorded %s\n", words.Count(len(rungs), "rung", "rungs"), r.cluster, r.email, ref)
 	return err
 }
 

@@ -11,6 +11,7 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/diff"
 	"github.com/trianalab/pacto/v5/pkg/finding"
 	"github.com/trianalab/pacto/v5/pkg/readiness"
+	"github.com/trianalab/pacto/v5/pkg/words"
 )
 
 // ChangeEvent is one declared change to a service between two consecutive
@@ -103,10 +104,11 @@ func sortChrono(recs []*ContractRevision) {
 	})
 }
 
-// revisionRecords is the snapshot record of each of revs.
+// revisionRecords is the snapshot record of each of revs a preview did not
+// publish: the version and change histories name the service's versions only.
 func (q *Query) revisionRecords(revs []*ContractRevision) []*ContractRevision {
 	recs := make([]*ContractRevision, 0, len(revs))
-	for _, r := range revs {
+	for _, r := range withoutPreviews(revs) {
 		recs = append(recs, q.snap.Revisions[r.Key])
 	}
 	return recs
@@ -247,7 +249,7 @@ func ReachedTimes(unreadable, doubts []string) (times, reason string, names []st
 	}
 	var why []string
 	if len(unreadable) > 0 {
-		why = append(why, fmt.Sprintf("%d namespaces or Stages could not be read", len(unreadable)))
+		why = append(why, fmt.Sprintf("%s or Stages could not be read", words.Count(len(unreadable), "namespace", "namespaces")))
 	}
 	if len(doubts) > 0 {
 		why = append(why, fmt.Sprintf("%d Stages or artifacts were read only in part, so a time may be missing or later than the first", len(doubts)))
@@ -433,10 +435,25 @@ func changeOf(t diff.ChangeType) string {
 	return "changed"
 }
 
-// valueString is a pkg/diff value as text, "" when absent.
+// valueString is a pkg/diff value as text: a scalar as itself, a list of
+// scalars as "a, b"; "" when absent or structured (an object, or a list that
+// holds one), whose path names it and whose fields the revision shows, never
+// Go's map[...] syntax in a sentence.
 func valueString(v any) string {
 	if v == nil {
 		return ""
+	}
+	switch rv := reflect.ValueOf(v); rv.Kind() {
+	case reflect.Map, reflect.Struct, reflect.Pointer, reflect.Interface:
+		return ""
+	case reflect.Slice, reflect.Array:
+		parts := make([]string, rv.Len())
+		for i := range parts {
+			if parts[i] = valueString(rv.Index(i).Interface()); parts[i] == "" {
+				return ""
+			}
+		}
+		return strings.Join(parts, ", ")
 	}
 	return fmt.Sprint(v)
 }

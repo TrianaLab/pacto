@@ -2,13 +2,13 @@ package fleet
 
 import (
 	"cmp"
-	"fmt"
 	"maps"
 	"slices"
 	"sync/atomic"
 	"time"
 
 	"github.com/trianalab/pacto/v5/pkg/evidence"
+	"github.com/trianalab/pacto/v5/pkg/words"
 )
 
 // Provider lifecycle values on an offering row and the Lifecycle filter (see
@@ -180,8 +180,8 @@ func (q *Query) applyOfferingFacts(ref *EntityRef, f *offeringFacts, x *availInd
 		ref.OwnerClaims = f.owners.names()
 	}
 	ref.Lifecycle = f.lifecycle
-	ref.HiddenProviders = q.snap.hiddenProviders[ref.Key]
-	ref.Consumers, ref.FailedRequests, ref.HiddenConsumers = len(f.consumers), len(f.failed), len(f.hidden)
+	ref.HiddenProviders = new(q.snap.hiddenProviders[ref.Key])
+	ref.Consumers, ref.FailedRequests, ref.HiddenConsumers = len(f.consumers), len(f.failed), new(len(f.hidden))
 	if f.targetsUnknown {
 		ref.Targets, ref.TargetsUnknown = 0, true
 	}
@@ -291,7 +291,9 @@ func (c *ownerClaimSet) merge(o ownerClaimSet) {
 }
 
 // ownersClaimLabel is the owner label of a row whose revisions name n owners.
-func ownersClaimLabel(n int) string { return fmt.Sprintf("%d owners claim it", n) }
+func ownersClaimLabel(n int) string {
+	return words.Count(n, "owner", "owners", "claims", "claim") + " it"
+}
 
 // ownerByContactsLabel is the owner label of a row whose one owner names no
 // team or DRI, only contacts.
@@ -361,6 +363,26 @@ func (q *Query) revisionsOf(s *ServiceRecord) []*ContractRevision {
 		}
 	}
 	return revs
+}
+
+// triesOf is the revisions a preview published of s while s has a version of
+// its own (ServiceRecord.tries): what a preview's own readers read beside
+// revisionsOf, which never holds them.
+func (q *Query) triesOf(s *ServiceRecord) []*ContractRevision {
+	revs := make([]*ContractRevision, 0, len(s.tries))
+	for _, rk := range s.tries {
+		if r := q.snap.Revisions[rk]; r != nil {
+			revs = append(revs, r)
+		}
+	}
+	return revs
+}
+
+// revisionsAndTriesOf is every revision of s its environments read, the
+// tries a preview published of it included: what an environment's own
+// readers (a preview's state, its provisioning) read, never a live reader.
+func (q *Query) revisionsAndTriesOf(s *ServiceRecord) []*ContractRevision {
+	return append(q.revisionsOf(s), q.triesOf(s)...)
 }
 
 // maxFailedOfferings bounds EntityAggregate.FailedByOffering.

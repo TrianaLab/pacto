@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/trianalab/pacto/v5/pkg/contract"
+	"github.com/trianalab/pacto/v5/pkg/words"
 )
 
 // maxSummaryLabels is how many externals the plan line names before ", N more".
@@ -52,7 +53,7 @@ func notRead(n int) string {
 	if n == 1 {
 		return "1 source not read"
 	}
-	return fmt.Sprintf("%d sources not read", n)
+	return fmt.Sprintf("%s not read", words.Count(n, "source", "sources"))
 }
 
 // externalLabel names the external of f in the plan line: its identity for

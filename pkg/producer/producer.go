@@ -25,6 +25,7 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/contract"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
 	"github.com/trianalab/pacto/v5/pkg/semver"
+	"github.com/trianalab/pacto/v5/pkg/words"
 )
 
 // MediaType is the media type of a producer declaration layer.
@@ -168,7 +169,7 @@ var compiled = sync.OnceValue(func() *jsonschema.Schema {
 // it decodes into Doc.
 func Parse(b []byte) (Doc, error) {
 	if len(b) > MaxBytes {
-		return Doc{}, fmt.Errorf("%s is %d bytes, at most %d", File, len(b), MaxBytes)
+		return Doc{}, fmt.Errorf("%s is %s, at most %d", File, words.Count(len(b), "byte", "bytes"), MaxBytes)
 	}
 	dec := yaml.NewDecoder(bytes.NewReader(b))
 	var raw any
@@ -191,6 +192,21 @@ func Parse(b []byte) (Doc, error) {
 	return d, nil
 }
 
+// DraftVersion is the version a producer draft declares: the change's,
+// else the semver the package's tag spells, else the head's. Every planner
+// drafts with it, so a draft that changes only its package or install never
+// loses the version the schema requires.
+func DraftVersion(change, pkg, head string) string {
+	if change == "" && pkg != "" {
+		_, tag, _ := contract.SplitOCIRef(contract.TrimOCIScheme(pkg))
+		change = strings.TrimPrefix(tag, "v")
+	}
+	if change != "" {
+		return change
+	}
+	return head
+}
+
 // Check is what the schema cannot say: a semver version, every package
 // pinned to a digest, a package for every type but hosted and a hosted
 // block for hosted, at least one member to install on, and a secrets-store
@@ -198,19 +214,19 @@ func Parse(b []byte) (Doc, error) {
 func Check(d Doc) []refusal.Refusal {
 	var out []refusal.Refusal
 	if _, err := semver.Parse(d.Version, semver.Strict); err != nil {
-		out = append(out, *refusal.New(refusal.ContractInvalid, "version", fmt.Sprintf("producer %s declares version %q, which is no semver version", d.Name, d.Version)))
+		out = append(out, *refusal.New(refusal.ContractInvalid, "version", fmt.Sprintf("The producer %s declares version %q, which is no semver version.", d.Name, d.Version)))
 	}
 	out = append(out, typeAndPackage(d.Spec)...)
 	for i, p := range d.Spec.Dependencies {
 		out = append(out, pin("spec.dependencies["+strconv.Itoa(i)+"].package", p.Package)...)
 	}
 	if len(d.Spec.Install) == 0 {
-		out = append(out, *refusal.New(refusal.ParameterRequired, "spec.install", "producer "+d.Name+" names no member to install on: set install to [{member: <a member cluster's name or UID>}], as pacto cluster list or pacto_fleet_clusters names it"))
+		out = append(out, *refusal.New(refusal.ParameterRequired, "spec.install", "The producer "+d.Name+" names no member to install on: set install to [{member: <a member cluster's name or UID>}], as pacto cluster list or pacto_fleet_clusters names it."))
 	}
 	for i, id := range d.Spec.Identity {
 		if id.Source == SourceSecret && id.SecretRef == "" {
 			out = append(out, *refusal.New(refusal.ParameterRequired, "spec.identity["+strconv.Itoa(i)+"].secretRef",
-				"identity source Secret on "+id.Member+" names no secrets-store reference: Pacto never holds the credential"))
+				"The identity source Secret on "+id.Member+" names no secrets-store reference: Pacto never holds the credential."))
 		}
 	}
 	return out
@@ -225,7 +241,7 @@ func typeAndPackage(s Spec) []refusal.Refusal {
 			out = append(out, *refusal.New(refusal.ContractInvalid, "spec.package", "a hosted producer is published with its files and names no package"))
 		}
 		if s.Hosted == nil {
-			out = append(out, *refusal.New(refusal.ParameterRequired, "spec.hosted", "a hosted producer names its base and files in spec.hosted"))
+			out = append(out, *refusal.New(refusal.ParameterRequired, "spec.hosted", "A hosted producer names its base and files in spec.hosted."))
 		}
 		return out
 	}
@@ -249,5 +265,5 @@ func pin(at, ref string) []refusal.Refusal {
 	if pinned(ref) {
 		return nil
 	}
-	return []refusal.Refusal{*refusal.New(refusal.BlockRefNotPinned, at, ref+" names no sha256 digest, so what it installs may change: pin it with @sha256:<digest>")}
+	return []refusal.Refusal{*refusal.New(refusal.BlockRefNotPinned, at, "The reference "+ref+" names no sha256 digest, so what it installs may change: pin it with @sha256:<digest>")}
 }

@@ -247,7 +247,9 @@ func TestClusterApproveSignsAPendingMember(t *testing.T) {
 		"unknown":       {func() DeliveryAPI { return d }, same, "ghost", http.StatusNotFound},
 		"approved":      {func() DeliveryAPI { return d }, same, "9f1c4e2a", http.StatusConflict},
 		"another key":   {func() DeliveryAPI { return d }, func(l *delivery.ClusterJoinList) { l.Clusters[1].KeyID = "b" }, "77ad31b0", http.StatusConflict},
-		"no client":     {func() DeliveryAPI { return nil }, same, "77ad31b0", http.StatusInternalServerError},
+		// R15-forms: a name another member holds is refused as pacto cluster approve --name refuses it (NameTaken)
+		"name taken": {func() DeliveryAPI { return d }, func(l *delivery.ClusterJoinList) { l.Clusters[0].Name = "us-west" }, "77ad31b0", http.StatusConflict},
+		"no client":  {func() DeliveryAPI { return nil }, same, "77ad31b0", http.StatusInternalServerError},
 		"who unread": {func() DeliveryAPI {
 			return &approvingDelivery{fakeDelivery: &fakeDelivery{caller: person(), callerErr: errors.New("down")}}
 		}, same, "77ad31b0", http.StatusInternalServerError},
@@ -263,5 +265,37 @@ func TestClusterApproveSignsAPendingMember(t *testing.T) {
 		if code, out := approve(c.api(), list(c.edit), c.uid); code != c.code || len(d.approved) != before {
 			t.Errorf("%s: %d %v", name, code, out)
 		}
+	}
+}
+
+// TestClusterFactsAreTheClustersRead: the Clusters page's figures (pkg/facts
+// clusters.*) are the one clusters read's rows: the hub, the members a removed
+// one left out, and each unmatched candidate no member is, once.
+func TestClusterFactsAreTheClustersRead(t *testing.T) {
+	l := memberList()
+	l.Clusters = append(l.Clusters, delivery.ClusterJoinState{UID: "dead", Name: "gone", State: delivery.JoinRemoved})
+	l.Candidates = []delivery.ClusterCandidate{{Source: "argocd", Name: "lab", Match: "unmatched"}, {Source: "flux", Name: "lab", Match: "unmatched"},
+		{Source: "argocd", Name: "eu-prod", Match: "unmatched"}, {Source: "capi", Name: "x", Match: "matched"}}
+	base := mapServer(t, Options{Fleet: ownedFleet(t), ClusterJoins: joinsOf(l, nil)})
+	var a struct {
+		Facts []struct {
+			Key   string   `json:"key"`
+			Total int      `json:"total"`
+			Rows  []string `json:"rows"`
+		} `json:"facts"`
+	}
+	getJSON(t, base+"/api/facts?keys=clusters.listed,clusters.pending,clusters.found,clusters.joined", http.StatusOK, &a)
+	got := map[string]string{}
+	for _, f := range a.Facts {
+		got[f.Key] = fmt.Sprint(f.Total, f.Rows)
+	}
+	want := map[string]string{"clusters.listed": "4 [hub eu-prod us-west lab]", "clusters.pending": "1 [us-west]", "clusters.found": "1 [lab]", "clusters.joined": "2 [hub eu-prod]"}
+	for k, w := range want {
+		if got[k] != w {
+			t.Errorf("%s = %s, want %s", k, got[k], w)
+		}
+	}
+	if code, _ := call(t, http.MethodGet, mapServer(t, Options{Fleet: ownedFleet(t), ClusterJoins: joinsOf(delivery.ClusterJoinList{}, errors.New("401"))})+"/api/facts?keys=clusters.listed", nil); code == http.StatusOK {
+		t.Error("a clusters read that failed answers a figure")
 	}
 }

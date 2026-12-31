@@ -2,7 +2,11 @@ package delivery
 
 import (
 	"cmp"
+	"context"
+	"errors"
 	"slices"
+
+	"github.com/trianalab/pacto/v5/pkg/fleet"
 )
 
 // NamespaceQuota is the pod headroom a temporary replica override has in a
@@ -50,11 +54,42 @@ func LeastRoom(qs []NamespaceQuota) *NamespaceQuota {
 
 // Backup is one backup a restore can name as its snapshot, as the cluster
 // lists it: a VolumeSnapshot or a CloudNativePG Backup in the Stage's
-// namespace, or a Velero Backup that includes it.
+// namespace, or a Velero Backup that includes it. A failed one carries why
+// in Failed, and a restore never names it.
 type Backup struct {
-	Name  string `json:"name" doc:"What a restore names as its snapshot"`
-	Kind  string `json:"kind" enum:"VolumeSnapshot,Backup.velero.io,Backup.postgresql.cnpg.io"`
-	Taken string `json:"taken,omitempty" doc:"When it completed (RFC 3339); absent when the object does not say"`
+	Name   string `json:"name" doc:"What a restore names as its snapshot"`
+	Kind   string `json:"kind" enum:"VolumeSnapshot,Backup.velero.io,Backup.postgresql.cnpg.io"`
+	Taken  string `json:"taken,omitempty" doc:"When it completed or failed (RFC 3339); absent when the object does not say"`
+	Failed string `json:"failed,omitempty" doc:"Why it failed; absent on a backup that completed"`
+}
+
+// Completed is the backups of bs that completed, the ones a restore names.
+func Completed(bs []Backup) []Backup {
+	return slices.DeleteFunc(slices.Clone(bs), func(b Backup) bool { return b.Failed != "" })
+}
+
+// BackupReader reads the backups of a namespace through day2 (a
+// Day2Facts read with no Stage), as the fleet's Backups answer reads them:
+// a backup that failed is a failed run, Runs Pacto could not read is the
+// error Why says, and the continuous logs are its Logs.
+func BackupReader(day2 func(ctx context.Context, namespace, stage string) (Day2Facts, error)) fleet.BackupReader {
+	return func(ctx context.Context, ns string) ([]fleet.BackupRun, []fleet.ContinuousLog, error) {
+		f, err := day2(ctx, ns, "")
+		switch {
+		case err != nil:
+			return nil, nil, err
+		case f.Runs == nil:
+			return nil, nil, errors.New(f.Why)
+		}
+		runs := make([]fleet.BackupRun, len(f.Runs))
+		for i, b := range f.Runs {
+			runs[i] = fleet.BackupRun{Name: b.Name, Kind: b.Kind, At: b.Taken, Status: fleet.BackupSucceeded, Reason: b.Failed}
+			if b.Failed != "" {
+				runs[i].Status = fleet.BackupFailed
+			}
+		}
+		return runs, f.Logs, nil
+	}
 }
 
 // MaxBackups bounds the backups one Stage row lists, newest first.

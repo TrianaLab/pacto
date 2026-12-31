@@ -14,6 +14,7 @@ import (
 	"time"
 
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
+	"k8s.io/apimachinery/pkg/api/meta"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/apimachinery/pkg/types"
@@ -22,7 +23,6 @@ import (
 	dv1 "github.com/trianalab/pacto/integrations/kubernetes/v7/api/delivery/v1"
 	"github.com/trianalab/pacto/v5/pkg/block"
 	"github.com/trianalab/pacto/v5/pkg/delivery"
-	ocidigest "github.com/trianalab/pacto/v5/pkg/digest"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
 	"github.com/trianalab/pacto/v5/pkg/vuln"
@@ -143,7 +143,7 @@ func holdForPlacement(p *delivery.Plan, q string) {
 	if p.Floor.Human {
 		p.Question = q + " " + p.Question
 	} else {
-		p.Question = q + " Approve " + ocidigest.Short(p.To) + "? Asked of: " + cmp.Or(strings.Join(p.Floor.Owners, ", "), "any person")
+		p.Question = q + " Approve " + delivery.RevisionWord(p) + "? Asked of: " + cmp.Or(strings.Join(p.Floor.Owners, ", "), "any person")
 	}
 	p.Floor.Human, p.Floor.Decision, p.Predicted = true, delivery.Approve, delivery.PredictHeld
 }
@@ -312,6 +312,19 @@ func (p planSources) Place(ctx context.Context) delivery.RenderPlace {
 	return p.c.Place(ctx)
 }
 
+// WithIngestRules is place with the rules of the placement policy policy
+// verifies (Publishers.VerifiedPlacement), which an ingest's trust reads; a
+// policy that is not read leaves none, which trusts nothing.
+func WithIngestRules(place func(context.Context) delivery.RenderPlace, policy func(context.Context) (*delivery.PlacementPolicy, string)) func(context.Context) delivery.RenderPlace {
+	return func(ctx context.Context) delivery.RenderPlace {
+		p := place(ctx)
+		if pol, why := policy(ctx); pol != nil && why == "" {
+			p.Ingest.Rules = pol.Rules
+		}
+		return p
+	}
+}
+
 // OwnPlace is Cluster.Place for the cluster clusterID: its Stages render
 // on it, and it is its own hub unless it is a member, whose hub's uid it
 // does not know. Its producer inventory is read live through c on every
@@ -364,6 +377,41 @@ func (p planSources) Namespace(ctx context.Context, name string) delivery.Namesp
 		}
 	}
 	return v
+}
+
+// list lists a backup inventory kind with the promoter's client, nil when
+// the cluster does not serve it (delivery.ObjectLister).
+func (p planSources) list(ctx context.Context, k delivery.ListedKind, ns string) ([]map[string]any, error) {
+	l := &unstructured.UnstructuredList{}
+	l.SetGroupVersionKind(schema.GroupVersionKind{Group: k.Group, Version: k.Version, Kind: k.Kind + "List"})
+	var opts []client.ListOption
+	if ns != "" {
+		opts = append(opts, client.InNamespace(ns))
+	}
+	if err := p.c.Client.List(ctx, l, opts...); err != nil {
+		if meta.IsNoMatchError(err) || apierrors.IsNotFound(err) {
+			return nil, nil
+		}
+		return nil, err
+	}
+	out := make([]map[string]any, len(l.Items))
+	for i := range l.Items {
+		out[i] = l.Items[i].Object
+	}
+	return out, nil
+}
+
+// Backups lists the backups in ns, so the restore gate judges the
+// inventory the restore dialog lists (delivery.BackupSource, cold test 11
+// B3).
+func (p planSources) Backups(ctx context.Context, ns string) ([]delivery.Backup, error) {
+	return delivery.ListBackups(ctx, p.list, ns)
+}
+
+// ContinuousLogs lists the continuous logs in ns, so the restore gate
+// judges a point in time by the recovery record the dialog reads.
+func (p planSources) ContinuousLogs(ctx context.Context, ns string) ([]fleet.ContinuousLog, error) {
+	return delivery.ListContinuousLogs(ctx, p.list, ns)
 }
 
 func (p planSources) Describe(ctx context.Context, stage delivery.StageObject, digest string) delivery.Revision {

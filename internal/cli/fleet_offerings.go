@@ -18,6 +18,7 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/digest"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
 	"github.com/trianalab/pacto/v5/pkg/schemax"
+	"github.com/trianalab/pacto/v5/pkg/words"
 )
 
 func newFleetOfferingsCommand(svc *app.Service, v *viper.Viper) *cobra.Command {
@@ -129,7 +130,7 @@ func offeringsAnswer(snap *fleet.FleetSnapshot, res *fleet.EntityList) *fleetOff
 		// from one it left out.
 		if c := e.Consumable; c != nil && len(c.Providers) > 0 {
 			p := c.Providers[0]
-			row.From, row.AsOf = strings.TrimSpace(p.Service.Key+" "+p.Version), p.Revision.FetchedAt
+			row.From, row.AsOf = strings.TrimSpace(fleet.KeyText(p.Service.Key)+" "+p.Version), p.Revision.FetchedAt
 		}
 		out.Offerings = append(out.Offerings, row)
 	}
@@ -163,9 +164,9 @@ func providerFacts(snap *fleet.FleetSnapshot, offering string) (string, *time.Ti
 func newestVersion(snap *fleet.FleetSnapshot, s *fleet.ServiceRecord) (string, *time.Time) {
 	newest := fleet.NewestRevision(snap, s, nil)
 	if newest == nil {
-		return string(s.Key), nil
+		return fleet.KeyText(string(s.Key)), nil
 	}
-	return strings.TrimSpace(string(s.Key) + " " + newest.Version), newest.FetchedAt
+	return strings.TrimSpace(fleet.KeyText(string(s.Key)) + " " + newest.Version), newest.FetchedAt
 }
 
 // printFleetOfferings prints res, a list of the what (declared, inferred or
@@ -188,7 +189,7 @@ func printFleetOfferings(cmd *cobra.Command, res *fleetOfferings, what, detected
 			tail = fmt.Sprintf("  (+%d inferred: pacto fleet offerings --inferred)", res.InferredTotal)
 		}
 		if res.Truncated {
-			_, _ = fmt.Fprintf(w, "... %d of %d offerings shown\n", res.Count, res.Total)
+			_, _ = fmt.Fprintf(w, "... %d of %s shown\n", res.Count, words.Count(res.Total, "offering", "offerings"))
 		}
 		_, _ = fmt.Fprintf(w, "asOf %s  completeness %s%s\n", res.AsOf.Format(time.RFC3339), res.Completeness, tail)
 		warnPartial(cmd, fleet.Meta{Completeness: res.Completeness, AsOf: res.AsOf, Limitations: res.Limitations})
@@ -346,7 +347,7 @@ func printConsumable(w io.Writer, o fleet.EntityRef) {
 		consumableLine(w, "snippet", "dependency and configuration values in --output-format json")
 	}
 	if c.ProvidersTruncated {
-		_, _ = fmt.Fprintf(w, "  ... %d of %d providers shown\n", len(c.Providers), c.ProvidersTotal)
+		_, _ = fmt.Fprintf(w, "  ... %d of %s shown\n", len(c.Providers), words.Count(c.ProvidersTotal, "provider", "providers"))
 	}
 }
 

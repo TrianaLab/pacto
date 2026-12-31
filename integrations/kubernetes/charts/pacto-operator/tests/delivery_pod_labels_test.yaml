@@ -1,0 +1,79 @@
+# The NetworkPolicy peer labels (SEC-C2-SUPPLY-02): it renders where the
+# promoter creates appliers (profile platform with environments and Flux),
+# and admits pacto.trianalab.io/service or a to.pacto.trianalab.io/ label on a
+# pod or pod template only from Pacto's placement. internal/admission/offeringonly
+# runs it on a real apiserver.
+suite: delivery pod labels admission
+templates:
+  - templates/delivery/pod-labels-admission.yaml
+release:
+  name: d
+  namespace: pacto-system
+capabilities:
+  apiVersions:
+    - admissionregistration.k8s.io/v1/ValidatingAdmissionPolicy
+tests:
+  - it: renders nothing by default
+    asserts:
+      - hasDocuments:
+          count: 0
+  - it: renders nothing with delivery and environments but outside profile platform
+    set:
+      delivery.enabled: true
+      delivery.environments.enabled: true
+      delivery.flux.enabled: true
+    asserts:
+      - hasDocuments:
+          count: 0
+  - it: under platform it admits the peer labels only from the service's deployer and the workload controllers
+    set:
+      profile: platform
+    asserts:
+      - hasDocuments:
+          count: 2
+      - equal:
+          path: metadata.name
+          value: d-pacto-operator-delivery-pod-labels
+        documentIndex: 0
+      - equal:
+          path: spec.failurePolicy
+          value: Fail
+        documentIndex: 0
+      - equal:
+          path: spec.matchConstraints.resourceRules
+          value:
+            - apiGroups: [""]
+              apiVersions: ["*"]
+              operations: [CREATE, UPDATE]
+              resources: [pods]
+            - apiGroups: [apps]
+              apiVersions: ["*"]
+              operations: [CREATE, UPDATE]
+              resources: [deployments, statefulsets, daemonsets, replicasets]
+            - apiGroups: [batch]
+              apiVersions: ["*"]
+              operations: [CREATE, UPDATE]
+              resources: [jobs, cronjobs]
+        documentIndex: 0
+      - equal:
+          path: spec.matchConditions[0].expression
+          value: "!request.userInfo.groups.exists(g, g in ['pacto:break-glass'])"
+        documentIndex: 0
+      - matchRegex:
+          path: spec.variables[1].expression
+          pattern: "k == 'pacto\\.trianalab\\.io/service' \\|\\| k\\.startsWith\\('to\\.pacto\\.trianalab\\.io/'\\)"
+        documentIndex: 0
+      - matchRegex:
+          path: spec.validations[0].expression
+          pattern: "request\\.userInfo\\.username == 'system:serviceaccount:' \\+ request\\.namespace \\+ ':' \\+ variables\\.labelsOf\\[0\\]\\['pacto\\.trianalab\\.io/service'\\] \\+ '-deployer'"
+        documentIndex: 0
+      - matchRegex:
+          path: spec.validations[0].message
+          pattern: "^WrittenByPacto: only Pacto's placement of a service sets"
+        documentIndex: 0
+      - equal:
+          path: spec
+          value:
+            policyName: d-pacto-operator-delivery-pod-labels
+            validationActions: [Deny]
+        documentIndex: 1

@@ -176,7 +176,7 @@ func (r *Runner) Read(ctx context.Context, repo string) (Declaration, *refusal.R
 	}
 	versions := semver.Filter(tags)
 	if len(versions) == 0 {
-		return Declaration{}, refusal.New(refusal.ProducerNotFound, repo, repo+" holds no version"), nil
+		return Declaration{}, refusal.New(refusal.ProducerNotFound, repo, "The repository "+repo+" holds no version"), nil
 	}
 	head, err := r.Registry.Head(ctx, repo+":"+versions[0])
 	if err == nil && head == nil {
@@ -209,13 +209,13 @@ func (r *Runner) check(ctx context.Context, d *Declaration, mt, tag string) *ref
 	}
 	if err != nil {
 		// The parse error is a cause: the log reads it, Served hides it.
-		return refusal.New(refusal.ContractInvalid, d.Source(), d.Source()+" holds no producer").WithCause(err)
+		return refusal.New(refusal.ContractInvalid, d.Source(), "The repository "+d.Source()+" holds no producer").WithCause(err)
 	}
 	if refs := producer.Check(doc); len(refs) > 0 {
 		return &refs[0]
 	}
 	if doc.Name != path.Base(d.Repo) || doc.Version != tag {
-		return refusal.New(refusal.DeclarationReplayed, d.Source(), fmt.Sprintf("%s:%s holds the declaration of %s %s: a producer is read only under its own repository and version", d.Repo, tag, doc.Name, doc.Version))
+		return refusal.New(refusal.DeclarationReplayed, d.Source(), fmt.Sprintf("The tag %s:%s holds the declaration of %s %s: a producer is read only under its own repository and version", d.Repo, tag, doc.Name, doc.Version))
 	}
 	d.Doc = doc
 	return r.verify(ctx, *d)

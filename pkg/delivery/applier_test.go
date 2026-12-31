@@ -55,16 +55,16 @@ var argoRef = ApplyRef{Kind: ApplierArgoCD, Name: "payments"}
 func TestAdoptApplierArgo(t *testing.T) {
 	got := adopt(argoRef, nil, argoOwner("payments", "payments"))
 	wantState(t, "agree", got, ApplierAdopted, "")
-	if got.Manager != "argocd" || got.Owner != "Application payments/payments" || got.Display != "Argo CD (Application payments/payments, tracking annotation)" ||
+	if got.Manager != "argocd" || got.Owner != "Application payments in namespace payments" || got.Display != "Argo CD (Application payments in namespace payments, tracking annotation)" ||
 		got.Completeness != "complete" || got.AsOf != applierNow.Format(time.RFC3339) || got.Since != got.AsOf || got.Workloads[0] != "Deployment w0" {
 		t.Errorf("agree: %+v", got)
 	}
-	wantState(t, "another app", adopt(argoRef, nil, argoOwner("payments", "orders")), ApplierConflict, "Application payments/orders owns Deployment w0")
-	wantState(t, "another namespace", adopt(argoRef, nil, argoOwner("argocd", "payments")), ApplierConflict, "payments/payments")
+	wantState(t, "another app", adopt(argoRef, nil, argoOwner("payments", "orders")), ApplierConflict, "Application orders in namespace payments owns Deployment w0")
+	wantState(t, "another namespace", adopt(argoRef, nil, argoOwner("argocd", "payments")), ApplierConflict, "Application payments in namespace payments")
 	wantState(t, "plain id", adopt(argoRef, nil, argoOwner("", "payments")), ApplierConflict,
-		"Application payments in the Argo CD namespace owns Deployment w0; the Stage applies through payments/payments")
+		"Application payments in the Argo CD namespace owns Deployment w0; the Stage applies through Application payments in namespace payments")
 	wantState(t, "flux applyRef", adopt(ApplyRef{Name: "payments"}, nil, argoOwner("payments", "payments")), ApplierConflict,
-		"the Stage applies through OCIRepository payments/payments: Pacto never writes a pointer another manager overwrites")
+		"the Stage applies through OCIRepository payments in namespace payments: Pacto never writes a pointer another manager overwrites")
 }
 
 func TestAdoptApplierFluxKustomization(t *testing.T) {
@@ -72,7 +72,7 @@ func TestAdoptApplierFluxKustomization(t *testing.T) {
 	agree := []KustomizationView{kustomizationOf("flux-system", "payments", "OCIRepository", "payments", "payments")}
 	got := adopt(ref, agree, kustomizationOwner("flux-system", "payments"))
 	wantState(t, "agree", got, ApplierAdopted, "")
-	if got.Manager != "flux" || got.Owner != "Kustomization flux-system/payments" {
+	if got.Manager != "flux" || got.Owner != "Kustomization payments in namespace flux-system" {
 		t.Errorf("agree: %+v", got)
 	}
 	same := []KustomizationView{kustomizationOf("payments", "payments", "OCIRepository", "", "payments")}
@@ -80,17 +80,17 @@ func TestAdoptApplierFluxKustomization(t *testing.T) {
 		kustomizationOwner("payments", "payments")), ApplierAdopted, "")
 	other := []KustomizationView{kustomizationOf("payments", "payments", "OCIRepository", "payments", "orders")}
 	wantState(t, "another repo", adopt(ref, other, kustomizationOwner("payments", "payments")), ApplierConflict,
-		"applies from OCIRepository payments/orders")
+		"applies from OCIRepository orders in namespace payments")
 	git := []KustomizationView{kustomizationOf("payments", "payments", "GitRepository", "payments", "payments")}
 	wantState(t, "git source", adopt(ref, git, kustomizationOwner("payments", "payments")), ApplierConflict, "GitRepository")
 	wantState(t, "missing", adopt(ref, nil, kustomizationOwner("payments", "payments")), ApplierUnknown,
-		"Pacto could not read Kustomization payments/payments")
+		"Pacto could not read Kustomization payments in namespace payments")
 	wantState(t, "argo applyRef", adopt(argoRef, agree, kustomizationOwner("flux-system", "payments")), ApplierConflict, "Kustomization")
 	unlisted := ApplierInput{Namespace: "payments", Ref: ref, Now: applierNow,
 		Unread:  []string{"the Kustomizations: the promoter runs with --flux=false"},
 		Targets: []ApplierTarget{{Workload: "Deployment w0", Manager: kustomizationOwner("payments", "payments")}}}
 	wantState(t, "unlisted names the cause", AdoptApplier(unlisted), ApplierUnknown,
-		"Pacto could not read Kustomization payments/payments, which manages Deployment w0 (the Kustomizations: the promoter runs with --flux=false)")
+		"Pacto could not read Kustomization payments in namespace payments, which manages Deployment w0 (the Kustomizations: the promoter runs with --flux=false)")
 }
 
 // TestAdoptApplierForeignKustomizationIsOneVerdict: a Kustomization outside
@@ -111,18 +111,18 @@ func TestAdoptApplierForeignKustomizationIsOneVerdict(t *testing.T) {
 		}
 	}
 	wantState(t, "foreign", missing, ApplierUnknown,
-		"Pacto cannot confirm that Kustomization team-b/billing, which the labels of Deployment w0 name, applies from OCIRepository payments/payments")
+		"Pacto cannot confirm that Kustomization billing in namespace team-b, which the labels of Deployment w0 name, applies from OCIRepository payments in namespace payments")
 }
 
 func TestAdoptApplierHelmRelease(t *testing.T) {
 	ref := ApplyRef{Kind: ApplierHelmRelease, Name: "payments"}
 	got := adopt(ref, nil, helmReleaseOwner("payments", "payments"))
 	wantState(t, "agree", got, ApplierAdopted, "")
-	if got.Manager != "flux" || got.Owner != "HelmRelease payments/payments" {
+	if got.Manager != "flux" || got.Owner != "HelmRelease payments in namespace payments" {
 		t.Errorf("agree: %+v", got)
 	}
-	wantState(t, "another name", adopt(ref, nil, helmReleaseOwner("payments", "orders")), ApplierConflict, "HelmRelease payments/orders")
-	wantState(t, "another namespace", adopt(ref, nil, helmReleaseOwner("other", "payments")), ApplierConflict, "HelmRelease other/payments")
+	wantState(t, "another name", adopt(ref, nil, helmReleaseOwner("payments", "orders")), ApplierConflict, "HelmRelease orders in namespace payments")
+	wantState(t, "another namespace", adopt(ref, nil, helmReleaseOwner("other", "payments")), ApplierConflict, "HelmRelease payments in namespace other")
 	wantState(t, "oci applyRef", adopt(ApplyRef{Name: "payments"}, nil, helmReleaseOwner("payments", "payments")), ApplierConflict, "HelmRelease")
 }
 
@@ -276,7 +276,7 @@ func applierPlan(t *testing.T, ref ApplyRef, st *ApplierStatus) Plan {
 }
 
 func applierOf(state string) *ApplierStatus {
-	return &ApplierStatus{Manager: "argocd", Owner: "Application payments/payments", Display: "Argo CD (Application payments/payments, tracking annotation)",
+	return &ApplierStatus{Manager: "argocd", Owner: "Application payments in namespace payments", Display: "Argo CD (Application payments in namespace payments, tracking annotation)",
 		State: state, Message: state + " message", Completeness: "complete"}
 }
 
@@ -285,7 +285,7 @@ func TestApplierGateAdoptedPasses(t *testing.T) {
 		p := applierPlan(t, argoRef, applierOf(state))
 		v := verdict(t, p, GateApplier)
 		if v.Result != Pass || p.Predicted != PredictProceeds || len(p.Conflicts) != 0 || v.Phase != "pre" ||
-			v.Citation["declared"] != "Application payments" || v.Citation["observed"] != "Argo CD (Application payments/payments, tracking annotation)" ||
+			v.Citation["declared"] != "Application payments" || v.Citation["observed"] != "Argo CD (Application payments in namespace payments, tracking annotation)" ||
 			v.Citation["state"] != state {
 			t.Fatalf("%s: %+v %+v", state, v, p)
 		}
@@ -345,10 +345,10 @@ func TestApplierGateAppendsConflict(t *testing.T) {
 func TestProgressNamesApplierUnknown(t *testing.T) {
 	pl := applierPlan(t, argoRef, applierOf(ApplierUnknown))
 	p := ProgressOf(ProgressInput{Stage: progStage(LevelAutonomous, nil), Plan: &PlanAnswer{Plan: pl}})
-	if r := reasonOf(p, "PlanRejected"); !strings.Contains(r.Message, "ApplierUnknown: Unknown message") || strings.Contains(r.Message, "a conflict") {
+	if r := reasonOf(p, "PlanRejected"); !strings.Contains(r.Message, "Unknown message") || strings.Contains(r.Message, "ApplierUnknown") || strings.Contains(r.Message, "a conflict") {
 		t.Errorf("progress: %+v", r)
 	}
-	if next := strings.Join(PlanNext(pl, ClassAgent, stageSpec()), "\n"); !strings.Contains(next, "ApplierUnknown: Unknown message") {
+	if next := strings.Join(PlanNext(pl, ClassAgent, stageSpec()), "\n"); !strings.Contains(next, "The conflict: Unknown message.") || strings.Contains(next, "ApplierUnknown") {
 		t.Errorf("next: %s", next)
 	}
 }

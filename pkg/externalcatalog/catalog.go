@@ -20,6 +20,7 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/contract"
 	"github.com/trianalab/pacto/v5/pkg/externalid"
 	"github.com/trianalab/pacto/v5/pkg/schemax"
+	"github.com/trianalab/pacto/v5/pkg/words"
 	"gopkg.in/yaml.v3"
 )
 
@@ -127,7 +128,7 @@ type sourced struct {
 // ParseFile decodes one catalog file strictly: unknown keys are errors.
 func ParseFile(b []byte) (*File, error) {
 	if len(b) > MaxFileBytes {
-		return nil, fmt.Errorf("external catalog: %d bytes, over the %d-byte limit", len(b), MaxFileBytes)
+		return nil, fmt.Errorf("external catalog: %s, over the %d-byte limit", words.Count(len(b), "byte", "bytes"), MaxFileBytes)
 	}
 	dec := yaml.NewDecoder(bytes.NewReader(b))
 	dec.KnownFields(true)
@@ -296,7 +297,7 @@ func validateRows(i int, e Entry) []error {
 	}
 	for _, v := range e.Inventory {
 		if !validInventory(v) {
-			errs = append(errs, fmt.Errorf("entries[%d].inventory: %q must be a cloud inventory type of at most %d bytes, lower case for AWS and Azure", i, v, maxInventoryBytes))
+			errs = append(errs, fmt.Errorf("entries[%d].inventory: %q must be a cloud inventory type of at most %s, lower case for AWS and Azure", i, v, words.Count(maxInventoryBytes, "byte", "bytes")))
 		}
 	}
 	if e.Class != ClassManagedCloud && len(e.Terraform)+len(e.Crossplane)+len(e.Inventory) > 0 {

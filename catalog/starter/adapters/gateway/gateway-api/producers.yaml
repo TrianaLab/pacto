@@ -10,3 +10,9 @@ classes:
 creates:
   - {group: gateway.networking.k8s.io, kind: Gateway}
   - {group: externaldns.k8s.io, kind: DNSEndpoint}
+# The status values its signed provisioning reports carry: the address the
+# Gateway serves on, which the composite writes at status.address. A DNS
+# record whose gateway names this gateway fills its target from it.
+outputs:
+  status:
+    address: address

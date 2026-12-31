@@ -1353,7 +1353,7 @@ b10() {
   eventually 30 frozen || fail "the payments prod Stage did not freeze on the missing record"
   out="$(KUBECONFIG="$AGENT_KC" "$PACTO" delivery propose -n prod --stage payments --type unfreeze --name b10-agent-unfreeze --reason "B10" --on-behalf-of dana@example.com 2>&1 || true)"
   # The client refuses before it creates the Operation admission would refuse.
-  { grep -q NotPermitted <<<"$out" && grep -q "an agent may not raise delivery.pacto.trianalab.io/unfreeze" <<<"$out"; } || fail "pay-agent's unfreeze was not refused: $out"
+  { grep -q NotPermitted <<<"$out" && grep -qi "an agent may not raise delivery.pacto.trianalab.io/unfreeze" <<<"$out"; } || fail "pay-agent's unfreeze was not refused: $out"
   echo "  pay-agent tries to unfreeze it: refused NotPermitted, an agent may not raise an unfreeze"
   # The same signed bundle restores the record: its id is the digest of its
   # payload, whatever manifest carries it.
@@ -1661,7 +1661,7 @@ YAML
   # The Application lives in the Stage namespace (apps in any namespace), so
   # its tracking id names prod_payments and the Stage adopts it.
   us_adopted() { [ "$(us kubectl -n prod get stage payments -o jsonpath='{.status.applier.manager}/{.status.applier.state}/{.status.applier.owner}/{.status.applier.evidence}')" = \
-    "argocd/Adopted/Application prod/payments/tracking annotation" ]; }
+    "argocd/Adopted/Application payments in namespace prod/tracking annotation" ]; }
   eventually 30 us_adopted || fail "prod-us did not adopt Application prod/payments: $(us kubectl -n prod get stage payments -o jsonpath='{.status.applier}')"
   pass "prod-us adopted Application prod/payments as the Stage's applier from its tracking annotation"
 }
@@ -1839,7 +1839,7 @@ Explore more:
   The agent over remote MCP ($MCP_URL/mcp): get a Keycloak token for agent-bot
        curl -sk https://127.0.0.1:8443/realms/pacto/protocol/openid-connect/token -u agent-bot:agent-secret -d grant_type=client_credentials
        and call the pacto_delivery_* tools with it as a bearer token (there is no approve tool)
-  Check a record yourself with cosign, as integrations/kubernetes/docs/delivery-records.md#verify-records shows (key: $d/keys/recorder.pub)
+  Check a record yourself with cosign, as integrations/kubernetes/docs/delivery-setup.md#verify-records shows (key: $d/keys/recorder.pub)
   $k kubectl get stages,operations,approvals -A
   Two agents racing, a check result never reused for a new version and the admission
   policies (no agent approvals, immutable intent) are proven by: make test-acceptance-kind-delivery

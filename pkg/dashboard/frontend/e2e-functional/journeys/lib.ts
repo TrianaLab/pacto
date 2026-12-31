@@ -1,6 +1,6 @@
 // Shared steps for the M12b journey specs (#600). Every test is titled "[<use case id>] happy: ..." or
 // "[<use case id>] edge: ..." so e2e-functional/gate.mjs can prove each use case has both.
-import { expect, test as base, type Page, type Locator } from '@playwright/test';
+import { expect, test as base, type Page, type Locator } from '../../e2e/fatal';
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
@@ -31,27 +31,37 @@ const COPY = () => {
   for (const r of roots) { const w = document.createTreeWalker(r, NodeFilter.SHOW_TEXT); for (let n = w.nextNode(); n; n = w.nextNode()) { const e = n.parentElement; if (!e || e.closest(skip) || !vis(e)) continue; const t = (n.textContent || '').trim(); if (t) { parts.push(t); if (!e.closest('.mono')) prose.push(t); } }
     for (const h of r.querySelectorAll('h1, h2, h3, [role=dialog] > header, .dlg-h, dialog > h2')) if (vis(h)) heads.push((h as HTMLElement).innerText.trim());
     for (const a of r.querySelectorAll('a[href]')) if (vis(a)) hrefs.push(a.getAttribute('href') || ''); }
-  return { text: parts.join(' \u2063 '), prose: prose.join(' \u2063 '), heads, hrefs, at: location.hash.split('?')[0] || '#/' };
+  // a free-text field that names an entity (an owner team, a cluster, an environment, a service, an offering): every one is
+  // the shared EntityPick, fed from the fleet (maintainer finding, the U04 class), so a typed value that names nothing fails
+  const free: string[] = [];
+  for (const r of roots) for (const i of r.querySelectorAll<HTMLInputElement>('input:not([type]), input[type=text]')) { const l = (i.labels?.[0]?.querySelector('span') ?? i.labels?.[0])?.textContent?.trim() ?? i.getAttribute('aria-label') ?? ''; if (vis(i) && !i.dataset.entityPick && /^(owner( team| \(team\))?|team|cluster|environment|service( that declares it)?|offering)$/i.test(l)) free.push(l); }
+  return { text: parts.join(' \u2063 '), prose: prose.join(' \u2063 '), heads, hrefs, free, at: location.hash.split('?')[0] || '#/' };
 };
+// R12-08 (RC88): an effect that writes what it reads loops until Svelte stops it (effect_update_depth_exceeded). That is never
+// an expected failure: no allow-console annotation and no known-defects.yaml row lets it pass, at any console level
+const DEPTH = /effect_update_depth_exceeded/;
 export const test = base.extend<{ guard: void }>({
   guard: [async ({ page }, use) => {
     const errs: string[] = [];
     page.on('pageerror', (e) => errs.push('pageerror: ' + e.message.slice(0, 200)));
-    page.on('console', (m) => { if (m.type() === 'error') errs.push('console: ' + m.text().slice(0, 200)); });
+    page.on('console', (m) => { if (m.type() === 'error' || DEPTH.test(m.text())) errs.push('console: ' + m.text().slice(0, 200)); });
     await use();
     const open: string[] = [];
     // copy lint where the journey ends: each hit is keyed "<hash path> lint:<rule>" and known-defects.yaml lint: names the
     // DEFECTS.md row of the finding it is (match over the key, got over the sample), never the use case
-    const c = page.isClosed() ? null : await page.evaluate(COPY).catch(() => null);
+    // the page words what it drew in the next frame (kit/post.ts humanizeText runs in a requestAnimationFrame): a drill the
+    // journey's last click opened is read once that frame has passed, never as it was first drawn
+    const c = page.isClosed() ? null : await page.evaluate(() => new Promise<void>((r) => requestAnimationFrame(() => requestAnimationFrame(() => r())))).then(() => page.evaluate(COPY)).catch(() => null);
     // a test that breaks the page on purpose names the copy it expects (annotation allow-lint: <regex over the key>)
     const allowLint = test.info().annotations.filter((a) => a.type === 'allow-lint').map((a) => new RegExp(a.description || '^$'));
     if (c) {
+      for (const l of c.free) open.push(`${c.at} entity-free-text: ${l}`);
       const hits = [...lint(c), ...[...new Set(c.hrefs)].map((h) => ({ rule: hrefLint(h), sample: h })).filter((h) => h.rule)] as { rule: string; sample: string }[];
       for (const h of hits.filter((x) => !allowLint.some((r) => r.test(`${c.at} lint:${x.rule}`)))) { const key = `${c.at} lint:${h.rule}`; const k = (KD.lint || []).find((x) => new RegExp(x.match).test(key) && (!x.got || new RegExp(x.got).test(h.sample))); if (k) test.info().annotations.push({ type: 'expected-failure', description: `${k.defect}: ${key}: ${h.sample}` }); else open.push(`${key}: ${h.sample}`); }
     }
     // a test that breaks the page on purpose names the error it causes (annotation allow-console: <regex>)
     const allow = test.info().annotations.filter((a) => a.type === 'allow-console').map((a) => new RegExp(a.description || '^$'));
-    for (const e of new Set(errs)) { if (allow.some((r) => r.test(e))) continue; const k = (KD.console || []).find((c) => new RegExp(c.match).test(e)); if (k) test.info().annotations.push({ type: 'expected-failure', description: `${k.defect}: ${e}` }); else open.push(e); }
+    for (const e of new Set(errs)) { if (DEPTH.test(e)) { open.push(e); continue; } if (allow.some((r) => r.test(e))) continue; const k = (KD.console || []).find((c) => new RegExp(c.match).test(e)); if (k) test.info().annotations.push({ type: 'expected-failure', description: `${k.defect}: ${e}` }); else open.push(e); }
     expect(open, 'no page error, no console error and no copy-lint hit (copy-lint.mjs)').toEqual([]);
   }, { auto: true }],
 });
@@ -67,7 +77,17 @@ export async function open(page: Page, hash: string, { as = '' }: { as?: string 
   await settled(page);
 }
 export async function settled(page: Page) {
-  await page.waitForFunction(() => { const a = document.querySelector('#app'), v = document.querySelector('main .view.on') || a; return !!v && a?.getAttribute('aria-busy') !== 'true' && !!v.querySelector('h1, h2, .empty'); }, null, { timeout: 60_000, polling: 100 });
+  // the demo draws its heading before its engine boots (boot.js sets __pactoServe once it answers; a live dashboard runs no
+  // boot.js): a heading alone is not a settled page
+  await page.waitForFunction(() => { const a = document.querySelector('#app'), v = document.querySelector('main .view.on') || a; const w = window as unknown as { __pactoServe?: unknown; __pactoReady?: unknown }; return !!v && a?.getAttribute('aria-busy') !== 'true' && !!v.querySelector('h1, h2, .empty') && (typeof w.__pactoServe === 'function' || w.__pactoReady === undefined); }, null, { timeout: 60_000, polling: 100 });
+  // a page draws its heading before its reads land: every part still reading says so (kit/Waiting, data-waiting), so a
+  // settled page is one with no part reading. A read past its bound stays as it is: the test's own checks judge that page.
+  await page.waitForFunction(() => !document.querySelector('main .view.on [data-waiting]'), null, { timeout: 20_000, polling: 100 }).catch(() => {});
+  // a part that reads when it mounts and draws nothing meanwhile (an interface's own actions on How it is built, U28 on a
+  // hosted runner) is settled by the page's one busy signal, the one every detector waits on (data/core.ts and
+  // data/fact.svelte.ts __pactoFactsBusy): no read on its way, held for two polls so a read one answer starts is seen
+  await page.evaluate(() => { (window as unknown as { __jIdle?: number }).__jIdle = 0; }).catch(() => {});
+  await page.waitForFunction(() => { const w = window as unknown as { __pactoFactsBusy?: () => boolean; __jIdle?: number }; if (w.__pactoFactsBusy?.()) { w.__jIdle = 0; return false; } w.__jIdle = (w.__jIdle ?? 0) + 1; return w.__jIdle >= 2; }, null, { timeout: 20_000, polling: 100 }).catch(() => {});
 }
 // nodeAt(page, name): where the fleet view draws name, in page pixels, once it does: the map lays out a frame or more
 // after the view settles, so a first read can find no node yet
@@ -164,12 +184,12 @@ export const menuItem = (page: Page, name: string | RegExp) => page.locator('bod
 // inMore(page, sel): click a control the page header keeps under More (#600 M16 phase 4); an open menu floats on its own
 // layer, so the control is found on the page once More is open
 export async function inMore(page: Page, sel: string) {
-  await view(page).locator('.ph-more > summary').click();
+  await view(page).locator('.ph-more > button').click();
   await page.locator(sel).filter({ visible: true }).first().click();
 }
 export async function act(page: Page, name: string | RegExp) {
   const direct = ctl(page, name);
-  if (!(await direct.count())) { const more = view(page).locator('summary[aria-label="More actions"]').filter({ visible: true }).first(); if (await more.count()) { await more.click(); return menuItem(page, name).click(); } }
+  if (!(await direct.count())) { const more = view(page).locator('button[aria-label="More actions"]').filter({ visible: true }).first(); if (await more.count()) { await more.click(); return menuItem(page, name).click(); } }
   await ctl(page, name).click();
 }
 // problemDoc(r): a refusal is a problem document with a reason (and a stable code where the API has one), never the
@@ -186,4 +206,44 @@ export async function opensDialog(page: Page, button: Locator) {
   const d = page.locator('[role=dialog]:visible, dialog[open]').last();
   await expect(d).toBeVisible();
   return d;
+}
+
+// signInAgain completes the fresh sign-in every publish asks for (cold test 2, M10): the demo's sign-in, drawn inside the dialog or drawer that asked, then
+// the publish goes on. A live dashboard signs in its own way, so there it only answers the dialog when one opens.
+export async function signInAgain(page: Page) {
+  const s = page.locator('#pacto-signin');
+  if (LIVE && !(await s.waitFor({ state: 'visible', timeout: 3000 }).then(() => true, () => false))) return;
+  await s.getByRole('button', { name: /^Sign in again/ }).click({ timeout: 15_000 });
+  await expect(s).toBeHidden();
+}
+// publishes(page, button): click a publish button and sign in again, as every publish asks
+// pickOwner(scope, team): the owner a new service names. A person on several teams has no owner default (/api/me owner,
+// 0a22349c59), so the form starts on Choose one and a journey picks the team from the known teams (U04), as a person does;
+// a form that already names an owner keeps it.
+export async function pickOwner(scope: Locator, team = 'payments') {
+  const o = scope.locator('[name="svc.owner"]');
+  if (await o.count() && !(await o.inputValue())) await o.selectOption(team, { force: true });
+}
+
+export async function publishes(page: Page, button: Locator, o?: Parameters<Locator['click']>[0]) {
+  await button.click(o);
+  await signInAgain(page);
+}
+
+// acceptGates(dialog): once the confirm step has drawn, tick each gate Pacto cannot tell or that fails
+// (cold test 7 C1): Approve stays disabled until each is ticked
+export async function acceptGates(dlg: Locator) {
+  await dlg.locator('[data-confirm], .btn.primary').first().waitFor();
+  for (const b of await dlg.locator('[data-accept-gate]').all()) await b.check();
+}
+
+// offerFound (R17-12, RC101): offers a found offering the one way, the offer wizard with it picked (its old ?accept=1 address
+// lands there): Choices and Where and who walked, the owner set when one is given, and the Review and publish's publish button
+export async function offerFound(page: Page, name: string, { as = '', owner = '' }: { as?: string; owner?: string } = {}): Promise<Locator> {
+  await open(page, `#/build/offer/${encodeURIComponent(name)}?accept=1`, { as });
+  await expect(page).toHaveURL(new RegExp(`#/build/new\\?goal=offer&step=1&use=found%3A${name}`), { timeout: 15_000 });
+  for (const step of [1, 2]) { await view(page).locator(`[data-cfnext="${step}"]`).click(); await settled(page); }
+  if (owner) { const o = view(page).locator('[data-cff="owner"]'); await o.fill(owner); await o.blur(); }
+  await view(page).locator('[data-cfnext="3"]').click(); await settled(page);
+  return view(page).locator('[data-cf-publish]');
 }

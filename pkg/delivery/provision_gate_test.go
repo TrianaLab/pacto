@@ -224,7 +224,7 @@ func TestProvisionParametersListEveryCode(t *testing.T) {
 // reportOf is a verified, current Observed report of service naming object.
 func reportOf(service, object string) fleet.ProvisioningRecord {
 	return fleet.ProvisioningRecord{ServiceKey: fleet.NewServiceKey(service), Service: service, Outcome: string(evidence.Observed),
-		Verified: true, ObservedAt: now, ExternalRef: fleet.ManagedObjectRef("PostgreSQLInstance", "team-billing", strings.TrimPrefix(object, "team-billing/"))}
+		Verified: true, ObservedAt: now, ExternalRef: fleet.ManagedObjectRef("PostgreSQLInstance", "team-billing", object[strings.IndexByte(object, '/')+1:])}
 }
 
 func TestProvisionImpactOtherConsumerAsksTheirOwners(t *testing.T) {
@@ -739,7 +739,7 @@ func TestParameterNotesThroughBlockCheck(t *testing.T) {
 func TestParameterNotesUncheckedRuleIsUnknown(t *testing.T) {
 	r := offeringRef(c3, `{"type":"object","additionalProperties":false,"properties":{"host":{"type":"string","x-pacto-allowed":"domains","x-pacto-tier":"tunable"}}}`, true)
 	n := parameterNotes(r, nil, nil, map[string]any{"host": "a.apps.acme.io"}, "staging", nil)
-	if len(n) != 1 || n[0].result != Unknown || n[0].code != "" || !strings.Contains(n[0].msg, "environments[staging].values.host: checked at plan") || n[0].next == "" {
+	if len(n) != 1 || n[0].result != Unknown || n[0].code != "" || !strings.Contains(n[0].msg, "About the field environments[staging].values.host: unchecked here") || n[0].next == "" {
 		t.Fatalf("%+v", n)
 	}
 	n = parameterNotes(r, nil, nil, map[string]any{"host": "a.example.com"}, "staging", &validation.AllowedLists{Domains: []string{"apps.acme.io"}})

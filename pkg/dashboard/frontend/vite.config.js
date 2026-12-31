@@ -13,6 +13,10 @@ export default defineConfig(({ mode }) => ({
   },
   test: {
     environment: 'jsdom',
+    // the architecture rules read and parse the whole source tree (sources() in arch.testkit.ts and the tests that walk src):
+    // a worker's first TypeScript parse runs cold (about 14 s under a full parallel run), far past vitest's 5 s default.
+    // One timeout for every test, the one the full local run uses, so a rule never passes alone and times out in CI.
+    testTimeout: 60_000,
     // jsdom has no Web Animations API and no matchMedia; Svelte's transitions,
     // animate:flip and prefersReducedMotion all need them. See src/test-setup.ts.
     setupFiles: ['./src/test-setup.ts'],
@@ -21,7 +25,7 @@ export default defineConfig(({ mode }) => ({
     css: { include: [/src\/story\//] },
     // e2e/, e2e-functional/, e2e-live/, e2e-docs-site/ and e2e-screenshots/ hold Playwright browser specs (*.spec.ts)
     // driven by a real browser, not vitest/jsdom — exclude them from the unit run.
-    exclude: ['e2e/**', 'e2e-functional/**', 'e2e-live/**', 'e2e-docs-site/**', 'e2e-screenshots/**', '**/node_modules/**', '**/dist/**'],
+    exclude: ['e2e/**', 'e2e-functional/**', 'e2e-live/**', 'e2e-docs-site/**', 'e2e-screenshots/**', 'e2e-goldens/**', '**/node_modules/**', '**/dist/**'],
   },
   ...(mode === 'test' ? { resolve: { conditions: ['browser'] } } : {}),
 }));

@@ -12,4 +12,4 @@
   const groups = $derived(own ? byOwn(envs) : targetGroups(envs));
 </script>
 
-<input class="tsearch envf" type="search" data-envf={id} placeholder="Find among {envs.length}" aria-label="Find a target or environment in {id}" bind:value={s}>{#each groups as [g, l] (g)}<div class="envg" hidden={!l.some(hit)}><h4>{g} <span class="more">{l.length}</span></h4><div class="envcs">{#each l as e (e.name)}<EnvChip {e} rid={id} {env} hide={!hit(e)} />{/each}</div></div>{/each}
+<input class="tsearch envf" type="search" data-envf={id} placeholder="Find a target or environment" aria-label="Find a target or environment in {id}" bind:value={s}>{#each groups as [g, l] (g)}<div class="envg" hidden={!l.some(hit)}><h4>{g}</h4><div class="envcs">{#each l as e (e.name)}<EnvChip {e} rid={id} {env} hide={!hit(e)} />{/each}</div></div>{/each}

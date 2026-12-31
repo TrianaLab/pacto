@@ -755,6 +755,26 @@ func TestResolveDepService(t *testing.T) {
 	}
 }
 
+// An offering's provider resolves by the repository its ref names, in or
+// out of a Build: the index Build keeps while it resolves edges is only a
+// shortcut for the same scan.
+func TestOfferingProviderAtOutsideBuild(t *testing.T) {
+	key := NewServiceKeyDomain("platform", "postgres")
+	rk := NewRevisionKey(key, "sha256:1")
+	snap := &FleetSnapshot{
+		Services:  map[ServiceKey]*ServiceRecord{key: {Key: key, Name: "postgres", Domain: "platform", Offering: "database", Revisions: []RevisionKey{rk}}},
+		Revisions: map[RevisionKey]*ContractRevision{rk: {Key: rk, ResolvedRef: "oci://ghcr.io/acme/platform/postgres@sha256:1"}},
+	}
+	dep := contract.Dependency{Name: "postgres", Ref: "oci://ghcr.io/acme/platform/postgres:1.0.0"}
+	if got := offeringProviderAt(snap, dep); got != key {
+		t.Errorf("offeringProviderAt = %q, want %q", got, key)
+	}
+	dep.Ref = "oci://ghcr.io/other/postgres:1.0.0"
+	if got := offeringProviderAt(snap, dep); got != "" {
+		t.Errorf("a provider published elsewhere resolved: %q", got)
+	}
+}
+
 func TestResolveDepService_Domain(t *testing.T) {
 	snap := &FleetSnapshot{Services: map[ServiceKey]*ServiceRecord{
 		NewServiceKeyDomain("east", "payments"): {Key: NewServiceKeyDomain("east", "payments"), Name: "payments", Domain: "east"},

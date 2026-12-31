@@ -112,7 +112,7 @@ func ingestProvisioning(snap *FleetSnapshot, src Source, raws []RawProvisioning,
 			UsageNotReported: raw.UsageNotReported, Mismatches: slices.Clone(raw.Mismatches), Wrap: raw.Wrap,
 			ConnectionSecret: raw.ConnectionSecret,
 			ExpiresAt:        copyTime(raw.ExpiresAt), Reason: raw.Reason, Cluster: copyCluster(raw.Cluster), Composed: slices.Clone(raw.Composed),
-			Objects: slices.Clone(raw.Objects),
+			Objects: slices.Clone(raw.Objects), Status: maps.Clone(raw.Status),
 		})
 		snap.sawAdapter(&snap.Provisioning[len(snap.Provisioning)-1])
 	}
@@ -154,7 +154,7 @@ func validProvisioning(raw RawProvisioning, now time.Time) bool {
 	}
 	return evidence.ValidateProvisioned(evidence.ProvisionedObservation{Provider: raw.Provider, ExternalRef: raw.ExternalRef,
 		Phase: evidence.ProvisionPhase(raw.Phase), Environment: raw.Environment, UsageNotReported: raw.UsageNotReported, Mismatches: raw.Mismatches, Wrap: raw.Wrap,
-		ExpiresAt: raw.ExpiresAt, Reason: raw.Reason, ConnectionSecret: raw.ConnectionSecret, Cluster: raw.Cluster, Composed: raw.Composed, Objects: raw.Objects}) == nil
+		ExpiresAt: raw.ExpiresAt, Reason: raw.Reason, ConnectionSecret: raw.ConnectionSecret, Cluster: raw.Cluster, Composed: raw.Composed, Objects: raw.Objects, Status: raw.Status}) == nil
 }
 
 // copyCluster is a copy of c, so a record never shares its source's.
@@ -170,7 +170,7 @@ func copyCluster(c *evidence.ProducedCluster) *evidence.ProducedCluster {
 // no payload; the environment it is about still names its row.
 func unobservedProvisioning(raw RawProvisioning) bool {
 	return raw.Provider == "" && raw.ExternalRef == "" && raw.Phase == "" && !raw.UsageNotReported && raw.Mismatches == nil && raw.Wrap == "" && raw.ConnectionSecret == "" &&
-		raw.ExpiresAt == nil && raw.Reason == "" && raw.Cluster == nil && raw.Composed == nil && raw.Objects == nil && (raw.Environment == "" || evidence.ValidEnvironment(raw.Environment))
+		raw.ExpiresAt == nil && raw.Reason == "" && raw.Cluster == nil && raw.Composed == nil && raw.Objects == nil && raw.Status == nil && (raw.Environment == "" || evidence.ValidEnvironment(raw.Environment))
 }
 
 // aheadOfAccept reports whether a report dated observedAt runs more than
@@ -382,7 +382,7 @@ func (q *Query) unreportedStatus(hint provisioningHint, use OfferingUse, env str
 // The suggestions a status nothing reported on may carry.
 const (
 	suggestCrossplane    = "Crossplane detected in %s: accept its inferred offerings"
-	suggestNoProvisioner = "no provisioner found: see Write an adapter (https://pacto.run/latest/provision-infrastructure/#write-an-adapter)"
+	suggestNoProvisioner = "no provisioner found: see Write an adapter (https://pacto.run/latest/offer-to-teams/#write-an-adapter)"
 )
 
 // provisioningHint is what the caller's own view knows of provisioners: the
@@ -561,6 +561,30 @@ func serviceClusterIndex(s *FleetSnapshot) map[ServiceKey]map[string]bool {
 		out[t.ServiceKey][t.Cluster] = true
 	}
 	return out
+}
+
+// ReportPlacer answers the cluster each provisioning report of s is
+// attributed to (see reportCluster), "" when nothing places it: in a
+// restricted snapshot, the attribution Restrict made from the unrestricted
+// one. The installation answer and the delivery plan's host rule read
+// reports through it, so both place a report alike.
+func (s *FleetSnapshot) ReportPlacer() func(ProvisioningRecord) string {
+	if s.reportsPlaced {
+		return func(rec ProvisioningRecord) string { return rec.cluster }
+	}
+	clusters, envs := clusterOfSource(s), envClusterIndex(s)
+	return func(rec ProvisioningRecord) string { return reportCluster(&rec, clusters, envs) }
+}
+
+// ClusterCount is how many clusters the fleet knows, the same for every
+// reader: in a restricted snapshot, the unrestricted one's count, which
+// Restrict kept with the reports it placed. A gate reads it in place of the
+// cluster records, which carry what one reader may see (R15-hosts).
+func (s *FleetSnapshot) ClusterCount() int {
+	if s.reportsPlaced {
+		return s.knownClusters
+	}
+	return len(s.Clusters)
 }
 
 // reportCluster is the cluster rec is attributed to: its source's, else the

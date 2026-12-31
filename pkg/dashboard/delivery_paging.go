@@ -31,9 +31,17 @@ type Page struct {
 // offset past the end answers the last page, so a stale link is never a
 // dead end.
 func pageOf[T any](all []T, offset, limit, def int) ([]T, Page) {
-	p := fleet.Paginate(all, limit, offset, def, maxPage)
+	return pageWithin(all, offset, limit, def, maxPage)
+}
+
+// pageWithin is the one way a list is paged and its total counted (rule (e),
+// facts_arch_test.go): every handler that pages a list, whatever its bound
+// most, reads its rows and its total here, so a heading's total and the rows
+// it heads never come from two computations.
+func pageWithin[T any](all []T, offset, limit, def, most int) ([]T, Page) {
+	p := fleet.Paginate(all, limit, offset, def, most)
 	if len(p.Items) == 0 && len(all) > 0 {
-		p = fleet.Paginate(all, p.Limit, (len(all)-1)/p.Limit*p.Limit, def, maxPage)
+		p = fleet.Paginate(all, p.Limit, (len(all)-1)/p.Limit*p.Limit, def, most)
 	}
 	return p.Items, Page{Total: len(all), Offset: p.Offset, Limit: p.Limit, NextOffset: p.NextOffset}
 }

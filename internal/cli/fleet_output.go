@@ -15,6 +15,7 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/digest"
 	"github.com/trianalab/pacto/v5/pkg/finding"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
+	"github.com/trianalab/pacto/v5/pkg/words"
 )
 
 func printFleetSearch(cmd *cobra.Command, res *fleet.SearchResult, format string) error {
@@ -328,7 +329,7 @@ func printExternal(w io.Writer, rec fleet.ExternalRecord, into fleet.ExternalKey
 		}
 	}
 	for _, s := range ev.ObservedSources {
-		line("%s %s (observed, %d calls)", s.Service, s.Source, s.Count)
+		line("%s %s (observed, %s)", s.Service, s.Source, words.Count(s.Count, "call", "calls"))
 	}
 	if more := ev.InferredSourcesTotal - len(ev.InferredSources); more > 0 {
 		line("%d more inferred sources", more)
@@ -337,7 +338,7 @@ func printExternal(w io.Writer, rec fleet.ExternalRecord, into fleet.ExternalKey
 		line("%d more observed sources", more)
 	}
 	if rec.SourcesTotal > len(rec.Sources) {
-		_, _ = fmt.Fprintf(w, "           %d sources in all, across every consumer revision\n", rec.SourcesTotal)
+		_, _ = fmt.Fprintf(w, "           %s in all, across every consumer revision\n", words.Count(rec.SourcesTotal, "source", "sources"))
 	}
 	if c := rec.Catalog; c != nil {
 		_, _ = fmt.Fprintf(w, "  catalog  %s %s entry %s\n", c.Origin, digest.Short(c.Digest), c.Entry)
@@ -417,12 +418,12 @@ func managedResourceLine(r fleet.ManagedResource) string {
 // service's team, a claim the viewer may not read, or none, routed for
 // routing only. Other egress is no system to claim, so it prints nothing.
 func printExternalOwner(w io.Writer, rec fleet.ExternalRecord) {
-	line := "unclaimed, routed to the default approvers (routing only)"
+	line := "no owner yet, routed to the default approvers (routing only)"
 	switch c := rec.Claim; {
 	case rec.Key == fleet.OtherEgress:
 		return
 	case rec.Claimants > 1:
-		line = fmt.Sprintf("claimed by %d services, so no claim counts until all but one are retracted", rec.Claimants)
+		line = fmt.Sprintf("claimed by %s, so no claim counts until all but one are retracted", words.Count(rec.Claimants, "service", "services"))
 	case c == nil:
 	case c.Hidden:
 		line = "claimed by a service you cannot see"
@@ -515,7 +516,7 @@ func printFleetGraph(cmd *cobra.Command, res *fleet.GraphResult, format string) 
 			_, _ = fmt.Fprintf(w, "  unresolved: %s -> %s (%s)\n", u.FromService, u.To, orDash(u.Reason))
 		}
 		if res.Truncated {
-			_, _ = fmt.Fprintf(w, "  truncated: the answer stops at %d nodes\n", len(res.Nodes))
+			_, _ = fmt.Fprintf(w, "  truncated: the answer stops at %s\n", words.Count(len(res.Nodes), "node", "nodes"))
 		}
 		warnPartial(cmd, res.Meta)
 		return nil
@@ -554,14 +555,14 @@ var refusedWords = map[string]string{fleet.LimitationClusterConflict: "conflicti
 // The UID is what --cluster takes; a context Pacto refused (no UID) is worded
 // by its limitation.
 func printClusters(w io.Writer, clusters []fleet.ClusterSummary, lims []fleet.Limitation) {
-	words := make([]string, 0, len(clusters))
+	names := make([]string, 0, len(clusters))
 	hidden := false
 	for _, c := range clusters {
 		hidden = hidden || c.Access != ""
-		words = append(words, clusterLabelOf(c)+" "+clusterWordOf(c, lims)+linkWordOf(c))
+		names = append(names, clusterLabelOf(c)+" "+clusterWordOf(c, lims)+linkWordOf(c))
 	}
 	if len(clusters) >= 2 || hidden {
-		_, _ = fmt.Fprintln(w, "Clusters: "+strings.Join(words, ", "))
+		_, _ = fmt.Fprintln(w, "Clusters: "+strings.Join(names, ", "))
 	}
 }
 
@@ -872,7 +873,7 @@ func relatedLabel(it fleet.RelatedItem) string {
 
 // drillOut is who a problem reaches and the command that analyses it.
 func drillOut(o fleet.Impact) string {
-	who := fmt.Sprintf("%d consumers", o.Total)
+	who := words.Count(o.Total, "consumer", "consumers")
 	if o.Hidden > 0 {
 		who += fmt.Sprintf(" (+%d hidden)", o.Hidden)
 	}

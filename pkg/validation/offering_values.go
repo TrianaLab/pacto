@@ -36,6 +36,9 @@ type OfferingValueRefusal struct {
 	Message string
 	Closest any
 	Allowed []any
+	// Type is the JSON Schema type of the field a ParameterRequired names,
+	// "" when the schema names none.
+	Type string
 }
 
 // BlockFindings is the one value check behind block.Check, and only
@@ -62,23 +65,62 @@ func BlockFindings(schema, values map[string]any, perEnv map[string]map[string]a
 	compiled, code, why := closedSchema(schema)
 	if why != "" {
 		return []OfferingValueRefusal{{Code: code, Field: "values",
-			Message: "the offering's configuration schema is " + why + ": its owner fixes it before anyone consumes it"}}
+			Message: "The offering's configuration schema is " + why + ": its owner fixes it before anyone consumes it."}}
 	}
-	c := valueCheck{doc: schema, schema: compiled, refs: refs, lists: lists}
+	c := valueCheck{doc: schema, schema: compiled, refs: refs, lists: lists, base: EffectiveValues(values, nil)}
 	c.check("values", values, false)
 	for _, env := range slices.Sorted(maps.Keys(perEnv)) {
 		c.check("environments["+env+"].values", perEnv[env], true)
 	}
+	// a required parameter's schema default counts as given (schemax.WithDefaults)
 	if len(perEnv) == 0 {
-		c.required("values", EffectiveValues(values, nil))
-		c.below("values", EffectiveValues(values, nil))
+		c.required("values", schemax.WithDefaults(schema, EffectiveValues(values, nil)))
+		c.below("values", EffectiveValues(values, nil)) // below reads the defaults itself
 	}
 	for _, env := range slices.Sorted(maps.Keys(perEnv)) {
-		c.required("environments["+env+"].values", EffectiveValues(values, perEnv[env]))
+		c.required("environments["+env+"].values", schemax.WithDefaults(schema, EffectiveValues(values, perEnv[env])))
 		c.below("environments["+env+"].values", EffectiveValues(values, perEnv[env]))
 	}
 	slices.SortStableFunc(c.out, func(a, b OfferingValueRefusal) int { return strings.Compare(a.Field, b.Field) })
-	return c.out
+	return said(c.out)
+}
+
+// said words each finding's message as a sentence a form shows at its field
+// (maintainer decision 2): a message that opens with its field path opens
+// with "The field" instead, and every one ends with a full stop. Every
+// values check of this family returns through it, so a new message is a
+// sentence without its own wording (TestOfferingValueMessagesAreSentences).
+func said(fs []OfferingValueRefusal) []OfferingValueRefusal {
+	for i, f := range fs {
+		m := f.Message
+		switch {
+		case f.Field == "":
+		case strings.HasPrefix(m, f.Field+": "):
+			m = "About the field " + f.Field + ": " + strings.TrimPrefix(m, f.Field+": ")
+		case strings.HasPrefix(m, f.Field+" "):
+			m = "The field " + m
+		}
+		fs[i].Message = Sentence(m)
+	}
+	return fs
+}
+
+// typeAt is the JSON Schema type of the field at in doc (properties by
+// name, items by index), "" when doc names none.
+func typeAt(doc map[string]any, at []string) string {
+	node := doc
+	for _, step := range at {
+		next, _ := propsOf(node)[step].(map[string]any)
+		if next == nil {
+			next, _ = node["items"].(map[string]any)
+		}
+		if next == nil {
+			return ""
+		}
+		node = next
+	}
+	t, _ := node["type"].(string)
+	return t
 }
 
 // required refuses each required parameter the effective values leave out,
@@ -92,7 +134,7 @@ func (c *valueCheck) required(prefix string, effective any) {
 				Message: fieldAt(prefix, at) + " is required by a rule of this offering: " + rule.next})
 		default:
 			c.out = append(c.out, OfferingValueRefusal{Code: finding.CodeParameterRequired, Field: fieldAt(prefix, at),
-				Message: fieldAt(prefix, at) + " is required by this offering and has no value"})
+				Message: fieldAt(prefix, at) + " is required by this offering and has no value", Type: typeAt(c.doc, at)})
 		}
 	})
 }
@@ -142,6 +184,7 @@ type valueCheck struct {
 	schema *jsonschema.Schema
 	refs   ConfigRefs
 	lists  *AllowedLists
+	base   any // the values set once, where an environment's set finds a sibling it leaves out
 	out    []OfferingValueRefusal
 }
 
@@ -163,7 +206,7 @@ func (c *valueCheck) check(prefix string, set map[string]any, perEnv bool) {
 			c.refuse(prefix, refused, finding.Code(code), at, k)
 		}
 	})
-	for _, f := range checkOfferingRules(c.doc, given, c.refs, c.lists) {
+	for _, f := range checkOfferingRules(c.doc, given, c.refs, c.lists, c.base) {
 		r := OfferingValueRefusal{Code: finding.Code(f.Code), Field: fieldAt(prefix, f.Path), Message: fieldAt(prefix, f.Path) + ": " + f.Message}
 		if f.note() {
 			c.out = append(c.out, r) // a note refuses nothing, so the field stays open to a refusal
@@ -184,7 +227,7 @@ func (c *valueCheck) check(prefix string, set map[string]any, perEnv bool) {
 // hiddenKeywords are the constraints a field set from a Secret reference
 // hides: Pacto never reads the value behind it.
 var hiddenKeywords = []string{"enum", "const", "pattern", "format", "minimum", "maximum", "exclusiveMinimum", "exclusiveMaximum",
-	"minLength", "maxLength", "multipleOf", schemax.AllowedKeyword, schemax.DependencyKeyword}
+	"minLength", "maxLength", "multipleOf", schemax.AllowedKeyword}
 
 // hiddenConstraint notes the field at, set from a Secret reference, when
 // its schema node constrains its value: the value behind the reference is
@@ -193,15 +236,22 @@ var hiddenKeywords = []string{"enum", "const", "pattern", "format", "minimum", "
 // this field is not looked for.
 func (c *valueCheck) hiddenConstraint(prefix string, at []string, set map[string]any) {
 	node := schemax.NodeAt(c.doc, at)
-	for _, kw := range hiddenKeywords {
-		if _, ok := node[kw]; ok {
-			ref, _ := valueAt(set, at).(map[string]any)["secretKeyRef"].(map[string]any)
-			name, _ := ref["name"].(string) // a Secret reference names one (isSecretRef)
-			c.out = append(c.out, OfferingValueRefusal{Code: finding.CodeSecretValueUnchecked, Field: fieldAt(prefix, at),
-				Message: fieldAt(prefix, at) + " is set from Secret " + name + ", whose value Pacto never reads: it is not checked against the field's " + kw})
-			return
+	kw := ""
+	for _, k := range hiddenKeywords {
+		if _, ok := node[k]; ok && kw == "" {
+			kw = k
 		}
 	}
+	if offering, ok := schemax.Dependency(node); ok && kw == "" {
+		kw = "need of a " + offering // a need is read through schemax, never by its keyword
+	}
+	if kw == "" {
+		return
+	}
+	ref, _ := valueAt(set, at).(map[string]any)["secretKeyRef"].(map[string]any)
+	name, _ := ref["name"].(string) // a Secret reference names one (isSecretRef)
+	c.out = append(c.out, OfferingValueRefusal{Code: finding.CodeSecretValueUnchecked, Field: fieldAt(prefix, at),
+		Message: fieldAt(prefix, at) + " is set from Secret " + name + ", whose value Pacto never reads: it is not checked against the field's " + kw})
 }
 
 // sensitive refuses every sensitive literal leaf of set and returns the
@@ -234,11 +284,21 @@ func (c *valueCheck) sensitive(prefix string, set map[string]any) map[string]boo
 }
 
 // sensitiveName reports whether the key at path at reads sensitive by its
-// name on a field not typed as a number or a flag: a string set on a count
-// (maxContextTokens) is that field's type mistake, not a credential.
+// name on a field not typed as a number or a flag and not closed to a set
+// of words: a string set on a count (maxContextTokens) is that field's type
+// mistake, and a word outside an enum (installationKeyAlgorithm) is that
+// field's range mistake, never a credential (R15-09: the sensitive refusal
+// hid the range refusal, and settings dropped both).
 func sensitiveName(doc map[string]any, at []string) bool {
-	switch schemax.NodeAt(doc, at)["type"] {
+	node := schemax.NodeAt(doc, at)
+	switch node["type"] {
 	case "integer", "number", "boolean":
+		return false
+	}
+	if _, closed := node["enum"]; closed {
+		return false
+	}
+	if _, closed := node["const"]; closed {
 		return false
 	}
 	return schemax.SensitiveKey(at[len(at)-1])
@@ -256,13 +316,13 @@ func (c *valueCheck) refuse(prefix string, refused map[string]bool, code finding
 		r.Message = r.Field + " is not a parameter of this offering"
 	case code == finding.CodeClassNotOffered:
 		r.Allowed = k.(*kind.Enum).Want
-		r.Closest = r.Allowed[0]
+		r.Closest = nearestOf(k.(*kind.Enum).Got, r.Allowed)
 		r.Message = r.Field + " names a class this offering does not offer: use one of " + joinValues(r.Allowed)
 	case isKey(k):
 		r.Message = r.Field + " is not a key this offering's parameters take: use a key " + keyBound(c.doc, at[:len(at)-1])
 	case targetList(c.doc, at, k):
 		r.Code, r.Allowed = finding.Code(refusal.TargetNotAllowed), k.(*kind.Enum).Want
-		r.Closest = r.Allowed[0]
+		r.Closest = nearestOf(k.(*kind.Enum).Got, r.Allowed)
 		r.Message = r.Field + " names a target this offering does not list: use one of " + joinValues(r.Allowed)
 	default:
 		r.Closest, r.Allowed = closest(schemax.NodeAt(c.doc, at), k)
@@ -305,11 +365,38 @@ func closest(node map[string]any, k jsonschema.ErrorKind) (any, []any) {
 	case *kind.Maximum:
 		return node["maximum"], nil
 	case *kind.Enum:
-		return e.Want[0], e.Want
+		return nearestOf(e.Got, e.Want), e.Want
 	case *kind.Const:
 		return node["const"], nil
 	}
 	return nil, nil
+}
+
+// nearestOf is the allowed value nearest got (R10-30): the one value of a
+// one-value enum, which is the fix near or not; else the one equal to got
+// but for case ("Tue" is tue), else the name close by edit distance; else
+// nil (R14-30, R11-32: tiny never reads as large, and a number or a
+// non-string enum names no closest value, never the list's first).
+func nearestOf(got any, want []any) any {
+	if len(want) == 1 {
+		return want[0]
+	}
+	g, ok := got.(string)
+	if !ok {
+		return nil
+	}
+	var names []string
+	for _, w := range want {
+		s, ok := w.(string)
+		if !ok {
+			return nil
+		}
+		if strings.EqualFold(s, g) {
+			return w
+		}
+		names = append(names, s)
+	}
+	return nearestName(g, names)
 }
 
 // nearestName is the declared name closest to got (see

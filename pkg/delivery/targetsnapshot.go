@@ -12,6 +12,7 @@ import (
 
 	"github.com/trianalab/pacto/v5/pkg/evidenceingest"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
+	"github.com/trianalab/pacto/v5/pkg/words"
 )
 
 // The target snapshot: what one cluster runs, signed by its delivery recorder
@@ -160,7 +161,7 @@ func (s TargetSnapshot) Check() error {
 		}
 	}
 	if len(s.Evidence) > evidenceingest.MaxTargetsBodyBytes {
-		return fmt.Errorf("evidence is %d bytes, over the %d byte bound", len(s.Evidence), evidenceingest.MaxTargetsBodyBytes)
+		return fmt.Errorf("evidence is %s, over the %d byte bound", words.Count(len(s.Evidence), "byte", "bytes"), evidenceingest.MaxTargetsBodyBytes)
 	}
 	if s.OwnerPolicy != nil {
 		if err := s.OwnerPolicy.Check(); err != nil {

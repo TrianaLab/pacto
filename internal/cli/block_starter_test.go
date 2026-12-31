@@ -82,26 +82,10 @@ func starterFixture(t *testing.T) (host, trust, key string) {
 // TestBlockStarter: pacto block starter imports a catalog once, does
 // nothing on a rerun, proposes a newer one as one pending draft and
 // imports nothing from a dev build that names none.
-func TestBlockStarter(t *testing.T) {
-	noKube(t)
-	host, trust, key := starterFixture(t)
-	ctx := context.Background()
-	svc := app.NewService(oci.NewClient(authn.NewMultiKeychain(), oci.WithInsecureRegistries(host)), nil)
-	run := func(args ...string) (string, error) {
-		root := newRootCommand(svc, VersionInfo{Version: "dev"}, defaultDeps())
-		var out bytes.Buffer
-		root.SetOut(&out)
-		root.SetErr(io.Discard)
-		err := Execute(ctx, root, append([]string{"block", "starter", "--registry", host + "/acme", "--sign-key", key, "--trust-key", trust}, args...))
-		return out.String(), err
-	}
-	pack := host + "/vendor/starter-catalog:"
-	if out, err := run("--catalog", pack+"1.0.0"); err != nil || !strings.Contains(out, "imported "+pack+"1.0.0") || !strings.Contains(out, "copy queue") {
-		t.Fatal(err, out)
-	}
-	if out, err := run("--catalog", pack+"1.0.0"); err != nil || !strings.Contains(out, "was imported already") {
-		t.Fatal(err, out)
-	}
+// starterProposesOnce: a newer catalog is proposed once, the same draft on
+// a second run; with no catalog the command refuses (flow audit C17).
+func starterProposesOnce(t *testing.T, run func(...string) (string, error), pack string) {
+	t.Helper()
 	var first, second struct{ Outcome, Draft string }
 	for _, got := range []*struct{ Outcome, Draft string }{&first, &second} {
 		out, err := run("--catalog", pack+"1.1.0", "-o", "json")
@@ -122,6 +106,35 @@ func TestBlockStarter(t *testing.T) {
 	if !strings.Contains(b2.String(), "waits for a person") {
 		t.Fatal(b2.String())
 	}
+}
+
+func TestBlockStarter(t *testing.T) {
+	noKube(t)
+	host, trust, key := starterFixture(t)
+	ctx := context.Background()
+	svc := app.NewService(oci.NewClient(authn.NewMultiKeychain(), oci.WithInsecureRegistries(host)), nil)
+	run := func(args ...string) (string, error) {
+		root := newRootCommand(svc, VersionInfo{Version: "dev"}, defaultDeps())
+		var out bytes.Buffer
+		root.SetOut(&out)
+		root.SetErr(io.Discard)
+		err := Execute(ctx, root, append([]string{"block", "starter", "--registry", host + "/acme", "--sign-key", key, "--trust-key", trust}, args...))
+		return out.String(), err
+	}
+	pack := host + "/vendor/starter-catalog:"
+	// --no-cluster plans with no fleet read (cold test r12 B6), and the help
+	// names the kubeconfig read it skips.
+	if out, err := run("--catalog", pack+"1.0.0", "--no-cluster"); err != nil || !strings.Contains(out, "imported "+pack+"1.0.0") || !strings.Contains(out, "copy queue") {
+		t.Fatal(err, out)
+	}
+	if help, _ := run("--help"); !strings.Contains(help, "current kubeconfig context") || !strings.Contains(help, "--no-cluster") ||
+		!strings.Contains(help, "go run ./cmd/seedregistry") || !strings.Contains(help, "keeps naming the canonical interfaces") {
+		t.Fatal(help)
+	}
+	if out, err := run("--catalog", pack+"1.0.0"); err != nil || !strings.Contains(out, "was imported already") {
+		t.Fatal(err, out)
+	}
+	starterProposesOnce(t, run, pack)
 }
 
 // TestProposeStarterUnreadableDrafts: a drafts repository that cannot be

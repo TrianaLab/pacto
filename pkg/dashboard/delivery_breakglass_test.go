@@ -35,7 +35,8 @@ func TestOpenGrants(t *testing.T) {
 }
 
 // TestBreakGlassReadErrors: no delivery client, or Stages and changes that
-// cannot be listed, is the error, never an empty list.
+// cannot be listed, is the error, never an empty list; a listing with no
+// grant is an empty list.
 func TestBreakGlassReadErrors(t *testing.T) {
 	auth := (&authed{state: AuthState{SignedIn: true}}).auth(false, true)
 	if code, _ := call(t, http.MethodGet, startDelivery(t, &fakeDelivery{}, auth, true, errors.New("no client"))+"/api/delivery/breakglass", nil); code < 400 {
@@ -43,6 +44,9 @@ func TestBreakGlassReadErrors(t *testing.T) {
 	}
 	if code, _ := call(t, http.MethodGet, startDelivery(t, &fakeDelivery{listErr: errors.New("down")}, auth, true, nil)+"/api/delivery/breakglass", nil); code < 400 {
 		t.Errorf("unlisted: %d", code)
+	}
+	if code, body := call(t, http.MethodGet, startDelivery(t, &fakeDelivery{}, auth, true, nil)+"/api/delivery/breakglass", nil); code != http.StatusOK || body["grants"] == nil {
+		t.Errorf("listed: %d %s", code, body)
 	}
 }
 

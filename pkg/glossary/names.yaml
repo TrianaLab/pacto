@@ -1,0 +1,810 @@
+# One row per concept (product review #706, section 3): its one name, its
+# docs/glossary.md anchor, the labels a dashboard screen may show for it,
+# the CLI commands and flags, MCP tools and prompts and block or catalog
+# kinds that name it today, and its retired words.
+#
+# cli, mcp and kinds hold the current spelling, and each is a command,
+# tool, prompt or kind its surface still registers (the inventory tests
+# fail either way). owed lists the names among them, or an answer field,
+# that a workstream renames, merges or hides (section 3, 4.4, D7, D14), with
+# what each becomes and its owner: the rename takes the name out of the row,
+# its owed entry then fails as stale, and PACTO_WAVE_FINAL=1 fails on any
+# entry left. Meanings stay in docs/glossary.md and the dashboard LEXICON.
+#
+# A retired word is a pattern Go and the dashboard both read (no inline
+# flags: case goes in ignoreCase). Its surfaces limit it to some of go,
+# docs, chart, crd, dashboard and dashboard-copy (all when unset): dashboard
+# is the name lint over the dashboard sources, dashboard-copy the
+# dashboard's own copy checks (glossary-copy.test.ts, e2e/lexicon.spec.ts),
+# which read copy apart from code, so a word the sources also hold as an
+# identifier keeps dashboard-copy alone. The dashboard's copy checks read a
+# word with dashboard-copy (or no surfaces) once no allowlist entry holds
+# it, and a word that lists dashboard-copy at once (tests/architecture
+# TestNamesMirror). A refusal code is read by every rule but a
+# dashboard-copy-only one. A retired word may appear only in its own row of
+# docs/glossary.md, as the "Formerly <word>." sentence, or under an
+# allowlist entry (tests/architecture/testdata/names-allowlist.yaml) a
+# workstream owes. A retired word's search are the words a person may still
+# search the dashboard glossary with, each landing on the row's lexicon
+# entry, and no copy may say them. A row's own search are words copy may
+# still say that find its lexicon entry too. catches and spares are the
+# rule's own examples.
+
+- id: ociops
+  concept: The registry is the source of truth
+  name: OCIOps
+  glossary: ociops
+  retired:
+    - id: gitlessops
+      word: '\bGitlessOps\b'
+      ignoreCase: true
+      catches: ["GitlessOps delivery", "gitlessops"]
+      spares: ["OCIOps", "Gitless GitOps"]
+
+- id: platform
+  concept: "What your teams build on, run by a platform team or by Pacto"
+  name: platform
+  dashboard: [The platform]
+  retired:
+    - id: idp
+      word: '\bIDPs?\b'
+      surfaces: [go, docs, chart, crd, dashboard, dashboard-copy]
+      catches: ["IDP mode", "any IDP", "IDPs"]
+      spares: ["map IdP groups", "cognito-idp", "IDPVendor"]
+
+- id: service
+  concept: One thing that runs
+  name: service
+  glossary: service
+  dashboard: [Service, A service, Create a service]
+  kinds: [service]
+  owed:
+    - {name: "service.domain", becomes: "a registry field apart from the business domain", owner: W7, why: "pacto_fleet_get puts the registry in service.domain (section 3)"}
+
+- id: contract
+  concept: "The service's pacto.yaml"
+  name: contract
+  glossary: contract
+  dashboard: [Contract]
+  cli: [init, validate, diff, doc, explain, generate, lock, migrate]
+  mcp: [pacto_edit, pacto_check, pacto_schema]
+
+- id: building-block
+  concept: "Any published, signed, editable object"
+  name: building block
+  dashboard: [Build]
+  cli: [block, block check, block drafts, block get, block list, block plan, block preview, block publish, block starter, block test]
+  mcp: [pacto_block_list, pacto_block_get, pacto_block_check, pacto_block_plan, pacto_block_publish, pacto_block_test, pacto_block_drafts, pacto_block_withdraw]
+  owed:
+    - {name: "block check", becomes: "validate", owner: W6, why: "section 4.4 and D10: the old name stays a hidden alias for one release"}
+  retired:
+    - id: block-word
+      word: '\bbuilding[- ]blocks?\b'
+      ignoreCase: true
+      surfaces: [dashboard]
+      catches: ["Create a building block", "building-block tools"]
+      spares: ["Create an offering", "block"]
+    - id: offer-a-building-block
+      word: '\bOffer a building block\b'
+      ignoreCase: true
+      catches: ["Offer a building block"]
+      spares: ["Offer an offering to teams"]
+
+- id: offering
+  concept: What teams can add
+  name: offering
+  glossary: offering
+  dashboard: [Offering, Offerings, Offer to teams]
+  cli: [fleet offerings]
+  kinds: [offering]
+  retired:
+    - id: offering-alias
+      word: '\b(catalog items?|service catalog entr(y|ies)|platform products?)\b'
+      ignoreCase: true
+      catches: ["a catalog item", "platform products"]
+      spares: ["an offering", "the starter catalog"]
+    - id: platform-offering
+      word: '\bplatform offerings?\b'
+      ignoreCase: true
+      catches: ["a platform offering", "Platform offerings"]
+      spares: ["an offering a service provides", "the platform's offerings"]
+
+- id: claim
+  concept: One use of an offering by a service
+  name: claim
+  glossary: claim
+  mcp: [pacto_create_infrastructure]
+  owed:
+    - {name: "pacto_create_infrastructure", becomes: "a pacto_ prompt that says Add (claim)", owner: W7, why: "section 3: a claim takes the verb Add"}
+  retired:
+    - id: create-infrastructure
+      word: '\bpacto_create_infrastructure\b'
+      catches: ["the pacto_create_infrastructure prompt"]
+      spares: ["create infrastructure from an offering", "pacto_create"]
+    - id: your-requests-label
+      word: '\bYour requests\b'
+      catches: ["Your requests"]
+      spares: ["Your claims", "your requests"]
+    - id: data-box
+      word: '\bdata box(es)?\b'
+      ignoreCase: true
+      catches: ["the data box", "Data boxes"]
+      spares: ["a data store"]
+
+- id: golden-path
+  concept: A ready service to start from
+  name: golden path
+  glossary: golden-path
+  dashboard: [Golden paths, Save as a golden path]
+  kinds: [golden-path, template]
+  owed:
+    - {name: "template", becomes: "golden-path", owner: W13, why: "D7: the rename ships in release C with a warning alias (section 3, 10); the catalog templates/ folder moves with it"}
+  retired:
+    - id: golden-path-alias
+      word: '\b(paved (road|path)s?|golden roads?|golden-path templates?)\b'
+      ignoreCase: true
+      catches: ["a paved road", "a golden-path template"]
+      spares: ["a golden path", "kind golden-path"]
+    - id: goldenpath
+      word: '\bgoldenpaths?\b'
+      catches: ["the goldenpath"]
+      spares: ["summary.goldenPaths", "a golden path"]
+    - id: stacks-label
+      word: '\bStacks:'
+      catches: ["Stacks: web"]
+      spares: ["stacks of services"]
+
+- id: producer
+  concept: What makes an offering
+  name: producer
+  glossary: producer
+  dashboard: [Producer, Install a producer]
+  kinds: [producer, package]
+  retired:
+    - id: producer-alias
+      word: '\boffering (backend|implementation)s?\b'
+      ignoreCase: true
+      catches: ["the offering backend", "offering implementations"]
+      spares: ["the producer", "the offering's producer"]
+
+- id: provisioning-reporter
+  concept: "The program that reports what it provisioned for an offering's claims"
+  name: provisioning reporter
+  glossary: provisioning-reporter
+  dashboard: [Reporters]
+  retired:
+    - id: provider-adapter
+      word: '\bprovider adapters?\b'
+      ignoreCase: true
+      catches: ["a provider adapter"]
+      spares: ["a provisioning reporter", "an adapter"]
+    - id: adapters-reporting
+      word: '\bAdapters reporting\b'
+      ignoreCase: true
+      catches: ["Adapters reporting"]
+      spares: ["Reporters"]
+
+- id: composed-offering
+  concept: An offering made of other blocks
+  name: composed offering
+  glossary: composed-offering
+  dashboard: [Combine blocks into one offering]
+  retired:
+    - id: offering-of-offerings
+      word: '\ban offering of offerings is not in this release yet\b'
+      ignoreCase: true
+      catches: ["an offering of offerings is not in this release yet"]
+      spares: ["a composed offering"]
+
+- id: attachment
+  concept: One block on a compatible target
+  name: attachment
+  glossary: attachment
+  retired:
+    - id: has-no-attach
+      word: '\bhas no attach\b'
+      catches: ["pacto_edit has no attach"]
+      spares: ["edit.attach"]
+
+- id: temporary-environment
+  concept: "An environment owned by one service, with an expiry"
+  name: temporary environment
+  glossary: temporary-environment
+  dashboard: [Try in a temporary environment]
+  lexicon: temporary
+  retired:
+    - id: ephemeral
+      word: '\bephemeral\b'
+      ignoreCase: true
+      surfaces: [docs]
+      catches: ["an ephemeral environment"]
+      spares: ["a temporary environment"]
+    - id: preview-environment
+      word: '\bpreview environments?\b'
+      ignoreCase: true
+      search: ["preview"]
+      catches: ["a preview environment"]
+      spares: ["Preview", "a temporary environment"]
+    - id: temporary-environment
+      word: '\byour previews?\b'
+      ignoreCase: true
+      surfaces: [go, docs, chart, crd, dashboard-copy]
+      catches: ["your preview"]
+      spares: ["Preview it"]
+
+- id: path-to-production
+  concept: "The page and block holding every ladder, environment and gate"
+  name: path to production
+  glossary: path-to-production
+  kinds: [ladder]
+  owed:
+    - {name: "ladder", becomes: "path-to-production", owner: W13, why: "D7: the rename ships in release C with a warning alias (section 3, 10)"}
+  retired:
+    - id: platform-map
+      word: '\bplatform maps?\b'
+      ignoreCase: true
+      catches: ["the platform map", "Publish the platform map"]
+      spares: ["the path to production", "the platform"]
+    - id: ladder-document
+      word: '\bladder (block|document)s?\b'
+      ignoreCase: true
+      catches: ["the ladder block", "a ladder document"]
+      spares: ["one ladder", "the ladder's path"]
+
+- id: ladder
+  concept: One ordered chain of environments
+  name: ladder
+  glossary: ladder
+  dashboard: [Add a ladder]
+  lexicon: ladder
+  cli: [delivery ladder, delivery ladder confirm]
+  retired:
+    - id: release-path
+      word: '\brelease paths?\b'
+      ignoreCase: true
+      surfaces: [go, docs, chart, crd, dashboard-copy]
+      search: ["release path"]
+      catches: ["the release path"]
+      spares: ["the ladder", "release notes"]
+    - id: autonomy-ladder
+      word: '\bautonomy ladders?\b'
+      ignoreCase: true
+      catches: ["the autonomy ladder"]
+      spares: ["the ladder", "autonomy"]
+
+- id: step
+  concept: The move between two environments
+  name: step
+  glossary: step
+  lexicon: step
+  cli: [delivery steps]
+  mcp: [pacto_delivery_steps]
+  owed:
+    - {name: "delivery steps", becomes: "delivery status", owner: W6, why: "section 4.4 and D10: the old name stays a hidden alias for one release"}
+  retired:
+    - id: rung
+      word: '\brungs?\b'
+      ignoreCase: true
+      surfaces: [go, docs, chart, crd, dashboard-copy]
+      search: ["rung"]
+      catches: ["a rung", "three rungs"]
+      spares: ["a step", "rungless"]
+
+- id: stage
+  concept: One service in one environment
+  name: Stage
+  glossary: stage
+  dashboard: [Stages]
+  kinds: [stage]
+  retired:
+    - id: stage-alias
+      word: '\b(promotion|deployment|environment) stages?\b'
+      ignoreCase: true
+      catches: ["each promotion stage", "deployment stages"]
+      spares: ["each Stage", "the staging environment"]
+
+- id: gate
+  concept: What a change must pass on a step
+  name: gate
+  glossary: gate
+  dashboard: [Gates, Control promotions]
+  lexicon: gate
+  kinds: [policy]
+  owed:
+    - {name: "policy", becomes: "gate", owner: W13, why: "D7: the rename ships in release C with a warning alias (section 3, 10)"}
+  retired:
+    - id: policy-gate
+      word: '\b(gate or policy|policy gates?)\b'
+      ignoreCase: true
+      catches: ["add a gate or policy", "a policy gate"]
+      spares: ["a gate", "the approval gate type pacto.approval"]
+    - id: release-check
+      word: '\brelease checks?\b'
+      ignoreCase: true
+      surfaces: [go, docs, chart, crd, dashboard-copy]
+      search: ["release check"]
+      catches: ["a release check"]
+      spares: ["a gate", "release notes"]
+
+- id: autonomy
+  concept: How much a Stage does on its own
+  name: autonomy
+  glossary: autonomy
+  lexicon: whoApproves
+  search: ["autonomy"]
+  cli: [delivery autonomy]
+  mcp: [pacto_delivery_autonomy]
+  retired:
+    - id: autonomy
+      word: '\bautonomy levels?\b'
+      ignoreCase: true
+      surfaces: [go, docs, chart, crd, dashboard, dashboard-copy]
+      catches: ["the autonomy level"]
+      spares: ["autonomy", "the building level"]
+    - id: four-levels
+      word: '\bthe four levels\b'
+      ignoreCase: true
+      catches: ["The four levels"]
+      spares: ["the four autonomy settings", "the levels of building"]
+
+- id: proposal
+  concept: A planned delivery change waiting for a person
+  name: proposal
+  glossary: proposal
+  lexicon: waiting
+  search: ["held", "hold"]
+  cli: [delivery plan, delivery propose]
+  mcp: [pacto_delivery_operation_plan, pacto_delivery_operation_propose]
+  retired:
+    - id: held-operation
+      word: '\bheld operations?\b'
+      ignoreCase: true
+      catches: ["a held operation"]
+      spares: ["a proposal", "the Held phase"]
+    - id: hold
+      word: '\b(?:hold|holds|holding|held)\b'
+      ignoreCase: true
+      surfaces: [dashboard-copy]
+      catches: ["2 held", "holds for a person"]
+      spares: ["waiting", "a placeholder", "household"]
+
+- id: to-decide
+  concept: The list of everything waiting on a person
+  name: To decide
+  glossary: to-decide
+  dashboard: [To decide]
+  lexicon: toDecide
+  cli: [delivery inbox]
+  mcp: [pacto_delivery_inbox]
+  retired:
+    - id: needs-you-list
+      word: '\bNeeds you\b'
+      ignoreCase: true
+      search: ["needs you"]
+      catches: ["Needs you", "the needs you list"]
+      spares: ["To decide", "needs your approval"]
+    - id: needs-you
+      word: '\bneeds attention\b|\bneeds someone\b|\bthings need you\b'
+      ignoreCase: true
+      surfaces: [dashboard-copy]
+      catches: ["needs attention", "3 things need you"]
+      spares: ["To decide", "needs your approval"]
+    - id: inbox
+      word: '\b(the|your|an?) inbox\b'
+      ignoreCase: true
+      search: ["inbox"]
+      catches: ["the inbox", "your inbox"]
+      spares: ["pacto delivery inbox", "pacto_delivery_inbox", "To decide"]
+
+- id: emergency-access
+  concept: A fixed role handed over for a time
+  name: emergency access
+  glossary: emergency-access
+  dashboard: [Emergency access]
+  lexicon: emergencyAccess
+  retired:
+    - id: break-glass
+      word: '\bbreak[- ]?glass\b'
+      ignoreCase: true
+      surfaces: [docs, dashboard-copy]
+      search: ["break glass", "breakglass", "break-glass"]
+      catches: ["Break-glass", "breakglass", "break glass"]
+      spares: ["Emergency access", "glass"]
+
+- id: take-ownership
+  concept: Owning what nobody owns
+  name: Take ownership
+  dashboard: [Take ownership]
+  retired:
+    - id: take-ownership
+      word: '\bunclaimed\b|\bclaim the external\b|\bClaim them\b|\bclaim it for your team\b'
+      ignoreCase: true
+      surfaces: [docs, dashboard-copy]
+      catches: ["Unclaimed systems", "Claim them"]
+      spares: ["Take ownership", "a claim"]
+
+- id: cost
+  concept: Money
+  name: cost
+  cli: [fleet cost]
+  mcp: [pacto_fleet_cost]
+  retired:
+    - id: cloud-costs
+      word: '\bCloud costs\b'
+      ignoreCase: true
+      catches: ["Cloud costs"]
+      spares: ["Cost"]
+    - id: actual-spend
+      word: '\bactual spend\b'
+      ignoreCase: true
+      catches: ["actual spend"]
+      spares: ["cost"]
+    - id: cost-sources
+      word: '\bcost sources?\b'
+      ignoreCase: true
+      catches: ["cost sources"]
+      spares: ["data sources that report cost"]
+
+- id: error-budget
+  concept: The SLO gate
+  name: error budget
+  retired:
+    - id: check-budget
+      word: '--check-budget\b'
+      catches: ["pacto ci --check-budget 30s"]
+      spares: ["--check-timeout", "error budget"]
+
+- id: slo-source
+  concept: The service map and live utilization source
+  name: SLO or service-map source
+  retired:
+    - id: mira
+      word: '\bMira\b|--mira-'
+      catches: ["Mira", "--mira-url"]
+      spares: ["an SLO or service-map source", "admiral"]
+
+- id: changes-tab
+  concept: "What a change breaks, on a service"
+  name: Changes tab
+  retired:
+    - id: change-analysis
+      word: '\bChange analysis\b'
+      ignoreCase: true
+      catches: ["Change analysis"]
+      spares: ["the Changes tab"]
+
+- id: edit
+  concept: A contract edit in the dashboard
+  name: Edit
+  retired:
+    - id: your-changes
+      word: '\bYour changes\b'
+      catches: ["Your changes"]
+      spares: ["your changes", "Edit"]
+
+- id: node-agent
+  concept: The runtime watcher on each node
+  name: node agent
+  glossary: node-agent
+  cli: [agent]
+  owed:
+    - {name: "agent", becomes: "node-agent", owner: W13, why: "D14: pacto agent becomes pacto node-agent with a warning alias"}
+  retired:
+    - id: pacto-agent
+      word: '\bpacto agent($|[^-\w])'
+      catches: ["run pacto agent on each node"]
+      spares: ["pacto node-agent", "pacto agent-access"]
+
+- id: skills
+  concept: Agent context text
+  name: skills
+  cli: [skills]
+  mcp: [pacto_skill]
+  owed:
+    - {name: "pacto_skill", becomes: "pacto_bundle_notes", owner: W7, why: "section 3: the tool returns bundle notes"}
+  retired:
+    - id: pacto-skill
+      word: '\bpacto_skill\b'
+      catches: ["call pacto_skill"]
+      spares: ["pacto skills", "pacto_bundle_notes"]
+
+- id: bundle
+  concept: "A contract with the files it points to, as a folder or a published artifact"
+  name: bundle
+  glossary: bundle
+  cli: [pack, push, pull, publish, export, export backstage, export helm]
+  mcp: [pacto_publish_plan, pacto_publish, pacto_export]
+  owed:
+    - {name: "pack", becomes: "publish", owner: W6, why: "section 4.4 and D10: the old name stays a hidden alias for one release"}
+    - {name: "push", becomes: "publish", owner: W6, why: "section 4.4 and D10: the old name stays a hidden alias for one release"}
+
+- id: impact
+  concept: Which consumers a change breaks
+  name: impact
+  cli: [impact]
+  mcp: [pacto_impact]
+
+- id: ci
+  concept: "Pacto's step in a repository's CI"
+  name: CI
+  cli: [ci, ci comment, ci init, ci scan]
+
+- id: member
+  concept: "A cluster that joins the hub, where Stages run"
+  name: member
+  glossary: member
+  dashboard: [Add a cluster]
+  cli: [cluster, cluster approve, cluster install, cluster list, cluster map-groups, cluster remove]
+  mcp: [pacto_fleet_clusters]
+  kinds: [cluster-member]
+
+- id: environment
+  concept: Where a service runs
+  name: environment
+  glossary: environment
+  dashboard: [Environment, New environment]
+  cli: [delivery environments]
+  mcp: [pacto_delivery_environments]
+  kinds: [environment-offering]
+  owed:
+    - {name: "delivery environments", becomes: "delivery status", owner: W6, why: "section 4.4 and D10: the old name stays a hidden alias for one release"}
+
+- id: delivery
+  concept: "Moving versions through environments, opt-in"
+  name: delivery
+  glossary: delivery
+  dashboard: [Delivery]
+  cli: [delivery, delivery status, delivery describe, delivery get, delivery explain, delivery history, delivery blame, delivery lifecycle, delivery caller, delivery cancel, delivery undo, delivery types, delivery published, delivery refusals, delivery trust, delivery record, delivery record get, delivery record verify]
+  mcp: [pacto_delivery_status, pacto_delivery_get, pacto_delivery_explain, pacto_delivery_history, pacto_delivery_blame, pacto_delivery_lifecycle, pacto_delivery_logs, pacto_delivery_caller, pacto_delivery_cancel, pacto_delivery_undo_plan, pacto_delivery_operation_types, pacto_delivery_published, pacto_delivery_refusals, pacto_delivery_trust, pacto_delivery_record_get, pacto_delivery_record_verify]
+  owed:
+    - {name: "delivery lifecycle", becomes: "delivery history", owner: W6, why: "section 4.4 and D10: the old name stays a hidden alias for one release"}
+    - {name: "delivery blame", becomes: "delivery history", owner: W6, why: "section 4.4 and D10: the old name stays a hidden alias for one release"}
+
+- id: promote
+  concept: Moving a Stage to another version
+  name: promote
+  glossary: promote
+  dashboard: [Promote]
+  mcp: [pacto_promote]
+
+- id: approval
+  concept: "A person's yes"
+  name: approval
+  glossary: approval
+  dashboard: [Approve]
+  cli: [delivery approve]
+
+- id: version
+  concept: One published revision of a service
+  name: version
+  glossary: version
+  dashboard: [Version]
+  cli: [delivery candidates, fleet versions]
+  mcp: [pacto_delivery_candidates, pacto_fleet_versions]
+  owed:
+    - {name: "delivery candidates", becomes: "delivery status", owner: W6, why: "section 4.4 and D10: the old name stays a hidden alias for one release"}
+
+- id: target
+  concept: A running deployment
+  name: target
+  glossary: target
+  dashboard: [Targets]
+  cli: [delivery targets, delivery targets publish]
+
+- id: evidence
+  concept: Signed facts about what runs
+  name: evidence
+  glossary: evidence
+  dashboard: [Evidence]
+  cli: [evidence, evidence keygen, evidence provisioned, evidence send, evidence serve, evidence sign, evidence usage, evidence verify]
+  owed:
+    - {name: "evidence keygen", becomes: "key", owner: W6, why: "section 4.4 and D10: the old name stays a hidden alias for one release"}
+
+- id: fleet
+  concept: "Every service, version and target Pacto reads, as one graph"
+  name: fleet
+  glossary: fleet
+  dashboard: [Fleet]
+  cli: [fleet, fleet affected, fleet attention, fleet entities, fleet entity, fleet explain, fleet facts, fleet get, fleet graph, fleet map, fleet neighborhood, fleet overview, fleet providers, fleet publish-inferred, fleet reconcile, fleet repositories, fleet search, fleet snapshot, fleet status, graph]
+  mcp: [pacto_fleet_entities, pacto_fleet_entity, pacto_fleet_explain, pacto_fleet_attention, pacto_fleet_search, pacto_fleet_get, pacto_fleet_status, pacto_fleet_facts, pacto_fleet_overview, pacto_fleet_map, pacto_fleet_neighborhood, pacto_fleet_graph, pacto_fleet_affected, pacto_fleet_revision_document, pacto_investigate]
+  owed:
+    - {name: "fleet entity", becomes: "fleet get", owner: W6, why: "section 4.4 and D10: the old name stays a hidden alias for one release"}
+    - {name: "fleet neighborhood", becomes: "fleet get --depth", owner: W6, why: "section 4.4 and D10: the old name stays a hidden alias for one release"}
+    - {name: "fleet graph", becomes: "fleet map", owner: W6, why: "section 4.4 and D10: the old name stays a hidden alias for one release"}
+    - {name: "graph", becomes: "fleet map", owner: W6, why: "section 4.4 and D10: the old name stays a hidden alias for one release"}
+    - {name: "fleet status", becomes: "fleet attention", owner: W6, why: "section 4.4 and D10: the old name stays a hidden alias for one release"}
+    - {name: "fleet overview", becomes: "fleet attention", owner: W6, why: "section 4.4 and D10: the old name stays a hidden alias for one release"}
+
+- id: finding
+  concept: "Something Pacto found wrong about a service, with its next step"
+  name: finding
+  glossary: finding
+  dashboard: [Findings]
+  mcp: [fix_problem, fix_all_in_scope]
+  owed:
+    - {name: "fix_problem", becomes: "pacto_fix_problem", owner: W7, why: "section 4.5: every prompt carries the pacto_ prefix"}
+    - {name: "fix_all_in_scope", becomes: "pacto_fix_all_in_scope", owner: W7, why: "section 4.5: every prompt carries the pacto_ prefix"}
+
+- id: audit-log
+  concept: The record of every change and who made it
+  name: Audit log
+  dashboard: [Audit log]
+  cli: [fleet audit, fleet audit verify]
+  mcp: [pacto_fleet_audit]
+
+- id: signing-key
+  concept: The key a person or CI signs with
+  name: signing key
+  cli: [key, key generate]
+
+- id: registry
+  concept: The OCI registry that holds every published artifact
+  name: registry
+  glossary: registry
+  dashboard: [Registry]
+  cli: [login, logout]
+
+- id: mcp
+  concept: How an agent calls Pacto
+  name: MCP
+  glossary: mcp
+  cli: [mcp, mcp config]
+  mcp: [pacto_capabilities, pacto_feedback]
+  retired:
+    - id: unprefixed-prompt
+      word: '\b(fix_problem|fix_all_in_scope|prepare_decision)\b'
+      catches: ["call the prepare_decision prompt"]
+      spares: ["pacto_prepare_decision", "prepare a decision"]
+
+- id: dashboard
+  concept: "Pacto's web interface"
+  name: dashboard
+  cli: [dashboard]
+
+- id: home
+  concept: "The dashboard's first page"
+  name: Home
+  dashboard: [Home]
+
+- id: metrics
+  concept: "Pacto's own counts over time"
+  name: Metrics
+  dashboard: [Metrics]
+  cli: [stats, stats publish]
+  mcp: [pacto_stats]
+
+- id: runtime-check
+  concept: "What a running service does, checked against its contract"
+  name: runtime check
+  cli: [run, otel, otel observe]
+
+- id: pacto-command
+  concept: The pacto command itself
+  name: pacto
+  cli: [update, version]
+
+- id: catalog
+  concept: Signed offerings and golden paths you can import
+  name: catalog
+  dashboard: [The catalog, Import a catalog]
+  mcp: [pacto_catalog_revision]
+  kinds: [catalog]
+
+- id: interface
+  concept: "Level 3: the fields a team fills, the same on every platform"
+  name: interface
+  glossary: interface
+  dashboard: [Interfaces, Add an interface]
+  kinds: [interface]
+
+- id: adapter
+  concept: "Level 4: how a platform turns a claim into resources"
+  name: adapter
+  glossary: adapter
+  dashboard: [Adapter, Add an adapter]
+  kinds: [adapter]
+
+- id: settings
+  concept: Installation-wide settings
+  name: settings
+  dashboard: [Settings]
+  kinds: [settings]
+
+- id: adoption
+  concept: An annotation that puts an existing GitOps object under Pacto
+  name: adoption declaration
+  glossary: adoption-declaration
+  dashboard: [Adoption]
+  kinds: [adoption]
+
+- id: agent-access
+  concept: "What agents may read or do, and who approves"
+  name: agent access
+  dashboard: [Let agents act]
+  kinds: [agent-access]
+
+- id: placement
+  concept: Which environments and clusters a service runs on
+  name: placement
+  kinds: [placement]
+
+- id: data-source
+  concept: Anything Pacto reads
+  name: data source
+  glossary: data-source
+  dashboard: [Data sources, Connect a data source]
+  lexicon: dataSource
+  kinds: [source]
+  owed:
+    - {name: "source", becomes: "data-source", owner: W13, why: "D7: the rename ships in release C with a warning alias (section 3, 10)"}
+
+- id: forced-promote
+  concept: Forcing a version past every check
+  name: forced promote
+  glossary: forced-promote
+
+- id: exception
+  concept: Time-boxed acceptance of a vulnerability
+  name: exception
+  glossary: exception
+  lexicon: exception
+
+- id: decision
+  concept: One item in To decide
+  name: decision
+  glossary: decision
+  mcp: [prepare_decision]
+  owed:
+    - {name: "prepare_decision", becomes: "pacto_prepare_decision", owner: W7, why: "section 4.5: every prompt carries the pacto_ prefix"}
+
+- id: spending-budget
+  concept: "The money limit a small installation sets, reserved before it ships"
+  name: spending budget
+  glossary: spending-budget
+
+- id: bootstrap
+  concept: "From nothing to a Pacto installation, from a signed recipe"
+  name: bootstrap
+  glossary: bootstrap
+  cli: [bootstrap]
+
+- id: starting-point
+  concept: "Where a person begins with Pacto: laptop, free cloud or credits"
+  name: starting point
+  glossary: starting-point
+
+- id: profile
+  concept: "What Pacto may write: observe, govern or platform"
+  name: profile
+  glossary: profile
+
+- id: autonomy-suggestion
+  concept: The next autonomy Pacto suggests for a Stage
+  name: autonomy suggestion
+  glossary: autonomy-suggestion
+
+- id: check
+  concept: One test inside a gate
+  name: check
+  glossary: check
+  dashboard: [Checks]
+
+- id: policy
+  concept: A rule a contract must follow
+  name: policy
+  glossary: policy
+  dashboard: [Policy]
+
+- id: draft
+  concept: An unpublished block change waiting for a person
+  name: draft
+
+- id: owner
+  concept: The team that owns a service
+  name: owner team
+  glossary: owner-team
+  dashboard: [Owner]
+
+- id: building-level
+  concept: "How deep you build: service, offering, interface, adapter, producer and scope"
+  name: building level

@@ -122,3 +122,31 @@ func TestInterfaceCoreEditRefusesAnOpenCore(t *testing.T) {
 		t.Fatalf("a refused edit tagged %v", tags)
 	}
 }
+
+// TestCoreFieldError (R15-forms): a core property is named by the parameter
+// name rule and its default is held by its own type; the interface field
+// form shows this refusal, never a copy of the rule.
+func TestCoreFieldError(t *testing.T) {
+	for _, c := range []struct {
+		name string
+		v    any
+		want string
+	}{
+		{"retentionDays", map[string]any{"type": "integer", "default": 7.0}, ""},
+		{"retention-days", map[string]any{"type": "integer"}, `the name "retention-days" is no field name`},
+		{"1st", map[string]any{"type": "string"}, `the name "1st" is no field name`},
+		{"days", map[string]any{"type": "integer", "default": "seven"}, "the default of days is no integer"},
+		{"days", map[string]any{"type": "integer", "default": 1.5}, "the default of days is no integer"},
+		{"days", map[string]any{"type": "integer", "default": json.Number("7")}, ""},
+		{"days", map[string]any{"type": "integer", "default": int64(7)}, ""},
+		{"on", map[string]any{"type": "boolean", "default": "yes"}, "the default of on is no boolean"},
+		{"who", map[string]any{"type": "string", "default": 3.0}, "the default of who is no string"},
+		{"who", map[string]any{"type": "string", "default": nil}, ""},
+		{"any", map[string]any{"type": "object", "default": 3.0}, ""},
+	} {
+		err := coreFieldError(c.name, c.v)
+		if (c.want == "") != (err == nil) || err != nil && !strings.Contains(err.Error(), c.want) {
+			t.Errorf("%s %v: got %v, want %q", c.name, c.v, err, c.want)
+		}
+	}
+}

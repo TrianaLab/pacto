@@ -93,8 +93,16 @@ func TestPendingDraftStored(t *testing.T) {
 		t.Fatalf("plan = %v", f.plan)
 	}
 	whole := blockAnswer(t, blockCall(t, f.s, "pacto_block_drafts", map[string]any{"id": f.mine}))
-	if whole["author"] != "local" || whole["actorClass"] != ActorAgent || whole["change"] == nil {
+	if whole["author"] != "local" || whole["actorClass"] != ActorAgent || whole["change"] == nil || !strings.Contains(accept, whole["acceptCommand"].(string)) {
 		t.Fatalf("whole = %v", whole)
+	}
+	// The listing names the same accept command as the plan and pacto block
+	// drafts, one record (cold test r18 R18-6).
+	list := blockAnswer(t, blockCall(t, f.s, "pacto_block_drafts", nil))
+	for _, raw := range list["drafts"].([]any) {
+		if d := raw.(map[string]any); d["id"] == f.mine && d["acceptCommand"] != whole["acceptCommand"] {
+			t.Fatalf("listed %v, read whole %v", d["acceptCommand"], whole["acceptCommand"])
+		}
 	}
 }
 
@@ -178,7 +186,7 @@ func TestPendingDraftStoreFailures(t *testing.T) {
 	})
 	b := &BlockMode{Kernel: block.NewKernel(block.Options{Planners: map[block.Kind]block.Planner{block.KindService: &echoPlanner{}}}), Plans: true, Drafts: true, Pending: st}
 	s := catalogSession(t, mustNew("test", Authoring{}, Modes{Blocks: b}))
-	d, err := st.Put(t.Context(), blockdraft.Draft{Kind: block.KindService, Name: "x", Author: "local"})
+	d, err := st.Put(t.Context(), blockdraft.Draft{Kind: block.KindService, Name: "x", Author: "local", AuthorSource: "local"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -204,12 +212,87 @@ func TestPendingDraftStoreFailures(t *testing.T) {
 		}
 	}
 	fail, failClose = false, true
-	if res := blockCall(t, s, "pacto_block_withdraw", map[string]any{"id": d.ID}); !res.IsError {
-		t.Errorf("a withdraw the registry refuses: %s", contentText(res))
+	// the caller wrote the draft, so the withdraw reaches the store and fails there, never at MayWithdraw
+	if res := blockCall(t, s, "pacto_block_withdraw", map[string]any{"id": d.ID}); !storeError(t, res) {
+		t.Errorf("a withdraw the registry refuses fails as the store's error: %s", contentText(res))
 	}
 	failClose = false
 	bad := "x"
 	if res := blockCall(t, s, "pacto_block_drafts", map[string]any{"page_size": 9999, "cursor": bad}); !res.IsError {
 		t.Errorf("a page past the bound: %s", contentText(res))
+	}
+}
+
+// storeError says res failed as the draft store's own error (CallFailed), never a refusal before it.
+func storeError(t *testing.T, res *mcpsdk.CallToolResult) bool {
+	r := structuredRefusal(t, res)
+	return res.IsError && r != nil && r.Code == refusal.CallFailed
+}
+
+// TestHeldWriteOutlivesTheSession (cold test r14): over stdio a publish or
+// preview that needs a person is kept as a pending draft when the server
+// stores them, so a session that ends leaves it for the person, as a
+// dashboard proposal does; a store that fails says the plan lasts the
+// session only, and a held preview names pacto block preview.
+func TestHeldWriteOutlivesTheSession(t *testing.T) {
+	st := draftStore(t, nil)
+	k := block.NewKernel(block.Options{Planners: map[block.Kind]block.Planner{block.KindService: &echoPlanner{}}})
+	held := block.Plan{Kind: block.KindService, Name: "orders", IntentDigest: "sha256:held", NeedsPerson: []refusal.Code{refusal.DestructiveNeedsPerson},
+		Change: block.Change{Kind: block.KindService, Name: "orders"}}
+	session := func(pending *draftstore.Store) *mcpsdk.ClientSession {
+		plans := &blockPlans{plans: map[string]block.Plan{}}
+		plans.put("local", held)
+		server := newBareServer("test", mcpsdk.ServerOptions{})
+		registerBlockTools(server, &BlockMode{Kernel: k, Writes: true, Pending: pending}, plans)
+		return catalogSession(t, server)
+	}
+	m := blockAnswer(t, blockCall(t, session(st), "pacto_block_publish", map[string]any{"intent_digest": "sha256:held", "on_behalf_of": "ana"}))
+	p, _ := m["pending"].(map[string]any)
+	if m["written"] != true || m["published"] != false || p == nil || !strings.Contains(p["publish"].(string), "pacto block publish --pending "+p["id"].(string)) {
+		t.Fatalf("%v", m)
+	}
+	// R8-32 (RC18): the decision prepared for the person names the command pending.publish names, never plan.json
+	if d := m["prepareDecision"].(string); !strings.Contains(d, p["publish"].(string)) || strings.Contains(d, "plan.json") {
+		t.Fatalf("prepareDecision %q names another next than pending.publish %q", d, p["publish"])
+	}
+	// The session is gone; the person still finds the draft.
+	all, err := st.List(t.Context())
+	if err != nil || len(all) != 1 || all[0].IntentDigest != "sha256:held" || all[0].ActorClass != ActorAgent {
+		t.Fatalf("%+v %v", all, err)
+	}
+	m = blockAnswer(t, blockCall(t, session(unreachableDrafts(t)), "pacto_block_publish",
+		map[string]any{"intent_digests": []any{"sha256:held"}, "on_behalf_of": "ana", "preview": map[string]any{}}))
+	if m["pendingUnstored"] == nil || m["pending"] != nil || !strings.Contains(m["prepareDecision"].(string), "pacto block preview --plan plan.json") {
+		t.Fatalf("%v", m)
+	}
+}
+
+// TestTokenCallerDoesNotWithdrawALocalDraft (sec-c SEC-C3-AGENT-02): over
+// the shared /mcp a token or reviewed caller is refused NotAllowed on a
+// draft pacto block publish --draft wrote (author "local", source local),
+// and the draft stays pending.
+func TestTokenCallerDoesNotWithdrawALocalDraft(t *testing.T) {
+	st := draftStore(t, nil)
+	var viewErr error
+	b := draftServer(t, st, &viewErr)
+	d, err := st.Put(t.Context(), blockdraft.Draft{Kind: block.KindService, Name: "orders", Change: block.Change{Kind: block.KindService, Name: "orders", Registry: "reg.io/acme"},
+		Author: "local", AuthorSource: "local", ActorClass: ActorAgent})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		ctx context.Context
+		req *mcpsdk.CallToolRequest
+	}{
+		{t.Context(), &mcpsdk.CallToolRequest{Extra: &mcpsdk.RequestExtra{TokenInfo: &auth.TokenInfo{UserID: "mallory"}}}},
+		{WithCaller(t.Context(), "mallory"), &mcpsdk.CallToolRequest{}},
+	} {
+		_, _, err := blockWithdraw(c.ctx, c.req, b, blockWithdrawArgs{ID: d.ID})
+		if r, ok := refusal.As(err); !ok || r.Code != refusal.NotAllowed {
+			t.Fatalf("a remote caller withdrew a local draft: %v", err)
+		}
+	}
+	if got, err := st.Get(t.Context(), d.ID); err != nil || got.ID != d.ID {
+		t.Fatalf("the local draft is gone: %+v %v", got, err)
 	}
 }

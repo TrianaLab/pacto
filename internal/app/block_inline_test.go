@@ -34,6 +34,16 @@ func TestServiceScratchStartInlineInterfaces(t *testing.T) {
 	if !strings.HasPrefix(string(p.Files["interfaces/api.yaml"]), "openapi: ") || string(p.Files["interfaces/rpc.proto"]) != "syntax = \"proto3\";\n" {
 		t.Fatalf("%v", p.Files)
 	}
+	// the domain a person picks lands on the first version (cold test 5 C12); one that is no slug is refused at its field
+	c.Start.Scratch.Domain = "shop"
+	if p, err := k.PlanChange(t.Context(), c); err != nil || !strings.Contains(string(p.Declarations), "domain: shop") {
+		t.Fatalf("%s %v", p.Declarations, err)
+	}
+	c.Start.Scratch.Domain = "Not A Slug"
+	if _, err := k.PlanChange(t.Context(), c); pathOf(err) != "start.scratch.domain" {
+		t.Fatal(err)
+	}
+	c.Start.Scratch.Domain = ""
 	c.Start.Scratch.Dir = t.TempDir()
 	if _, err := k.PlanChange(t.Context(), c); pathOf(err) != "start.scratch.interfaces" {
 		t.Fatal(err)

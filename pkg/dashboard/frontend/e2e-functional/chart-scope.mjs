@@ -8,7 +8,7 @@ const NOT_IN_CHART = /^(select:(\* version in CI|Backstage token|Log format|Log 
 // a text field where the baseline edits a list of chips, and the trusted root (declare.trustedRoot), a trusted_root.json the
 // chart takes as text where the baseline picks from a select. The drift line's Fix names the value of the drifted key, the
 // baseline's a log format the chart does not carry ("json"): only the Fix of a key the chart carries is checked.
-const AS_CHART = [[/^text:Add to OIDC issuers$/, 'text:OIDC issuer'], [/^select:Trusted root$/, 'text:Trusted root'], [/^button:(Add to oidc issuers|Remove https:\/\/\*)$/, null], [/^button:(Agent prompt: )?Fix: \* json\b/, null]];
+const AS_CHART = [[/^text:Add to OIDC issuers$/, 'text:OIDC issuer'], [/^select:Trusted root$/, 'text:Trusted root'], [/^button:(Add to oidc issuers|Remove https:\/\/\*)$/, null], [/^button:Fix: \* json\b/, null]];
 export function dropNotInChart(MOCK) {
   for (const rk of Object.keys(MOCK)) if (/^(settings|x-settings-breakglass)@/.test(rk)) for (const k of Object.keys(MOCK[rk])) {
     if (NOT_IN_CHART.test(k)) { delete MOCK[rk][k]; continue; }

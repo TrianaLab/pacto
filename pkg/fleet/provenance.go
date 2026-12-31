@@ -117,7 +117,7 @@ type RevisionAcceptances struct {
 	Breaks      []RevisionAcceptance `json:"breaks" doc:"Records accepting a break a provider announced"`
 	Unavailable string               `json:"unavailable,omitempty" doc:"Why the records could not all be read; the lists may be incomplete"`
 	// HiddenBreaks counts the breaks of providers hidden from this view.
-	HiddenBreaks int `json:"hiddenBreaks,omitempty" doc:"Accepted breaks of providers hidden by your permissions"`
+	HiddenBreaks int `json:"hiddenBreaks" doc:"Accepted breaks of providers hidden by your permissions"`
 }
 
 // RevisionAcceptance is one judged acceptance record. State is how it was

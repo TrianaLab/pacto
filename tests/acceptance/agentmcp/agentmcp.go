@@ -249,6 +249,41 @@ func (s *Session) Prompt(ctx context.Context, name string, args map[string]strin
 	return namedTools(PromptText(res)), nil
 }
 
+// RequiredTools are the tools the prompt name requires with args, in its
+// steps' order: the calls of its pacto/steps metadata that are required and
+// carry no condition (a call with a when is the agent's choice).
+func (s *Session) RequiredTools(ctx context.Context, name string, args map[string]string) ([]string, error) {
+	res, err := s.GetPrompt(ctx, name, args)
+	if err != nil {
+		return nil, err
+	}
+	return RequiredToolsOf(res.Meta["pacto/steps"])
+}
+
+// RequiredToolsOf reads the required, unconditioned tools of steps, a prompt's
+// pacto/steps metadata.
+func RequiredToolsOf(steps any) ([]string, error) {
+	b, err := json.Marshal(steps)
+	if err != nil {
+		return nil, err
+	}
+	var calls []struct {
+		Tool     string `json:"tool"`
+		Required bool   `json:"required"`
+		When     string `json:"when"`
+	}
+	if err := json.Unmarshal(b, &calls); err != nil {
+		return nil, fmt.Errorf("the prompt's pacto/steps does not read: %w", err)
+	}
+	var out []string
+	for _, c := range calls {
+		if c.Tool != "" && c.Required && c.When == "" && !slices.Contains(out, c.Tool) {
+			out = append(out, c.Tool)
+		}
+	}
+	return out, nil
+}
+
 // GetPrompt reads the prompt name with args as prompts/get returns it.
 func (s *Session) GetPrompt(ctx context.Context, name string, args map[string]string) (*mcpsdk.GetPromptResult, error) {
 	res, err := onSession(ctx, s, func(cs *mcpsdk.ClientSession) (*mcpsdk.GetPromptResult, error) {

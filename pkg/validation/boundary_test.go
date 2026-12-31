@@ -34,6 +34,12 @@ const modulePrefix = "github.com/trianalab/pacto/v5/"
 // check, plan and wiring) and offering_adapters.go reads an implementing
 // offering's adapter bindings; it imports only the standard library, yaml,
 // jsonschema, semver and pkg/refusal.
+// pkg/decodememo is allowed because crossfield.go remembers whether each
+// distinct interface spec decodes; it imports only the standard library.
+// pkg/words is allowed because a refusal counts a noun through words.Count;
+// it imports only the standard library.
+// pkg/k8sname is allowed because fields.go judges a name by the RFC 1123
+// label rule (the field rules every surface serves); it imports only regexp.
 var allowedInternal = map[string]bool{
 	modulePrefix + "pkg/contract":    true,
 	modulePrefix + "pkg/evidence":    true,
@@ -44,8 +50,11 @@ var allowedInternal = map[string]bool{
 	modulePrefix + "pkg/refusal":     true,
 	modulePrefix + "pkg/envoffering": true,
 	modulePrefix + "pkg/semver":      true,
+	modulePrefix + "pkg/words":       true,
 	modulePrefix + "pkg/adapterkit":  true,
 	modulePrefix + "pkg/producer":    true,
+	modulePrefix + "pkg/decodememo":  true,
+	modulePrefix + "pkg/k8sname":     true,
 }
 
 // Impure imports the pure engine must never pull in, even from stdlib or outside
@@ -57,7 +66,7 @@ var forbiddenPrefix = []string{"k8s.io/", "sigs.k8s.io/"}
 func disallowedImport(path string) string {
 	if strings.HasPrefix(path, modulePrefix) {
 		if !allowedInternal[path] {
-			return "internal import not on allowlist (contract, evidence, externalid, finding, graph, schemax, refusal, envoffering, semver, adapterkit, producer)"
+			return "internal import not on allowlist (contract, evidence, externalid, finding, graph, schemax, refusal, envoffering, semver, adapterkit, producer, decodememo, k8sname)"
 		}
 		return ""
 	}
@@ -109,7 +118,7 @@ func TestDisallowedImport(t *testing.T) {
 		{"fmt", ""},
 		{"strings", ""},
 		// disallowed: module-internal not on allowlist
-		{modulePrefix + "pkg/oci", "internal import not on allowlist (contract, evidence, externalid, finding, graph, schemax, refusal, envoffering, semver, adapterkit, producer)"},
+		{modulePrefix + "pkg/oci", "internal import not on allowlist (contract, evidence, externalid, finding, graph, schemax, refusal, envoffering, semver, adapterkit, producer, decodememo, k8sname)"},
 		// disallowed: forbidden exact
 		{"os", "forbidden exact import (engine must stay pure)"},
 		{"net", "forbidden exact import (engine must stay pure)"},

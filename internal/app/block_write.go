@@ -200,7 +200,7 @@ func (s *Service) publishProducer(ctx context.Context, repo, version string, fil
 	case err != nil:
 		return block.Ref{}, refusal.New(refusal.RegistryUnreadable, repo, "reading "+repo+":"+version+": "+err.Error())
 	case head != nil:
-		return block.Ref{}, refusal.New(refusal.VersionConflict, "version", repo+" already holds version "+version+": set the next version")
+		return block.Ref{}, refusal.New(refusal.VersionConflict, "version", "The repository "+repo+" already holds version "+version+": set the next version")
 	}
 	img := publish.FilesArtifact(producer.MediaType, files, func(p string) string {
 		if p == producer.File {
@@ -225,6 +225,7 @@ func (s *Service) publishProducer(ctx context.Context, repo, version string, fil
 	if err := reg.Tag(ctx, repo, digest, version); err != nil {
 		return block.Ref{}, fmt.Errorf("tagging %s@%s %s: %w", repo, digest, version, err)
 	}
+	s.indexProducer(ctx, repo, version, digest)
 	return block.Ref{Repo: repo, Version: version, Digest: digest}, nil
 }
 

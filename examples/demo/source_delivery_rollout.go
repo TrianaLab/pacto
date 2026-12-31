@@ -42,7 +42,7 @@ func rolloutRevision(service, digest string) (delivery.Revision, bool) {
 	if service != rolloutService || !ok {
 		return delivery.Revision{}, false
 	}
-	c := &contract.Contract{PactoVersion: "2.4", Service: contract.Service{Name: service, Version: v.(string)}}
+	c := &contract.Contract{PactoVersion: "2.4", Service: contract.Service{Name: service, Version: v.(string)}, Readiness: syntheticReadiness}
 	// Pinned like any published contract, outside the story's registry scope.
 	return delivery.Revision{Digest: digest, ContractRef: "oci://registry.example/search/" + service + "@" + digest, Bundle: &contract.Bundle{Contract: c}}, true
 }
@@ -56,8 +56,8 @@ func (d *demoDelivery) rolloutStages() {
 			s.Spec.Candidates = delivery.Candidates{UpstreamStage: &delivery.StageRef{Name: rolloutService, Namespace: rolloutPath[i-1]}}
 		}
 		s.Status.Conditions = []delivery.Condition{ready}
-		s.Status.Pointer, s.Status.Verified, s.Status.Offered = dg, []string{dg}, []string{dg}
 		d.stages = append(d.stages, s)
+		d.delivered(s, dg, d.at)
 	}
 }
 
@@ -100,8 +100,7 @@ func (d *demoDelivery) rollTick() {
 		case c.Registry != nil && env == rolloutPath[0]:
 			d.rolled++
 			to = rolloutDigest(d.rolled)
-			st.Status.Published = append(st.Status.Published, to)
-			st.Status.Published = st.Status.Published[max(0, len(st.Status.Published)-3):]
+			delivery.Publish(&st.Status, to) // its CI published it, and the registry watch read it
 		case c.Registry != nil: // ?org=flat: straight from the registry
 			if latest := rolloutDigest(d.rolled); latest != st.Status.Pointer {
 				to = latest
@@ -128,10 +127,11 @@ func (d *demoDelivery) rolling(env string) bool {
 	return false
 }
 
-// rollInto is the promoter promoting to on st: admitted with no person, as
-// an autonomous Stage with no person gate admits its own promote, then
-// applied, then verified and concluded as start does it. It forgets the concluded moves
-// of st but the last, so a long session keeps a short history.
+// rollInto is the promoter promoting to on st: planned by delivery.PlanFor
+// (an autonomous Stage with no person gate admits its own promote), then
+// applied, then verified and concluded as start does it, a promoter step
+// each. It forgets the concluded moves of st but the last, so a long session
+// keeps a short history.
 func (d *demoDelivery) rollInto(st *delivery.StageObject, to string) {
 	ns := st.Metadata.Namespace
 	kept := d.ops[:0]
@@ -142,22 +142,20 @@ func (d *demoDelivery) rollInto(st *delivery.StageObject, to string) {
 	}
 	d.ops = kept
 	v, _ := rolloutVersions.Load(to)
-	spec := delivery.OperationSpec{Type: delivery.TypePromote, Stage: rolloutService, Facet: delivery.FacetPointer,
-		Reason: rolloutService + " " + v.(string) + " passed " + map[bool]string{true: "its CI", false: "the Stage before"}[ns == rolloutPath[0]],
-		Actor:  delivery.Actor{User: story.Promoter.User}, Params: delivery.Params{From: st.Status.Pointer, To: to}}
+	req := delivery.Request{Namespace: ns, Stage: rolloutService, To: to,
+		Reason: rolloutService + " " + v.(string) + " passed " + map[bool]string{true: "its CI", false: "the Stage before"}[ns == rolloutPath[0]]}
+	spec := delivery.OperationSpec{Type: delivery.TypePromote, Stage: rolloutService, Facet: delivery.FacetPointer, Reason: req.Reason,
+		Actor: delivery.Actor{User: story.Promoter.User}, Params: delivery.Params{From: st.Status.Pointer, To: to}}
 	spec.IntentDigest = delivery.IntentDigest(spec, st.Spec)
 	d.n++
-	t := stamp(d.clock())
-	o := &delivery.OperationObject{Metadata: delivery.ObjectMeta{Namespace: ns, UID: fmt.Sprintf("op-%d", d.n),
-		Name: fmt.Sprintf("%s-%s-%d", rolloutService, strings.TrimPrefix(spec.Type, "delivery.pacto.trianalab.io/"), d.n), CreationTimestamp: t}, Spec: spec}
-	o.Status.ActorClass, o.Status.ActorClassifiedBy = story.Policy.ClassifyBy(delivery.Identity{User: story.Promoter.User})
-	o.Status.Times.Admitted = t
-	o.Status.Phase, o.Status.Times.Started = delivery.PhaseRunning, t
-	d.ops = append(d.ops, o)
+	o := d.admitOnly(st, spec, d.orgPlan(req, spec, st, story.Promoter), delivery.ObjectMeta{Namespace: ns, UID: fmt.Sprintf("op-%d", d.n),
+		Name: fmt.Sprintf("%s-%s-%d", rolloutService, strings.TrimPrefix(spec.Type, "delivery.pacto.trianalab.io/"), d.n)}, d.clock())
+	if o.Status.Phase != delivery.PhasePending || o.Status.Plan.Predicted != delivery.PredictProceeds {
+		return // held or refused: the plan says why, and the Stage moves no further on its own
+	}
+	d.begin(o)
 	d.rollStep(func() {
-		o.Status.Pointer = delivery.PointerChange{Before: st.Status.Pointer, After: to}
-		o.Status.Applied, o.Status.Phase, o.Status.Times.Applied = true, delivery.PhaseVerifying, stamp(d.clock())
-		st.Status.Pointer, st.Status.LastOp = to, o.Metadata.UID
+		d.apply(o)
 		d.rollStep(func() {
 			d.verify(o)
 			d.rollTick()

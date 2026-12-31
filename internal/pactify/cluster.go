@@ -33,6 +33,7 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/k8sname"
 	"github.com/trianalab/pacto/v5/pkg/runtimefacts"
 	"github.com/trianalab/pacto/v5/pkg/semver"
+	"github.com/trianalab/pacto/v5/pkg/words"
 )
 
 // ClusterOptions says which namespaces pacto init --cluster reads and where
@@ -654,7 +655,7 @@ func (cl *cluster) callsCut(hidden, k, m int) string {
 	case hidden > 0:
 		return fmt.Sprintf("%d called services you may not read", hidden)
 	case k < m:
-		return fmt.Sprintf("%d of %d nodes observed", k, m)
+		return fmt.Sprintf("%d of %s observed", k, words.Count(m, "node", "nodes"))
 	case !cl.complete("pods", "replicasets", "jobs"):
 		return "the pods were not all read"
 	case m == 0:
@@ -762,7 +763,7 @@ func (cl *cluster) only(w string, described map[string]bool) error {
 		cl.workloads = found
 		return nil
 	case len(found) > 1:
-		return &matchError{ErrWorkloadAmbiguous, fmt.Sprintf("%d workloads are named %s: pass ns/Kind/name", len(found), w)}
+		return &matchError{ErrWorkloadAmbiguous, fmt.Sprintf("%s named %s: pass ns/Kind/name", words.Count(len(found), "workload", "workloads", "is", "are"), w)}
 	case declared != "":
 		return &matchError{ErrAlreadyDeclared, declared + " already has a contract: change it with pacto publish"}
 	}

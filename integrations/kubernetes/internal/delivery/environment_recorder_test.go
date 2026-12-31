@@ -20,6 +20,7 @@ import (
 	dv1 "github.com/trianalab/pacto/integrations/kubernetes/v7/api/delivery/v1"
 	"github.com/trianalab/pacto/v5/pkg/delivery"
 	"github.com/trianalab/pacto/v5/pkg/envoffering"
+	"github.com/trianalab/pacto/v5/pkg/ociindex"
 )
 
 // envConcluded is a concluded operation of environment pr-482 with seq
@@ -165,7 +166,7 @@ func TestEnvironmentRecorderFailures(t *testing.T) {
 	w := &writer{Recorder: re.rec, anchor: a}
 	st := re.envRecords()[0].Statement
 	st.Predicate.Intent.Name = "forged"
-	_, err = w.sign(context.Background(), st, locations{anchor: a}, nil)
+	_, err = w.sign(context.Background(), st, locations{anchor: a}, nil, ociindex.NoOwner)
 	must(t, err)
 	re.envConcluded("e2", 2, delivery.Rejected)
 	if res := re.recordEnv("e2"); res.RequeueAfter != re.rec.Poll || re.getOp("e2").Status.Record != nil {

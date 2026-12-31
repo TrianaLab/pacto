@@ -909,7 +909,7 @@ func TestSignCheckNilSignKeyless(t *testing.T) {
 	nosign := bundleOf(host, "1.0.0", workloadService)
 	nosign.Contract.Publish.Sign = nil
 	p := MakePlan(context.Background(), reg, Input{Bundle: nosign, Revision: "r"})
-	expect(t, failedCheck(p) == "" && p.Checks[0] == Check{Name: "sign", Passed: true, Message: "signed keyless as the CI identity the OIDC token names"},
+	expect(t, failedCheck(p) == "" && p.Checks[0] == Check{Name: "sign", Passed: true, Message: KeylessUnchecked},
 		"no sign: %+v", p.Checks)
 	expect(t, SignOf(nil) == contract.PublishSign{} && SignOf(nosign.Contract.Publish) == contract.PublishSign{}, "the zero signer")
 	expect(t, signMethod(contract.PublishSign{Keyless: true}) == "keyless (identity from the OIDC token)", "method")
@@ -978,5 +978,19 @@ func TestImagesRecordFailures(t *testing.T) {
 		expect(t, err != nil && strings.Contains(err.Error(), "the images record"), "%s: %v", fail, err)
 		tags, _ := client.Tags(ctx, host+"/pacto/payments")
 		expect(t, len(tags) == 0, "%s: tagged %v", fail, tags)
+	}
+}
+
+// TestSignCheckIsConditional (cold test 9, M18): a plan signs nothing, so
+// its sign check says what publish would do, never that it signed.
+func TestSignCheckIsConditional(t *testing.T) {
+	for _, pub := range []*contract.Publish{{}, {Sign: &contract.PublishSign{Key: "cosign.key"}}} {
+		c := signCheck(pub)
+		if !c.Passed || !strings.HasPrefix(c.Message, "would sign") {
+			t.Errorf("sign check %+v", c)
+		}
+	}
+	if !strings.Contains(KeylessUnchecked, "unknown") {
+		t.Errorf("the keyless check does not say the token is unknown: %s", KeylessUnchecked)
 	}
 }

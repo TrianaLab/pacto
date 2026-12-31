@@ -22,6 +22,7 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/oci"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
 	"github.com/trianalab/pacto/v5/pkg/strictjson"
+	"github.com/trianalab/pacto/v5/pkg/validation"
 	"github.com/trianalab/pacto/v5/pkg/workloadmanager"
 )
 
@@ -158,7 +159,7 @@ func (d *Delivery) adoptTarget(ctx context.Context, q AdoptQuery) (*unstructured
 	for i, u := range found {
 		names[i] = u.GetKind() + " " + u.GetNamespace() + "/" + u.GetName()
 	}
-	return nil, refusal.New(refusal.AdoptionTargetAmbiguous, "name", q.Name+" names "+strings.Join(names, ", ")+": name one with --kind and --namespace").
+	return nil, refusal.New(refusal.AdoptionTargetAmbiguous, "name", "The name "+q.Name+" names "+strings.Join(names, ", ")+": name one with --kind and --namespace").
 		WithCLI("pacto block plan adoption/" + q.Name + " --kind " + found[0].GetKind() + " --namespace " + found[0].GetNamespace())
 }
 
@@ -249,7 +250,7 @@ func liveInventory(kind string, u *unstructured.Unstructured) ([]delivery.Manife
 // declaration sentence), so the switches of o are matched by it.
 func (d *Delivery) adoptStage(ctx context.Context, o delivery.DeclaredObject, u *unstructured.Unstructured, in *delivery.AdoptionInput) (*delivery.OperationObject, *delivery.StageObject, error) {
 	stages, err := d.Stages(ctx, o.Namespace)
-	if apierrors.IsNotFound(err) || meta.IsNoMatchError(err) {
+	if deliveryOff(err) {
 		in.CandidateUnread = "delivery is off, so no Stage carries the switch"
 		return nil, nil, nil
 	}
@@ -301,11 +302,9 @@ func (d *Delivery) switchesOf(ctx context.Context, o delivery.DeclaredObject) (o
 }
 
 // switches says op is a source switch of o: its reason, the declaration
-// sentence, ends with o or names it before a comma.
+// sentence, names o (delivery.DeclaredObject.NamedIn).
 func switches(op *delivery.OperationObject, o delivery.DeclaredObject) bool {
-	what := " " + o.Kind + " " + o.Namespace + "/" + o.Name
-	r := op.Spec.Reason
-	return op.Spec.Facet == delivery.FacetSource && op.Spec.Source != nil && (strings.HasSuffix(r, what) || strings.Contains(r, what+","))
+	return op.Spec.Facet == delivery.FacetSource && op.Spec.Source != nil && o.NamedIn(op.Spec.Reason)
 }
 
 // placedStage is the Stage beside o: the open switch's, the one o's apply-ref
@@ -343,7 +342,7 @@ func operatorRefusal(o delivery.DeclaredObject, stage *delivery.StageObject) []*
 	for _, c := range stage.Status.Conditions {
 		if code, ok := refusal.Parse(c.Reason); ok && c.Type == "Adopted" && c.Status == "False" {
 			return []*refusal.Refusal{refusal.New(code, "metadata.annotations["+delivery.AnnotationDelivery+"]", c.Message).
-				WithSubject(o.Kind + " " + o.Namespace + "/" + o.Name)}
+				WithSubject(o.Words())}
 		}
 	}
 	return nil
@@ -424,22 +423,22 @@ func (p adoptionPlanner) Publish(ctx context.Context, pl block.Plan, a block.App
 func adoptQueryOf(c block.Change) (AdoptQuery, error) {
 	q := AdoptQuery{Name: c.Name}
 	if c.Name == "" {
-		return q, refusal.New(refusal.ArgumentInvalid, "name", "name the Application, Kustomization or HelmRelease to plan: adoption/<name>")
+		return q, refusal.New(refusal.ArgumentInvalid, "name", "Name the Application, Kustomization or HelmRelease to plan: adoption/<name>.")
 	}
 	if c.Start != nil || c.Edit != nil && (c.Edit.Block != nil || c.Edit.Environments != nil || c.Edit.Accept != nil) {
-		return q, refusal.New(refusal.ArgumentInvalid, "start", "an adoption plan takes a name and its values kind, namespace and step, nothing else")
+		return q, refusal.New(refusal.ArgumentInvalid, "start", "An adoption plan takes a name and its values kind, namespace and step, nothing else.")
 	}
 	if c.Edit != nil && c.Edit.Values != nil {
 		raw, _ := json.Marshal(c.Edit.Values) // decoded JSON values always marshal
 		if err := strictjson.Unmarshal(raw, &q); err != nil {
-			return q, refusal.New(refusal.ArgumentInvalid, "values", "an adoption plan takes kind, namespace and step: "+err.Error())
+			return q, refusal.New(refusal.ArgumentInvalid, "values", validation.Sentence("An adoption plan takes kind, namespace and step: "+err.Error()))
 		}
 	}
 	switch {
 	case !slices.Contains([]string{"", delivery.KindApplication, delivery.KindKustomization, delivery.KindHelmRelease}, q.Kind):
-		return q, refusal.New(refusal.ArgumentInvalid, "values.kind", "kind "+q.Kind+" carries no declaration: use Application, Kustomization or HelmRelease")
+		return q, refusal.New(refusal.ArgumentInvalid, "values.kind", "The kind "+q.Kind+" carries no declaration: use Application, Kustomization or HelmRelease.")
 	case !slices.Contains([]string{"", adoptStepGate, adoptStepOCI, adoptStepRevert}, q.Step):
-		return q, refusal.New(refusal.ArgumentInvalid, "values.step", "no step "+q.Step+": use gate, oci or revert")
+		return q, refusal.New(refusal.ArgumentInvalid, "values.step", "There is no step "+q.Step+": use gate, oci or revert.")
 	}
 	return q, nil
 }

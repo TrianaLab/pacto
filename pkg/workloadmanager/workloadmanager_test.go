@@ -177,9 +177,9 @@ func TestDescribe(t *testing.T) {
 		want string
 	}{
 		{Detect(tracking("payments:apps/Deployment:payments/payments")), "Argo CD (Application payments, tracking annotation)"},
-		{Detect(tracking("staging_payments:apps/Deployment:payments/payments")), "Argo CD (Application staging/payments, tracking annotation)"},
-		{Detect(with(map[string]string{kustomizeName: "payments", kustomizeNamespace: "flux-system"}, nil)), "Flux (Kustomization flux-system/payments, kustomize-controller labels)"},
-		{Detect(with(map[string]string{helmReleaseName: "payments", helmReleaseNamespace: "payments"}, nil)), "Flux (HelmRelease payments/payments, helm-controller labels)"},
+		{Detect(tracking("staging_payments:apps/Deployment:payments/payments")), "Argo CD (Application payments in namespace staging, tracking annotation)"},
+		{Detect(with(map[string]string{kustomizeName: "payments", kustomizeNamespace: "flux-system"}, nil)), "Flux (Kustomization payments in namespace flux-system, kustomize-controller labels)"},
+		{Detect(with(map[string]string{helmReleaseName: "payments", helmReleaseNamespace: "payments"}, nil)), "Flux (HelmRelease payments in namespace payments, helm-controller labels)"},
 		{Detect(with(nil, map[string]string{helmName: "payments", helmNamespace: "payments"})), "Helm (release payments, release annotations)"},
 		{Detect(with(nil, nil, "kustomize-controller")), "Flux (Kustomization, field manager kustomize-controller)"},
 		{Detect(with(nil, map[string]string{"objectset.rio.cattle.io/id": "x"})), "Rancher Fleet (bundle annotation), not supported"},

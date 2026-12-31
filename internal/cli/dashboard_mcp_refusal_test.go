@@ -2,14 +2,13 @@ package cli
 
 import (
 	"encoding/json"
-	"slices"
 	"strings"
 	"testing"
 
 	"github.com/trianalab/pacto/v5/pkg/refusal"
 )
 
-// TestDashboardMCPServesCatalogSchemas: the dashboard's /mcp serves the same
+// TestDashboardMCPServesCatalogSchemas (cold test r18 R18-8: the code names pacto://refusals, the catalog served once): the dashboard's /mcp serves the same
 // refusal schemas, pacto://refusals and structured argument refusals as
 // pacto mcp over stdio.
 func TestDashboardMCPServesCatalogSchemas(t *testing.T) {
@@ -21,7 +20,7 @@ func TestDashboardMCPServesCatalogSchemas(t *testing.T) {
 				Properties struct {
 					Refusal struct {
 						Properties struct {
-							Code struct{ Enum []string } `json:"code"`
+							Code struct{ Description string } `json:"code"`
 						} `json:"properties"`
 					} `json:"refusal"`
 				} `json:"properties"`
@@ -29,10 +28,9 @@ func TestDashboardMCPServesCatalogSchemas(t *testing.T) {
 		}
 	}
 	rpcResult(t, h, "agent", listTools, &tools)
-	want := refusal.CodeSchema()["enum"].([]string)
 	expect(t, len(tools.Tools) > 0, "no tools")
 	for _, tl := range tools.Tools {
-		expect(t, slices.Equal(tl.OutputSchema.Properties.Refusal.Properties.Code.Enum, want), "%s: no catalog enum", tl.Name)
+		expect(t, strings.Contains(tl.OutputSchema.Properties.Refusal.Properties.Code.Description, "pacto://refusals"), "%s: names no catalog", tl.Name)
 	}
 
 	var read struct{ Contents []struct{ Text string } }

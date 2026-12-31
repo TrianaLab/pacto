@@ -112,7 +112,7 @@ func TestCatalogPassesTheBlockSuite(t *testing.T) {
 		built.Bundles[e.Path()] = changed
 		built.Pack.Entries[i].Ref = e.Repo() + "@" + d
 	}
-	if _, err := built.Test(t.Context(), nil); err == nil || !strings.Contains(err.Error(), "bucket: check 15 (no secrets) [SecretInBlock] docs/leak.md:1") {
+	if _, err := built.Test(t.Context(), nil); err == nil || !strings.Contains(err.Error(), "bucket: check 15 (no secrets) [SecretInBlock] The path docs/leak.md:1") {
 		t.Fatalf("a credential in bucket's files: %v", err)
 	}
 }

@@ -3,6 +3,7 @@ package fleet
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 	"testing/fstest"
@@ -257,5 +258,40 @@ func TestFleetFilelessEnvironmentPasses(t *testing.T) {
 	r := result(strings.Replace(doc, "  values: {replicas: 2}\n", "", 1))[0]
 	if r.Status != EnvironmentFail || r.Findings.Items[0].Message != "environment staging declares no values file: app needs replicas" {
 		t.Fatalf("file-less without defaults = %+v", r)
+	}
+}
+
+// TestProductionWords (R15-fields): the words the dashboard's state table
+// serves are the ones ProductionEnvironment and CanonicalEnvironment read.
+func TestProductionWords(t *testing.T) {
+	if got := ProductionNames(); !slices.Equal(got, []string{"prod", "production"}) {
+		t.Errorf("production names = %v", got)
+	}
+	for _, n := range ProductionNames() {
+		if !ProductionEnvironment(n, nil) {
+			t.Errorf("%s is served as production but the predicate disagrees", n)
+		}
+	}
+	syn := EnvironmentSynonyms()
+	for k, v := range syn {
+		if CanonicalEnvironment(k) != v {
+			t.Errorf("%s served as %s, canonical %s", k, v, CanonicalEnvironment(k))
+		}
+	}
+	syn["prod"] = "x"
+	if CanonicalEnvironment("prod") != "production" {
+		t.Error("the served copy must not change the rule")
+	}
+}
+
+// TestProductionEnvironmentByPolicy: an environment the published policy
+// names production is production by its canonical form, alone or as a
+// dash-separated segment; an empty entry names nothing.
+func TestProductionEnvironmentByPolicy(t *testing.T) {
+	policy := []string{"", "live"}
+	for name, want := range map[string]bool{"live": true, "eu-live": true, "staging": false, "": false} {
+		if got := ProductionEnvironment(name, policy); got != want {
+			t.Errorf("ProductionEnvironment(%q, %v) = %v, want %v", name, policy, got, want)
+		}
 	}
 }

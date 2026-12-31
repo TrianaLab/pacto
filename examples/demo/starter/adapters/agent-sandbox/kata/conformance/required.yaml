@@ -1,0 +1,11 @@
+# The installation objects the Compositions read, as the render leg renders
+# with them: the RuntimeClass kata and the CustomResourceDefinition
+# sandboxtemplates.extensions.agents.x-k8s.io the Composition checks exist.
+apiVersion: node.k8s.io/v1
+kind: RuntimeClass
+metadata: {name: kata}
+handler: kata
+---
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata: {name: sandboxtemplates.extensions.agents.x-k8s.io}

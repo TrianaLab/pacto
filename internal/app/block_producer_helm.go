@@ -27,6 +27,7 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/producer"
 	"github.com/trianalab/pacto/v5/pkg/publish"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
+	"github.com/trianalab/pacto/v5/pkg/words"
 )
 
 // What a Helm https import reads at most, charged before the bytes are
@@ -78,7 +79,7 @@ func (pl producerPlanner) imported(ctx context.Context, c block.Change) (block.C
 		return c, nil, nil, refusal.New(refusal.RegistryUnreadable, "start", "reading "+chartURL+": "+err.Error())
 	}
 	if sum := sha256Hex(tgz); entry.Digest != "" && entry.Digest != sum {
-		return c, nil, nil, refusal.New(refusal.BlockSignatureUnverified, "start", chartURL+" is sha256:"+sum+", not the "+entry.Digest+" its index lists")
+		return c, nil, nil, refusal.New(refusal.BlockSignatureUnverified, "start", "The chart "+chartURL+" is sha256:"+sum+", not the "+entry.Digest+" its index lists")
 	}
 	gate, err := pl.helmProvenance(ctx, chartURL, tgz)
 	if err != nil {
@@ -86,7 +87,7 @@ func (pl producerPlanner) imported(ctx context.Context, c block.Change) (block.C
 	}
 	img, err := publish.ChartArtifact(tgz, nil)
 	if err != nil {
-		return c, nil, nil, refusal.New(refusal.ContractInvalid, "start", chartURL+" is no packaged chart").WithCause(err)
+		return c, nil, nil, refusal.New(refusal.ContractInvalid, "start", "The address "+chartURL+" serves no packaged chart").WithCause(err)
 	}
 	digest, _ := img.Digest() // a chart artifact describes itself
 	repo := path.Join(c.Registry, "platform", "charts", chart)
@@ -132,17 +133,17 @@ func (pl producerPlanner) helmEntry(ctx context.Context, index, chart, version s
 		Entries map[string][]helmEntry `yaml:"entries"`
 	}
 	if err := yaml.Unmarshal(raw, &idx); err != nil {
-		return helmEntry{}, "", refusal.New(refusal.ContractInvalid, "start", index+" is no Helm repository index").WithCause(err)
+		return helmEntry{}, "", refusal.New(refusal.ContractInvalid, "start", "The address "+index+" serves no Helm repository index").WithCause(err)
 	}
 	i := slices.IndexFunc(idx.Entries[chart], func(e helmEntry) bool { return e.Version == version && len(e.URLs) > 0 })
 	if i < 0 {
-		return helmEntry{}, "", refusal.New(refusal.ProducerVersionMissing, "start", index+" lists no "+chart+" "+version)
+		return helmEntry{}, "", refusal.New(refusal.ProducerVersionMissing, "start", "The Helm repository index "+index+" lists no "+chart+" "+version)
 	}
 	e := idx.Entries[chart][i]
 	base, _ := url.Parse(index) // helmSource built it
 	ref, err := url.Parse(e.URLs[0])
 	if err != nil || base.ResolveReference(ref).Scheme != "https" {
-		return helmEntry{}, "", refusal.New(refusal.ArgumentInvalid, "start", index+" serves "+chart+" "+version+" from "+e.URLs[0]+": a chart is imported over https only")
+		return helmEntry{}, "", refusal.New(refusal.ArgumentInvalid, "start", "The Helm repository index "+index+" serves "+chart+" "+version+" from "+e.URLs[0]+": a chart is imported over https only")
 	}
 	return e, base.ResolveReference(ref).String(), nil
 }
@@ -159,7 +160,7 @@ func (pl producerPlanner) helmProvenance(ctx context.Context, chartURL string, t
 		return block.GateResult{Gate: "provenance", Verdict: "held for a person: " + why, Code: code}, nil
 	}
 	refused := func(why string) (block.GateResult, error) {
-		return block.GateResult{}, refusal.New(refusal.BlockSignatureUnverified, "start", chartURL+".prov "+why)
+		return block.GateResult{}, refusal.New(refusal.BlockSignatureUnverified, "start", "The provenance file "+chartURL+".prov "+why)
 	}
 	prov, err := pl.fetch(ctx, chartURL+".prov", helmProvLimit)
 	switch {
@@ -284,7 +285,7 @@ func helmFetcher(client *http.Client) func(ctx context.Context, u string, limit 
 		}
 		b, err := boundio.ReadAll(resp.Body, limit)
 		if errors.Is(err, boundio.ErrTooLarge) {
-			err = fmt.Errorf("%s is over the %d bytes Pacto reads", u, limit)
+			err = fmt.Errorf("%s is over the %s Pacto reads", u, words.Count(limit, "byte", "bytes"))
 		}
 		return b, err
 	}
@@ -305,7 +306,7 @@ func (s *Service) pushProducerChart(ctx context.Context, ch helmChart) error {
 	case head == nil:
 		return reg.Tag(ctx, ch.repo, digest, ch.version)
 	case head.Digest != digest:
-		return refusal.New(refusal.VersionConflict, "version", ch.repo+":"+ch.version+" already tags another chart, "+head.Digest)
+		return refusal.New(refusal.VersionConflict, "version", "The tag "+ch.repo+":"+ch.version+" already tags another chart, "+head.Digest)
 	}
 	return nil
 }

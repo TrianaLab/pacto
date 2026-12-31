@@ -1,7 +1,6 @@
 package main
 
 import (
-	"os"
 	"slices"
 	"testing"
 
@@ -15,7 +14,7 @@ import (
 // unknown with a proposal, one value is inferred from the folder, and
 // nothing reads as ignored or unverified.
 func TestDemoHandover(t *testing.T) {
-	partners, err := NewEmbedSource(os.DirFS("partners"))
+	partners, err := NewEmbedSource(treeFS("partners"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -90,7 +89,7 @@ func checkHandoverFields(t *testing.T, q *fleet.Query) {
 // never links to the page of a service another team owns and team payments'
 // Showing filter keeps it.
 func TestDemoRampServiceIsItsOwn(t *testing.T) {
-	partners, err := NewEmbedSource(os.DirFS("partners"))
+	partners, err := NewEmbedSource(treeFS("partners"))
 	if err != nil {
 		t.Fatal(err)
 	}

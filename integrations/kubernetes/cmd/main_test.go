@@ -334,13 +334,14 @@ func TestDetectorAdvertisesAllowed(t *testing.T) {
 	if allowedAd(o.allowed) != nil {
 		t.Fatal("advertised lists no flag set")
 	}
-	args := []string{"--allowed-domains=apps.acme.io", "--allowed-issuers=letsencrypt", "--allowed-identity-providers="}
+	args := []string{"--allowed-domains=apps.acme.io", "--allowed-issuers=letsencrypt", "--allowed-identity-providers=",
+		"--allowed-storage-locations=default"}
 	if err := fs.Parse(args); err != nil {
 		t.Fatal(err)
 	}
 	a := allowedAd(o.allowed)
 	if a == nil || len(a.Domains) != 1 || a.Domains[0] != "apps.acme.io" || a.Issuers[0] != "letsencrypt" ||
-		len(a.IdentityProviders) != 0 {
+		len(a.IdentityProviders) != 0 || len(a.StorageLocations) != 1 || a.StorageLocations[0] != "default" {
 		t.Fatalf("advertised %+v", a)
 	}
 }

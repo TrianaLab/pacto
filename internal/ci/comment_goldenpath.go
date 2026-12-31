@@ -98,7 +98,7 @@ func goldenSentence(g GoldenPathChange) string {
 	s += "."
 	if g.Variables != nil {
 		if n := total(g.Variables.BreakingTotal, g.Variables.Breaking); n > 0 {
-			s += " " + words.Plural(n, "One variable becomes", strconv.Itoa(n)+" variables become") +
+			s += " " + words.Plural(n, "One variable becomes", words.Count(n, "variable", "variables")+" become") +
 				" stricter, so `pacto init --from` calls that no longer fit are refused with `ParameterOutOfRange`."
 		}
 	}
@@ -170,7 +170,7 @@ func upgradeSection(g GoldenPathChange) string {
 	if g.Conflicted > 0 {
 		fmt.Fprintf(&b, "  B[\"%s · conflict\"]:::warn\n  G --> B\n", words.Count(g.Conflicted, "service", "services"))
 	}
-	b.WriteString("  classDef path fill:#ede9fe,stroke:#6d28d9,color:#1e1b4b\n" +
+	b.WriteString("  classDef path fill:#f6e2d6,stroke:#9e4a24,color:#2b2722\n" +
 		"  classDef ok fill:#dcfce7,stroke:#15803d,color:#052e16\n" +
 		"  classDef warn fill:#fef9c3,stroke:#a16207,color:#422006\n```\n\n")
 	b.WriteString("Sampled with a three-way merge (recorded revision → " + ver(g.To) + " → each repository)")

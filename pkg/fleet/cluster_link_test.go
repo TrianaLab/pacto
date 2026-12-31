@@ -93,6 +93,9 @@ func TestClusterSummaryCarriesLink(t *testing.T) {
 	}
 	if m, p := q.Status(StatusQuery{}).Meta.Clusters, q.ProductMeta().Clusters; !reflect.DeepEqual(m, p) {
 		t.Errorf("Meta.Clusters %+v != ProductMeta.Clusters %+v", m, p)
+	} // AsOf is ProductMeta's time without the envelope's copy
+	if a, m := q.AsOf(), q.ProductMeta().AsOf; !a.Equal(m) {
+		t.Errorf("AsOf %v != ProductMeta.AsOf %v", a, m)
 	}
 }
 

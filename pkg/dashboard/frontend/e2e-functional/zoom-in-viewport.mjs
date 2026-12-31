@@ -19,7 +19,7 @@ const CAP = +process.env.CAP || 3; const W = +process.env.W || 1440;
 const b = await chromium.launch(); const bad = []; let tested = 0;
 async function worker(list) { const ctx = await b.newContext({ viewport: { width: W, height: W < 700 ? 844 : 900 }, reducedMotion: 'reduce' }); await memServe(ctx); await ctx.addInitScript(DET);
   const p = await ctx.newPage(); p.setDefaultTimeout(4000); const perr = new Set(); p.on('pageerror', (e) => perr.add(e.message.slice(0, 120)));
-  const load = async (r) => { for (let i = 0; i < 4; i++) { try { await p.goto(`${BASE}&n=${Math.random()}${r}`, { timeout: 20000 }); await p.evaluate(() => window.__settle(150, 2000)); return true; } catch (e) { if (!isReset(e)) { bad.push(`${r}: load ${e.message.slice(0, 90)}`); return false; } await p.waitForTimeout(400); } } return false; };
+  const load = async (r) => { for (let i = 0; i < 4; i++) { try { await p.goto(`${BASE}&n=${Math.random()}${r}`, { timeout: 20000 }); await p.evaluate(() => window.__settle(150, 5000)); return true; } catch (e) { if (!isReset(e)) { bad.push(`${r}: load ${e.message.slice(0, 90)}`); return false; } await p.waitForTimeout(400); } } return false; };
   for (const item of list) { const [r, csel, cnth] = item.split('|'); const done = new Set();
     for (let k = 0; k < (csel ? 1 : CAP); k++) { if (!(await load(r))) break;
       if (csel) await p.waitForSelector('#app ' + csel, { timeout: 25000 }).catch(() => {}); // a slow runner draws the page's rows after it settles (the Chain reads every event's chain first)

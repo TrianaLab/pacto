@@ -279,7 +279,46 @@ type CanonicalInterface struct {
 	// Network is the port and protocol a consumer reaches every adapter on;
 	// nil when the interface names none.
 	Network *InterfaceNetwork `yaml:"network,omitempty" json:"network,omitempty"`
+	// Serves is what the interface offers to uses: a use in another
+	// service's core names a served name.
+	Serves []InterfaceServe `yaml:"serves,omitempty" json:"serves,omitempty"`
+	// Attaches is what a configuration of the interface attaches to; nil
+	// when it attaches to nothing.
+	Attaches *InterfaceAttaches `yaml:"attaches,omitempty" json:"attaches,omitempty"`
 }
+
+// InterfaceServe is one name a canonical interface serves: the protocol
+// and port of the Kubernetes Service an adapter composes for it, the core
+// path of the need that names the route exposing it, and who may use it
+// (the core path of an allow list, or ServeAllowAny). An entry with no
+// Allow serves only its own service.
+type InterfaceServe struct {
+	Name     string `yaml:"name" json:"name" doc:"The name a consumer reaches"`
+	Protocol string `yaml:"protocol" json:"protocol" doc:"Its protocol"`
+	Port     int    `yaml:"port" json:"port" doc:"Its port"`
+	Route    string `yaml:"route,omitempty" json:"route,omitempty" doc:"The route it serves under, when one"`
+	Allow    string `yaml:"allow,omitempty" json:"allow,omitempty" doc:"Who may reach it, when narrowed"`
+}
+
+// ServeAllowAny is the InterfaceServe.Allow that admits every service.
+const ServeAllowAny = "any"
+
+// InterfaceAttaches is what an attachable interface (a certificate, a DNS
+// record) attaches to: each entry of To a target interface name, a family
+// or the reserved AttachService or AttachEnvironment, and Hint the one of
+// To a canvas offers first. A target accepts it through an input of its
+// core or of its adapter's extensions marked x-pacto-dependency.
+type InterfaceAttaches struct {
+	To   []string `yaml:"to" json:"to"`
+	Hint string   `yaml:"hint,omitempty" json:"hint,omitempty"`
+}
+
+// The reserved targets of InterfaceAttaches.To: the consuming service
+// itself and an environment.
+const (
+	AttachService     = "service"
+	AttachEnvironment = "environment"
+)
 
 // InterfaceNetwork is a canonical interface's port and protocol (TCP when
 // empty).
@@ -299,6 +338,21 @@ const (
 // SchemaOf is the clean bundle path of the schema of c's configuration
 // named name, "" when it has none: the one lookup of an interface's core
 // and an adapter's extensions.
+// IsAgent reports whether c describes an AI agent: the contract's own definition, the one pacto_schema documents ("An AI
+// agent is a service ... The tools it exposes are an interface of type mcp"). Every place that recognises an agent service
+// (a golden path's skeleton, the agents' autonomy, the Settings > Agents list) asks this one rule (R17-12).
+func (c *Contract) IsAgent() bool {
+	if c == nil {
+		return false
+	}
+	for _, i := range c.Interfaces {
+		if i.Type == InterfaceTypeMCP {
+			return true
+		}
+	}
+	return false
+}
+
 func (c *Contract) SchemaOf(name string) string {
 	for _, cfg := range c.Configurations {
 		if cfg.Name == name && cfg.Schema != "" {
@@ -450,7 +504,11 @@ type Configuration struct {
 	// referenced contract this entry takes values for.
 	ProviderConfiguration string         `yaml:"configuration,omitempty" json:"configuration,omitempty"`
 	Values                map[string]any `yaml:"values,omitempty" json:"values,omitempty"`
-	Required              bool           `yaml:"required" json:"required"` // MANDATORY in schema; true = confirmed absence is a violation
+	// Env (pactoVersion 2.6) names, per connection key the offering gives
+	// the workload, the environment variable the workload reads it as: a
+	// key left out keeps its own name.
+	Env      map[string]string `yaml:"env,omitempty" json:"env,omitempty"`
+	Required bool              `yaml:"required" json:"required"` // MANDATORY in schema; true = confirmed absence is a violation
 }
 
 // Policy declares a named policy constraint source.

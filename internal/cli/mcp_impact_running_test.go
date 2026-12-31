@@ -165,7 +165,7 @@ func TestMCPImpactRunningHTTPNeedsRefInView(t *testing.T) {
 	if err != nil || req.NewRef != "oci://reg.example/orders@sha256:"+strings.Repeat("b", 64) || req.OldRef != "" {
 		t.Fatalf("visible ref: %+v %v", req, err)
 	}
-	if _, err := refuseUntrustedImpact(pactomcp.ImpactRequest{Running: true, NewRef: "oci://reg.example/ledger:2"}, false, viewSnapshot()); err == nil || !strings.HasSuffix(err.Error(), "new_ref "+outsideView) {
+	if _, err := refuseUntrustedImpact(pactomcp.ImpactRequest{Running: true, NewRef: "oci://reg.example/ledger:2"}, false, viewSnapshot()); err == nil || !strings.HasSuffix(err.Error(), "The argument new_ref "+outsideView+".") {
 		t.Fatalf("hidden ref: %v", err)
 	}
 	if _, err := refuseUntrustedImpact(pactomcp.ImpactRequest{Running: true, NewRef: "./payments"}, false, viewSnapshot()); err == nil || !strings.Contains(err.Error(), "pass an oci:// reference") {

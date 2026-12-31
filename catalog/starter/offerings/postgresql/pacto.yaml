@@ -9,9 +9,9 @@
 pactoVersion: "2.6"
 service:
   name: postgresql
-  version: 1.2.0
+  version: 1.2.1
   offering: postgresql
-  summary: PostgreSQL databases on the adapter the platform binds per environment, with point-in-time recovery
+  summary: Managed PostgreSQL, one database for each service; the platform picks where it runs in each environment, and a backup lets you restore it
   owner:
     team: platform
   implements:

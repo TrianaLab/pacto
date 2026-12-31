@@ -134,7 +134,7 @@ func render(ctx context.Context, iface, adapter Bundle, fixtures func() []Fixtur
 			if out, err = run(ctx, xr, comps[comp], asServed(adapter.Files[RequiredFile])); err == nil {
 				rep.Rendered = append(rep.Rendered, f.Name)
 				for _, r := range judgeRender(ic.Interface, doc, out) {
-					refuse(r.Code, f.Name, f.Name+": "+r.Message)
+					refuse(r.Code, f.Name, "The file "+f.Name+" is refused: "+r.Message)
 				}
 				continue
 			}
@@ -143,7 +143,7 @@ func render(ctx context.Context, iface, adapter Bundle, fixtures func() []Fixtur
 			return RenderReport{Platform: rep.Platform}, err
 		}
 		code, why := renderFailure(f.Name)
-		refuse(code, f.Name, f.Name+" does not render through "+comp+" ("+why+"): "+err.Error())
+		refuse(code, f.Name, "The file "+f.Name+" does not render through "+comp+" ("+why+"): "+err.Error())
 	}
 	return rep, nil
 }
@@ -243,7 +243,28 @@ func drawInto(out, doc map[string]any, rng *rand.Rand, keep func(schemax.Paramet
 		}
 	}
 	keepBelow(out, doc)
+	dropIncomplete(out, doc)
 	return out
+}
+
+// dropIncomplete removes each object of out, below its root, that lacks a
+// property its schema node requires: a draw that reached only some fields
+// of an object (a route's backend, whose claim and serves no draw can
+// write) never leaves a value its schema refuses.
+func dropIncomplete(out, node map[string]any) {
+	props, _ := node["properties"].(map[string]any)
+	for name, sub := range props {
+		schema, _ := sub.(map[string]any)
+		v, ok := out[name].(map[string]any)
+		if !ok {
+			continue
+		}
+		dropIncomplete(v, schema)
+		required, _ := schema["required"].([]any)
+		if slices.ContainsFunc(required, func(r any) bool { k, _ := r.(string); _, has := v[k]; return !has }) {
+			delete(out, name)
+		}
+	}
 }
 
 // orDefault is v, else def when v is unset.
@@ -347,7 +368,8 @@ func platformValues(adapter Bundle) (map[string]any, *refusal.Refusal) {
 	ext := SchemaFile(adapter, contract.ExtensionsConfiguration)
 	for _, k := range slices.Sorted(maps.Keys(v)) {
 		if ownerAt(ext, k) != schemax.OwnerPlatform {
-			return nil, refusal.New(refusal.ExtensionOwnerMismatch, PlatformFile+"."+k, k+" is no platform-owned extension of the adapter, so no binding sets it")
+			cli, mcp := refusal.OwnerNext(schemax.OwnerConsumer, "", "", k)
+			return nil, refusal.New(refusal.ExtensionOwnerMismatch, PlatformFile+"."+k, "The field "+k+" is no platform-owned extension of the adapter, so no binding sets it").WithCLI(cli).WithMCP(mcp)
 		}
 	}
 	return v, nil
@@ -584,7 +606,7 @@ func composedKinds(doc producer.Binding, connection string, composed []map[strin
 			if !producer.ComposedSecretAllowed(name, connection) {
 				refs = append(refs, *refusal.New(refusal.ProducerResourceNotAllowed, "creates",
 					"the render composes the Secret "+name+", which is not the connection Secret the adapter's outputs declare: "+
-						producer.Denied(g)).
+						refusal.Clause(producer.Denied(g).String())).
 					WithCLI("compose a Secret only as the connection Secret: declare outputs.keys and outputs.secret " +
 						"({name} for the composite's name) in the adapter's producers file"))
 			}
@@ -632,17 +654,7 @@ func objectAt(d map[string]any, key string) map[string]any {
 }
 
 // valueAt is the value at segs under m, nil when none.
-func valueAt(m map[string]any, segs []string) any {
-	var v any = m
-	for _, s := range segs {
-		o, ok := v.(map[string]any)
-		if !ok {
-			return nil
-		}
-		v = o[s]
-	}
-	return v
-}
+func valueAt(m map[string]any, segs []string) any { return schemax.ValueAt(m, segs) }
 
 // stringOf is v when it is a string, "" otherwise.
 func stringOf(v any) string { s, _ := v.(string); return s }

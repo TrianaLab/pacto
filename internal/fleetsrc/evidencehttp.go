@@ -14,6 +14,7 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/evidenceingest"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
 	"github.com/trianalab/pacto/v5/pkg/strictjson"
+	"github.com/trianalab/pacto/v5/pkg/words"
 )
 
 // EvidenceHTTPSource consumes an Evidence Server's read-only Operational Graph
@@ -153,7 +154,7 @@ func (s *EvidenceHTTPSource) readContributions(ctx context.Context, contributors
 	)
 	if n := len(contributors); n > MaxContributors {
 		lims = append(lims, fleet.Limitation{Code: fleet.LimitationContributionUnread, Source: s.id,
-			Message: fmt.Sprintf("%d producers contribute; the contributions of the %d past the first %d were not read", n, n-MaxContributors, MaxContributors)})
+			Message: fmt.Sprintf("%s; the contributions of the %d past the first %d were not read", words.Count(n, "producer", "producers", "contributes", "contribute"), n-MaxContributors, MaxContributors)})
 		contributors = contributors[:MaxContributors]
 	}
 	for _, c := range contributors {

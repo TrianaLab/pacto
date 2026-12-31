@@ -4,8 +4,10 @@ import (
 	"cmp"
 	"maps"
 	"slices"
+	"strings"
 	"time"
 
+	"github.com/trianalab/pacto/v5/pkg/block"
 	"github.com/trianalab/pacto/v5/pkg/contract"
 )
 
@@ -177,6 +179,9 @@ type TemporaryEnvironment struct {
 	Service string `json:"service"`
 	Expires string `json:"expires,omitempty" doc:"Declared RFC 3339 time it is meant to end"`
 	Expired bool   `json:"expired,omitempty" doc:"Inferred: expires is at or before the answer's asOf. Nothing is deleted"`
+	Owner   string `json:"owner,omitempty" doc:"Its declared owner team, else who signed the revision that declares it (its first verified signer, else its publisher label)"`
+	Team    string `json:"team,omitempty" doc:"The team that owns the service that declares it (no team- prefix): the one team whose members extend or discard it; empty when the contract names no owner team"`
+	From    string `json:"from,omitempty" doc:"For a preview (preview-<id>): the environment its service otherwise runs in, empty when none is known"`
 }
 
 // TemporaryEnvironments are the environments the revisions visible targets
@@ -196,7 +201,14 @@ func (q *Query) TemporaryEnvironments(asOf time.Time) []TemporaryEnvironment {
 				continue
 			}
 			seen[k] = true
-			out = append(out, TemporaryEnvironment{Name: e.Name, Service: r.Service, Expires: e.Expires, Expired: e.ExpiredAt(asOf)})
+			t := TemporaryEnvironment{Name: e.Name, Service: r.Service, Expires: e.Expires, Expired: e.ExpiredAt(asOf), Owner: requester(r), Team: serviceTeam(r)}
+			if e.Owner != nil && e.Owner.Team != "" {
+				t.Owner = e.Owner.Team
+			}
+			if strings.HasPrefix(e.Name, block.PreviewEnvironmentPrefix) {
+				t.From = q.previewFrom(envDeclaration{rev: r, env: e})
+			}
+			out = append(out, t)
 		}
 	}
 	slices.SortFunc(out, func(a, b TemporaryEnvironment) int {

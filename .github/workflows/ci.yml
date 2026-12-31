@@ -61,6 +61,7 @@ jobs:
       dashboard_e2e: ${{ steps.select.outputs.dashboard_e2e }}
       dashboard_journeys: ${{ steps.select.outputs.dashboard_journeys }}
       functional: ${{ steps.select.outputs.functional }}
+      paths: ${{ steps.select.outputs.paths }}
       # Whether this run tests the changesets Version PR, decided once here for
       # pull_request and merge_group alike (a merge_group run has no head_ref).
       # Every Version PR guard below reads it, so none reads head_ref.
@@ -184,6 +185,7 @@ jobs:
               - 'pkg/openapi/**'
               - 'pkg/orgindex/**'
               - 'pkg/publish/**'
+              - 'pkg/prereq/**'
               - 'pkg/readiness/**'
               - 'pkg/refusal/**'
               - 'pkg/runrecord/**'
@@ -196,6 +198,7 @@ jobs:
               - 'pkg/validation/**'
               - 'pkg/vuln/**'
               - 'pkg/anypath/**'
+              - 'pkg/decodememo/**'
               - 'pkg/boundio/**'
               - 'pkg/digest/**'
               - 'pkg/k8sname/**'
@@ -273,6 +276,7 @@ jobs:
               - 'internal/cli/delivery*.go'
               - 'internal/cli/publish.go'
               - 'pkg/publish/**'
+              - 'pkg/prereq/**'
               # The composed remote MCP server, the token exchange and review
               # behind it and the dashboard's bind rule: the kind identity phase
               # drives them as a person and an agent.
@@ -368,6 +372,7 @@ jobs:
               - 'pkg/validation/**'
               - 'pkg/vuln/**'
               - 'pkg/anypath/**'
+              - 'pkg/decodememo/**'
               - 'pkg/boundio/**'
               - 'pkg/digest/**'
               - 'pkg/k8sname/**'
@@ -469,7 +474,8 @@ jobs:
           target: ci-static
           golangci-lint: 'true'
 
-  # Two shards (ENGINE_SHARD in ci.mk): internal/app's unit tests alone (about
+  # Three shards (ENGINE_SHARD in ci.mk): the example tests and demo contracts
+  # alone (examples), internal/app's unit tests alone (about
   # 15 minutes under -race while they ran serially; most now run in parallel)
   # and everything else. Run as one job they were a serial 24-minute leg. Each shard gates its own coverage profile at 100% and,
   # on push, uploads it; Codecov merges the two.
@@ -493,7 +499,7 @@ jobs:
         with:
           target: ci-engine ENGINE_SHARD=${{ matrix.shard }}
       - name: Upload results to Codecov
-        if: github.event_name == 'push'
+        if: github.event_name == 'push' && matrix.shard != 'examples'
         uses: codecov/codecov-action@84b928902c8a96b3233d9019a0c1384c2a593d32 # v7.2.0
         with:
           token: ${{ secrets.CODECOV_TOKEN }}
@@ -596,22 +602,81 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
+  # The UI goldens (redesign spec 6.5): pixel snapshots of the shared components (pills, buttons, fields, a drawer, a
+  # toast, an empty state, a code block and every drawing kind in every state) in both themes at 1440, compared with
+  # e2e-goldens/__goldens__ with no pixel of slack. It renders in the pinned Playwright container, so fonts and
+  # antialiasing match the goldens-refresh workflow that writes them; the provenance check fails a golden that any
+  # author but that workflow's bot committed. Until the first refresh lands there is no golden to compare: the job then
+  # renders the set as an artifact and says so. The `required` aggregate needs it.
+  ui-goldens:
+    needs: changes
+    if: needs.changes.outputs.dashboard == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    container:
+      image: mcr.microsoft.com/playwright:v1.66.1-noble@sha256:6e51ecafc37cbc4a35e851b5610767561f89e7f0de7d2e91032b74a24f854199
+    defaults:
+      run:
+        working-directory: pkg/dashboard/frontend
+    steps:
+      - name: Git for the checkout and the provenance check
+        working-directory: /
+        timeout-minutes: 3
+        run: command -v git || (apt-get update -q && apt-get install -yq --no-install-recommends git ca-certificates)
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # the provenance check reads every commit since the base
+      - name: Goldens come only from the goldens-refresh workflow
+        timeout-minutes: 2
+        env:
+          BASE: origin/${{ github.base_ref || 'main' }}
+        run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          node e2e-goldens/check-provenance.mjs
+      - name: Install the frontend
+        timeout-minutes: 5
+        run: npm ci --ignore-scripts
+      - name: Compare every state with its golden
+        timeout-minutes: 10
+        run: |
+          if ls e2e-goldens/__goldens__/*.png >/dev/null 2>&1; then
+            npx playwright test -c playwright.goldens.config.ts
+          else
+            echo "::warning::no UI golden is committed yet: the set is rendered as the ui-goldens artifact; label the pull request refresh-goldens to commit it"
+            npx playwright test -c playwright.goldens.config.ts --update-snapshots=all
+          fi
+      - name: Upload the rendered goldens and their diffs
+        if: always()
+        timeout-minutes: 3
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: ui-goldens
+          path: |
+            pkg/dashboard/frontend/e2e-goldens/__goldens__
+            pkg/dashboard/frontend/test-results
+          if-no-files-found: ignore
+          retention-days: 7
+
   # The end-to-end checks of every dashboard feature (#600): the use-case coverage gate, the control-effect crawler
   # (every control of every mapped and extra route at 1440 and 390, with its copy, layout, console and link checks,
   # compared with controls-baseline.json) on 48 shards, each every 48th route width, so one heavy route's two widths land
   # on two shards (on 48 shards of whole routes, the heaviest routes ran past the 35 minutes), the journey
-  # specs (a happy and an edge path per use case, and the CLI/MCP parity journeys) on 6 with two workers each (on 2, both ran past the 35 minutes; three workers to a runner slowed the engine's boot past a test's 90 s), and the detector suite
+  # specs (a happy and an edge path per use case, and the CLI/MCP parity journeys) with two workers each (three workers to a runner slowed the engine's boot past a test's 90 s), their spec files dealt over the shards by their recorded times (e2e-functional/journey-times.json, tests/ciselect journeyShards; Playwright's --shard cut equal test counts and the slow shard ran past the 35 minutes), and the detector suite
   # (e2e-functional/run.sh: the route landmarks, the domain model, the vqa matrix in its FAST tier of 390 and 1440, axe,
   # the taint and CSP jobs; the full widths and the collapsed-sidebar pass run in layout-full.yml) on 16, one job at a time
   # (on 8 with two jobs at a time, reads on a two-core runner outlasted the jobs' waits). The journeys run the use cases the change can alter
   # (tests/ciselect from e2e-functional/use-cases.yaml: dashboard_journeys, a --grep over their titles; empty runs
   # every journey). The matrix comes from tests/ciselect (functionalLegs): every shard in the merge queue and the
-  # nightly run, a sample on a pull request. The `required` aggregate needs it.
+  # nightly run, a sample on a pull request. The facts leg (e2e-functional/fact-divergence.mjs, the behavioural divergence
+  # detector: one figure, status and permission answer per fact on every route, fixture and persona) runs its 4 shards on
+  # every pull request, unsampled. path-graph (unified audit plan, amendment 2026-12-18) takes every edge of every
+  # flow in parts of its own (job dashboard-functional-paths, its matrix from tests/ciselect paths too). The `required`
+  # aggregate needs it.
   dashboard-functional:
     needs: changes
     if: needs.changes.outputs.functional != '[]' && needs.changes.outputs.functional != ''
     runs-on: ubuntu-latest
-    timeout-minutes: ${{ matrix.leg == 'detectors' && 75 || 45 }}
+    timeout-minutes: ${{ matrix.leg == 'detectors' && 75 || matrix.leg == 'paths' && 85 || 45 }}
     strategy:
       fail-fast: false
       # Leaves the rest of the Free plan's 20 concurrent jobs to the other legs.
@@ -639,11 +704,19 @@ jobs:
         with:
           browsers: chromium
       - name: Functional checks over the built WASM demo
-        if: matrix.leg != 'detectors'
+        if: matrix.leg != 'detectors' && matrix.leg != 'paths'
         timeout-minutes: 35
         env:
           FN_GREP: ${{ needs.changes.outputs.dashboard_journeys }}
+          FN_SPECS: ${{ matrix.specs }} # a journeys shard's spec files, dealt by their recorded times (tests/ciselect journeyShards)
         run: make test-browser-functional FN_LEG=${{ matrix.leg }} FN_SHARD=${{ matrix.shard }}/${{ matrix.of }}
+      - name: Every edge of every flow over the built WASM demo
+        if: matrix.leg == 'paths'
+        timeout-minutes: 75
+        env:
+          JOB_TIMEOUT: '4200' # run.sh's job cap, 70 minutes; a part stops itself 5 minutes inside it, and what it has not taken by then stays unvisited and fails it
+          PG_WALKERS: '2' # pages that take one walk's edges from one queue
+        run: make test-browser-functional FN_LEG=paths FN_SHARD=${{ matrix.shard }}/${{ matrix.of }}
       - name: Detector suite over the built WASM demo
         if: matrix.leg == 'detectors'
         timeout-minutes: 65
@@ -652,7 +725,85 @@ jobs:
           P: '1' # one job at a time: each opens its own engines, and two at once on a two-core runner slowed reads past their waits
         run: make test-browser-functional FN_LEG=detectors FN_SHARD=${{ matrix.shard }}/${{ matrix.of }}
       - name: Upload crawl report and traces
-        if: failure()
+        if: failure() || matrix.leg == 'paths' || matrix.leg == 'detectors' # path-graph's paths.txt is its coverage record and a detector shard's .meta files its job times (run.sh job-times), kept when they pass too
+        timeout-minutes: 5
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: dashboard-functional-${{ matrix.leg }}-${{ strategy.job-index }}
+          path: |
+            pkg/dashboard/frontend/e2e-functional/.out
+            pkg/dashboard/frontend/test-results
+          include-hidden-files: true # .out is a dot directory, which the action skips by default
+          if-no-files-found: ignore
+          retention-days: 7
+
+  # path-graph in a job of its own: its 192 parts and the other legs' 125 exceed the 256 a matrix holds.
+  dashboard-functional-paths:
+    needs: changes
+    if: needs.changes.outputs.paths != '[]' && needs.changes.outputs.paths != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: ${{ matrix.leg == 'detectors' && 75 || matrix.leg == 'paths' && 85 || 45 }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.changes.outputs.paths) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # the demo build's `git describe` needs tags
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: pkg/dashboard/frontend/package-lock.json
+      # Chromium's system libraries, cached; see .github/actions/playwright-deps.
+      - name: Playwright system libraries
+        timeout-minutes: 15
+        uses: ./.github/actions/playwright-deps
+        with:
+          browsers: chromium
+      - name: Functional checks over the built WASM demo
+        if: matrix.leg != 'detectors' && matrix.leg != 'paths'
+        timeout-minutes: 35
+        env:
+          FN_GREP: ${{ needs.changes.outputs.dashboard_journeys }}
+          FN_SPECS: ${{ matrix.specs }} # a journeys shard's spec files, dealt by their recorded times (tests/ciselect journeyShards)
+        run: make test-browser-functional FN_LEG=${{ matrix.leg }} FN_SHARD=${{ matrix.shard }}/${{ matrix.of }}
+      - name: Every edge of every flow over the built WASM demo
+        if: matrix.leg == 'paths'
+        timeout-minutes: 75
+        env:
+          JOB_TIMEOUT: '4200' # run.sh's job cap, 70 minutes; a part stops itself 5 minutes inside it, and what it has not taken by then stays unvisited
+          PG_WALKERS: '2' # pages that take one walk's edges from one queue
+          # The parts that walk one family of flows in one mode share its edges: each edge has one owner among the parts
+          # that run (the matrix), which takes it first, and an edge a part left is the merge's to judge (the required
+          # aggregate runs paths-merge.mjs over every part's paths-edges record)
+          PG_MERGE: '1'
+          PG_PEERS: ${{ join(fromJSON(needs.changes.outputs.paths).*.shard, ',') }}
+        run: make test-browser-functional FN_LEG=paths FN_SHARD=${{ matrix.shard }}/${{ matrix.of }}
+      - name: Detector suite over the built WASM demo
+        if: matrix.leg == 'detectors'
+        timeout-minutes: 65
+        env:
+          FAST: '1'
+          P: '1' # one job at a time: each opens its own engines, and two at once on a two-core runner slowed reads past their waits
+        run: make test-browser-functional FN_LEG=detectors FN_SHARD=${{ matrix.shard }}/${{ matrix.of }}
+      # Every edge this part registered and whether it took it, for the merge in the required aggregate.
+      - name: Upload path-graph edge record
+        if: always()
+        timeout-minutes: 5
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: paths-edges-${{ matrix.shard }}
+          path: pkg/dashboard/frontend/e2e-functional/.out/paths-edges-*.tsv
+          include-hidden-files: true # .out is a dot directory, which the action skips by default
+          if-no-files-found: ignore
+          retention-days: 7
+      - name: Upload crawl report and traces
+        if: failure() || matrix.leg == 'paths' || matrix.leg == 'detectors' # path-graph's paths.txt is its coverage record and a detector shard's .meta files its job times (run.sh job-times), kept when they pass too
         timeout-minutes: 5
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
@@ -1341,13 +1492,39 @@ jobs:
       # The functional checks of every dashboard feature (#600): the use-case gate, the crawler, the journeys and
       # the detector suite.
       - dashboard-functional
+      # path-graph's 192 parts (every edge of every flow), a job of its own beside dashboard-functional's matrix.
+      - dashboard-functional-paths
+      # The UI goldens and their provenance (redesign spec 6.5): a gate of this aggregate, never a new required context.
+      - ui-goldens
       # Runs only on the Version PR (see the job), so it gates the release and
       # nothing else.
       - layout-full
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
+      # path-graph's coverage over every part that ran: an edge one part left at its deadline is covered when another part
+      # took it; the merge fails on any part with no record and on any edge no part took (on a pull request's sample, on
+      # one a part could not take; what the sampled parts only left at their deadline the merge queue's whole run judges).
+      - name: Check out path-graph's merge
+        if: needs.dashboard-functional-paths.result == 'success' || needs.dashboard-functional-paths.result == 'failure'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: pkg/dashboard/frontend/e2e-functional/paths-merge.mjs
+          sparse-checkout-cone-mode: false
+      - name: Download path-graph's edge records
+        if: needs.dashboard-functional-paths.result == 'success' || needs.dashboard-functional-paths.result == 'failure'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          pattern: paths-edges-*
+          path: paths-edges
+          merge-multiple: true
+      - name: Every edge of every flow, taken by some part
+        if: needs.dashboard-functional-paths.result == 'success' || needs.dashboard-functional-paths.result == 'failure'
+        env:
+          PG_SHARDS: ${{ join(fromJSON(needs.changes.outputs.paths).*.shard, ',') }}
+        run: node pkg/dashboard/frontend/e2e-functional/paths-merge.mjs paths-edges "$PG_SHARDS"
       - name: Verify no required leg failed
+        if: always()
         run: |
           results='${{ join(needs.*.result, ' ') }}'
           echo "leg results: $results"

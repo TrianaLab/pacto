@@ -34,7 +34,7 @@ func stageRun(t *testing.T, e *settingsEnv, bc BlockCaller, c block.Change) (blo
 	if err != nil || len(p.Refusals) > 0 {
 		return p, block.Ref{}, err
 	}
-	r, err := k.Publish(ctx, p, block.Approval{Agent: bc.Declare.Signing.Key != ""})
+	r, err := k.Publish(ctx, p, block.Approval{Agent: bc.Declare.Signing.Key != "", OnBehalfOf: "dana"})
 	return p, r, err
 }
 
@@ -47,8 +47,14 @@ var setCritical = block.Change{Edit: &block.Edit{Set: map[string]any{"spec.gates
 // and publishes the next declaration, which keeps the rest.
 func TestStagePlanEditsAGateAndPublishes(t *testing.T) {
 	e := newSettingsEnv(t)
-	if _, _, err := stageRun(t, e, e.person, setCritical); codeOf(err) != refusal.NotFound {
+	_, _, err := stageRun(t, e, e.person, setCritical)
+	if codeOf(err) != refusal.NotFound {
 		t.Fatalf("a set on a Stage never published: %v", err)
+	}
+	// R11-32: a new Stage is planned whole: the next step reads its schema, then plans with --values-json
+	if r, _ := refusal.As(err); r.CLI != "pacto block get stage --detail schema --registry "+e.registry || !strings.HasPrefix(r.MCP, `pacto_block_get {`) ||
+		!strings.Contains(r.Message, "--values-json") {
+		t.Fatalf("a new Stage's next step: %+v", r)
 	}
 	if _, r, err := stageRun(t, e, e.person, block.Change{Edit: &block.Edit{Values: stageValues("high")}}); err != nil ||
 		r.Version != "payments-production-1" || r.Repo != e.registry+"/"+oci.StagesRepository {
@@ -59,6 +65,17 @@ func TestStagePlanEditsAGateAndPublishes(t *testing.T) {
 	if codeOf(err) != refusal.SettingNeedsPerson || !slices.Equal(d.Changed, []string{"spec.gates.vulnerabilities.minSeverity"}) || d.Base == "" {
 		t.Fatalf("an agent drafts the gate change and a person publishes it: %v %+v", err, d)
 	}
+	// R7-34: the plan says the old value and that the change weakens the gate
+	if len(d.Diff) != 1 || d.Diff[0].From != "high" || d.Diff[0].To != "critical" || !strings.Contains(d.Diff[0].Weakens, "high -> critical") {
+		t.Fatalf("the plan hides the weaker gate: %+v", d.Diff)
+	}
+	stagePublishesTheWeakerGate(t, e)
+}
+
+// stagePublishesTheWeakerGate: the person publishes the gate edit as the
+// next Stage, and the newest Stage carries it.
+func stagePublishesTheWeakerGate(t *testing.T, e *settingsEnv) {
+	t.Helper()
 	if _, r, err := stageRun(t, e, e.person, setCritical); err != nil || r.Version != "payments-production-2" {
 		t.Fatalf("the person publishes the next Stage: %+v %v", r, err)
 	}
@@ -112,6 +129,7 @@ func TestStagePlanSaysWhatItDoesToAHandWrittenStage(t *testing.T) {
 		}
 		p, err := NewService(nil, nil).BlockKernel().PlanChange(WithBlockCaller(t.Context(), BlockCaller{Objects: dyn}),
 			block.Change{Kind: block.KindStage, Name: "payments-production", Edit: &block.Edit{Values: values}})
+		p.Notes = otherNotes(p)
 		if err != nil || len(p.Refusals) > 0 || len(p.Notes) != 1 {
 			t.Fatalf("%v %+v %+v", err, p.Refusals, p.Notes)
 		}

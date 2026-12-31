@@ -6,7 +6,7 @@ import { agtFor, pageSpec, promptOf } from './kit/prompts.ts';
 import { toastAct } from './kit/acting.ts';
 import { forceTick } from './data/live.svelte.ts';
 import { titleTruncated, markScrollers } from './kit/post.ts';
-import { lastModel } from './data/api/delivery.ts';
+import { lastModel } from './data/delivery.ts';
 
 // What an area registers for the suite (the fleet view's bench); __perf reads it, so window stays written only here.
 // nodeAt: where the fleet view draws a service, in page pixels, or null when it is not drawn
@@ -39,6 +39,9 @@ export function installHooks() {
     orgLadder: () => { const m = lastModel(); return m && { kind: m.flat ? 'flat' : 'ladder', rungs: m.rungs, ladders: m.ladders, temp: m.temp }; },
     // the platform map Your platform and the create flow read (environments, ladders and their gates, availability)
     platformMap: () => import('./data/api/arrives.ts').then((m) => m.readMap()),
+    // a served ladder step's gates, read by the one reader the map's markers, ports and panels draw (stepGates, the fact
+    // ladder.checks), once it answers: { state: 'known', gates } or 'unknown' (a served ladder carries no gates, e4ec1199ef)
+    stepGates: async (ladder: string, from: string, to: string) => { const { stepGates } = await import('./data/api/delivery.ts'); for (let i = 0; i < 150; i++) { const r = stepGates(ladder, from, to); if (r.state !== 'loading') return r; await new Promise((ok) => setTimeout(ok, 100)); } return { state: 'loading' }; },
     lmModel: () => { const m = lastModel(); return m && { M: m, L: { kind: m.flat ? 'flat' : 'ladder', rungs: m.rungs, ladders: m.ladders, temp: m.temp }, flat: m.flat, envs: m.rungs, toks: m.toks }; },
   });
 }

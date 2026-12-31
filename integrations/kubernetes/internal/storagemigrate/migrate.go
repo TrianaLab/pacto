@@ -30,6 +30,8 @@ import (
 	"k8s.io/client-go/discovery"
 	"k8s.io/client-go/dynamic"
 	"k8s.io/client-go/util/retry"
+
+	"github.com/trianalab/pacto/v5/pkg/words"
 )
 
 // maxNamed bounds how many failed objects one log line names.
@@ -124,19 +126,19 @@ func (m *Migrator) migrateCRD(ctx context.Context, t Target) bool {
 	}
 	n, failed, err := m.rewriteAll(ctx, t)
 	if err != nil {
-		m.logf("storage migration: %s incomplete after %d objects: %v; storedVersions unchanged", t.CRD, n, err)
+		m.logf("storage migration: %s incomplete after %s: %v; storedVersions unchanged", t.CRD, words.Count(n, "object", "objects"), err)
 		return false
 	}
 	if len(failed) > 0 {
-		m.logf("storage migration: %s could not rewrite %d objects (%v); see MIGRATION.md", t.CRD, len(failed), failed[:min(len(failed), maxNamed)])
+		m.logf("storage migration: %s could not rewrite %s (%v); see MIGRATION.md", t.CRD, words.Count(len(failed), "object", "objects"), failed[:min(len(failed), maxNamed)])
 		return false
 	}
 	old, next, err := m.patchStored(ctx, t.CRD)
 	if err != nil {
-		m.logf("storage migration: %s rewrote %d objects as %s but storedVersions could not be patched: %v; will retry", t.CRD, n, m.To, err)
+		m.logf("storage migration: %s rewrote %s as %s but storedVersions could not be patched: %v; will retry", t.CRD, words.Count(n, "object", "objects"), m.To, err)
 		return false
 	}
-	m.logf("storage migration: %s rewrote %d objects as %s; storedVersions %v -> %v", t.CRD, n, m.To, old, next)
+	m.logf("storage migration: %s rewrote %s as %s; storedVersions %v -> %v", t.CRD, words.Count(n, "object", "objects"), m.To, old, next)
 	return true
 }
 

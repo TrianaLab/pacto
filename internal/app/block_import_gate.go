@@ -57,7 +57,7 @@ func (s *Service) importDeclaration(ctx context.Context, ref block.Ref, kind blo
 	}
 	caller := BlockCallerOf(ctx)
 	if !caller.Facts.Read && caller.RunTrust.empty() {
-		return nil, "", "", importNotTrusted(at, at+" is not imported: the trust list could not be read, so whether its publisher is trusted is unknown")
+		return nil, "", "", importNotTrusted(at, "The block "+at+" is not imported: "+block.TrustUnread+", so whether its publisher is trusted is unknown").WithCLI(block.TrustUnreadNext + ", or import once with --trust-key <key>")
 	}
 	verifiers, r := s.trustedVerifiers(caller, kind)
 	if r != nil {
@@ -86,9 +86,9 @@ func (s *Service) importDeclaration(ctx context.Context, ref block.Ref, kind blo
 	}
 	switch {
 	case errors.Is(err, errUntrustedSigner):
-		return nil, "", "", importNotTrusted(at, at+" is not imported: "+errUntrustedSigner.Error()+" for "+string(kind))
+		return nil, "", "", importNotTrusted(at, "The block "+at+" is not imported: "+errUntrustedSigner.Error()+" for "+string(kind))
 	case err != nil:
-		return nil, "", "", refusal.New(refusal.ArgumentInvalid, at, at+" is no "+string(kind)+" declaration: "+strings.TrimSpace(err.Error()))
+		return nil, "", "", refusal.New(refusal.ArgumentInvalid, at, "The reference "+at+" is no "+string(kind)+" declaration: "+strings.TrimSpace(err.Error()))
 	}
 	return values, ref.Repo + "@" + digest, signer, nil
 }

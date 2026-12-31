@@ -6,7 +6,7 @@
 
 # Runtime observations
 
-What the operator looks at in your cluster, and every status and finding it can report. It gathers evidence (typed observations of what is running) from two sources, and the Pacto engine turns that evidence into findings and a contract status. The Kubernetes collector reads Kubernetes resources and always runs. The optional node agent watches TCP sockets in the Linux kernel with eBPF and publishes one `NodeRuntimeObservation` per node; the operator merges it into some dimensions when kernel evidence is on (`--enable-kernel-evidence`). See [Runtime conformance](runtime-conformance.md). This page is generated from the operator's observer and the shared engine packages.
+What the operator looks at in your cluster, and every status and finding it can report. It gathers evidence (typed observations of what is running) from two sources, and the Pacto engine turns that evidence into findings and a contract status. The Kubernetes collector reads Kubernetes resources and always runs. The optional node agent watches TCP sockets in the Linux kernel with eBPF and publishes one `NodeRuntimeObservation` per node; the operator merges it into some dimensions when kernel evidence is on (`--enable-kernel-evidence`). See [Runtime conformance](../../runtime-conformance.md). This page is generated from the operator's observer and the shared engine packages.
 
 ## Observation dimensions
 
@@ -113,6 +113,7 @@ A finding is one conclusion from the engine. Findings fall in two families. Conf
 | `CONFIG_REF_VERSION_OUTSIDE_RANGE` | `InvalidReference` |
 | `CONFIG_VALUES_VALIDATION_FAILED` | `ConfigurationViolation` |
 | `ClassNotOffered` | `ConfigurationViolation` |
+| `ConnectionEnvInvalid` | `ConfigurationViolation` |
 | `DECLARATION_ACCEPTED_MISMATCH` | `InvalidFile` |
 | `DECLARATION_EXTERNAL_MISMATCH` | `InvalidFile` |
 | `DECLARATION_OFFERING_MISMATCH` | `InvalidFile` |
@@ -143,7 +144,9 @@ A finding is one conclusion from the engine. Findings fall in two families. Conf
 | `ENVIRONMENT_VALUES_MISSING` | `MissingConfiguration` |
 | `EXTERNAL_VERSION_REQUIRED` | `InvalidDependency` |
 | `FILE_NOT_FOUND` | `InvalidFile` |
+| `HostHeld` | `ConfigurationViolation` |
 | `HostNotAllowed` | `ConfigurationViolation` |
+| `HostsDisagree` | `ConfigurationViolation` |
 | `IDENTITY_WITHOUT_EXTERNAL` | `InvalidDependency` |
 | `INFERRED_RECORD_INVALID` | `InvalidFile` |
 | `INTERFACE_ABSENT` | `RuntimeDrift` |
@@ -205,6 +208,7 @@ A finding is one conclusion from the engine. Findings fall in two families. Conf
 | `SCHEMA_VIOLATION` | `SchemaViolation` |
 | `SERVICE_SUCCESSOR_INVALID` | `InvalidReference` |
 | `STATELESS_PERSISTENT_CONFLICT` | `StateMismatch` |
+| `StorageLocationNotAllowed` | `ConfigurationViolation` |
 | `TierNotTunable` | `ConfigurationViolation` |
 | `UIExposedWithoutLogin` | `ConfigurationViolation` |
 | `UNSUPPORTED_PACTO_VERSION` | `InvalidVersion` |

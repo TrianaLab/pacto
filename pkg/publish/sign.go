@@ -16,6 +16,7 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/deliveryrecord"
 	"github.com/trianalab/pacto/v5/pkg/ocireferrer"
 	"github.com/trianalab/pacto/v5/pkg/ocireferrer/capabilities"
+	"github.com/trianalab/pacto/v5/pkg/words"
 )
 
 // The signature publish attaches, as cosign 3 writes it and Flux verifies it:
@@ -145,8 +146,8 @@ func verifyReferrers(ctx context.Context, reg Registry, verify BundleVerifier, r
 	seen := 0
 	for i, r := range refs {
 		if i == maxReferrers || seen == maxSignatures {
-			why = append(why, fmt.Sprintf("%d referrers were not read: one check reads at most %d referrers and %d signatures",
-				len(refs)-i, maxReferrers, maxSignatures))
+			why = append(why, fmt.Sprintf("%s not read: one check reads at most %s and %s",
+				words.Count(len(refs)-i, "referrer", "referrers", "was", "were"), words.Count(maxReferrers, "referrer", "referrers"), words.Count(maxSignatures, "signature", "signatures")))
 			unreadable = true
 			break
 		}

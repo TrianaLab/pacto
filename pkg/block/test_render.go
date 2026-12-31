@@ -32,7 +32,7 @@ func goldenCheck(ctx context.Context, k *Kernel, b Block) (string, string, []ref
 	}
 	if diff != "" {
 		at := b.Ref.String()
-		return "", "", []refusal.Refusal{*refusal.New(refusal.RenderDiffers, at, at+" renders its fixtures unlike its committed golden: "+diff)}
+		return "", "", []refusal.Refusal{*refusal.New(refusal.RenderDiffers, at, "The block "+at+" renders its fixtures unlike its committed golden: "+diff)}
 	}
 	return "", "", nil
 }

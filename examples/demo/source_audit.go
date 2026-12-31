@@ -1,13 +1,17 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"github.com/trianalab/pacto/v5/pkg/runrecord"
+	"maps"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/Masterminds/semver/v3"
@@ -155,7 +159,17 @@ type demoAuditStore struct {
 	verdicts map[string]string
 	ix       *ociindex.Index
 	reader   *auditlog.Reader
+	// ownerOf is the owner key the fleet names for an object now ("" for none or no fleet); owners is the one each
+	// object's newest record named, what a record about an object the fleet no longer knows (a retired service) names
+	ownerOf func(object string) string
+	owners  map[string]string
+	// gen counts the syncs after the first: what the index reads changes only then (append), so a read derived from
+	// the whole log (the Metrics' promotions) is kept per generation
+	gen atomic.Int64
 }
+
+// generation is how many times the log changed since it was built.
+func (a *demoAuditStore) generation() int64 { return a.gen.Load() }
 
 // append tags d as tag in the repository path, with its signature verdict,
 // and re-syncs the index for that path: a new path joins the log. The demo
@@ -166,21 +180,130 @@ func (a *demoAuditStore) append(path, tag string, d ociindex.Descriptor, verdict
 		a.reader.Paths = append(a.reader.Paths, path)
 		slices.Sort(a.reader.Paths)
 	}
+	a.own(d)
 	a.reg.tags[path][tag] = d
 	a.verdicts[d.Digest] = verdict
+	defer a.gen.Add(1)
 	return a.ix.Sync(context.Background(), path)
+}
+
+// own stamps d, and every referrer an index lists, with the owner key its
+// object has when recorded (ociindex.AnnOwner), as a writer records it: the
+// fleet's owner now, else the one the object's earlier records named, so a
+// record keeps the team it belonged to once its service is retired.
+func (a *demoAuditStore) own(d ociindex.Descriptor) {
+	for _, m := range d.Manifests {
+		a.own(m)
+	}
+	obj := d.Annotations[ociindex.AnnObject]
+	if obj == "" {
+		return
+	}
+	ociindex.Record(a.ownerFor, d.Annotations)
+	if o := d.Annotations[ociindex.AnnOwner]; o != "" {
+		a.owners[obj] = o
+	}
+}
+
+// ownerFor is the store's owner resolver (ociindex.Owners): the fleet's
+// owner of obj now, else the one obj's earlier records named.
+func (a *demoAuditStore) ownerFor(obj string) string {
+	o := a.owners[obj]
+	if a.ownerOf != nil {
+		o = cmp.Or(a.ownerOf(obj), o)
+	}
+	return o
+}
+
+// ownedOnWrite is the resolver of a record the demo builds before it is
+// written: the demo's store is its registry, and it stamps each record's
+// owner as the record is written (own), the way every writer stamps it.
+func ownedOnWrite(string) string { return "" }
+
+// auditOwners is the owner key q names for each service by name (its
+// summary owner, contract.Owner.KeyString), read once per fleet.
+func auditOwners(q *fleet.Query) map[string]string {
+	return q.Memo("demo.auditOwners", func() any { return q.SnapshotForSerialization().ServedOwners() }).(map[string]string)
 }
 
 // operation records o in the Audit log as the recorder's registry index
 // lists an operation record (deliveryrecord.IndexAnnotations): the action by
 // who asked, about the service, in the Stage's environment, tagged in the
 // repository of that environment's decisions about the service.
-func (a *demoAuditStore) operation(o *delivery.OperationObject, svc, action string, at time.Time) error {
-	env := o.Metadata.Namespace
-	p := storyAuditRegistry + "decisions/" + env + "/" + svc
-	d := auditDemoDesc(p, o.Metadata.Name+"/"+action, auditDecision, action, o.Spec.Actor.User, svc, "", at)
+func (a *demoAuditStore) operation(o *delivery.OperationObject, svc, env, action string, at time.Time) error {
+	p := storyAuditRegistry + "decisions/" + o.Metadata.Namespace + "/" + svc
+	d := auditDemoDesc(p, o.Metadata.Name+"/"+action, auditDecision, action, o.Spec.Actor.User, auditObjectOf(o, svc), "", at)
 	d.Annotations[ociindex.AnnEnvironment] = env
+	// R14-12 (RC33): the run record emitRun writes carries this id, so the run opens this record by it (never by time)
+	d.Annotations[ociindex.AnnRun] = demoUID(o.Metadata.UID)
+	if o.Status.Outcome != "" {
+		d.Annotations[ociindex.AnnOutcome] = string(o.Status.Outcome)
+	}
 	return a.append(p, o.Metadata.Name+"-"+action, d, auditlog.VerdictVerified)
+}
+
+// auditObjectOf is the exact object an operation record is about (R4-18, RC33): a restore or a data deletion is about one
+// data box of the service, <service>/<configuration>, so it shows on that box's page and no other box's; every other
+// operation is about the service.
+func auditObjectOf(o *delivery.OperationObject, svc string) string {
+	switch p := o.Spec.Params; {
+	case p.Restore != nil && p.Restore.Configuration != "":
+		return svc + "/" + p.Restore.Configuration
+	case p.DeleteData != nil && p.DeleteData.Configuration != "":
+		return svc + "/" + p.DeleteData.Configuration
+	}
+	return svc
+}
+
+// promotions records every promote operation the run records hold as the
+// recorder indexes it, so the Audit log and the run records agree (round 3
+// W10, RC33). A promote whose record waited on a person (heldFor) has that
+// person's approval in the Stage's environment, recorded just before it
+// applied, and the promotion names it as its subject; a promote that did not
+// wait was the promoter's own, and names none. So every approval the Audit
+// log shows is a wait Metrics count as held, and none is invented for a
+// promotion nobody approved (R11-02, RC13). The approver is a person of
+// approvers, never an agent.
+func (a *demoAuditStore) promotions(records []runrecord.Record, approvers []string, versions map[string]string) error {
+	for i, r := range records {
+		if r.Kind != runrecord.KindOperation || r.Type != "promote" || r.RecordedAt.IsZero() {
+			continue
+		}
+		env := r.Environment
+		if env == "" && r.Stage != nil {
+			env = r.Stage.Name
+		}
+		if env == "" || r.Service == "" {
+			continue
+		}
+		p := storyAuditRegistry + "decisions/" + env + "/" + r.Service
+		tag := fmt.Sprintf("run-%04d", i)
+		// R17-24 (RC33): the version it moved to, resolved from the digest the run record names through the fleet's
+		// version/digest map, leads its tags, so History and every section name the version, never the run
+		approvedTag, promotedTag := tag+"-approved", tag+"-promoted"
+		if v := cmp.Or(versions[r.Contract], versions[r.To]); v != "" { // the contract digest the run cites, else the pointer's
+			approvedTag, promotedTag = fmt.Sprintf("%s-approved-%04d", v, i), fmt.Sprintf("%s-promoted-%04d", v, i)
+		}
+		subject := ""
+		if held, err := time.ParseDuration(r.HeldFor); err == nil && held > 0 {
+			ap := auditDemoDesc(p, tag+"/approved", auditDecision, "approved", approvers[i%len(approvers)], r.Service, "", r.RecordedAt.Add(-5*time.Minute))
+			ap.Annotations[ociindex.AnnEnvironment] = env
+			ap.Annotations[ociindex.AnnRun] = r.ID
+			if err := a.append(p, approvedTag, ap, auditlog.VerdictVerified); err != nil {
+				return err
+			}
+			subject = ap.Digest
+		}
+		pr := auditDemoDesc(p, tag+"/promoted", auditDecision, "promoted", "pacto-promoter", r.Service, subject, r.RecordedAt)
+		pr.Annotations[ociindex.AnnEnvironment] = env
+		// R14-12 (RC33): the promotion names its run and how it ended, so a failed run opens a record that says failed
+		pr.Annotations[ociindex.AnnRun] = r.ID
+		pr.Annotations[ociindex.AnnOutcome] = r.Outcome
+		if err := a.append(p, promotedTag, pr, auditlog.VerdictVerified); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // check is the Audit log's existence and verdict check over the store.
@@ -202,15 +325,25 @@ func (a *demoAuditStore) check(ctx context.Context, e auditlog.Event) (bool, str
 // the newest of the versions the fleet holds for it (versions), so every
 // version the Audit log names opens its revision.
 func newDemoAudit(now time.Time, services []string, versions map[string][]string, extra ...auditDemoObject) *demoAuditStore {
+	return newOwnedDemoAudit(now, nil, services, versions, extra...)
+}
+
+// newOwnedDemoAudit is newDemoAudit whose every record, seeded or appended,
+// names the owner its object has when it is recorded (demoAuditStore.own).
+func newOwnedDemoAudit(now time.Time, ownerOf func(object string) string, services []string, versions map[string][]string, extra ...auditDemoObject) *demoAuditStore {
 	reg := demoAuditRegistry{tags: map[string]map[string]ociindex.Descriptor{}, down: map[string]bool{"harbor.labs.acme.io/platform/catalogs": true}}
 	verdicts := map[string]string{}
 	objects := auditDemoObjects(services, versions, extra)
 	actors := []string{story.Alice.User, "ana@acme.io", "agent:claude on behalf of ana@acme.io", "bob@acme.io"}
 	ci := "repo:acme/payments:ref:refs/heads/main"
+	// The seed anchors to the start of the day (history) and of the hour
+	// (today), never to the second the demo loaded, so a reload reads the
+	// same event times (cold test 2, C9).
+	day, hour := now.UTC().Truncate(24*time.Hour), now.UTC().Truncate(time.Hour)
 	// each object starts on its own day and every later revision is newer, so a revision timeline reads in date order
 	// (catalog-11): at most 1+11+16 = 28 days back, for at most five revisions
 	at := func(object, revision int, step time.Duration) time.Time {
-		return now.Add(-time.Duration(1+(object*2)%12+(4-revision)*4)*24*time.Hour + step).Truncate(time.Minute)
+		return day.Add(-time.Duration(1+(object*2)%12+(4-revision)*4)*24*time.Hour + step).Truncate(time.Minute)
 	}
 	auditDemoPublish(reg, verdicts, objects, actors, ci, at)
 	// The mesh data source, as the installation publishes each source
@@ -265,14 +398,13 @@ func newDemoAudit(now time.Time, services []string, versions map[string][]string
 	// fold reads the Audit log by actor since midnight): alice, the default,
 	// approved two promotions; pay-agent asked for one, as an agent may; carol
 	// approved one.
-	day := now.UTC().Truncate(24 * time.Hour)
 	for i, t := range []struct {
 		actor, action string
 	}{{story.Alice.User, "approved"}, {story.Alice.User, "approved"}, {story.PayAgent.User, "requested"}, {story.Carol.User, "approved"}} {
 		o := objects[i]
 		last := o.version(o.revisions - 1)
 		d := auditDemoDesc(o.path, last+"-today", auditDecision, t.action, t.actor, o.name, reg.tags[o.path][last].Digest,
-			day.Add(now.Sub(day)*time.Duration(i+1)/5).Truncate(time.Minute))
+			day.Add(hour.Sub(day)*time.Duration(i+1)/5).Truncate(time.Minute))
 		d.Annotations[ociindex.AnnEnvironment] = story.Prod // today's decisions are about production
 		reg.refer(o.path, d.Subject, d)
 		verdicts[d.Digest] = auditlog.VerdictVerified
@@ -288,7 +420,7 @@ func newDemoAudit(now time.Time, services []string, versions map[string][]string
 		img := auditDemoDesc(o.path, "runtime", "application/vnd.oci.image.manifest.v1+json", "published", ci, "", "", at(0, 0, 0))
 		delete(img.Annotations, ociindex.AnnObject)
 		reg.tags[o.path]["runtime"] = img
-		d := auditDemoDesc(o.path, "runtime-evidence", auditEvidence, "evidence recorded", "pacto-evidence", o.name, img.Digest, day.Add(now.Sub(day)/10).Truncate(time.Minute))
+		d := auditDemoDesc(o.path, "runtime-evidence", auditEvidence, "evidence recorded", "pacto-evidence", o.name, img.Digest, day.Add(hour.Sub(day)/10).Truncate(time.Minute))
 		reg.refer(o.path, img.Digest, d)
 		verdicts[img.Digest], verdicts[d.Digest] = auditlog.VerdictVerified, auditlog.VerdictVerified
 	}
@@ -305,10 +437,18 @@ func newDemoAudit(now time.Time, services []string, versions map[string][]string
 		paths = append(paths, p)
 	}
 	slices.Sort(paths)
-	a := &demoAuditStore{reg: reg, verdicts: verdicts}
-	// The index's clock is the wall clock: a record the story appends later
-	// is never newer than the index's now.
-	a.ix = ociindex.New(reg, ociindex.Options{Now: time.Now, Verdict: func(_ context.Context, _ string, d ociindex.Descriptor) string {
+	a := &demoAuditStore{reg: reg, verdicts: verdicts, ownerOf: ownerOf, owners: map[string]string{}}
+	for _, p := range paths {
+		for _, t := range slices.Sorted(maps.Keys(reg.tags[p])) {
+			a.own(reg.tags[p][t])
+		}
+	}
+	// The index's clock runs from the history's now at wall-clock pace: a record
+	// the story appends later is never newer than the index's now, and the
+	// 90-day window is measured from the history's now, so the oldest seeded
+	// record never ages out as the real date moves on (a fixed-clock test failed
+	// once the wall clock passed 90 days after a seeded promotion).
+	a.ix = ociindex.New(reg, ociindex.Options{Now: storyPace(now), Verdict: func(_ context.Context, _ string, d ociindex.Descriptor) string {
 		return a.verdicts[d.Digest]
 	}})
 	_ = a.ix.SyncAll(context.Background(), paths) // the unreachable registry reads unknown
@@ -387,7 +527,7 @@ func auditDemoDigest(s string) string {
 
 func auditDemoDesc(path, id, kind, action, actor, object, subject string, at time.Time) ociindex.Descriptor {
 	return ociindex.Descriptor{Digest: auditDemoDigest(path + "@" + id + "#" + kind), MediaType: "application/vnd.oci.image.manifest.v1+json", ArtifactType: kind, Subject: subject,
-		Annotations: map[string]string{ociindex.AnnAction: action, ociindex.AnnActor: actor, ociindex.AnnObject: object, ociindex.AnnCreated: at.UTC().Format(time.RFC3339)}}
+		Annotations: ociindex.Record(ownedOnWrite, map[string]string{ociindex.AnnAction: action, ociindex.AnnActor: actor, ociindex.AnnObject: object, ociindex.AnnCreated: at.UTC().Format(time.RFC3339)})}
 }
 
 // auditServices are the declared services of q by name, sorted: the objects
@@ -401,7 +541,7 @@ func auditServices(q *fleet.Query) []string {
 	for _, s := range q.SnapshotForSerialization().Services {
 		if !s.Inferred() && !slices.Contains(s.Sources, scaleFleetSource) { // the story's, not ?scale='s
 			out = append(out, s.Name)
-			page[s.Name] = page[s.Name] || s.Canonical == ""
+			page[s.Name] = page[s.Name] || (s.Canonical == "" && s.External == "")
 		}
 	}
 	slices.Sort(out)
@@ -432,4 +572,23 @@ func auditVersions(q *fleet.Query) map[string][]string {
 		}
 	}
 	return out
+}
+
+// auditDigestVersions is every revision of q by its digest: the version/digest map a promotion record's run digest is
+// resolved through.
+func auditDigestVersions(q *fleet.Query) map[string]string {
+	out := map[string]string{}
+	for _, r := range q.SnapshotForSerialization().Revisions {
+		if r.Digest != "" && r.Version != "" {
+			out[r.Digest] = r.Version
+		}
+	}
+	return out
+}
+
+// storyPace is a clock that starts at now and runs at wall-clock pace: one of the demo's clock definitions, beside
+// writeNow, which pkg/dashboard's TestServerMethodsReadTheOneClock lets read the wall clock.
+func storyPace(now time.Time) func() time.Time {
+	start := time.Now()
+	return func() time.Time { return now.Add(time.Since(start)) }
 }

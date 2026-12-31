@@ -51,8 +51,8 @@ func TestUnpinnedRefErrorUnderIdp(t *testing.T) {
 	if !refused || !slices.Equal(at, []string{"configurations[0].ref", "dependencies[0].ref", "dependencies[2].ref"}) {
 		t.Fatalf("%v %v", refused, found)
 	}
-	if found[0].Message != "configuration database names offering postgresql by oci://reg.io/acme/postgresql:1.0.0, which pins no digest" ||
-		found[1].Message != "dependency postgresql names offering postgresql by oci://reg.io/acme/postgresql, which pins no digest" {
+	if found[0].Message != "Configuration database names offering postgresql by oci://reg.io/acme/postgresql:1.0.0, which pins no digest." ||
+		found[1].Message != "Dependency postgresql names offering postgresql by oci://reg.io/acme/postgresql, which pins no digest." {
 		t.Fatal(found)
 	}
 }
@@ -102,6 +102,27 @@ func TestProfileError(t *testing.T) {
 	for old, want := range map[string]string{"idp": "now platform", "default": "now govern", "hardened": "now scope namespace"} {
 		if why := ProfileError(old); !strings.Contains(why, want) {
 			t.Errorf("%s names no new spelling: %s", old, why)
+		}
+	}
+}
+
+// TestUnpinnedEditRefs: a registry reference an edit writes into a block
+// with no digest is BlockRefNotPinned at its edit path on every kind; a
+// pinned one, a service's (its profile rule) and an offering's adapters
+// (the binding's check) are not (unified audit U50).
+func TestUnpinnedEditRefs(t *testing.T) {
+	gp := Change{Kind: KindGoldenPath, Edit: &Edit{Set: map[string]any{
+		"dependencies.cache": map[string]any{"ref": "oci://r/acme/cache:2.1.0", "compatibility": "^2.0.0"},
+		"dependencies.db":    map[string]any{"ref": "oci://r/acme/postgresql:1.2.0@sha256:ab"},
+		"list":               []any{"oci://r/x:1"},
+	}}}
+	got := UnpinnedEditRefs(gp)
+	if len(got) != 2 || got[0].Path != "edit.dependencies.cache" || got[0].Code != refusal.BlockRefNotPinned || got[1].Path != "edit.list" {
+		t.Fatalf("%+v", got)
+	}
+	for _, c := range []Change{{Kind: KindService, Edit: gp.Edit}, {Kind: KindOffering, Edit: &Edit{Set: map[string]any{"adapter": "oci://r/a:1", "implements": "oci://r/i:1"}}}, {Kind: KindGoldenPath}} {
+		if got := UnpinnedEditRefs(c); got != nil {
+			t.Errorf("%s: %+v", c.Kind, got)
 		}
 	}
 }

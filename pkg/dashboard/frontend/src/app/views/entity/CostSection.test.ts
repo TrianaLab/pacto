@@ -1,18 +1,13 @@
-// CostSection prints a figure in the cost source's currency and never assumes one: no currency reads Unknown.
+// CostSection: cost's one home is Metrics' Cost lens; a service or offering page links there and draws no amount.
 import { it, expect } from 'vitest';
 import { mount, unmount, flushSync } from 'svelte';
 import CostSection from './CostSection.svelte';
 
-it('uses the row currency and reads Unknown without one', () => {
+it('links to the Cost lens and draws no amount', () => {
   const t = document.createElement('div'); document.body.append(t);
-  const app = mount(CostSection, { target: t, props: { scope: 's', rows: [['priced', 120, '', 'EUR'], ['bare', 50, '']] } });
+  const app = mount(CostSection, { target: t, props: { scope: 's', by: 'offering' } });
   flushSync();
-  const [priced, bare] = [...t.querySelectorAll('li')].map((li) => li.textContent || '');
-  expect(priced).toContain('EUR');
-  expect(bare).toContain('Unknown');
-  expect(bare).toContain('OpenCost gave no currency for it');
-  expect(t.textContent).not.toContain('USD');
-  // managed services are priced only once Cloud costs is configured in Settings
-  expect(t.querySelector<HTMLAnchorElement>('a[href="#/settings"]')!.textContent).toBe('Cloud costs');
+  expect(t.querySelector('a')?.getAttribute('href')).toBe('#/metrics?lens=cost&by=offering');
+  expect(t.textContent).not.toMatch(/\d/);
   unmount(app); t.remove();
 });

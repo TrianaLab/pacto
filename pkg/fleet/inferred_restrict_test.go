@@ -216,11 +216,11 @@ func TestRestrictKeepsInferredStateUnderSubstringNames(t *testing.T) {
 	gw := rawInferred("payments-prod", "Deployment", "gw")
 	gw.Image = &InferredValue{Value: "bad\x1bimage", From: "spec.template.spec.containers[name=gw].image"}
 	q := NewQuery(buildClusterSnap(t, down, workloadsSource("k8s-workloads", nil, gw, rawInferred("payments", "Deployment", "x"))))
-	if ov := q.Overview().Summary; ov.InferredServices != 2 || ov.InferredUnverified != 2 {
+	if ov := q.Overview().Summary; inferredCount(q) != 2 || ov.InferredUnverified != 2 {
 		t.Fatalf("full view %+v", ov)
 	}
 	r := q.Restrict(anyCluster(func(ns string) bool { return ns != "" && ns != "payments" }), anyClusterKind(everyWorkload))
-	if ov := r.Overview().Summary; ov.InferredServices != 1 || ov.InferredUnverified != 1 {
+	if ov := r.Overview().Summary; inferredCount(r) != 1 || ov.InferredUnverified != 1 {
 		t.Errorf("restricted view %+v", ov)
 	}
 	d, err := r.EntityDetail(KindService, string(NewServiceKey("k8s:payments-prod/Deployment/gw")))

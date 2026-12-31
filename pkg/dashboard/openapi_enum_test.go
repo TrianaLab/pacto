@@ -263,7 +263,7 @@ func TestStatsMetricEnumMatchesRunrecord(t *testing.T) {
 		t.Errorf("metric enum = %v, want stats.MetricNames %v", got, stats.MetricNames)
 	}
 	for _, path := range []string{"/api/stats", "/api/stats/records"} {
-		if got := queryParamEnum(t, doc, path, "window"); !equalStrs(got, []string{"7d", "30d", "90d"}) {
+		if got := queryParamEnum(t, doc, path, "window"); !equalStrs(got, []string{"7d", "30d", "90d", statsMonth}) {
 			t.Errorf("%s window enum = %v", path, got)
 		}
 	}

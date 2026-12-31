@@ -45,15 +45,15 @@ allowed domains:
 ```yaml
 configurations:
   - name: route
-    ref: oci://<registry>/http-route:2.0.0@sha256:<digest>
+    ref: oci://<registry>/http-route:2.1.0@sha256:<digest>
     configuration: provisioning
     values: {host: <name>.<allowed domain>, visibility: public, tls: {certificate: certificate}, auth: {policy: login}}
   - name: certificate
-    ref: oci://<registry>/certificate:2.0.0@sha256:<digest>
+    ref: oci://<registry>/certificate:2.1.0@sha256:<digest>
     configuration: provisioning
     values: {host: <name>.<allowed domain>, issuer: <allowed issuer>}
   - name: login
-    ref: oci://<registry>/oidc-auth:2.0.0@sha256:<digest>
+    ref: oci://<registry>/oidc-auth:2.1.0@sha256:<digest>
     configuration: provisioning
     values: {identityProvider: <allowed identity provider>, route: route}
 ```

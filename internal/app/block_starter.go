@@ -83,7 +83,7 @@ func (s *Service) ImportStarter(ctx context.Context, k *block.Kernel, c block.Ch
 	c.Start = &block.Start{Catalog: &ref}
 	registry := contract.TrimOCIScheme(c.Registry)
 	if registry == "" {
-		return StarterResult{}, refusal.New(refusal.NoRegistry, "--registry", "the starter catalog is imported into the installation registry: pass --registry <host/path>")
+		return StarterResult{}, refusal.New(refusal.NoRegistry, "--registry", "the starter catalog is imported into the installation registry: "+refusal.NameRegistry)
 	}
 	repo := oci.InstallationRepository(registry, oci.StarterRepository)
 	reg := s.env().publishRegistry()
@@ -110,7 +110,7 @@ func (s *Service) ImportStarter(ctx context.Context, k *block.Kernel, c block.Ch
 func (s *Service) firstStarterImport(ctx context.Context, k *block.Kernel, c block.Change, repo string, res StarterResult) (StarterResult, error) {
 	caller := BlockCallerOf(ctx)
 	if caller.Declare.Signing.Key == "" {
-		return res, refusal.New(refusal.SignerUnverified, "--sign-key", "the installation signs its starter catalog import: pass --sign-key <installation key>")
+		return res, refusal.New(refusal.SignerUnverified, "--sign-key", "the installation signs its starter catalog import: "+refusal.Arg("--sign-key <installation key>"))
 	}
 	sc, err := keyDeclareSigner(caller.Declare.Signing)
 	if err != nil {
@@ -132,8 +132,9 @@ func (s *Service) firstStarterImport(ctx context.Context, k *block.Kernel, c blo
 	version := c.Start.Catalog.Version
 	now := s.env().now().UTC()
 	body, _ := json.Marshal(starterRecord{Action: StarterImported, Actor: StarterActor, Catalog: res.Catalog, At: now.Format(time.RFC3339), Entries: res.Entries}) // plain data
-	ann := map[string]string{ociindex.AnnAction: StarterImported, ociindex.AnnActor: StarterActor,
-		ociindex.AnnObject: "the starter catalog " + version, ociindex.AnnCreated: now.Format(time.RFC3339)}
+	// the starter catalog is the installation's own object, which no team owns
+	ann := ociindex.Record(ociindex.NoOwner, map[string]string{ociindex.AnnAction: StarterImported, ociindex.AnnActor: StarterActor,
+		ociindex.AnnObject: "the starter catalog " + version, ociindex.AnnCreated: now.Format(time.RFC3339)})
 	reg := s.env().publishRegistry()
 	d, err := reg.Write(ctx, repo, publish.Blob(starterRecordType, body, ann))
 	if err == nil {

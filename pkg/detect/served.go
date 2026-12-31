@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/trianalab/pacto/v5/pkg/fleet"
+	"github.com/trianalab/pacto/v5/pkg/words"
 )
 
 // Route is one HTTPRoute parent: the route's namespace and the Gateway it
@@ -273,7 +274,7 @@ func Exposure(gatewayServed bool, gatewayErr error, routes []Route, ingresses []
 	}
 	ranked := t.ranked()
 	top := ranked[0]
-	e := Entry{Kind: "exposure", Value: "Ingress class " + top.name, Evidence: fmt.Sprintf("in %d of %d namespaces", len(top.ns), len(namespaces)),
+	e := Entry{Kind: "exposure", Value: "Ingress class " + top.name, Evidence: fmt.Sprintf("in %d of %s", len(top.ns), words.Count(len(namespaces), "namespace", "namespaces")),
 		Source: "Ingresses", Completeness: Complete}
 	within(&e, watched, slices.Sorted(maps.Keys(namespaces)), nil)
 	if !majority(ranked, len(namespaces)) {
@@ -299,7 +300,7 @@ func gatewayEntry(routes []Route, watched []string) Entry {
 	top := ranked[0]
 	ns, name, _ := strings.Cut(top.name, "/")
 	e := Entry{Kind: "exposure", Value: "Gateway API", Source: "HTTPRoutes", Completeness: Complete,
-		Evidence: fmt.Sprintf("HTTPRoutes in %d of %d namespaces attach to the same Gateway", len(top.ns), len(namespaces))}
+		Evidence: fmt.Sprintf("HTTPRoutes in %d of %s attach to the same Gateway", len(top.ns), words.Count(len(namespaces), "namespace", "namespaces"))}
 	total := len(namespaces)
 	namespaces[ns] = true
 	within(&e, watched, slices.Sorted(maps.Keys(namespaces)), []Object{{Kind: "Gateway", Namespace: ns, Name: name}})

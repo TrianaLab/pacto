@@ -1,5 +1,5 @@
 // An Audit log row links its object's page, never the page it is on: there it links the event in the Audit log (D-168).
-import { describe, it, expect, afterEach } from 'vitest';
+import { describe, it, expect, afterEach, vi } from 'vitest';
 import { mount, unmount, flushSync } from 'svelte';
 import AudRow from './AudRow.svelte';
 
@@ -14,13 +14,21 @@ describe('AudRow', () => {
     location.hash = '#/audit';
     expect(href()).toBe('#/offerings/postgresql');
     location.hash = '#/offerings/postgresql';
-    expect(href()).toMatch(/^#\/audit\?focus=sha256(%3A|:)abc$/);
+    expect(href(), 'the one exact record link (recordHref)').toBe('#/audit?focus=sha256%3Aabc');
   });
-  it('opens a proposal on its impact and names the code a refusal cites', () => {
+  it("opens the object its name names in a per-view log as in the global one (R16-11, RC52)", () => {
+    location.hash = '#/teams/data';
+    const u = document.createElement('ul'); document.body.append(u); apps.push(mount(AudRow, { target: u, props: { e, mini: true, back: 'data' } })); flushSync();
+    expect(u.querySelector('.aud-l1 a')!.getAttribute('href'), "a team's log names postgresql: it opens postgresql, never its record").toBe('#/offerings/postgresql');
+  });
+  it('opens a proposal on its impact and says in words why a refusal was refused', async () => {
     const p = { ...(e as object), action: 'proposed', object: 'payments-api', kind: 'application/vnd.pacto.bundle.v1+tar', repository: 'acme/payments-api' };
     location.hash = '#/services/payments-api';
     expect(href(p as never)).toBe('#/services/payments-api/changes?proposal=oci%3A%2F%2Fr%2Facme%2Fpayments-api%40sha256%3Aabc');
     const r = row({ ...p, action: 'refused', kind: 'application/vnd.pacto.decision.v1', subject: 'sha256:abc', code: 'DependencyRangeBroken' } as never);
-    expect(r.querySelector('.aud-code')!.textContent).toBe('DependencyRangeBroken');
+    const c = r.querySelector<HTMLElement>('.aud-code')!;
+    expect(c.dataset.code).toBe('DependencyRangeBroken');
+    await vi.waitFor(() => expect(c.textContent).not.toBe(''));
+    expect(c.textContent).not.toContain('DependencyRangeBroken'); // the refusal in words, never its code (raw-code)
   });
 });

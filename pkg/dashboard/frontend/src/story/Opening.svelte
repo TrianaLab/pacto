@@ -3,20 +3,24 @@
   // phase 12b); the first is the long tour and keeps the Start button. Story chrome over a blank app; it renders before
   // the engine has landed.
   import Logo from './Logo.svelte';
+  import POSITIONING from '../lib/generated/positioning.json' with { type: 'json' };
   import type { Story } from './frames.types.ts';
 
   interface Props {
     stories: Pick<Story, 'id' | 'title' | 'line'>[];
     downloadBytes: number | null;
-    // Seconds spent waiting for the engine after Start, or null while not waiting.
+    // Seconds the engine has been starting, or null once it is ready.
     waiting: number | null;
+    // the engine is ready: until then every demo is disabled, so a click always starts the demo it names
+    up?: boolean;
+    // the demo that is starting ('' for none)
+    starting?: string;
     // starts the demo of that id
     onstart: (id: string) => void;
     onleave: () => void;
   }
-  let { stories, downloadBytes, waiting, onstart, onleave }: Props = $props();
+  let { stories, downloadBytes, waiting, up = true, starting = '', onstart, onleave }: Props = $props();
   // Measured by the demo build (plan #640, Decision 17); no number when it is absent.
-  let picked = $state('');
   const size = $derived(downloadBytes ? `Downloads about ${Math.round(downloadBytes / 1e6)} MB` : 'Downloads the engine');
 </script>
 
@@ -24,15 +28,15 @@
   <div class="sx-top"><span class="sx-brand"><Logo /> Pacto</span><span class="sx-tag">Demo</span></div>
   <div class="sx-body">
     <span class="sx-mark"><Logo /></span>
-    <h1>Let agents change your platform safely.</h1>
+    <h1>{POSITIONING.tagline}</h1>
     <p class="sx-lead">Pick what you want to see. Each demo walks the real dashboard a few steps, one step at a time, and you decide when to go on.</p>
     <h2 class="sx-menu-h" id="sx-menu-h">Show me how</h2>
     <ul class="sx-menu" aria-labelledby="sx-menu-h">
       {#each stories as st, i (st.id)}
-        <li><button type="button" class="sx-pick" class:primary={i === 0} data-story-pick={st.id} data-testid={i === 0 ? 'story-start' : undefined} aria-busy={waiting !== null && picked === st.id} disabled={waiting !== null} onclick={() => { picked = st.id; onstart(st.id); }}><strong>{st.title}</strong> <span>{st.line}</span></button></li>
+        <li><button type="button" class="sx-pick" class:primary={i === 0} data-story-pick={st.id} data-testid={i === 0 ? 'story-start' : undefined} aria-busy={starting === st.id} disabled={!up || !!starting} onclick={() => onstart(st.id)}><strong>{st.title}</strong> <span>{st.line}</span></button></li>
       {/each}
     </ul>
-    <p class="sx-fine" role="status">{waiting === null ? `${size}, then runs in your browser. Nothing leaves this page.` : `Starting the engine, ${waiting} s`}</p>
+    <p class="sx-fine" role="status">{up || !waiting ? `${size}, then runs in your browser. Nothing leaves this page.` : `Starting the engine, ${waiting} s: the demos open when it is ready.`}</p>
     <button type="button" class="sx-link" onclick={onleave} data-testid="story-skip-all">Open the dashboard without the story</button>
   </div>
 </div>

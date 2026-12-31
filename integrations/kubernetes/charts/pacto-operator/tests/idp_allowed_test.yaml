@@ -24,6 +24,12 @@ tests:
       platform.allowed.domains: [apps.acme.io]
     asserts:
       - failedTemplate: {errorMessage: platform.allowed needs profile platform}
+  - it: refuses platform.allowed.storageLocations outside profile platform
+    template: templates/deployment.yaml
+    set:
+      platform.allowed.storageLocations: [default]
+    asserts:
+      - failedTemplate: {errorMessage: platform.allowed needs profile platform}
   - it: shapes the allowed ConfigMap with names, issuer URLs and secret references, never a secret value
     template: templates/idp/allowed.yaml
     set:
@@ -31,6 +37,7 @@ tests:
       platform.allowed.domains: [apps.acme.io]
       platform.allowed.issuers: [letsencrypt]
       platform.allowed.models: [granite-3-1-8b]
+      platform.allowed.storageLocations: [default]
       platform.allowed.identityProviders:
         - {name: corp, issuer: 'https://idp.acme.io', clientID: pacto, clientSecret: {name: corp-oidc, key: secret}, namespaces: [team-billing]}
     asserts:
@@ -41,6 +48,8 @@ tests:
       - equal: {path: data.issuers, value: "- letsencrypt\n"}
         documentIndex: 0
       - equal: {path: data.models, value: "- granite-3-1-8b\n"}
+        documentIndex: 0
+      - equal: {path: data.storageLocations, value: "- default\n"}
         documentIndex: 0
       - equal:
           path: data.identityProviders
@@ -113,6 +122,14 @@ tests:
     asserts:
       - matchRegex: {path: data.identityProviders, pattern: 'jwksURI: https://idp.acme.io/keys'}
         documentIndex: 0
+  - it: crossplane may read pacto-operator-idp-members
+    template: templates/idp/allowed.yaml
+    set: {profile: platform}
+    asserts:
+      - contains:
+          path: rules
+          content: {apiGroups: [""], resources: [configmaps], resourceNames: [pacto-operator-idp-allowed, pacto-operator-idp-member, pacto-operator-idp-members], verbs: [get]}
+        documentIndex: 2
   - it: carries an identity provider's CA ConfigMap and lets Crossplane read it by name
     template: templates/idp/allowed.yaml
     set:
@@ -126,7 +143,7 @@ tests:
         documentIndex: 0
       - contains:
           path: rules
-          content: {apiGroups: [""], resources: [configmaps], resourceNames: [pacto-operator-idp-allowed, pacto-operator-idp-member, corp-ca], verbs: [get]}
+          content: {apiGroups: [""], resources: [configmaps], resourceNames: [pacto-operator-idp-allowed, pacto-operator-idp-member, pacto-operator-idp-members, corp-ca], verbs: [get]}
         documentIndex: 2
   - it: refuses a CA reference without a key
     template: templates/idp/allowed.yaml
@@ -144,12 +161,13 @@ tests:
         - {name: corp, issuer: 'https://idp.acme.io', clientID: pacto, clientSecret: {name: corp-oidc, key: secret}, jwksURI: 'http://idp.acme.io/keys'}
     asserts:
       - failedTemplate: {}
-  - it: passes the four lists to the operator under profile platform, an empty one allowing nothing
+  - it: passes every list to the operator under profile platform, an empty one allowing nothing
     template: templates/deployment.yaml
     set:
       profile: platform
       platform.allowed.domains: [apps.acme.io, internal.acme.io]
       platform.allowed.models: [granite-3-1-8b, gpt-oss-20b]
+      platform.allowed.storageLocations: [default, offsite]
       platform.allowed.identityProviders:
         - {name: corp, issuer: 'https://idp.acme.io', clientID: pacto, clientSecret: {name: corp-oidc, key: secret}}
     asserts:
@@ -157,6 +175,7 @@ tests:
       - contains: {path: 'spec.template.spec.containers[0].args', content: '--allowed-issuers='}
       - contains: {path: 'spec.template.spec.containers[0].args', content: '--allowed-identity-providers=corp'}
       - contains: {path: 'spec.template.spec.containers[0].args', content: '--allowed-models=granite-3-1-8b,gpt-oss-20b'}
+      - contains: {path: 'spec.template.spec.containers[0].args', content: '--allowed-storage-locations=default,offsite'}
   - it: passes the same lists to the promoter
     template: templates/delivery/deployment.yaml
     set:
@@ -168,4 +187,6 @@ tests:
       - contains: {path: 'spec.template.spec.containers[0].args', content: '--allowed-identity-providers='}
         documentSelector: {path: kind, value: Deployment}
       - contains: {path: 'spec.template.spec.containers[0].args', content: '--allowed-models='}
+        documentSelector: {path: kind, value: Deployment}
+      - contains: {path: 'spec.template.spec.containers[0].args', content: '--allowed-storage-locations='}
         documentSelector: {path: kind, value: Deployment}

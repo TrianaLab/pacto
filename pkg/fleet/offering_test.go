@@ -14,6 +14,7 @@ import (
 	"testing/fstest"
 
 	"github.com/trianalab/pacto/v5/pkg/contract"
+	"github.com/trianalab/pacto/v5/pkg/schemax"
 	"github.com/trianalab/pacto/v5/pkg/validation"
 )
 
@@ -1150,7 +1151,8 @@ func exposeUISlotsOK(slots []ConsumeUISlot, routeRef string) bool {
 func TestConsumeSnippet_ExposeUIAbsent(t *testing.T) {
 	route := svc24("http-route", "1.2.0", "http-route")
 	route.Configurations = []contract.Configuration{{Name: "provisioning", Schema: "r.json", Required: true}}
-	if uiSlots([]byte(`{"properties":{"ui":{"properties":{"route":{"x-pacto-dependency":"http-route"}}}}}`), "s.json") != nil {
+	noExpose := map[string]any{"properties": map[string]any{"ui": map[string]any{"properties": map[string]any{"route": map[string]any{"x-pacto-dependency": "http-route"}}}}}
+	if uiSlots(noExpose, schemax.Slots(noExpose)) != nil {
 		t.Error("ui with no expose has slots")
 	}
 	if sn := snippetFor(t, ociRev("ghcr.io/acme", route, fstest.MapFS{"r.json": {Data: []byte(`{"required":["host"]}`)}})); sn == nil || sn.ExposeUI != nil {
@@ -1165,5 +1167,18 @@ func TestConsumeSnippet_ExposeUIWithoutRequiredValues(t *testing.T) {
 	sn := snippetFor(t, ociRev("ghcr.io/acme", c, fstest.MapFS{"s.json": {Data: []byte(`{"properties":{"ui":{"properties":{"expose":{},"tls":{"x-pacto-dependency":"certificate"}}}}}`)}}))
 	if sn == nil || sn.ExposeUI == nil || !strings.Contains(sn.ExposeUI.YAML, "    required: true\n    values:\n      ui: {expose: true, tls: opensearch-ui-tls}\n") {
 		t.Errorf("snippet = %+v", sn)
+	}
+}
+
+// TestUISlotEntryPassesOverAnInferredProvider: a slot is filled only by a
+// declared provider of its offering (the offering's providers, read from
+// providersOf), so one only found running leaves it asking for a ref.
+func TestUISlotEntryPassesOverAnInferredProvider(t *testing.T) {
+	q := &Query{snap: &FleetSnapshot{Services: map[ServiceKey]*ServiceRecord{
+		"web": {Key: "web", Name: "web", Offering: "http-route", Declaration: DeclarationInferred},
+	}}}
+	e, skel, s := uiSlotEntry(q, "app-ui-route", "route", schemax.Slot{Offering: "http-route"})
+	if s.Ref != "" || e.Ref != "<http-route ref>" || !strings.Contains(skel, "no provider of http-route") {
+		t.Errorf("entry %+v, slot %+v, skeleton %q", e, s, skel)
 	}
 }

@@ -1,4 +1,4 @@
-import { test } from '@playwright/test';
+import { test } from './fatal';
 import { checkRichFleet, RICH_TITLE } from '../e2e-live/richFleet';
 
 // One demo fleet, three runtimes (#600 M11b): the WebAssembly demo's browser

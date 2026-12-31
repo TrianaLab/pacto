@@ -20,7 +20,7 @@ func (c allowedCase) listsOf() *AllowedLists {
 	if c.Allowed == nil {
 		return nil
 	}
-	l := &AllowedLists{Domains: []string{}, Issuers: []string{}, IdentityProviders: []string{}, Models: []string{}}
+	l := &AllowedLists{Domains: []string{}, Issuers: []string{}, IdentityProviders: []string{}, Models: []string{}, StorageLocations: []string{}}
 	switch c.List {
 	case schemax.AllowedDomains:
 		l.Domains = *c.Allowed
@@ -30,6 +30,8 @@ func (c allowedCase) listsOf() *AllowedLists {
 		l.IdentityProviders = *c.Allowed
 	case schemax.AllowedModels:
 		l.Models = *c.Allowed
+	case schemax.AllowedStorageLocations:
+		l.StorageLocations = *c.Allowed
 	}
 	return l
 }

@@ -11,8 +11,12 @@ const (
 	maxSubdomain = 253
 )
 
+// LabelPattern is the shape of an RFC 1123 label, its length aside (at most
+// MaxLabel): the pattern a schema field holding one states.
+const LabelPattern = `^[a-z0-9]([-a-z0-9]*[a-z0-9])?$`
+
 var (
-	labelRE     = regexp.MustCompile(`^[a-z0-9]([-a-z0-9]*[a-z0-9])?$`)
+	labelRE     = regexp.MustCompile(LabelPattern)
 	subdomainRE = regexp.MustCompile(`^[a-z0-9]([-a-z0-9]*[a-z0-9])?(\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*$`)
 )
 

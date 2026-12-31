@@ -339,25 +339,26 @@ func isNotFound(err error) bool {
 
 // rejectLocalDeps returns an error if any dependency uses a local reference.
 func rejectLocalDeps(c *contract.Contract) error {
-	for _, dep := range c.Dependencies {
-		if dep.Ref != "" && graph.ParseDependencyRef(dep.Ref).IsLocal() {
-			return fmt.Errorf("local dependency detected: %s\nLocal dependencies are not allowed when publishing. All dependencies must use OCI references (oci://...)", dep.Ref)
+	for _, l := range graph.LocalRefs(c) {
+		if strings.HasPrefix(l.Path, "dependencies[") {
+			return fmt.Errorf("local dependency detected: %s\nLocal dependencies are not allowed when publishing. All dependencies must use OCI references (oci://...)", l.Ref)
 		}
 	}
 	return nil
 }
 
-// rejectLocalRefs returns an error if any config or policy ref uses a local reference.
+// rejectLocalRefs returns an error if any config or policy ref uses a local
+// reference, by the one rule graph.LocalRefs states.
 func rejectLocalRefs(c *contract.Contract) error {
-	for _, cfg := range c.Configurations {
-		if cfg.Ref != "" && graph.ParseDependencyRef(cfg.Ref).IsLocal() {
-			return fmt.Errorf("local config ref detected: %s (configurations[%q])\nLocal references are not allowed when publishing. Use an OCI reference (oci://...)", cfg.Ref, cfg.Name)
+	for _, l := range graph.LocalRefs(c) {
+		kind := "config"
+		switch {
+		case strings.HasPrefix(l.Path, "dependencies["):
+			continue
+		case strings.HasPrefix(l.Path, "policies["):
+			kind = "policy"
 		}
-	}
-	for i, pol := range c.Policies {
-		if pol.Ref != "" && graph.ParseDependencyRef(pol.Ref).IsLocal() {
-			return fmt.Errorf("local policy ref detected: %s (policies[%d])\nLocal references are not allowed when publishing. Use an OCI reference (oci://...)", pol.Ref, i)
-		}
+		return fmt.Errorf("local %s ref detected: %s (%s)\nLocal references are not allowed when publishing. Use an OCI reference (oci://...)", kind, l.Ref, l.Path)
 	}
 	return nil
 }

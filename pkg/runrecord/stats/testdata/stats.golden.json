@@ -16,7 +16,8 @@
   },
   "truncated": "",
   "hidden": {
-    "present": false
+    "present": false,
+    "otherClusters": 0
   },
   "completeness": "partial",
   "limitations": [
@@ -57,6 +58,15 @@
         "rolledBack": {
           "count": 0,
           "of": 1
+        },
+        "backups": {
+          "count": 0,
+          "of": 0,
+          "unknown": true
+        },
+        "changeFailures": {
+          "count": 1,
+          "of": 2
         },
         "verificationFailed": {
           "count": 0,
@@ -133,6 +143,15 @@
             "rolledBack": {
               "count": 0,
               "of": 1
+            },
+            "backups": {
+              "count": 0,
+              "of": 0,
+              "unknown": true
+            },
+            "changeFailures": {
+              "count": 1,
+              "of": 2
             },
             "verificationFailed": {
               "count": 0,

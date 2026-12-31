@@ -13,6 +13,7 @@ import (
 
 	"github.com/santhosh-tekuri/jsonschema/v6"
 	"github.com/trianalab/pacto/v5/pkg/contract"
+	"github.com/trianalab/pacto/v5/pkg/decodememo"
 	"github.com/trianalab/pacto/v5/pkg/externalid"
 	"github.com/trianalab/pacto/v5/pkg/finding"
 	"github.com/trianalab/pacto/v5/pkg/graph"
@@ -712,6 +713,10 @@ func isYAMLFile(path string) bool {
 	return ext == ".yaml" || ext == ".yml"
 }
 
+// yamlSpecErrs and jsonSpecErrs remember whether each distinct spec file
+// decodes: a fleet's revisions of one service usually carry the same spec.
+var yamlSpecErrs, jsonSpecErrs decodememo.Memo[error]
+
 func validateInterfaceFileContent(c *contract.Contract, bundleFS fs.FS, result *ValidationResult) {
 	if bundleFS == nil {
 		return
@@ -732,10 +737,10 @@ func validateInterfaceFileContent(c *contract.Contract, bundleFS fs.FS, result *
 		format := "YAML"
 		switch {
 		case isYAMLFile(iface.Ref):
-			perr = yaml.Unmarshal(data, &parsed)
+			perr = yamlSpecErrs.Do(data, func() error { return yaml.Unmarshal(data, &parsed) })
 		case strings.EqualFold(filepath.Ext(iface.Ref), ".json"):
 			format = "JSON"
-			perr = json.Unmarshal(data, &parsed)
+			perr = jsonSpecErrs.Do(data, func() error { return json.Unmarshal(data, &parsed) })
 		default:
 			continue
 		}

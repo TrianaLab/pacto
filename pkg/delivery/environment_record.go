@@ -9,6 +9,7 @@ import (
 
 	"github.com/trianalab/pacto/v5/pkg/contract"
 	"github.com/trianalab/pacto/v5/pkg/envoffering"
+	"github.com/trianalab/pacto/v5/pkg/words"
 )
 
 // EnvironmentStream is the record stream of the Stage-less provision
@@ -102,7 +103,7 @@ func EnvironmentIntentOf(cluster string, op OperationObject) (ProvisionIntent, e
 	case op.Status.Plan == nil || op.Status.Plan.Provision == nil || op.Status.Environment == nil:
 		return ProvisionIntent{}, errors.New(op.Metadata.Name + " holds no environment plan")
 	case len(op.Status.Plan.Provision.Changes) != 1:
-		return ProvisionIntent{}, fmt.Errorf("%s plans %d changes, not one environment", op.Metadata.Name, len(op.Status.Plan.Provision.Changes))
+		return ProvisionIntent{}, fmt.Errorf("%s plans %s, not one environment", op.Metadata.Name, words.Count(len(op.Status.Plan.Provision.Changes), "change", "changes"))
 	}
 	c := op.Status.Plan.Provision.Changes[0]
 	if got := ProvisionPlanDigest([]ProvisionChange{c}); got != op.Spec.Params.PlanDigest {

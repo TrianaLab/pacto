@@ -51,6 +51,11 @@ spec:
                   maxLength: 63
                   x-kubernetes-validations:
                     - {rule: self == oldSelf, message: backupBucket is set once}
+                backup:
+                  type: string
+                  description: The backup configuration that backs the database up, whose name the database and what it runs on carry as the label pacto.trianalab.io/backup.
+                  pattern: "^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$"
+                  maxLength: 63
                 restore:
                   type: object
                   description: "What a governed restore operation brings back, written by the Pacto provider adapter: a snapshot or a point in time, into targetNamespace."

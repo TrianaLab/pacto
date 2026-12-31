@@ -267,7 +267,7 @@ func annotationsOf(obj map[string]any) map[string]string {
 // declarationSentence says what the declaration of step changes on o, from
 // the step it declares now.
 func declarationSentence(o DeclaredObject, current, step AdoptionStep) string {
-	what := " " + o.Kind + " " + o.Namespace + "/" + o.Name
+	what := " " + o.Words()
 	switch {
 	case step == current:
 		return "unchanged on" + what
@@ -291,7 +291,7 @@ func applierName(kind string) string {
 
 // refuse appends the refusal of code to p.
 func refuse(p *AdoptionPlan, code refusal.Code, path, format string, args ...any) *refusal.Refusal {
-	r := refusal.New(code, path, fmt.Sprintf(format, args...)).WithSubject(p.Object.Kind + " " + p.Object.Namespace + "/" + p.Object.Name)
+	r := refusal.New(code, path, fmt.Sprintf(format, args...)).WithSubject(p.Object.Words()) // each caller's format is judged where it is written
 	p.Refusals = append(p.Refusals, r)
 	return r
 }
@@ -317,7 +317,7 @@ func checkParent(in AdoptionInput, p *AdoptionPlan) {
 	}
 	parent := workloadmanager.Describe(*in.Parent)
 	p.Commit = parentPatch(in, p)
-	_ = refuse(p, refusal.SourceOwnedByParent, "spec.source", "%s applies this object from Git, so Pacto does not change its source: commit the patch the plan prints in the parent", parent).
+	_ = refuse(p, refusal.SourceOwnedByParent, "spec.source", "The parent %s applies this object from Git, so Pacto does not change its source: commit the patch the plan prints in the parent", parent).
 		WithCLI("commit the patch in " + parent + ", then plan again")
 }
 
@@ -367,7 +367,7 @@ func checkStageNamespace(in AdoptionInput, p *AdoptionPlan) {
 		p.Commit = objectYAML(moved, nil, nil)
 	}
 	_ = refuse(p, refusal.ApplierOutsideStageNamespace, "metadata.namespace",
-		"%s lives in %s, and its Stage lives in %s, where the workload runs: move it there (Applications in any namespace for Argo CD)",
+		"The %s lives in %s, and its Stage lives in %s, where the workload runs: move it there (Applications in any namespace for Argo CD)",
 		in.Object.Kind, in.Object.Namespace, in.StageNamespace).WithClosest(in.StageNamespace)
 }
 
@@ -405,7 +405,7 @@ var argoOverrides = [][]string{{"kustomize", "images"}, {"kustomize", "patches"}
 
 func checkMediated(in AdoptionInput, p *AdoptionPlan) {
 	if in.Values.Problem != "" {
-		_ = refuse(p, refusal.SourceNotMediated, "spec.source", "%s", in.Values.Problem)
+		_ = refuse(p, refusal.SourceNotMediated, "spec.source", "Pacto cannot move this source to the signed bundle: %s", in.Values.Problem)
 		return
 	}
 	if in.Object.Kind != KindApplication {

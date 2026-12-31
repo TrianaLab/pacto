@@ -13,6 +13,7 @@ import (
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/trianalab/pacto/v5/internal/app"
 	pactomcp "github.com/trianalab/pacto/v5/internal/mcp"
+	"github.com/trianalab/pacto/v5/pkg/positioning"
 )
 
 // mcpCallTool sets up an in-memory MCP server+client and calls the named tool.
@@ -126,7 +127,7 @@ func TestMCPSchema(t *testing.T) {
 	result := mcpCallTool(t, svc, "pacto_schema", map[string]any{})
 	text := mcpResultText(t, result)
 	assertContains(t, text, "pactoVersion")
-	assertContains(t, text, "tells you which services a change breaks before it ships")
+	assertContains(t, text, positioning.Tagline)
 }
 
 func TestMCPCommandHelp(t *testing.T) {

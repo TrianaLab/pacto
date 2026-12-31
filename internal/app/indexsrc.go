@@ -11,7 +11,6 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
-	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -30,6 +29,8 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/impact"
 	"github.com/trianalab/pacto/v5/pkg/ocireferrer"
 	"github.com/trianalab/pacto/v5/pkg/orgindex"
+	"github.com/trianalab/pacto/v5/pkg/producer"
+	"github.com/trianalab/pacto/v5/pkg/words"
 )
 
 // Index read bounds. Vars so tests shorten or lower them.
@@ -231,6 +232,10 @@ type indexRead struct {
 	services int
 	// entries are the valid, confirmed newest entries, one per service.
 	entries []orgindex.Entry
+	// producers are the entries of producers (platform/producers/<name>),
+	// which only a block listing reads: no fleet reader pulls one as a
+	// contract (unified audit R6-37, RC71).
+	producers []orgindex.Entry
 	// unread are the listed prefixes a bound or the timeout kept unread.
 	unread      map[string]bool
 	lims        []fleet.Limitation
@@ -316,9 +321,11 @@ func (s *Service) readIndex(ctx context.Context, candidates []string) *indexRead
 	newest, ignored := orgindex.Newest(tags)
 	rd.services = len(newest)
 	if ignored > 0 {
-		rd.note = strings.TrimSpace(rd.note + " " + strconv.Itoa(ignored) + " tags outside the entry scheme ignored")
+		rd.note = strings.TrimSpace(rd.note + " " + words.Count(ignored, "tag", "tags") + " outside the entry scheme ignored")
 	}
 	rd.entries, rd.unread, rd.lims = s.readEntries(ctx, repo, newest)
+	rd.entries, rd.producers = splitProducers(rd.entries)
+	rd.services -= len(rd.producers)
 	return rd
 }
 
@@ -329,7 +336,7 @@ func (s *Service) readEntries(ctx context.Context, repo string, newest map[strin
 	prefixes := slices.Sorted(maps.Keys(newest))
 	unread = map[string]bool{}
 	if len(prefixes) > indexMaxServices {
-		lims = indexLim(orgindex.LimitationTruncated, fmt.Sprintf("the index lists %d services; only the first %d were read", len(prefixes), indexMaxServices))
+		lims = indexLim(orgindex.LimitationTruncated, fmt.Sprintf("the index lists %s; only the first %d were read", words.Count(len(prefixes), "service", "services"), indexMaxServices))
 		for _, p := range prefixes[indexMaxServices:] {
 			unread[p] = true
 		}
@@ -516,3 +523,17 @@ func indexLim(code, msg string) []fleet.Limitation {
 // redactDigests replaces every digest in registry error text: index text
 // never carries one.
 func redactDigests(s string) string { return digestPattern.ReplaceAllString(s, "sha256:…") }
+
+// splitProducers is entries without the entries of producers, and those:
+// a producer is indexed so a block listing finds it, never read as a
+// service (unified audit R6-37).
+func splitProducers(entries []orgindex.Entry) (services, producers []orgindex.Entry) {
+	for _, e := range entries {
+		if repo, _, _ := strings.Cut(e.Bundle, "@"); producer.IsRepository(repo) {
+			producers = append(producers, e)
+			continue
+		}
+		services = append(services, e)
+	}
+	return services, producers
+}

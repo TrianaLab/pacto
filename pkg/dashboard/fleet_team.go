@@ -18,6 +18,8 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/dashboard/productview"
 	"github.com/trianalab/pacto/v5/pkg/delivery"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
+	"github.com/trianalab/pacto/v5/pkg/prereq"
+	"github.com/trianalab/pacto/v5/pkg/words"
 )
 
 // The sources that name a person as a member of a team.
@@ -91,7 +93,9 @@ type PersonDecision struct {
 type PersonAnswer struct {
 	Meta      fleet.ProductMeta `json:"meta"`
 	Identity  string            `json:"identity"`
-	Teams     []PersonTeam      `json:"teams"`
+	Teams     []PersonTeam      `json:"teams" doc:"The teams a page draws, at most 7, in the order of every team the person belongs to"`
+	TeamsMore int               `json:"teamsMore" doc:"The teams the person belongs to beyond teams"`
+	Said      string            `json:"said" doc:"The teams in one sentence, the first three by name and the rest counted: what a page's header says"`
 	Decisions []PersonDecision  `json:"decisions" doc:"Newest first"`
 	Total     int               `json:"total" doc:"The decisions over every page"`
 	Next      string            `json:"nextCursor,omitempty" doc:"Pass as cursor for the next page; absent on the last one"`
@@ -142,13 +146,13 @@ func (s *Server) fleetTeam(ctx context.Context, in *fleetTeamInput) (*fleetTeamO
 	decls := q.OwnerDeclarations(owner)
 	policy, plim := s.ownerPolicy(ctx)
 	var rules []delivery.SignerRule
-	if policy != nil && key.Kind == contract.OwnerKindTeam {
-		rules = policy.Teams[key.Value]
+	if key.Kind == contract.OwnerKindTeam {
+		rules = policy.RulesOf(key.Value)
 	}
 	if len(decls) == 0 && len(rules) == 0 {
 		return nil, huma.Error404NotFound("no contract you may see and no owner-policy rule names " + owner)
 	}
-	now, asOf := s.now(), q.ProductMeta().AsOf
+	now, asOf := s.now(), q.AsOf()
 	ans := &TeamAnswer{Meta: q.ProductMeta(), Owner: productview.Ref(fleet.OwnerRef(owner)), Pending: []TeamPending{}}
 	members := memberSet{}
 	services := map[fleet.ServiceKey]bool{}
@@ -233,11 +237,12 @@ func (m memberSet) add(identity, source string, asOf time.Time) *TeamMember {
 	return t
 }
 
-// contract adds the DRI and the email contacts o declares.
+// contract adds the DRI and the email contacts o declares. An email contact named after the team itself (payments@acme.com
+// for team payments) is the team's mailbox, a contact point listed under Contacts, never a person on the team (R17-20, RC38).
 func (m memberSet) contract(o contract.Owner, asOf time.Time) {
 	m.add(o.DRI, memberContractDRI, asOf)
 	for _, c := range o.Contacts {
-		if c.Type == "email" {
+		if local, _, _ := strings.Cut(c.Value, "@"); c.Type == "email" && !contract.SameTeam(local, o.Team) {
 			m.add(c.Value, memberContractContact, asOf)
 		}
 	}
@@ -254,7 +259,38 @@ func (m memberSet) policy(rules []delivery.SignerRule, asOf time.Time) {
 }
 
 // sorted are the members, DRIs first, then by identity, sources sorted.
+// One person named by a handle and by an email whose local part is that handle
+// (james.wilson and james.wilson@acme.com) is one member: the handle is the
+// identity, the email rides along and the sources join (R7-15, RC38).
 func (m memberSet) sorted() []TeamMember {
+	for k, t := range m {
+		at := strings.IndexByte(k, '@')
+		if at <= 0 {
+			continue
+		}
+		h, ok := m[k[:at]]
+		if !ok || h == t {
+			continue
+		}
+		if h.Email == "" {
+			h.Email = t.Email
+		}
+		for _, src := range t.Sources {
+			if !slices.Contains(h.Sources, src) {
+				h.Sources = append(h.Sources, src)
+			}
+		}
+		if t.Role == "dri" {
+			h.Role = "dri"
+		}
+		if t.Provenance == "declared" {
+			h.Provenance = "declared"
+		}
+		if t.AsOf.After(h.AsOf) {
+			h.AsOf = t.AsOf
+		}
+		delete(m, k)
+	}
 	out := make([]TeamMember, 0, len(m))
 	for _, k := range slices.Sorted(maps.Keys(m)) {
 		t := *m[k]
@@ -298,7 +334,7 @@ func policyWords(policy *delivery.OwnerPolicy, key contract.OwnerKey) []string {
 		return out
 	}
 	if key.Kind == contract.OwnerKindTeam {
-		for _, r := range policy.Teams[key.Value] {
+		for _, r := range policy.RulesOf(key.Value) {
 			out = append(out, fmt.Sprintf("%s count as members of %s, who may set the owner of its services", ruleWords(r), key.Value))
 		}
 	}
@@ -399,10 +435,30 @@ func (s *Server) fleetPerson(ctx context.Context, in *fleetPersonInput) (*fleetP
 	if len(teams) == 0 && len(decisions) == 0 {
 		return nil, huma.Error404NotFound("no contract, owner-policy rule or signed record you may read names " + id)
 	}
-	ans.Teams = teams.sorted()
+	all := teams.sorted()
+	ans.Teams, ans.TeamsMore, ans.Said = all[:min(len(all), personTeamsDrawn)], max(len(all)-personTeamsDrawn, 0), personSaid(all)
 	ans.Total = len(decisions)
 	ans.Decisions, ans.Next = cursorPage(decisions, offset, cmp.Or(in.PageSize, feedPage))
 	return &fleetPersonOutput{Body: ans}, nil
+}
+
+// personTeamsDrawn is how many of a person's teams a page draws.
+const personTeamsDrawn = 7
+
+// personSaid is a person's teams in one sentence: the first three by name,
+// the rest counted.
+func personSaid(teams []PersonTeam) string {
+	if len(teams) == 0 {
+		return "Pacto reads no team that names this person."
+	}
+	names := make([]string, 0, 4)
+	for _, t := range teams[:min(len(teams), 3)] {
+		names = append(names, t.Label)
+	}
+	if rest := len(teams) - len(names); rest > 0 {
+		names = append(names, words.Count(rest, "more team", "more teams"))
+	}
+	return "Member of " + prereq.AndList(names) + "."
 }
 
 // policyTeamsOf are the teams whose owner-policy rules match id as a

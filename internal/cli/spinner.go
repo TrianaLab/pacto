@@ -84,8 +84,8 @@ const (
 	glyphCheck = "✓" // U+2713
 	glyphCross = "✗" // U+2717
 
-	// ansiIndigo is the brand accent (#6366F1) as a truecolor SGR; ansiReset clears it.
-	ansiIndigo = "\033[38;2;99;102;241m"
+	// ansiAccent is the brand accent (terracotta #b8612f, read on light and dark terminals) as a truecolor SGR; ansiReset clears it.
+	ansiAccent = "\033[38;2;184;97;47m"
 	ansiReset  = "\033[0m"
 )
 
@@ -193,7 +193,7 @@ func (s *spinner) StopOK(label string, start time.Time) {
 func frameGlyph(i int, color bool) string {
 	g := spinnerFrames[i]
 	if color {
-		return ansiIndigo + g + ansiReset
+		return ansiAccent + g + ansiReset
 	}
 	return g
 }

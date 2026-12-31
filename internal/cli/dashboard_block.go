@@ -295,9 +295,6 @@ func (b dashboardBlocks) shared(r *http.Request, w *dashboard.DeclareWorkload, c
 	if err := d.inRegistry(c.Registry); err != nil {
 		return sharedCall{}, err
 	}
-	if c.Start.External != nil {
-		c.Name = req.Name // the name the visible claim already has
-	}
 	req.Login = plannedLogin
 	call := sharedCall{w: *w, c: c, req: req, seen: &app.BlockSeen{}}
 	call.ctx = app.WithBlockCaller(ctx, app.BlockCaller{Declare: req, Seen: call.seen})

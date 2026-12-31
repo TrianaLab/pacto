@@ -22,6 +22,8 @@ coverage.html
 # MkDocs build output (/site is `make docs-build`; /site-test is the browser gate)
 /site/
 /site-test/
+# Diagrams drawn at build time (release/scripts/mkdocs_mermaid_hook.py)
+/.cache/
 
 # Python tooling caches (release/scripts docs generator + checker)
 __pycache__/
@@ -39,6 +41,7 @@ config.yaml
 # Node (Changesets release tooling)
 /node_modules/
 release/units/*/node_modules/
+/pkg/dashboard/node_modules/
 
 # Generated bundle artifacts (created by make targets / pacto generate)
 pactos/pacto-dashboard/interfaces/openapi.json
@@ -70,3 +73,6 @@ release/proofs/
 # Actual output a golden test writes beside its golden when they differ
 *.got
 /laddersign
+
+# go test -c binaries (a 122 MB examples/demo/demo.test was once committed; GitHub refuses files over 100 MB)
+*.test

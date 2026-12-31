@@ -16,6 +16,8 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"github.com/trianalab/pacto/v5/pkg/words"
 )
 
 // recordsStep reads, verifies and forges the delivery recorder's signed
@@ -327,7 +329,7 @@ func (r *Runner) statsProblems(ctx context.Context, s *scope, repo, dir string) 
 	problems := []string{}
 	for _, o := range ops {
 		if counts[o.uid] != 1 {
-			problems = append(problems, fmt.Sprintf("%s: %d records", o.name, counts[o.uid]))
+			problems = append(problems, fmt.Sprintf("%s: %s", o.name, words.Count(counts[o.uid], "record", "records")))
 		}
 	}
 	out, _ := json.Marshal(problems)

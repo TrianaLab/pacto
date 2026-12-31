@@ -8,6 +8,7 @@ import (
 
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/trianalab/pacto/v5/pkg/delivery"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
 	"github.com/trianalab/pacto/v5/pkg/vuln"
 )
@@ -83,7 +84,7 @@ func TestAffectedToolInstallationScanAge(t *testing.T) {
 	cfg := func(context.Context) (*fleet.InstallationDeclared, fleet.SourceState) {
 		return &fleet.InstallationDeclared{ScanMaxAge: 72 * time.Hour}, fleet.SourceState{}
 	}
-	h := fleetAffectedHandler(buildFleetQuery(t), cfg)
+	h := fleetAffectedHandler(buildFleetQuery(t), cfg, nil)
 	for args, want := range map[string]string{"": "72h", "24h": "24h"} {
 		res, _, err := h(t.Context(), nil, fleetAffectedArgs{Query: "openssl@*", MaxScanAge: args})
 		if err != nil {
@@ -93,5 +94,23 @@ func TestAffectedToolInstallationScanAge(t *testing.T) {
 		if decode(t, res, &got); got.MaxScanAge != want {
 			t.Errorf("max_scan_age %q: the answer applied %q, want %s", args, got.MaxScanAge, want)
 		}
+	}
+}
+
+// TestAffectedToolReadsWiredGates: with a gates reader wired, the answer is
+// judged by what it read (here, a reason it read none), never by the default
+// unread verdict.
+func TestAffectedToolReadsWiredGates(t *testing.T) {
+	const reason = "the cluster refused the Stage list"
+	h := fleetAffectedHandler(buildFleetQuery(t), nil, func(context.Context) delivery.AffectedGates {
+		return delivery.AffectedGates{Unread: reason}
+	})
+	res, _, err := h(t.Context(), nil, fleetAffectedArgs{Query: "openssl@*"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got fleet.AffectedAnswer
+	if decode(t, res, &got); got.GatesUnread != reason {
+		t.Errorf("gatesUnread = %q, want the wired reader's %q", got.GatesUnread, reason)
 	}
 }

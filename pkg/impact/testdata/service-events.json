@@ -1,7 +1,7 @@
 {
   "chain-regressed": {
     "schemaVersion": "pacto.dev/impact/v1",
-    "snapshotId": "sha256:4d2a062d8053f1846efbb145ea29761353c22a1c30ddb270df46c85b3dfa84c5",
+    "snapshotId": "sha256:b71349b548f944e760b288de14baa16b901e5efb0b42092f35549dd6aaba27d7",
     "asOf": "2026-11-10T12:00:00Z",
     "service": "auth-service",
     "classification": "",
@@ -74,17 +74,20 @@
       {
         "code": "REVISION_IDENTITY_UNRESOLVED",
         "source": "test",
-        "message": "revision api-gateway has no immutable digest; a content digest was derived, so its identity is not an immutable registry reference"
+        "message": "revision api-gateway has no immutable digest; a content digest was derived, so its identity is not an immutable registry reference",
+        "service": "api-gateway"
       },
       {
         "code": "REVISION_IDENTITY_UNRESOLVED",
         "source": "test",
-        "message": "revision auth-service has no immutable digest; a content digest was derived, so its identity is not an immutable registry reference"
+        "message": "revision auth-service has no immutable digest; a content digest was derived, so its identity is not an immutable registry reference",
+        "service": "auth-service"
       },
       {
         "code": "REVISION_IDENTITY_UNRESOLVED",
         "source": "test",
-        "message": "revision frontend has no immutable digest; a content digest was derived, so its identity is not an immutable registry reference"
+        "message": "revision frontend has no immutable digest; a content digest was derived, so its identity is not an immutable registry reference",
+        "service": "frontend"
       }
     ],
     "sources": [
@@ -144,11 +147,12 @@
         "stage": "s",
         "kind": "failed"
       }
-    ]
+    ],
+    "hidden": 0
   },
   "chain-removed": {
     "schemaVersion": "pacto.dev/impact/v1",
-    "snapshotId": "sha256:4d2a062d8053f1846efbb145ea29761353c22a1c30ddb270df46c85b3dfa84c5",
+    "snapshotId": "sha256:b71349b548f944e760b288de14baa16b901e5efb0b42092f35549dd6aaba27d7",
     "asOf": "2026-11-10T12:00:00Z",
     "service": "auth-service",
     "classification": "",
@@ -230,17 +234,20 @@
       {
         "code": "REVISION_IDENTITY_UNRESOLVED",
         "source": "test",
-        "message": "revision api-gateway has no immutable digest; a content digest was derived, so its identity is not an immutable registry reference"
+        "message": "revision api-gateway has no immutable digest; a content digest was derived, so its identity is not an immutable registry reference",
+        "service": "api-gateway"
       },
       {
         "code": "REVISION_IDENTITY_UNRESOLVED",
         "source": "test",
-        "message": "revision auth-service has no immutable digest; a content digest was derived, so its identity is not an immutable registry reference"
+        "message": "revision auth-service has no immutable digest; a content digest was derived, so its identity is not an immutable registry reference",
+        "service": "auth-service"
       },
       {
         "code": "REVISION_IDENTITY_UNRESOLVED",
         "source": "test",
-        "message": "revision frontend has no immutable digest; a content digest was derived, so its identity is not an immutable registry reference"
+        "message": "revision frontend has no immutable digest; a content digest was derived, so its identity is not an immutable registry reference",
+        "service": "frontend"
       }
     ],
     "sources": [
@@ -292,11 +299,12 @@
     "event": {
       "kind": "removed",
       "service": "auth-service"
-    }
+    },
+    "hidden": 0
   },
   "chain-unavailable": {
     "schemaVersion": "pacto.dev/impact/v1",
-    "snapshotId": "sha256:4d2a062d8053f1846efbb145ea29761353c22a1c30ddb270df46c85b3dfa84c5",
+    "snapshotId": "sha256:b71349b548f944e760b288de14baa16b901e5efb0b42092f35549dd6aaba27d7",
     "asOf": "2026-11-10T12:00:00Z",
     "service": "auth-service",
     "classification": "",
@@ -378,17 +386,20 @@
       {
         "code": "REVISION_IDENTITY_UNRESOLVED",
         "source": "test",
-        "message": "revision api-gateway has no immutable digest; a content digest was derived, so its identity is not an immutable registry reference"
+        "message": "revision api-gateway has no immutable digest; a content digest was derived, so its identity is not an immutable registry reference",
+        "service": "api-gateway"
       },
       {
         "code": "REVISION_IDENTITY_UNRESOLVED",
         "source": "test",
-        "message": "revision auth-service has no immutable digest; a content digest was derived, so its identity is not an immutable registry reference"
+        "message": "revision auth-service has no immutable digest; a content digest was derived, so its identity is not an immutable registry reference",
+        "service": "auth-service"
       },
       {
         "code": "REVISION_IDENTITY_UNRESOLVED",
         "source": "test",
-        "message": "revision frontend has no immutable digest; a content digest was derived, so its identity is not an immutable registry reference"
+        "message": "revision frontend has no immutable digest; a content digest was derived, so its identity is not an immutable registry reference",
+        "service": "frontend"
       }
     ],
     "sources": [
@@ -440,11 +451,12 @@
     "event": {
       "kind": "unavailable",
       "service": "auth-service"
-    }
+    },
+    "hidden": 0
   },
   "observed-unavailable": {
     "schemaVersion": "pacto.dev/impact/v1",
-    "snapshotId": "sha256:36b24106d3a38b96db8a9dbbb1860c94321b0950af0e0b444f4338dfde0d94a8",
+    "snapshotId": "sha256:9e2e698475728553889764a09e542a86d64d674110acf89ea7001db7817e7537",
     "asOf": "2026-11-10T12:00:00Z",
     "service": "auth-service",
     "classification": "",
@@ -580,22 +592,26 @@
       {
         "code": "REVISION_IDENTITY_UNRESOLVED",
         "source": "test",
-        "message": "revision a has no immutable digest; a content digest was derived, so its identity is not an immutable registry reference"
+        "message": "revision a has no immutable digest; a content digest was derived, so its identity is not an immutable registry reference",
+        "service": "a"
       },
       {
         "code": "REVISION_IDENTITY_UNRESOLVED",
         "source": "test",
-        "message": "revision auth-service has no immutable digest; a content digest was derived, so its identity is not an immutable registry reference"
+        "message": "revision auth-service has no immutable digest; a content digest was derived, so its identity is not an immutable registry reference",
+        "service": "auth-service"
       },
       {
         "code": "REVISION_IDENTITY_UNRESOLVED",
         "source": "test",
-        "message": "revision b has no immutable digest; a content digest was derived, so its identity is not an immutable registry reference"
+        "message": "revision b has no immutable digest; a content digest was derived, so its identity is not an immutable registry reference",
+        "service": "b"
       },
       {
         "code": "REVISION_IDENTITY_UNRESOLVED",
         "source": "test",
-        "message": "revision shadow has no immutable digest; a content digest was derived, so its identity is not an immutable registry reference"
+        "message": "revision shadow has no immutable digest; a content digest was derived, so its identity is not an immutable registry reference",
+        "service": "shadow"
       }
     ],
     "sources": [
@@ -653,11 +669,12 @@
     "event": {
       "kind": "unavailable",
       "service": "auth-service"
-    }
+    },
+    "hidden": 0
   },
   "pg-removed": {
     "schemaVersion": "pacto.dev/impact/v1",
-    "snapshotId": "sha256:bb261efa79ab4899b5f1acd09842c0cebc519c8862e904ef2d7d69b33ab7548f",
+    "snapshotId": "sha256:460cc55713930a1d6590cc473b767adf94139b7c04578e4924b835768ce4ddad",
     "asOf": "2026-11-10T12:00:00Z",
     "service": "postgresql",
     "classification": "",
@@ -802,11 +819,12 @@
     "event": {
       "kind": "removed",
       "service": "postgresql"
-    }
+    },
+    "hidden": 0
   },
   "policy-removed": {
     "schemaVersion": "pacto.dev/impact/v1",
-    "snapshotId": "sha256:48704bc515547e87e874b065dc680b70ec1ecaffa90febc72304ab59c2b124d9",
+    "snapshotId": "sha256:1b5b1eee0028262b11d662cc4282adc4db809b92fa2686fda8353041c846dec4",
     "asOf": "2026-11-10T12:00:00Z",
     "service": "policy",
     "classification": "",
@@ -892,6 +910,7 @@
     "event": {
       "kind": "removed",
       "service": "policy"
-    }
+    },
+    "hidden": 0
   }
 }

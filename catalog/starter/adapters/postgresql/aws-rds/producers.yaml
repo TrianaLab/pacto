@@ -3,7 +3,7 @@
 # interface's composite kind it writes, the Composition each class picks
 # and what it composes. Core fields land at spec.<field>, extensions at
 # spec.extensions.awsRds. It composes the connection Secret <name>-app.
-producer: oci://ghcr.io/trianalab/pacto/catalog/crossplane/postgresql-aws-rds:1.0.0
+producer: oci://ghcr.io/trianalab/pacto/catalog/crossplane/postgresql-aws-rds:1.1.0
 target: {apiVersion: catalog.pacto.trianalab.io/v1, kind: PostgreSQL}
 classes:
   small: postgresql-aws-rds-small

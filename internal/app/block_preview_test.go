@@ -65,9 +65,10 @@ func environmentsDropper(_ context.Context, dir string, _ map[string]any, _ *fle
 // TestPreviewKeepsANewService: a new service from scratch previews as the
 // prerelease 1.0.0-preview.<id> declaring the preview's environment; the
 // repository's head stays empty, the reviewed plan planned again has the
-// same intent digest, the discard publishes right after the preview
-// revision with no published version beside it, and the reviewed plan
-// publishes 1.0.0 afterwards.
+// same intent digest, an extend publishes the next revision
+// 1.0.0-preview.<id>.1 and the discard publishes right after it, with no
+// published version beside either, and the reviewed plan publishes 1.0.0
+// afterwards.
 func TestPreviewKeepsANewService(t *testing.T) {
 	e := newRevisionEnv(t)
 	ctx := e.ctx(t, func(c *BlockCaller) { c.EditContract = environmentsDropper })
@@ -90,7 +91,8 @@ func TestPreviewKeepsANewService(t *testing.T) {
 	if again, err := k.PlanChange(ctx, c); err != nil || again.IntentDigest != reviewed.IntentDigest {
 		t.Fatalf("the reviewed plan moved: %v %s %s", err, again.IntentDigest, reviewed.IntentDigest)
 	}
-	discardThroughKernel(t, ctx, k, ref)
+	xc, _ := block.ExtendChange(ref, "2026-12-31T00:00:00Z")
+	discardThroughKernel(t, ctx, k, publishThroughKernel(t, ctx, k, xc, ref.Version+".1"))
 	if r, err := k.Publish(ctx, reviewed, block.Approval{}); err != nil || r.Version != "1.0.0" {
 		t.Fatalf("publish after the preview: %+v %v", r, err)
 	}
@@ -104,14 +106,23 @@ func TestPreviewKeepsANewService(t *testing.T) {
 func discardThroughKernel(t *testing.T, ctx context.Context, k *block.Kernel, ref block.Ref) {
 	t.Helper()
 	dc, _ := block.DiscardChange(ref)
-	dp, err := k.PlanChange(ctx, dc)
+	publishThroughKernel(t, ctx, k, dc, ref.Version+".discarded")
+}
+
+// publishThroughKernel: preview change c plans and publishes version
+// through k, answering its ref.
+func publishThroughKernel(t *testing.T, ctx context.Context, k *block.Kernel, c block.Change, version string) block.Ref {
+	t.Helper()
+	p, err := k.PlanChange(ctx, c)
 	if err != nil {
 		t.Fatal(err)
 	}
-	dp.Kind, dp.Change = dc.Kind, dc
-	if r, err := k.Publish(ctx, dp, block.Approval{}); err != nil || r.Version != ref.Version+".discarded" {
-		t.Fatalf("discard: %+v %v", r, err)
+	p.Kind, p.Change = c.Kind, c
+	r, err := k.Publish(ctx, p, block.Approval{})
+	if err != nil || r.Version != version {
+		t.Fatalf("%s: %+v %v", version, r, err)
 	}
+	return r
 }
 
 // TestPreviewKeepsAClaim: a new service the declare engine drafts (an
@@ -242,5 +253,39 @@ func TestServicePreviewOffering(t *testing.T) {
 	}
 	if _, err := s.PreviewOffering(WithBlockCaller(t.Context(), BlockCaller{}), "", ""); !isRefusal(err, refusal.NoRegistry) {
 		t.Fatalf("%v", err)
+	}
+}
+
+// TestPreviewRunsAGoldenPath (cold test r13 B4): a service created from a
+// golden path previews like every other start the help names: the
+// preview's environment is preview metadata, outside the golden path's
+// edit paths, so its plan is not refused and its revision declares the
+// environment; the reviewed plan planned again keeps its intent digest.
+func TestPreviewRunsAGoldenPath(t *testing.T) {
+	e := newCreateEnv(t, nil)
+	e.at()
+	e.withOwnerPolicy(t)
+	legacy := e.createReq(t, OfferingPick{Offering: "postgresql", Values: map[string]any{"storageGi": 40}}, OfferingPick{Offering: "redis", Values: map[string]any{"memoryMi": 128}})
+	legacy.Create.Trust = e.signPath(t)
+	base := claimBase(e.declareEnv)
+	from := *legacy.Create
+	from.Path, from.Owner, from.Offerings = "", "", nil
+	base.Create = &from
+	c := block.Change{Kind: block.KindGoldenPath, Name: "invoices", Registry: e.host + "/acme", Owner: "billing", Start: &block.Start{GoldenPath: ptr(block.ParseRef(e.path))},
+		Edit: &block.Edit{Values: map[string]any{"postgresql": map[string]any{"storageGi": 40}, "redis": map[string]any{"memoryMi": 128}}}}
+	ctx, k := kernelCtx(t.Context(), base), e.svc.BlockKernel()
+	e.login(personToken("admin@acme.com"))
+	reviewed, err := k.PlanChange(ctx, c)
+	if err != nil {
+		t.Fatal(err)
+	}
+	reviewed.Kind, reviewed.Change = c.Kind, c
+	pv := runPreview(t, ctx, k, reviewed, contract.EnvironmentOffering{Ref: "oci://r/vcluster@sha256:ab", Compatibility: "^2.0.0"})
+	ref := block.ParseRef(pv.Steps[0].Ref)
+	if env, _ := previewEnvironmentOf(t, e.svc, ref, pv.ID); env == nil || !strings.Contains(ref.Version, "-preview."+pv.ID) {
+		t.Fatalf("%+v %v", ref, env)
+	}
+	if again, err := k.PlanChange(ctx, c); err != nil || again.IntentDigest != reviewed.IntentDigest {
+		t.Fatalf("the reviewed plan moved: %v", err)
 	}
 }

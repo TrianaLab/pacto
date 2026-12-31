@@ -1,5 +1,7 @@
 package delivery
 
+import "github.com/trianalab/pacto/v5/pkg/refusal"
+
 // ObjectMeta is the part of Kubernetes object metadata delivery clients read.
 type ObjectMeta struct {
 	Name              string            `json:"name"`
@@ -296,10 +298,13 @@ type Blame struct {
 type Undo struct {
 	Operation string `json:"operation"`
 	// Kind is rollback, promote or none.
-	Kind    string      `json:"kind"`
-	Note    string      `json:"note"`
-	Plan    *PlanAnswer `json:"plan,omitempty"`
-	Command string      `json:"command,omitempty"`
+	Kind string `json:"kind"`
+	// Code is NothingToUndo when Kind is none: the catalog's code beside
+	// Note, which says why (R15-fields).
+	Code    refusal.Code `json:"code,omitempty"`
+	Note    string       `json:"note"`
+	Plan    *PlanAnswer  `json:"plan,omitempty"`
+	Command string       `json:"command,omitempty"`
 }
 
 // RecordCheck is one record a verification read.

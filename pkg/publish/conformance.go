@@ -13,6 +13,7 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/delivery"
 	"github.com/trianalab/pacto/v5/pkg/deliveryrecord"
 	"github.com/trianalab/pacto/v5/pkg/signing"
+	"github.com/trianalab/pacto/v5/pkg/words"
 )
 
 // Attester is one identity an installation trusts to attest adapters
@@ -105,7 +106,7 @@ func ConformanceProofs(ctx context.Context, reg Registry, repo, digest string, a
 	var out []adapterkit.SignedProof
 	for i, r := range refs {
 		if i == maxReferrers || len(out) == maxSignatures {
-			return out, fmt.Errorf("%d referrers of %s@%s were not read: one read takes at most %d referrers and %d proofs", len(refs)-i, repo, digest, maxReferrers, maxSignatures)
+			return out, fmt.Errorf("%s of %s@%s %s not read: one read takes at most %s and %s", words.Count(len(refs)-i, "referrer", "referrers"), repo, digest, words.Plural(len(refs)-i, "was", "were"), words.Count(maxReferrers, "referrer", "referrers"), words.Count(maxSignatures, "proof", "proofs"))
 		}
 		bundle, ann, err := reg.Layer(ctx, repo, r)
 		if err != nil {
@@ -149,7 +150,7 @@ func CopyConformance(ctx context.Context, reg Registry, srcRepo, srcDigest, dstR
 	}
 	for i, r := range refs {
 		if i == maxReferrers {
-			return fmt.Errorf("%d referrers of %s@%s were not copied: one read takes at most %d referrers", len(refs)-i, srcRepo, srcDigest, maxReferrers)
+			return fmt.Errorf("%s of %s@%s %s not copied: one read takes at most %s", words.Count(len(refs)-i, "referrer", "referrers"), srcRepo, srcDigest, words.Plural(len(refs)-i, "was", "were"), words.Count(maxReferrers, "referrer", "referrers"))
 		}
 		bundle, ann, err := reg.Layer(ctx, srcRepo, r)
 		if err != nil {

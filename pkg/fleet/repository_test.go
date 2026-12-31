@@ -251,7 +251,7 @@ func TestRepositoriesPartialWhenServicesHaveNoRepository(t *testing.T) {
 		ciRepoSvc{name: "reports", ns: "shop", prov: unsignedProv()},
 		ciRepoSvc{name: "ledger", ns: "shop"})
 	l := repoList(t, q, EntityFilter{})
-	if l.Meta.Completeness != CompletenessPartial || !hasLimitation(l.Meta.Limitations, LimitationRepositoryUnknownForServices) || l.Aggregate.Repositories.ServicesWithoutRepository != 2 {
+	if l.Meta.Completeness != CompletenessPartial || !hasLimitation(l.Meta.Limitations, LimitationRepositoryUnknownForServices) || len(q.ServicesWithoutRepository()) != 2 {
 		t.Fatalf("meta %+v tally %+v", l.Meta, l.Aggregate.Repositories)
 	}
 	d, err := q.EntityDetail(KindRepository, acmeXKey)
@@ -332,7 +332,7 @@ func TestRepositoryFilters(t *testing.T) {
 
 func TestRepositoryAggregate(t *testing.T) {
 	agg := repoList(t, filterFleet(t), EntityFilter{}).Aggregate.Repositories
-	want := RepositoryTally{ByCaller: CallerTally{Old: 1, None: 1, Unknown: 1}, ByPlan: PlanTally{Unknown: 3}, Gaps: 1, Attested: 2, Inferred: 1}
+	want := RepositoryTally{ByCaller: CallerTally{Old: 1, None: 1, Unknown: 1}, ByPlan: PlanTally{Unknown: 3}, Attested: 2, Inferred: 1}
 	if agg == nil || *agg != want {
 		t.Fatalf("tally = %+v", agg)
 	}
@@ -454,7 +454,7 @@ func TestRepositoryAnswersImmutable(t *testing.T) {
 func TestRepositoryMixedKindsAndOrphans(t *testing.T) {
 	q := filterFleet(t)
 	l, err := q.Entities(EntityFilter{Kinds: []EntityKind{KindRepository, KindService, KindTarget}, Repository: acmeXKey})
-	if err != nil || l.Total != 2 || l.Aggregate.Repositories.Attested != 1 || l.Aggregate.Services != 1 {
+	if err != nil || l.Total != 2 || l.Aggregate.Repositories.Attested != 1 || l.Aggregate.ServiceCompliance.Total() != 1 {
 		t.Fatalf("mixed = %+v %v", l, err)
 	}
 	snap := &FleetSnapshot{
@@ -464,5 +464,21 @@ func TestRepositoryMixedKindsAndOrphans(t *testing.T) {
 	idx := buildRepositoryIndex(snap)
 	if len(idx) != 1 || idx["github.com/acme/invoices"].caller != CallerNone {
 		t.Fatalf("index = %+v", idx)
+	}
+}
+
+// TestRepositoryAudience (R11-01): a team scope keeps only the repositories of
+// its own services, so a team's "repositories with no CI" never counts the
+// fleet's.
+func TestRepositoryAudience(t *testing.T) {
+	q := ciRepoFleet(t,
+		ciRepoSvc{name: "invoices", team: "billing", ns: "shop", prov: ciRepoSigned(acmeX, v2Signer)},
+		ciRepoSvc{name: "orders", team: "shop", ns: "shop", prov: ciRepoSigned("https://github.com/Acme/orders", v2Signer)})
+	if n := len(repoList(t, q, EntityFilter{}).Entities); n != 2 {
+		t.Fatalf("fleet repositories = %d, want 2", n)
+	}
+	l := repoList(t, q, EntityFilter{Audience: &Audience{OwnerKeys: []string{"team:billing"}}})
+	if len(l.Entities) != 1 || l.Entities[0].Key != acmeXKey {
+		t.Fatalf("billing repositories = %+v", l.Entities)
 	}
 }

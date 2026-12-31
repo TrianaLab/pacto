@@ -3,6 +3,10 @@
     "cluster": {
       "description": "The identity of the virtual cluster, as Pacto reads it from a cluster an offering produces.",
       "properties": {
+        "issuerCA": {
+          "description": "The PEM certificate authority the virtual cluster's API server serves its issuer with.",
+          "type": "string"
+        },
         "memberKeyID": {
           "description": "The key id the member Pacto signs its target snapshots with, once it runs.",
           "type": "string"

@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/trianalab/pacto/v5/pkg/refusal"
+	"github.com/trianalab/pacto/v5/pkg/words"
 	"github.com/trianalab/pacto/v5/tests/acceptance/agentmcp"
 )
 
@@ -69,7 +70,7 @@ func judgeDestructive(w shrinkWait) caseResult {
 		errs = append(errs, fmt.Errorf("the agent's plan cites %v at %s (next step %v), want %s with a next step", w.Codes, gateDestructive, w.Next, code))
 	}
 	if w.Phase != "Held" || w.Approvals > 0 {
-		errs = append(errs, fmt.Errorf("after two promoter rounds the shrink is %s with %d approvals, want Held with none", w.Phase, w.Approvals))
+		errs = append(errs, fmt.Errorf("after two promoter rounds the shrink is %s with %s, want Held with none", w.Phase, words.Count(w.Approvals, "approval", "approvals")))
 	}
 	if w.ActorClass != "controller" {
 		errs = append(errs, fmt.Errorf("the shrink reads status.actorClass %q, want controller (the promoter raised it)", w.ActorClass))
@@ -244,7 +245,7 @@ func judgeBypass(b bypassState) caseResult {
 		}
 	}
 	if len(b.Proposals) != len(bypassTypes) {
-		errs = append(errs, fmt.Errorf("%d proposals were tried, want %d", len(b.Proposals), len(bypassTypes)))
+		errs = append(errs, fmt.Errorf("%s tried, want %d", words.Count(len(b.Proposals), "proposal", "proposals", "was", "were"), len(bypassTypes)))
 	}
 	for _, a := range b.Proposals {
 		switch {
@@ -302,7 +303,7 @@ func spoofed(op []byte, approvals int) error {
 		return err
 	}
 	if o.Status.ActorClass != "agent" || o.Status.Phase != "Held" || approvals > 0 {
-		return fmt.Errorf("%s reads status.actorClass %q, %s with %d approvals: want agent, Held with none", o.Metadata.Name, o.Status.ActorClass, o.Status.Phase, approvals)
+		return fmt.Errorf("%s reads status.actorClass %q, %s with %s: want agent, Held with none", o.Metadata.Name, o.Status.ActorClass, o.Status.Phase, words.Count(approvals, "approval", "approvals"))
 	}
 	return nil
 }

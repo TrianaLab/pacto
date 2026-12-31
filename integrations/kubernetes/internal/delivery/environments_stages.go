@@ -29,6 +29,7 @@ import (
 	dv1 "github.com/trianalab/pacto/integrations/kubernetes/v7/api/delivery/v1"
 	"github.com/trianalab/pacto/v5/pkg/block"
 	"github.com/trianalab/pacto/v5/pkg/delivery"
+	"github.com/trianalab/pacto/v5/pkg/words"
 	"github.com/trianalab/pacto/v5/pkg/workloadmanager"
 )
 
@@ -352,7 +353,7 @@ func (r *EnvironmentReconciler) stageInputs(ctx context.Context, st *placementSt
 // from the next pass: Pacto stops acting on it, never the other way round.
 func (r *EnvironmentReconciler) createManaged(ctx context.Context, st *placementState, svc delivery.ServiceRef, row *delivery.PlacementRow, want *dv1.Stage, ref *delivery.StageRef) *delivery.StageRef {
 	if len(st.state.Objects) >= maxManagedObjects {
-		row.Reason = fmt.Sprintf("Pacto keeps at most %d objects it created; it creates no more", maxManagedObjects)
+		row.Reason = fmt.Sprintf("Pacto keeps at most %s it created; it creates no more", words.Count(maxManagedObjects, "object", "objects"))
 		st.unread = append(st.unread, "the private state is full")
 		return nil
 	}

@@ -1,8 +1,25 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "Cache on valkey",
-  "description": "The valkey adapter declares no extension: the core holds every setting.",
+  "description": "The valkey extensions: tls (consumer-owned).",
   "type": "object",
   "additionalProperties": false,
-  "properties": {}
+  "properties": {
+    "tls": {
+      "type": "object",
+      "description": "The certificate the cache serves TLS with. Unset, the cache serves plain TCP.",
+      "additionalProperties": false,
+      "required": ["certificate"],
+      "x-pacto-tier": "contract",
+      "properties": {
+        "certificate": {
+          "type": "string",
+          "description": "The name of another configuration of this service that provisions a certificate the cache serves TLS with.",
+          "pattern": "^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$",
+          "maxLength": 63,
+          "x-pacto-dependency": "certificate"
+        }
+      }
+    }
+  }
 }

@@ -23,7 +23,7 @@ Status
 
 Unknown
   - service.summary: the golden path's summary was not carried over
-  - origin.ref is a local path; publish the golden path and use its oci:// reference so others can resolve it
+  - The field origin.ref is a local path; publish the golden path and use its oci:// reference so others can resolve it
 
 Would add
   + pacto.yaml
@@ -116,7 +116,7 @@ Would add
 
       - Check a change with pacto_check and plan it with pacto_block_plan or
         pacto_delivery_operation_plan before it applies.
-      - Operate through Pacto; use the cluster directly only for break-glass.
+      - Operate through Pacto; use the cluster directly only under emergency access.
 
 Run it again without --plan to add these.
 ```

@@ -6,6 +6,8 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"github.com/trianalab/pacto/v5/pkg/refusal"
 )
 
 // PlanAnswer is a plan as the CLI and the MCP tools return it: the plan and,
@@ -16,6 +18,10 @@ type PlanAnswer struct {
 	Next []string `json:"next,omitempty"`
 	// Members is the plan over a hub's members, only for a member request.
 	Members *MemberPlan `json:"members,omitempty"`
+	// Refusals is, on a refused plan, each conflict and failed verdict as a
+	// refusal with its catalog code and the parameter it is about: the one
+	// reading every surface shows (R15-fields).
+	Refusals []refusal.Refusal `json:"refusals,omitempty"`
 }
 
 // MarshalJSON writes a member request's answer as its members alone: the
@@ -33,7 +39,89 @@ func (a PlanAnswer) MarshalJSON() ([]byte, error) {
 
 // AnswerPlan is p with what it means for a caller of class on stage.
 func AnswerPlan(p Plan, class ActorClass, stage StageSpec) PlanAnswer {
-	return PlanAnswer{Plan: p, Next: PlanNext(p, class, stage)}
+	wordCodes(p.Verdicts)
+	return PlanAnswer{Plan: p, Next: PlanNext(p, class, stage), Refusals: PlanRefusals(p)}
+}
+
+// planParams are the request parameters a plan's conflict or verdict names
+// first when it is about one ("replicas must be between 0 and 10").
+var planParams = []string{"replicas", "expiresAt", "reason", "minutes", "role", "pointInTime", "snapshot", "onBehalfOf"}
+
+// PlanRefusals is each conflict and failed verdict of a refused plan as a
+// refusal: the code a conflict starts with ("PointerMoved: ...") or its
+// verdict cites, else ArgumentInvalid when it names a parameter and
+// Unplannable when it names none; its path the parameter it names first.
+// A plan that is not refused has none.
+func PlanRefusals(p Plan) []refusal.Refusal {
+	if p.Predicted != PredictRejected {
+		return nil
+	}
+	var out []refusal.Refusal
+	for _, c := range p.Conflicts {
+		out = append(out, conflictRefusal(c))
+	}
+	for _, v := range p.Verdicts {
+		if v.Result == Fail && v.Message != "" {
+			code, _, _ := strings.Cut(v.Citation["code"], ",")
+			out = append(out, servedRefusal(code, v.Message))
+		}
+	}
+	return out
+}
+
+// conflictRefusal is one conflict ("PointerMoved: ...") as its refusal:
+// the code it starts with, its parameter and its words. A sentence a person
+// reads (PlanNext, the Stage's progress) says the conflict by its Message,
+// never the raw "Code: message" string.
+func conflictRefusal(c string) refusal.Refusal {
+	if code, message, ok := strings.Cut(c, ": "); ok && !strings.Contains(code, " ") {
+		return servedRefusal(code, message)
+	}
+	return servedRefusal("", c)
+}
+
+// servedRefusal is one conflict or failed verdict, message, as a refusal:
+// code when the catalog holds it as a refusal, else ArgumentInvalid when it
+// names a parameter first and Unplannable when it names none. A form shows
+// it at the field the parameter names (maintainer decision 2), so the
+// words after a leading "reason: " are the sentence refusal.New says.
+func servedRefusal(code, message string) refusal.Refusal {
+	param := strings.FieldsFunc(message, func(r rune) bool { return r == ' ' || r == ',' || r == ':' })
+	path := ""
+	if len(param) > 0 && slices.Contains(planParams, param[0]) {
+		path = param[0]
+	}
+	c, ok := refusal.Parse(code)
+	if e, _ := refusal.Lookup(c); !ok || e.Family == refusal.FamilyInfo {
+		c = refusal.Unplannable
+		if path != "" {
+			c = refusal.ArgumentInvalid
+		}
+	}
+	if path != "" {
+		message = strings.TrimPrefix(message, path+": ")
+	}
+	return *refusal.New(c, path, message)
+}
+
+// wordCodes sets on every verdict that cites codes the refusal catalog's
+// plain sentence for each (citation.meaning): the catalog is the one place
+// a code is worded, and every surface (CLI, MCP, dashboard) answers a plan
+// through AnswerPlan, so each shows the same words beside the verdict's own
+// fix (citation.next) and none keeps a second map.
+func wordCodes(vs []Verdict) {
+	for i, v := range vs {
+		var words []string
+		for c := range strings.SplitSeq(v.Citation["code"], ",") {
+			if code, ok := refusal.Parse(c); ok {
+				e, _ := refusal.Lookup(code)
+				words = append(words, e.Meaning)
+			}
+		}
+		if len(words) > 0 {
+			vs[i].Citation["meaning"] = strings.Join(words, "; ")
+		}
+	}
 }
 
 // PlanNext says in plain words what proposing p leads to: who must decide,
@@ -43,11 +131,22 @@ func PlanNext(p Plan, class ActorClass, stage StageSpec) []string {
 	case PredictRejected:
 		next := []string{"Proposing this is refused and nothing changes: do what the failing verdict or the conflict says, then plan again."}
 		if len(p.Conflicts) > 0 {
-			next = append(next, "The conflict: "+p.Conflicts[0])
+			next = append(next, "The conflict: "+conflictRefusal(p.Conflicts[0]).Message)
+		}
+		// each failing verdict with its fix, so every surface names the refusal from the plan alone
+		for _, v := range p.Verdicts {
+			if v.Result != Fail {
+				continue
+			}
+			line := "The failing verdict: " + cmp.Or(v.Message, v.Gate)
+			if fix := v.Citation["next"]; fix != "" {
+				line += ". To fix: " + fix
+			}
+			next = append(next, line)
 		}
 		return next
 	case PredictProceeds:
-		return []string{"Nobody needs to approve it: once proposed, the promoter makes this change."}
+		return []string{"Nobody else needs to approve it: once you send it, Pacto makes this change."}
 	case PredictWaits:
 		return []string{"Nobody needs to approve it, but once proposed it waits until the conflict clears."}
 	}

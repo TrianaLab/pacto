@@ -274,7 +274,7 @@ func TestAttachedRefusesWhatIsNotAMissingAPI(t *testing.T) {
 	if err := Push(t.Context(), repo, second); err != nil {
 		t.Fatal(err)
 	}
-	if descs, _, err := Attached(t.Context(), repo, subject.ManifestDesc, "rec-"); err == nil || !strings.Contains(err.Error(), "stopped after 1 referrers") {
+	if descs, _, err := Attached(t.Context(), repo, subject.ManifestDesc, "rec-"); err == nil || !strings.Contains(err.Error(), "stopped after 1 referrer") {
 		t.Fatalf("a listing cut on page 2 read as %v, %v", descs, err)
 	}
 }

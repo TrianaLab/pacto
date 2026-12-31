@@ -58,6 +58,7 @@ type CreateServiceInput struct {
 	Language   string                  `json:"language,omitempty" maxLength:"63" pattern:"^[a-z0-9]([a-z0-9-]*[a-z0-9])?$" doc:"The skeleton the service starts from, one of the golden path's skeletons; empty picks its only one"`
 	Offerings  []CreateServiceOffering `json:"offerings,omitempty" maxItems:"16" doc:"The values set on each offering the service consumes; an offering the golden path does not request is added"`
 	Variables  map[string]any          `json:"variables,omitempty" doc:"The golden path's template variables, checked against its template/variables.schema.json"`
+	Without    []string                `json:"without,omitempty" maxItems:"16" doc:"The offerings the golden path requests that the service leaves out, such as postgresql; one it does not request is ArgumentInvalid at without"`
 	FromDraft  *DraftRef               `json:"fromDraft,omitempty" doc:"Plan accepting this created draft instead: its inputs are read from it and checked again against your view"`
 	// IntentDigest names the plan a signing login was started for.
 	IntentDigest string `json:"intentDigest,omitempty" maxLength:"128" doc:"The intent a signing login was started for"`

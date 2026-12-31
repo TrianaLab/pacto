@@ -126,7 +126,7 @@ func TestInferredFromHandsOver(t *testing.T) {
 	if !handedTo(snap, invoicesName, invoicesKey) {
 		t.Fatalf("not handed over: services %v", snap.Services)
 	}
-	b, a := NewQuery(before).Overview().Summary.InferredServices, NewQuery(snap).Overview().Summary.InferredServices
+	b, a := inferredCount(NewQuery(before)), inferredCount(NewQuery(snap))
 	if a != b-1 {
 		t.Errorf("inferred services %d, before %d", a, b)
 	}

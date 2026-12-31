@@ -428,7 +428,7 @@ func TestIndexSourceInvalidEntryIsCounted(t *testing.T) {
 	src, coll := e.collect(t, e.svc)
 	msg := limMessage(coll.Limitations, orgindex.LimitationEntryInvalid)
 	if !strings.HasPrefix(msg, "2 index entries not used") || !strings.Contains(msg, "over the 4096-byte bound") || src.summary.Consumers != 2 ||
-		src.indexed(k) || src.indexed(k2) || src.summary.Completeness != fleet.CompletenessPartial || !strings.Contains(src.summary.Reason, "1 tags outside the entry scheme ignored") {
+		src.indexed(k) || src.indexed(k2) || src.summary.Completeness != fleet.CompletenessPartial || !strings.Contains(src.summary.Reason, "1 tag outside the entry scheme ignored") {
 		t.Fatalf("summary %+v lims %+v", src.summary, coll.Limitations)
 	}
 	if digestPattern.MatchString(msg) {
@@ -703,6 +703,22 @@ func TestImpactLocalNewTakesProviderDomain(t *testing.T) {
 	o.Fleet.indexSrc = &indexSource{}
 	if d := o.domain(snap, "ledger"); d != "ghcr.io/acme/contracts" {
 		t.Fatalf("with the index: %q", d)
+	}
+}
+
+// TestImpactLocalNewTakesTheDomainASourceHolds: with no index or target
+// snapshot, a local new revision takes the old ref's domain when a source
+// holds the service there and none in the default domain.
+func TestImpactLocalNewTakesTheDomainASourceHolds(t *testing.T) {
+	t.Parallel()
+	snap := &fleet.FleetSnapshot{Services: map[fleet.ServiceKey]*fleet.ServiceRecord{fleet.NewServiceKeyDomain("ghcr.io/acme/contracts", "ledger"): {}}}
+	o := ImpactOptions{OldPath: "oci://ghcr.io/acme/contracts/ledger:2.3.0", NewPath: "./services/ledger"}
+	if d := o.domain(snap, "ledger"); d != "ghcr.io/acme/contracts" {
+		t.Fatalf("a source holds it there: %q", d)
+	}
+	snap.Services[fleet.NewServiceKeyDomain("", "ledger")] = &fleet.ServiceRecord{}
+	if d := o.domain(snap, "ledger"); d != "" {
+		t.Fatalf("a local source holds it too: %q", d)
 	}
 }
 

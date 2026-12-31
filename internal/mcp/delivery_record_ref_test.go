@@ -71,7 +71,7 @@ func TestRecordToolsAcceptRefLocally(t *testing.T) {
 		t.Fatal(refs.refs)
 	}
 	refs.err = errors.New("unreachable")
-	if res := callToolOn(t, server, "pacto_delivery_record_get", map[string]any{"ref": "reg.example/streams:t"}); !res.IsError || !strings.Contains(resultText(t, res), "unreachable") {
+	if res := callToolOn(t, server, "pacto_delivery_record_get", map[string]any{"ref": "reg.example/streams:t"}); !res.IsError || !strings.Contains(resultText(t, res), "Unreachable") {
 		t.Fatal("the error is not surfaced")
 	}
 }
@@ -88,7 +88,7 @@ func TestRecordToolsRefExclusive(t *testing.T) {
 		}
 	}
 	if res := callToolOn(t, server, "pacto_delivery_record_get", map[string]any{"namespace": "prod"}); !res.IsError ||
-		!strings.Contains(resultText(t, res), "pass namespace, stage and record, or ref") {
+		!strings.Contains(resultText(t, res), "Pass namespace, stage and record, or ref") {
 		t.Fatal("record get without a record")
 	}
 	var r delivery.RecordView

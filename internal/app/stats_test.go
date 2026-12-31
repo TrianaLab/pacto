@@ -268,7 +268,7 @@ func TestServiceStatsOperationAccess(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !slices.Equal(asked, []string{"prod-a", "prod-b"}) || st.Runs != 3 || !st.Hidden.Present || st.Hidden.OtherClusters != 0 {
+	if !slices.Equal(asked, []string{"prod-a", "prod-b"}) || st.Runs != 3 || !st.Hidden.Present || (st.Hidden.OtherClusters != nil && *st.Hidden.OtherClusters != 0) {
 		t.Fatalf("asked %v, stats = %+v", asked, st)
 	}
 }

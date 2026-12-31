@@ -13,6 +13,55 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/validation"
 )
 
+// environmentSynonyms canonicalizes an environment name found in a cluster or
+// namespace name, so a cluster named eu-prod hosts production.
+var environmentSynonyms = map[string]string{"prod": "production", "stage": "staging", "dev": "development"}
+
+// CanonicalEnvironment is name with a synonym read as its canonical form:
+// prod is production, stage staging and dev development.
+func CanonicalEnvironment(name string) string {
+	if c, ok := environmentSynonyms[name]; ok {
+		return c
+	}
+	return name
+}
+
+// EnvironmentSynonyms is each synonym and its canonical form (prod is
+// production), a copy: the words the dashboard's state table serves for
+// CanonicalEnvironment (R15-fields).
+func EnvironmentSynonyms() map[string]string { return maps.Clone(environmentSynonyms) }
+
+// ProductionNames are the names production is called by on its own (its
+// canonical form and each synonym of it), sorted: the words the dashboard's
+// state table serves as production (R15-fields).
+func ProductionNames() []string {
+	out := []string{"production"}
+	for k, v := range environmentSynonyms {
+		if v == "production" {
+			out = append(out, k)
+		}
+	}
+	slices.Sort(out)
+	return out
+}
+
+// ProductionEnvironment says whether the environment name is production: its
+// canonical form, or that of any dash-separated segment (prod-eu, eu-prod), is
+// production or the canonical form of an entry of production (the published
+// ClassPolicy.ProductionEnvironments, the last rung of the installation
+// ladder among them). It is the one production predicate: the readiness gate,
+// the provisioning floor and the fleet affected answer all read it.
+// ponytail: name and chain based (PlanFor adds the chain end); if an
+// organization calls production something that is neither its last rung nor
+// a chain end, the upgrade path is a ladder rung flag.
+func ProductionEnvironment(name string, production []string) bool {
+	prod := func(n string) bool {
+		c := CanonicalEnvironment(n)
+		return c == "production" || slices.ContainsFunc(production, func(p string) bool { return p != "" && CanonicalEnvironment(p) == c })
+	}
+	return prod(name) || slices.ContainsFunc(strings.Split(name, "-"), prod)
+}
+
 // Environment check statuses (see [EnvironmentResult.Status]).
 const (
 	EnvironmentPass       = "pass"

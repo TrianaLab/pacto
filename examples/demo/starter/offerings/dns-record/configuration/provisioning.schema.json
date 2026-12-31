@@ -8,11 +8,11 @@
   "properties": {
     "name": {
       "type": "string",
-      "description": "The record's name, under one of the installation's allowed domains.",
+      "description": "The record's name, under one of the installation's allowed domains. An environment may set its own.",
       "pattern": "^[a-z0-9_]([-a-z0-9_]*[a-z0-9])?(\\.[a-z0-9_]([-a-z0-9_]*[a-z0-9])?)+$",
       "maxLength": 253,
       "x-pacto-allowed": "domains",
-      "x-pacto-tier": "contract"
+      "x-pacto-tier": "tunable"
     },
     "type": {
       "type": "string",
@@ -22,14 +22,33 @@
     },
     "target": {
       "type": "string",
-      "description": "The address, host or text the record points to. Empty, the gateway whose dns.record names this configuration points it at its address.",
+      "description": "The address, host or text the record points to. With gateway set, Pacto fills it from that gateway's address in its signed provisioning report. Empty, the gateway or route whose dns.record names this configuration points it at its address.",
       "pattern": "^([!-~]+( [!-~]+)*)?$",
       "maxLength": 255,
       "default": "",
       "x-pacto-tier": "tunable"
     },
+    "gateway": {
+      "type": "string",
+      "description": "The shared gateway whose address the record points at: another service of the registry that owns a gateway configuration, as a service name, or a service and one of its configurations joined by a slash, either followed by @ and an environment (a bare value means the record's own environment). Pacto fills target from the address in the gateway's signed provisioning report, and asks a person while there is none. Leave target unset with it.",
+      "pattern": "^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?(/[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?)?(@[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?)?$",
+      "maxLength": 191,
+      "x-pacto-service": "gateway",
+      "x-pacto-fills": {"target": "address"},
+      "x-pacto-tier": "contract"
+    },
     "extensions": {
       "type": "object"
     }
+  },
+  "if": {
+    "required": ["gateway"]
+  },
+  "then": {
+    "not": {
+      "required": ["target"]
+    },
+    "x-pacto-refusal": "ParameterOutOfRange",
+    "description": "set target or gateway, not both: the gateway fills target from its address"
   }
 }

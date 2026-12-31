@@ -74,3 +74,30 @@ func firstHeld(t *testing.T, d *demoDelivery) *delivery.OperationObject {
 	t.Fatal("no held operation")
 	return nil
 }
+
+// cold test 10 B3: a withdrawn request keeps its record. Cancel concludes the
+// operation Cancelled, as the promoter's finalizer does, so its decision page
+// still reads it (as Withdrawn) and a second cancel is refused TooLate.
+func TestDemoCancelKeepsTheRecord(t *testing.T) {
+	d, err := newDemoDelivery(time.Now, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	d.orgDelivery(time.Now())
+	held := firstHeld(t, d)
+	ns, name := held.Metadata.Namespace, held.Metadata.Name
+	if err := d.Cancel(t.Context(), ns, name); err != nil {
+		t.Fatal(err)
+	}
+	op, err := d.Get(t.Context(), ns, name)
+	if err != nil {
+		t.Fatalf("the withdrawn request is gone: %v", err)
+	}
+	if op.Status.Phase != delivery.PhaseConcluded || op.Status.Outcome != delivery.Cancelled || op.Status.Times.Finished == "" {
+		t.Fatalf("status = %+v, want Concluded Cancelled with its finish time", op.Status)
+	}
+	var r *dashboard.DeliveryError
+	if err := d.Cancel(t.Context(), ns, name); !errors.As(err, &r) || r.Code != refusal.TooLate {
+		t.Fatalf("second cancel = %v, want TooLate", err)
+	}
+}

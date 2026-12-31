@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
+	"path"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -114,6 +115,7 @@ func (s *Service) Validate(ctx context.Context, opts ValidateOptions) (*Validate
 	layers, refs := validation.ValidateStagesOfferingValuesApartAt(ctx, bundle.Contract, rawYAML, bundle.FS, resolver, s.env().now())
 	stages = append(stages, withOfferingSchemaRules(withBlockChecks(ctx, layers, bundle.Contract, bundle.FS, refs), bundle.Contract, bundle.FS)...)
 	withUnpinnedOfferings(stages, bundle.Contract, refs, opts.Profile)
+	s.withRouteGateways(ctx, stages, bundle.Contract, rawYAML, refs)
 	stages = withExpiredEnvironments(stages, bundle.Contract, s.env().now())
 	stages = append(stages, s.guaranteeStage(ctx, ref, bundle.Contract))
 
@@ -169,7 +171,7 @@ func withBlockChecks(ctx context.Context, stages []validation.Stage, c *contract
 		in.Refs = refs
 		out, notes := block.Checked(ctx, in)
 		for _, r := range out {
-			if e, inEnv := blockError(r, cfg.Name, refs[cfg.Name].Offering.Service, files, fsys); inEnv {
+			if e, inEnv := blockError(r, cfg.Name, cfg.Ref, refs[cfg.Name].Offering.Service, files, fsys); inEnv {
 				addError(perEnv, e)
 			} else {
 				addError(inline, e)
@@ -179,8 +181,27 @@ func withBlockChecks(ctx context.Context, stages []validation.Stage, c *contract
 			addNote(inline, perEnv, n, cfg.Name)
 		}
 	}
+	hostChecks(c, fsys, refs, inline)
 	environmentOfferingChecks(ctx, c, refs, perEnv)
 	return stages
+}
+
+// hostChecks adds to st each HostsDisagree of c (validation.HostRefusals)
+// over the offering schemas refs resolved and each environment's file.
+func hostChecks(c *contract.Contract, fsys fs.FS, refs validation.ConfigRefs, st *validation.Stage) {
+	schemaOf := func(name string) map[string]any {
+		doc, _ := validation.OfferingSchema(refs[name])
+		return doc
+	}
+	envValues := func(e contract.Environment) map[string]any {
+		_, values, _ := contract.ReadEnvironmentValues(fsys, e)
+		return values
+	}
+	for _, r := range validation.HostRefusals(c, schemaOf, envValues) {
+		name, field, _ := strings.Cut(strings.TrimPrefix(r.Path, "configurations."), ".")
+		entry, _ := refusal.Lookup(r.Code)
+		addError(st, contract.ValidationError{Path: "configurations[" + name + "]." + field, Code: string(r.Code), Message: refusal.Clause(r.Message) + ". Next: " + entry.Next})
+	}
 }
 
 // environmentOfferingChecks judges, with block.Check, the values each
@@ -201,7 +222,7 @@ func environmentOfferingChecks(ctx context.Context, c *contract.Contract, refs v
 		o := r.Offering.Service
 		out, notes := block.Checked(ctx, block.Input{Block: block.Block{Kind: block.KindOffering, Name: o.Offering, Params: doc}, Values: env.Offering.Values, Refs: refs})
 		for _, f := range out {
-			msg := "environment " + env.Name + " offering " + o.Name + " " + o.Version + ": " + f.Message
+			msg := "environment " + env.Name + " offering " + o.Name + " " + o.Version + ": " + clause(f.Path, f.Message)
 			if f.Closest != "" {
 				msg += "; closest accepted value: " + f.Closest
 			}
@@ -209,7 +230,7 @@ func environmentOfferingChecks(ctx context.Context, c *contract.Contract, refs v
 			addError(st, contract.ValidationError{Path: at + "." + f.Path, Code: string(f.Code), Message: msg + ". Next: " + entry.Next})
 		}
 		for _, n := range notes {
-			st.Warnings = append(st.Warnings, contract.ValidationWarning{Path: at + "." + n.Path, Code: string(n.Code), Message: "environment " + env.Name + ": " + n.Message + ". Next: " + n.Next})
+			st.Warnings = append(st.Warnings, contract.ValidationWarning{Path: at + "." + n.Path, Code: string(n.Code), Message: "environment " + env.Name + ": " + clause(n.Path, n.Message) + ". Next: " + n.Next})
 		}
 	}
 }
@@ -247,16 +268,56 @@ func withUnpinnedOfferings(stages []validation.Stage, c *contract.Contract, refs
 	st := &stages[slices.IndexFunc(stages, func(s validation.Stage) bool { return s.Name == "configuration-refs" })]
 	found, refused := block.UnpinnedOfferings(c, refs, block.Facts{Profile: profile})
 	for _, r := range found {
-		msg := r.Message + ". Next: " + r.CLI
+		msg := refusal.Clause(r.Message) + ". Next: " + r.CLI
 		switch {
 		case refused:
 			addError(st, contract.ValidationError{Path: r.Path, Code: string(r.Code), Message: msg})
 		case profile == "":
-			st.Warnings = append(st.Warnings, contract.ValidationWarning{Path: r.Path, Code: string(r.Code), Message: r.Message + unreadProfile + ". Next: " + r.CLI})
+			st.Warnings = append(st.Warnings, contract.ValidationWarning{Path: r.Path, Code: string(r.Code), Message: refusal.Clause(r.Message) + unreadProfile + ". Next: " + r.CLI})
 		default:
 			st.Warnings = append(st.Warnings, contract.ValidationWarning{Path: r.Path, Code: string(r.Code), Message: msg})
 		}
 	}
+}
+
+// withRouteGateways adds to the configuration-refs stage every refusal the
+// plan's use check answers for c (block.Kernel.RouteRefusals), such as a
+// route through a gateway the registry does not hold: validate and plan
+// judge a use by the one rule. The registry is the one the first offering
+// with values is published under, where the services its uses name live. nil refs
+// (an earlier stage failed) add nothing.
+func (s *Service) withRouteGateways(ctx context.Context, stages []validation.Stage, c *contract.Contract, raw []byte, refs validation.ConfigRefs) {
+	if refs == nil || s.BundleStore == nil {
+		return
+	}
+	registry := ""
+	for _, cfg := range c.Configurations {
+		if cfg.Ref != "" && len(cfg.Values) > 0 {
+			registry = path.Dir(block.ParseRef(contract.TrimOCIScheme(cfg.Ref)).Repo)
+			break
+		}
+	}
+	if registry == "" {
+		return
+	}
+	st := &stages[slices.IndexFunc(stages, func(s validation.Stage) bool { return s.Name == "configuration-refs" })]
+	for _, r := range s.BlockKernel().RouteRefusals(ctx, c.Service.Name, registry, raw) {
+		addError(st, contract.ValidationError{Path: r.Path, Code: string(r.Code), Message: refusal.Clause(r.Message) + ". Next: " + cmp.Or(r.CLI, r.MCP)})
+	}
+}
+
+// clause is a block check's message about the field at path as a clause of
+// a validate line, which goes on (a closest value, a next step): the field
+// path first and no full stop. The check words it as the sentence a form
+// shows at that field ("The field values.x ...", validation said).
+func clause(path, m string) string {
+	m = strings.TrimSuffix(m, ".")
+	for _, p := range []string{"The field ", "About the field "} {
+		if rest, ok := strings.CutPrefix(m, p+path); ok {
+			return path + rest
+		}
+	}
+	return m
 }
 
 // addNote records block.Check's note n on configuration cfgName as a
@@ -267,7 +328,7 @@ func addNote(inline, perEnv *validation.Stage, n block.Note, cfgName string) {
 	if !inEnv {
 		key = strings.TrimPrefix(n.Path, "values.")
 	}
-	msg := "configuration " + cfgName + ": " + key + strings.TrimPrefix(n.Message, n.Path) + ". Next: " + n.Next
+	msg := "configuration " + cfgName + ": " + key + strings.TrimPrefix(clause(n.Path, n.Message), n.Path) + ". Next: " + n.Next
 	if inEnv {
 		perEnv.Warnings = append(perEnv.Warnings, contract.ValidationWarning{Path: "environments[" + env + "]." + cfgName + "." + key, Code: string(n.Code),
 			Message: "environment " + env + ": " + msg})
@@ -300,23 +361,27 @@ func blockInput(c *contract.Contract, cfg contract.Configuration, name string, d
 				Message: "environment " + env.Name + " replaces the values of configuration " + cfg.Name + " whole, and an environment changes only tunable fields"})
 		}
 	}
-	return in, files, len(cfg.Values) > 0 || len(in.Environments) > 0 || everyEnv
+	// An empty values ({}) is judged like any other (an optional
+	// configuration nothing sets is not): a required parameter
+	// it leaves out is ParameterRequired here as in pacto block check, plan
+	// and pacto_block_check, all one block.Check (unified audit R9-15).
+	return in, files, cfg.Values != nil || len(in.Environments) > 0 || everyEnv
 }
 
 // blockError is block.Check's refusal r of configuration cfgName (offering
 // o) as a validate error ending with its next step, and whether it is an
 // environment's: in the values file that environment's entry in files
 // names, located there.
-func blockError(r refusal.Refusal, cfgName string, o contract.Service, files map[string]contract.Environment, fsys fs.FS) (contract.ValidationError, bool) {
+func blockError(r refusal.Refusal, cfgName, ref string, o contract.Service, files map[string]contract.Environment, fsys fs.FS) (contract.ValidationError, bool) {
 	env, key, inEnv := envField(r.Path)
 	if !inEnv {
 		key = strings.TrimPrefix(r.Path, "values.")
 	}
 	msg := "configuration " + cfgName + " of offering " + o.Name + " " + o.Version + ": "
-	if tail, named := strings.CutPrefix(r.Message, r.Path); named {
+	if tail, named := strings.CutPrefix(clause(r.Path, r.Message), r.Path); named {
 		msg += key + tail
 	} else {
-		msg += r.Message // a refusal of the whole schema names no field
+		msg += clause(r.Path, r.Message) // a refusal of the whole schema names no field
 	}
 	if r.Closest != "" {
 		msg += "; closest accepted value: " + r.Closest
@@ -327,7 +392,8 @@ func blockError(r refusal.Refusal, cfgName string, o contract.Service, files map
 	case refusal.TierNotTunable:
 		next = "set it once in configurations[" + cfgName + "].values, or ask " + cmp.Or(o.Owner.DisplayString(), "the offering owner") + " to mark it " + schemax.TierKeyword + ": " + schemax.TierTunable
 	case refusal.ParameterOutOfRange, refusal.ParameterNotDeclared, refusal.ClassNotOffered, refusal.ParameterRequired:
-		next += "; pacto fleet get " + o.Name + " lists the parameters"
+		// R14-30 (RC18): the command that reads the offering's parameters, the one block read of every kind
+		next += refusal.ParamsHint(ref)
 	}
 	msg += ". Next: " + next
 	if !inEnv {

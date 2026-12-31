@@ -15,6 +15,7 @@ import (
 
 	"github.com/trianalab/pacto/v5/internal/testutil"
 	"github.com/trianalab/pacto/v5/pkg/delivery"
+	"github.com/trianalab/pacto/v5/pkg/ociindex"
 	"github.com/trianalab/pacto/v5/pkg/ocireferrer"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
 	"github.com/trianalab/pacto/v5/pkg/signing"
@@ -43,7 +44,7 @@ func TestPushAndListRefusals(t *testing.T) {
 	ctx := t.Context()
 	older, newer := refusalOf(t, key, "payments", "2.4.3", "2026-10-22T10:00:00Z"), refusalOf(t, key, "payments", "2.4.4", "2026-10-22T11:00:00Z")
 	for _, b := range [][]byte{older, newer, older} {
-		if err := PushRefusal(ctx, repo, b); err != nil {
+		if err := PushRefusal(ctx, repo, b, ociindex.NoOwner); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -102,7 +103,7 @@ func limitsAndFailures(t *testing.T, f *faulty, repo *remote.Repository, older [
 		t.Fatal("a bundle that could not be fetched was not an error")
 	}
 	f.blobs.Store(false)
-	if err := PushRefusal(ctx, repo, []byte("{")); err == nil {
+	if err := PushRefusal(ctx, repo, []byte("{"), ociindex.NoOwner); err == nil {
 		t.Fatal("pushed what is not a refusal")
 	}
 	_, path := setup(t, testutil.ReferrersOptions{Unsupported: true})
@@ -110,7 +111,7 @@ func limitsAndFailures(t *testing.T, f *faulty, repo *remote.Repository, older [
 	if _, err := ListRefusals(ctx, repo, "payments", verify); err == nil {
 		t.Fatal("listed refusals on a registry without the Referrers API")
 	}
-	if err := PushRefusal(ctx, repo, older); err == nil {
+	if err := PushRefusal(ctx, repo, older, ociindex.NoOwner); err == nil {
 		t.Fatal("a refusal nobody can discover was pushed as done")
 	}
 }
@@ -136,7 +137,7 @@ func TestPushRefusalWriteFailures(t *testing.T) {
 			inner.ServeHTTP(w, r)
 		}))
 		repo, _ := ocireferrer.Open(strings.TrimPrefix(srv.URL, "http://")+"/pactos/payments", ocireferrer.Options{})
-		if err := PushRefusal(t.Context(), repo, b); err == nil {
+		if err := PushRefusal(t.Context(), repo, b, ociindex.NoOwner); err == nil {
 			t.Errorf("%s: a failed write was not an error", name)
 		}
 		srv.Close()
@@ -151,7 +152,7 @@ func TestUncataloguedRecordCodeIsKept(t *testing.T) {
 	apply := ApplyRefusal{Refusal: delivery.ApplyRefusal{Stage: "prod", Namespace: "team", Code: "NamespaceNotOwnedV9", Message: "refused"}}
 	r := apply.AsRefusal()
 	generic := refusal.New(refusal.ManifestRefused, "x", "")
-	if r.Code != "NamespaceNotOwnedV9" || r.CLI != generic.CLI || r.MCP != generic.MCP || !strings.HasSuffix(r.Message, "("+refusal.CatalogVersion+")") {
+	if r.Code != "NamespaceNotOwnedV9" || r.CLI != generic.CLI || r.MCP != generic.MCP || !strings.HasSuffix(r.Message, "("+refusal.CatalogVersion+").") {
 		t.Fatalf("uncatalogued: %+v", r)
 	}
 	apply.Refusal.Code = ""
@@ -185,7 +186,7 @@ func TestListRefusalsIgnoresAFutureOrUnreadableAt(t *testing.T) {
 			attach(t, path, anchor.ManifestDesc, delivery.BundleMediaType, refusalOf(t, key, "payments", fmt.Sprintf("1.0.%d", i), "2026-10-01T00:00:00Z"),
 				map[string]string{AnnPredicateType: delivery.PredicatePublishRefusal, AnnAt: forged})
 		}
-		if err := PushRefusal(t.Context(), repo, refusalOf(t, key, "payments", "2.0.0", "2026-11-02T00:00:00Z")); err != nil {
+		if err := PushRefusal(t.Context(), repo, refusalOf(t, key, "payments", "2.0.0", "2026-11-02T00:00:00Z"), ociindex.NoOwner); err != nil {
 			t.Fatal(err)
 		}
 		l, err := ListRefusals(t.Context(), repo, "payments", verify)

@@ -24,6 +24,7 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/contract"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
 	"github.com/trianalab/pacto/v5/pkg/impact"
+	"github.com/trianalab/pacto/v5/pkg/tasks"
 )
 
 func TestMCPCommand_Help(t *testing.T) {
@@ -43,6 +44,24 @@ func TestMCPCommand_Help(t *testing.T) {
 	}
 	if !strings.Contains(output, "stdio") {
 		t.Errorf("expected stdio mention, got: %s", output)
+	} // Cold test r3 B6: the help names the one whole-change server once.
+	if strings.Count(output, tasks.RestartCommand("<registry>")) != 1 || !strings.Contains(output, "restartAs") {
+		t.Errorf("mcp --help does not name the whole-change server once: %s", output)
+	}
+}
+
+// TestPlanFlagsTakeAFile (cold test r3 M26): every --plan says it takes a
+// file path and how to save one.
+func TestPlanFlagsTakeAFile(t *testing.T) {
+	root := NewRootCommand(app.NewService(nil, nil), VersionInfo{Version: "test"})
+	for _, path := range [][]string{{"block", "publish"}, {"block", "preview"}, {"block", "test"}} {
+		cmd, _, err := root.Find(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if u := cmd.Flags().Lookup("plan").Usage; !strings.Contains(u, "a file path") || !strings.Contains(u, "-o json > plan.json") {
+			t.Errorf("%v --plan: %s", path, u)
+		}
 	}
 }
 
@@ -484,7 +503,7 @@ func TestMCPImpactStdioReadsTraces(t *testing.T) {
 	if err := os.WriteFile(bad, []byte("{not json"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if text, failed := callImpact(t, s, map[string]any{"event": "unavailable", "service": "orders", "traces": bad}); !failed || !strings.Contains(text, "parse traces") {
+	if text, failed := callImpact(t, s, map[string]any{"event": "unavailable", "service": "orders", "traces": bad}); !failed || !strings.Contains(text, "Parse traces") {
 		t.Fatalf("a bad traces file is read and refused:\n%s", text)
 	}
 	if text, failed := callImpact(t, s, map[string]any{"event": "unavailable", "service": "orders", "traces": "/nonexistent/traces.json"}); !failed {
@@ -595,7 +614,7 @@ const outsideView = "is not a revision in your fleet view (asOf 2026-11-13T10:00
 func TestMCPImpactHTTPRefusesRefOutsideView(t *testing.T) {
 	svc, pulled := pullRecorder()
 	_, err := httpImpact(svc, false)(context.Background(), viewSnapshot(), pactomcp.ImpactRequest{OldRef: "oci://reg.example/orders:1", NewRef: "oci://reg.example/ledger:2"})
-	if err == nil || !strings.HasSuffix(err.Error(), ": new_ref "+outsideView) {
+	if err == nil || !strings.HasSuffix(err.Error(), ": The argument new_ref "+outsideView+".") {
 		t.Fatalf("hidden ref: %v", err)
 	}
 	if len(*pulled) != 0 {
@@ -632,7 +651,7 @@ func TestMCPImpactHTTPDigestOnForeignHostResolvesPinnedRef(t *testing.T) {
 func TestMCPImpactHTTPRefusesLocalSourceRevision(t *testing.T) {
 	svc, pulled := pullRecorder()
 	_, err := httpImpact(svc, false)(context.Background(), viewSnapshot(), pactomcp.ImpactRequest{OldRef: "oci://reg.example/local:1", NewRef: "oci://reg.example/orders:2"})
-	if err == nil || !strings.HasPrefix(err.Error(), "old_ref: old_ref "+outsideView) || !strings.Contains(err.Error(), "local filesystem path") || len(*pulled) != 0 {
+	if err == nil || !strings.HasPrefix(err.Error(), "old_ref: The argument old_ref "+outsideView) || !strings.Contains(err.Error(), "local filesystem path") || len(*pulled) != 0 {
 		t.Fatalf("local-source revision: %v (resolved %v)", err, *pulled)
 	}
 }

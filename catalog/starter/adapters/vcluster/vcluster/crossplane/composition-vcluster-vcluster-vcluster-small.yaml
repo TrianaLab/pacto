@@ -199,6 +199,9 @@ spec:
             {{- end }}
             {{- $adminConfig := "" }}
             {{- with getExtraResources . "admin" }}{{ $adminConfig = dig "resource" "data" "config" "" (index . 0) }}{{ end }}
+            {{- /* the certificate authority the vcluster's API server, and so its issuer, serves with: the admin kubeconfig's */}}
+            {{- $issuerCA := "" }}
+            {{- with $adminConfig }}{{ $kc := fromYaml (b64dec .) }}{{ if kindIs "map" $kc }}{{ range (dig "clusters" (list) $kc) }}{{ if kindIs "map" . }}{{ $issuerCA = b64dec (dig "cluster" "certificate-authority-data" "" .) }}{{ end }}{{ end }}{{ end }}{{ end }}
             ---
             apiVersion: source.toolkit.fluxcd.io/v1
             kind: OCIRepository
@@ -260,8 +263,13 @@ spec:
                         # default API audience. The syncer asks for the virtual
                         # pods' tokens with the kubernetes.default audiences, so
                         # the API server keeps accepting them.
+                        # Its JWKS is served under the issuer, where a stack's
+                        # ingest in the host cluster reads it, anonymously: the
+                        # manifests below grant system:unauthenticated the
+                        # ClusterRole system:service-account-issuer-discovery.
                         extraArgs:
                           - {{ printf "--service-account-issuer=%s" $issuer | quote }}
+                          - {{ printf "--service-account-jwks-uri=%s/openid/v1/jwks" $issuer | quote }}
                           - {{ printf "--api-audiences=https://kubernetes.default.svc.cluster.local,https://kubernetes.default.svc,https://kubernetes.default,%s" $issuer | quote }}
                   statefulSet:
                     image:
@@ -320,6 +328,12 @@ spec:
                         metadata: {name: {{ $installer }}}
                         roleRef: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: cluster-admin}
                         subjects: [{kind: ServiceAccount, name: {{ $installer }}, namespace: {{ $ns }}}]
+                        ---
+                        apiVersion: rbac.authorization.k8s.io/v1
+                        kind: ClusterRoleBinding
+                        metadata: {name: pacto-service-account-issuer-discovery}
+                        roleRef: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: "system:service-account-issuer-discovery"}
+                        subjects: [{apiGroup: rbac.authorization.k8s.io, kind: Group, name: "system:unauthenticated"}]
             ---
             apiVersion: source.toolkit.fluxcd.io/v1
             kind: OCIRepository
@@ -403,6 +417,9 @@ spec:
               kubeconfigSecret: {{ $kubeconfig }}
               cluster:
                 oidcIssuer: {{ $issuer }}
+                {{- with $issuerCA }}
+                issuerCA: {{ . | quote }}
+                {{- end }}
                 {{- if and $uid $memberKey }}
                 uid: {{ $uid | quote }}
                 memberKeyID: {{ $memberKey | quote }}

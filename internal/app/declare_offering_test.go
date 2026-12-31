@@ -231,7 +231,7 @@ func TestAcceptOfferingDirOpenConfigurations(t *testing.T) {
 		t.Fatalf("%+v", de)
 	}
 	req.Dir = offeringDir(t, "other", "", map[string]string{})
-	if de := w.planRefusal(t, req); de.Code != refusal.OfferingMismatch || !strings.Contains(de.Message, "the folder offers other") {
+	if de := w.planRefusal(t, req); de.Code != refusal.OfferingMismatch || !strings.Contains(de.Message, "The folder offers other") {
 		t.Fatalf("%+v", de)
 	}
 	req.Dir = t.TempDir() // no pacto.yaml
@@ -350,7 +350,9 @@ func TestAcceptOfferingOwnerRequiredFirstTime(t *testing.T) {
 	from, _ := w.xbucket(t, 2)
 	req := w.offerReq(from)
 	req.Owner = ""
-	if de := w.planRefusal(t, req); de.Code != refusal.OwnerRequired || !strings.Contains(de.CLI, "pacto block plan offering/xbucket") {
+	// the owner field, in the words the demo and every first offering answer
+	if de := w.planRefusal(t, req); de.Code != refusal.OwnerRequired || !strings.Contains(de.CLI, "pacto block plan offering/xbucket") ||
+		de.Path != "owner" || de.Message != "Name the team that owns xbucket: it is accepted for the first time." {
 		t.Fatalf("%+v", de)
 	}
 }

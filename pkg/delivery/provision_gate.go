@@ -5,9 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"io/fs"
-	"path"
 	"slices"
-	"strconv"
 	"strings"
 
 	"github.com/trianalab/pacto/v5/pkg/block"
@@ -103,7 +101,7 @@ func appendNew(list []string, s string) []string {
 // five gates, the floor and the question.
 func planProvisionOp(in PlanInput, p *Plan) {
 	plan := PlanProvision(ProvisionInput{Environment: in.Stage.Environment, Namespace: in.Namespace, Service: in.Stage.Service,
-		From: in.From, To: in.To, Snapshot: in.Snapshot, ReportsUnread: in.ProvisionedWhy, Place: in.Place, Stage: in.Spec.Stage})
+		From: in.From, To: in.To, Snapshot: in.Snapshot, ReportsUnread: in.ProvisionedWhy, Reports: in.Provisioned, Place: in.Place, Stage: in.Spec.Stage})
 	target := provisionTargetGate
 	if sb := in.Spec.Params.Sandbox; sb != nil {
 		for i := range plan.Changes {
@@ -308,9 +306,51 @@ func parametersGate(in PlanInput, plan ProvisionPlan) Verdict {
 			}
 			notes = append(notes, parameterNotes(r, in.To.ConfigRefs, c.Values, given, in.Stage.Environment, in.Allowed)...)
 			notes = append(notes, heldNotes(in, r, validation.EffectiveValues(c.Values, given))...)
+			notes = append(notes, useNotes(in, r, validation.EffectiveValues(c.Values, given))...)
 		}
 	}
 	return gateVerdict(GateParameters, "every value is inside its offering's parameters", notes)
+}
+
+// useNotes refuses with UseNotAllowed each use of configuration r (values,
+// its effective values in the Stage's environment) that the provider's
+// newest signature-verified revision does not admit (fleet.UseAdmits): the
+// allow list the kernel checked at plan time, checked again against what
+// the provider signed and the consumer revision delivery runs, its service
+// named by the Stage. A use whose provider Pacto cannot read stays the
+// kernel's.
+func useNotes(in PlanInput, r validation.ResolvedConfigRef, values any) []note {
+	doc, why := validation.OfferingSchema(r)
+	vals, _ := values.(map[string]any)
+	if why != "" || in.Snapshot == nil || in.To.Bundle == nil || in.To.Bundle.Contract == nil {
+		return nil
+	}
+	q := fleet.NewQuery(in.Snapshot)
+	domain := contract.OCIDomain(in.To.ContractRef)
+	// the consumer's business domain is the one its newest signed revision records, never only what the delivered one declares
+	declared, recorded := in.To.Bundle.Contract.Service.Domain, in.To.Bundle.Contract.Service.Domain
+	if rev, _ := q.SignedRevision(domain, in.Stage.Service.Name); rev != nil && rev.Contract != nil {
+		recorded = rev.Contract.Service.Domain
+	}
+	var out []note
+	for _, s := range schemax.Slots(doc) {
+		v, _ := s.Value(vals).(string)
+		u, err := block.ParseUseValue(v)
+		if s.Kind != schemax.SlotUse || v == "" || err != nil {
+			continue
+		}
+		if recorded != declared {
+			out = append(out, note{Fail, refusal.UseNotAllowed, "deliver a version that declares business domain " + cmp.Or(recorded, "(none)") + ", the one the signed revisions of " + in.Stage.Service.Name + " record",
+				"configuration " + r.Name + ": the version declares business domain " + cmp.Or(declared, "(none)") + ", but the signed revisions of " + in.Stage.Service.Name +
+					" record " + cmp.Or(recorded, "(none)") + ", the domain the allow list of " + u.Service + " is checked against"})
+			continue
+		}
+		if ok := q.UseAdmits(domain, u, s.Serves, recorded, in.Stage.Service.Name, in.Stage.Environment); ok != nil && !*ok {
+			out = append(out, note{Fail, refusal.UseNotAllowed, "ask the team of " + u.Service + " to admit " + in.Stage.Service.Name + " in its allow list",
+				"configuration " + r.Name + ": " + u.Service + " does not allow " + in.Stage.Service.Name + " in " + in.Stage.Environment})
+		}
+	}
+	return out
 }
 
 // parameterNotes judges the values environment env gives (given) the
@@ -346,189 +386,6 @@ func parameterNotes(r validation.ResolvedConfigRef, refs validation.ConfigRefs, 
 		out = append(out, note{result: Unknown, next: n.Next, msg: subject + ": " + n.Path + ": " + n.Message})
 	}
 	return out
-}
-
-// heldNotes refuses each host values asks for in a field of r's offering
-// closed against the installation's domains that another service already
-// holds in the Stage's environment: a verified, current report of a
-// resource of the same offering whose configuration, in the holder's
-// revision, sets the same host at the same field. A holder whose values
-// cannot be read, whose report of the host is stale, or reports read in
-// part, is Unknown. The holder is named only in the Stage's own namespace:
-// elsewhere it may be a service the requester may not see, so it is
-// "another service", and the Unknowns are counted, never named.
-func heldNotes(in PlanInput, r validation.ResolvedConfigRef, values any) []note {
-	doc, why := validation.OfferingSchema(r)
-	hosts := validation.AllowedValues(doc, values, schemax.AllowedDomains)
-	if why != "" || len(hosts) == 0 {
-		return nil // parameterNotes already asks a person when the schema cannot be read
-	}
-	subject, env := "configuration "+r.Name, in.Stage.Environment
-	if in.Snapshot == nil || in.ProvisionedWhy != "" {
-		return []note{{result: Unknown, next: "read the provisioning reports again once their source answers",
-			msg: subject + ": Pacto cannot tell whether another service holds its host in " + env + ": " + cmp.Or(in.ProvisionedWhy, "no operational graph was read")}}
-	}
-	var out []note
-	unread := map[fleet.ServiceKey]bool{}
-	for _, rep := range holderReports(in, r) {
-		held, ok := holderValues(in, rep)
-		if !ok || hidesHost(hosts, held) {
-			unread[rep.ServiceKey] = true
-			continue
-		}
-		taken := heldOf(hosts, validation.AllowedValues(doc, held, schemax.AllowedDomains))
-		if len(taken) > 0 && in.Snapshot.ReportStale(rep.ObservedAt) {
-			unread[rep.ServiceKey] = true // it held the host when it last reported
-			continue
-		}
-		name := holderName(in, rep)
-		for _, h := range taken {
-			out = append(out, note{Fail, refusal.HostNotAllowed, "use another host, or ask the team of " + name + " to release it",
-				subject + ": " + strings.Join(h.Path, ".") + ": host " + h.Value + " is held by " + name + " in " + env})
-		}
-	}
-	if n := len(unread); n > 0 {
-		who := strconv.Itoa(n) + " other services hold"
-		if n == 1 {
-			who = "1 other service holds"
-		}
-		out = append(out, note{result: Unknown, next: "a person checks which hosts the other services of " + r.Offering.Service.Offering + " hold in " + env,
-			msg: subject + ": Pacto cannot read which host " + who + " in " + env + ", or its last report of it is stale"})
-	}
-	return out
-}
-
-// holderReports are the verified reports, stale ones included, of another
-// service's configuration of r's offering in the Stage's environment.
-func holderReports(in PlanInput, r validation.ResolvedConfigRef) []fleet.ProvisioningRecord {
-	repo, _, _ := contract.SplitOCIRef(r.Ref)
-	reps := observedReports(in.Snapshot, "")
-	// The snapshot keeps only reports of the revisions it holds; a resource
-	// an earlier revision provisioned, and no later provision changed, is
-	// reported under that earlier revision and still holds its host.
-	for _, raw := range in.Provisioned {
-		rep := fleet.ProvisioningRecord{ServiceKey: fleet.NewServiceKeyDomain(raw.Domain, raw.Service), Service: raw.Service, Domain: raw.Domain,
-			Digest: raw.Digest, Kind: raw.Kind, Name: raw.Name, Environment: raw.Environment, Provider: raw.Provider,
-			ExternalRef: raw.ExternalRef, Outcome: raw.Outcome, ObservedAt: raw.ObservedAt, Verified: raw.Verified}
-		if rep.Verified && rep.Outcome == string(evidence.Observed) && !slices.ContainsFunc(reps, func(o fleet.ProvisioningRecord) bool {
-			return o.ServiceKey == rep.ServiceKey && o.Digest == rep.Digest && o.Kind == rep.Kind && o.Name == rep.Name && o.Environment == rep.Environment
-		}) {
-			reps = append(reps, rep)
-		}
-	}
-	return slices.DeleteFunc(reps, func(rep fleet.ProvisioningRecord) bool {
-		return rep.Environment != in.Stage.Environment || rep.Kind != "configuration" || ownReport(in, rep) ||
-			rep.Provider != path.Base(repo) && rep.Provider != r.Offering.Service.Offering
-	})
-}
-
-// holderName is who holds rep's resource as a verdict names it: its
-// service in the Stage's own namespace, else "another service", since the
-// requester may not see services elsewhere.
-func holderName(in PlanInput, rep fleet.ProvisioningRecord) string {
-	if ns, _, _ := strings.Cut(objectOf(rep.ExternalRef), "/"); ns == in.Namespace && in.Snapshot.Services[rep.ServiceKey] != nil {
-		return rep.Service
-	}
-	return "another service"
-}
-
-// heldOf is each of hosts that held sets at the same field.
-func heldOf(hosts, held []validation.AllowedValue) []validation.AllowedValue {
-	var out []validation.AllowedValue
-	for _, h := range hosts {
-		if slices.ContainsFunc(held, func(o validation.AllowedValue) bool {
-			return slices.Equal(o.Path, h.Path) && validation.SameHost(o.Value, h.Value)
-		}) {
-			out = append(out, h)
-		}
-	}
-	return out
-}
-
-// holderValues is the values the revision rep names sets for rep's
-// configuration in rep's environment: from the snapshot when it carries that
-// revision's bundle (the environment's file over the configuration's
-// values, so a tunable host an environment sets is the one held), else as
-// the holder's Pacto status records them, else the configuration's own
-// values; false when none does.
-// ponytail: status and contract values carry no environment file, so a
-// tunable host read from them is its default: exact for every environment
-// that sets none, and the http-route and grpc-route compositions refuse a
-// host another route serves on the same proxy whatever the plan read.
-func holderValues(in PlanInput, rep fleet.ProvisioningRecord) (map[string]any, bool) {
-	if vals, ok := environmentValues(in, rep, rep.Digest); ok {
-		return vals, true
-	}
-	if vals, ok := in.StatusValues[rep.Digest][rep.Name]; ok {
-		return vals, true
-	}
-	if vals, ok := revisionValues(in, rep, rep.Digest); ok {
-		return vals, true
-	}
-	// A report of a revision the snapshot does not hold is of a resource no
-	// later provision changed: the service's revision here sets its values.
-	for _, rev := range in.Snapshot.Revisions {
-		if rev.ServiceKey == rep.ServiceKey && rev.Digest != rep.Digest {
-			if vals, ok := rev.ConfigurationValues(rep.Name, rep.Environment); ok {
-				return vals, true
-			}
-			if vals, ok := in.StatusValues[rev.Digest][rep.Name]; ok {
-				return vals, true
-			}
-			if vals, ok := revisionValues(in, rep, rev.Digest); ok {
-				return vals, true
-			}
-		}
-	}
-	return nil, false
-}
-
-// environmentValues is what rep's configuration sets in rep's environment in
-// the snapshot's revision digest of rep's service, read from its bundle;
-// false when the snapshot holds no such revision with its files read.
-func environmentValues(in PlanInput, rep fleet.ProvisioningRecord, digest string) (map[string]any, bool) {
-	for _, rev := range in.Snapshot.Revisions {
-		if rev.ServiceKey == rep.ServiceKey && rev.Digest == digest {
-			if vals, ok := rev.ConfigurationValues(rep.Name, rep.Environment); ok {
-				return vals, true
-			}
-		}
-	}
-	return nil, false
-}
-
-// hidesHost reports whether held omits an object one of hosts lies in: the
-// host the holder sets there is unknown.
-func hidesHost(hosts []validation.AllowedValue, held map[string]any) bool {
-	return slices.ContainsFunc(hosts, func(h validation.AllowedValue) bool {
-		_, hidden := held[h.Path[0]].(omittedObject)
-		return len(h.Path) > 1 && hidden
-	})
-}
-
-// revisionValues is the values rep's configuration sets in the snapshot's
-// revision digest of rep's service; false when the snapshot holds none.
-func revisionValues(in PlanInput, rep fleet.ProvisioningRecord, digest string) (map[string]any, bool) {
-	for _, rev := range in.Snapshot.Revisions {
-		if rev.ServiceKey != rep.ServiceKey || rev.Digest != digest || rev.Contract == nil {
-			continue
-		}
-		for _, c := range rev.Contract.Configurations {
-			if c.Name == rep.Name {
-				return c.Values, true
-			}
-		}
-	}
-	return nil, false
-}
-
-// ownReport reports whether rep is the Stage's own service's: its name, in
-// the service's domain or in none.
-func ownReport(in PlanInput, rep fleet.ProvisioningRecord) bool {
-	// The service's own domain, from To or, as its environment retires,
-	// From: a retire has no To.
-	domain := contract.OCIDomain(cmp.Or(in.Spec.Params.To, in.Spec.Params.From))
-	return rep.Service == in.Stage.Service.Name && (rep.Domain == "" || rep.Domain == domain)
 }
 
 // objectOf is the namespace/name part of an external reference

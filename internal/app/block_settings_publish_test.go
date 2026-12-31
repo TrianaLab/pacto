@@ -137,16 +137,16 @@ func TestSettingsPublishRefusals(t *testing.T) {
 	if _, _, err := e.publish(t, e.person, block.Approval{}, settingsValues(next)); err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := e.publish(t, e.agent, block.Approval{Agent: true}, settingsValues(map[string]any{"replicaCount": 2})); codeOf(err) != refusal.SettingNeedsPerson {
+	if _, _, err := e.publish(t, e.agent, block.Approval{Agent: true, OnBehalfOf: "dana"}, settingsValues(map[string]any{"replicaCount": 2})); codeOf(err) != refusal.SettingNeedsPerson {
 		t.Fatalf("an agent removed a sensitive key: %v", err)
 	}
-	if _, _, err := e.publish(t, BlockCaller{}, block.Approval{Agent: true}, settingsValues(map[string]any{"declare": sensitive["declare"], "replicaCount": 3})); codeOf(err) != refusal.SignerUnavailable {
+	if _, _, err := e.publish(t, BlockCaller{}, block.Approval{Agent: true, OnBehalfOf: "dana"}, settingsValues(map[string]any{"declare": sensitive["declare"], "replicaCount": 3})); codeOf(err) != refusal.SignerUnavailable {
 		t.Fatalf("an unsigned declaration: %v", err)
 	}
 	ctx := WithBlockCaller(t.Context(), e.agent)
 	stale, _ := e.svc.BlockKernel().PlanChange(ctx, block.Change{Kind: block.KindSettings, Registry: e.registry, Edit: &block.Edit{Values: next}})
 	stale.IntentDigest = "sha256:other"
-	if _, err := e.svc.BlockKernel().Publish(ctx, stale, block.Approval{Agent: true}); codeOf(err) != refusal.PlanStale {
+	if _, err := e.svc.BlockKernel().Publish(ctx, stale, block.Approval{Agent: true, OnBehalfOf: "dana"}); codeOf(err) != refusal.PlanStale {
 		t.Fatalf("a stale plan: %v", err)
 	}
 	if _, err := (settingsPlanner{documentPlanner{block.KindSettings}, e.svc}).Publish(ctx, block.Plan{Change: block.Change{Kind: block.KindSettings, Registry: e.registry}}, block.Approval{}); codeOf(err) != refusal.ArgumentInvalid {
@@ -196,10 +196,10 @@ func TestSettingsRollbackByDigest(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err = e.publish(t, e.agent, block.Approval{Agent: true}, settingsValues(map[string]any{"declare": sensitive["declare"], "replicaCount": 3})); err != nil {
+	if _, _, err = e.publish(t, e.agent, block.Approval{Agent: true, OnBehalfOf: "dana"}, settingsValues(map[string]any{"declare": sensitive["declare"], "replicaCount": 3})); err != nil {
 		t.Fatal(err)
 	}
-	p, three, err := e.publish(t, e.agent, block.Approval{Agent: true}, block.Change{Start: &block.Start{Revision: &block.Ref{Digest: one.Digest}}})
+	p, three, err := e.publish(t, e.agent, block.Approval{Agent: true, OnBehalfOf: "dana"}, block.Change{Start: &block.Start{Revision: &block.Ref{Digest: one.Digest}}})
 	if err != nil || three.Version != "settings-3" {
 		t.Fatalf("%+v %v", three, err)
 	}
@@ -213,10 +213,10 @@ func TestSettingsRollbackByDigest(t *testing.T) {
 	}
 
 	checkHistory(t, e, one, three)
-	if _, _, err = e.publish(t, e.agent, block.Approval{Agent: true}, block.Change{Start: &block.Start{Revision: &block.Ref{Digest: "sha256:" + strings.Repeat("0", 64)}}}); codeOf(err) != refusal.NotFound {
+	if _, _, err = e.publish(t, e.agent, block.Approval{Agent: true, OnBehalfOf: "dana"}, block.Change{Start: &block.Start{Revision: &block.Ref{Digest: "sha256:" + strings.Repeat("0", 64)}}}); codeOf(err) != refusal.NotFound {
 		t.Fatalf("a rollback to no declaration: %v", err)
 	}
-	if _, _, err = e.publish(t, e.agent, block.Approval{Agent: true}, block.Change{Start: &block.Start{Revision: &block.Ref{Digest: one.Digest}}, Edit: &block.Edit{}}); codeOf(err) != refusal.ArgumentInvalid {
+	if _, _, err = e.publish(t, e.agent, block.Approval{Agent: true, OnBehalfOf: "dana"}, block.Change{Start: &block.Start{Revision: &block.Ref{Digest: one.Digest}}, Edit: &block.Edit{}}); codeOf(err) != refusal.ArgumentInvalid {
 		t.Fatalf("a rollback with values: %v", err)
 	}
 }
@@ -309,7 +309,7 @@ func TestSettingsPublishSignerAndWriteFailures(t *testing.T) {
 	e := newSettingsEnv(t)
 	bad := e.agent
 	bad.Declare.Signing.Key += ".missing"
-	if _, _, err := e.publish(t, bad, block.Approval{Agent: true}, settingsValues(map[string]any{"replicaCount": 2})); err == nil || !strings.Contains(err.Error(), "the signing key") {
+	if _, _, err := e.publish(t, bad, block.Approval{Agent: true, OnBehalfOf: "dana"}, settingsValues(map[string]any{"replicaCount": 2})); err == nil || !strings.Contains(err.Error(), "the signing key") {
 		t.Fatalf("a missing key: %v", err)
 	}
 	opened := 0
@@ -319,7 +319,7 @@ func TestSettingsPublishSignerAndWriteFailures(t *testing.T) {
 		}
 		return anonRepo(p)
 	}
-	if _, _, err := e.publish(t, e.agent, block.Approval{Agent: true}, settingsValues(map[string]any{"replicaCount": 2})); err == nil || !strings.Contains(err.Error(), "no push credentials") {
+	if _, _, err := e.publish(t, e.agent, block.Approval{Agent: true, OnBehalfOf: "dana"}, settingsValues(map[string]any{"replicaCount": 2})); err == nil || !strings.Contains(err.Error(), "no push credentials") {
 		t.Fatalf("a refused write: %v", err)
 	}
 }

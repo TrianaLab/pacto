@@ -44,6 +44,9 @@ const (
 type OfferingImplementation struct {
 	Interface ImplementedInterface `json:"interface"`
 	Adapters  []AdapterBinding     `json:"adapters" nullable:"false"`
+	// AllowedAccounts is the cloud accounts the offering's claims may reach
+	// (producers.yaml allowedAccounts); empty is every account.
+	AllowedAccounts []string `json:"allowedAccounts,omitempty" doc:"The cloud accounts the offering's claims may reach; absent is every account a producer's identity names"`
 	// Unread says why the producers file could not be read: the adapters
 	// are then unknown, never none.
 	Unread      string                    `json:"unread,omitempty" doc:"Why the offering's producers file could not be read; the adapters are then unknown"`
@@ -69,12 +72,16 @@ type ImplementedInterface struct {
 // its pinned reference and, when this view holds it, its adapter key and
 // target, with its conformance.
 type AdapterBinding struct {
-	Environment string             `json:"environment,omitempty" doc:"The environment it serves; absent for every environment that does not override it"`
-	Class       string             `json:"class,omitempty" doc:"The class it serves; absent for every class"`
-	At          string             `json:"at" doc:"The producers.yaml path that binds it"`
-	Ref         string             `json:"ref"`
-	Adapter     string             `json:"adapter,omitempty" doc:"Its adapter key; absent when this view does not hold the adapter"`
-	Target      string             `json:"target,omitempty" doc:"The apiVersion and kind it writes"`
+	Environment string `json:"environment,omitempty" doc:"The environment it serves; absent for every environment that does not override it"`
+	Class       string `json:"class,omitempty" doc:"The class it serves; absent for every class"`
+	At          string `json:"at" doc:"The producers.yaml path that binds it"`
+	Ref         string `json:"ref"`
+	Adapter     string `json:"adapter,omitempty" doc:"Its adapter key; absent when this view does not hold the adapter"`
+	Version     string `json:"version,omitempty" doc:"The adapter's version; absent when this view does not hold the adapter"`
+	Target      string `json:"target,omitempty" doc:"The apiVersion and kind it writes"`
+	// Values is the platform values set beside it: adapterValues for the
+	// default adapter, an environment's own values for its adapter.
+	Values      map[string]any     `json:"values,omitempty" doc:"The platform values set beside this binding: adapterValues for the default adapter, the environment's values for its own"`
 	Conformance AdapterConformance `json:"conformance"`
 }
 
@@ -168,7 +175,7 @@ func (q *Query) offeringImplementation(offering string, providers []*ServiceReco
 	if im == nil {
 		return nil
 	}
-	out := &OfferingImplementation{Interface: im.interfaceFacts(), Adapters: []AdapterBinding{}}
+	out := &OfferingImplementation{Interface: im.interfaceFacts(), Adapters: []AdapterBinding{}, AllowedAccounts: im.binding.AllowedAccounts}
 	if _, err := bindingOf(im.rev); err != nil {
 		out.Unread = "the producers file does not read: " + err.Error()
 	}
@@ -234,13 +241,15 @@ func (im *implementation) adapterBinding(at, ref string, conf map[string]Adapter
 	switch {
 	case parts[0] == "adapterByClass":
 		b.Class = parts[1]
+	case parts[0] == "adapter":
+		b.Values = im.binding.AdapterValues
 	case parts[0] == "adapters" && len(parts) == 3:
-		b.Environment = parts[1]
+		b.Environment, b.Values = parts[1], im.binding.Adapters[parts[1]].Values
 	case parts[0] == "adapters":
 		b.Environment, b.Class = parts[1], parts[3]
 	}
 	if ad, read := im.adapters.ByRef[ref]; read {
-		b.Adapter = ad.Key
+		b.Adapter, b.Version = ad.Key, ad.Bundle.Contract.Service.Version
 		if t := ad.Binding.Target; t != nil {
 			b.Target = strings.TrimSpace(t.APIVersion + " " + t.Kind)
 		}

@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/trianalab/pacto/v5/pkg/evidence"
+	"github.com/trianalab/pacto/v5/pkg/words"
 )
 
 // OfferingAdapter is one program that reports provisioning for an offering's
@@ -182,10 +183,10 @@ func (p OfferingAdaptersPreview) Lines(hiddenConsumers int) []string {
 		lines = append(lines, "No adapter has reported. Provisioning status is Unknown.")
 	}
 	if p.Conflicting > 0 {
-		lines = append(lines, fmt.Sprintf("%d requests where adapters disagree, so their status is Unknown", p.Conflicting))
+		lines = append(lines, fmt.Sprintf("%s where adapters disagree, so their status is Unknown", words.Count(p.Conflicting, "request", "requests")))
 	}
 	if p.Unattributed > 0 {
-		lines = append(lines, fmt.Sprintf("%d requests no adapter reports on", p.Unattributed))
+		lines = append(lines, fmt.Sprintf("%s no adapter reports on", words.Count(p.Unattributed, "request", "requests")))
 	}
 	return lines
 }

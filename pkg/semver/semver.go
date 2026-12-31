@@ -5,8 +5,11 @@
 package semver
 
 import (
+	"fmt"
 	"sort"
 	"strings"
+	"sync"
+	"sync/atomic"
 
 	"github.com/Masterminds/semver/v3"
 )
@@ -60,8 +63,8 @@ func Newest(tags []string) string {
 // Callers that need a total order get an explicit "equal" signal (e.g. for a
 // content-digest tie-break) rather than a bare less-func.
 func Compare(a, b string) int {
-	va, ea := semver.NewVersion(a)
-	vb, eb := semver.NewVersion(b)
+	va, ea := lenient(a)
+	vb, eb := lenient(b)
 	switch {
 	case ea == nil && eb == nil:
 		return va.Compare(vb)
@@ -73,6 +76,34 @@ func Compare(a, b string) int {
 		return 0 // both non-semver: equal for ordering; caller tie-breaks
 	}
 }
+
+// lenient is semver.NewVersion, each version parsed once: a sort compares the same few versions over and over, and
+// parsing one (a regular expression) was most of a fleet build's sorting in the WASM demo. The parsed version never
+// leaves this package, so the kept one is never changed.
+// ponytail: up to memoMax versions, the rest parsed each time; an LRU if a host ever compares more distinct versions.
+func lenient(s string) (*semver.Version, error) {
+	if v, ok := versionMemo.Load(s); ok {
+		p := v.(parsed)
+		return p.v, p.err
+	}
+	v, err := semver.NewVersion(s)
+	if memoN.Add(1) <= memoMax {
+		versionMemo.Store(s, parsed{v, err})
+	}
+	return v, err
+}
+
+type parsed struct {
+	v   *semver.Version
+	err error
+}
+
+const memoMax = 4096
+
+var (
+	versionMemo sync.Map
+	memoN       atomic.Int64
+)
 
 // Version is a parsed semantic version.
 type Version = semver.Version
@@ -100,3 +131,27 @@ type Constraints = semver.Constraints
 
 // NewConstraint parses a version range such as "^1.2.0".
 func NewConstraint(c string) (*Constraints, error) { return semver.NewConstraint(c) }
+
+// Widen is the range rng that also accepts version v (R15-fields): rng || the
+// caret range of v's major (^17.0.0 for 17.3.0), the caret range alone when rng
+// is empty, "" when v is not semver. A 0.x or prerelease v takes the caret of
+// v itself, since ^0.0.0 excludes 0.3.0 and a range without a prerelease
+// excludes every prerelease. The one rule the dashboard's Fix, the CLI and MCP
+// serve on an attention item (fleet.AttentionItem.FixRange).
+func Widen(rng, v string) string {
+	p, err := lenient(v)
+	if err != nil {
+		return ""
+	}
+	r := fmt.Sprintf("^%d.0.0", p.Major())
+	if p.Major() == 0 || p.Prerelease() != "" {
+		r = fmt.Sprintf("^%d.%d.%d", p.Major(), p.Minor(), p.Patch())
+		if p.Prerelease() != "" {
+			r += "-" + p.Prerelease()
+		}
+	}
+	if rng == "" {
+		return r
+	}
+	return rng + " || " + r
+}

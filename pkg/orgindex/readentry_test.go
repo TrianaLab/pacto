@@ -143,7 +143,7 @@ func (e errReader) Read([]byte) (int, error) {
 
 func TestReadEntryRefusesContentThatIsNotItsDescriptor(t *testing.T) {
 	desc := ocispec.Descriptor{MediaType: ocispec.MediaTypeImageManifest, Digest: godigest.FromString("x"), Size: 1}
-	if _, err := ReadEntry(t.Context(), fakeRepo{desc: desc, body: "y"}, "r", "t", nil); err == nil || !strings.Contains(err.Error(), "not the 1 bytes") {
+	if _, err := ReadEntry(t.Context(), fakeRepo{desc: desc, body: "y"}, "r", "t", nil); err == nil || !strings.Contains(err.Error(), "not the 1 byte") {
 		t.Fatalf("other content: %v", err)
 	}
 	boom := errors.New("reset")

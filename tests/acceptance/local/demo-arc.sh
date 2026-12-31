@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Demo-arc acceptance — no Docker, no cluster, no network. Drives the beats the
-# guided tour publishes (docs/examples/demo-tour.md) against the committed demo
+# guided tour publishes (docs/examples/dashboard-demo.md) against the committed demo
 # fixture and asserts on the real bytes a reader will see, so the tour cannot
 # quietly stop being true.
 #
@@ -43,7 +43,8 @@ go build -o "$BIN" "$ROOT/cmd/pacto"
 
 echo "== beat 1: the fleet exists =="
 OUT="$("$BIN" $(beat_args 1))" || fail "beat 1: fleet search failed"
-assert_contains "$OUT" "46 of 46 service(s):" "every demo service is in the snapshot"
+# 46 bundles, 45 services: stripe-api declares serviceType external, so it is the external system Stripe
+assert_contains "$OUT" "45 of 45 service(s):" "every demo service is in the snapshot"
 assert_contains "$OUT" "payments-service" "the service the arc changes is present"
 
 echo "== beat 2: five states at once =="

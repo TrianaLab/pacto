@@ -416,7 +416,9 @@ func TestMemberBaselineFromFlags(t *testing.T) {
 	if err := fs.Parse([]string{"--hub-public-url=https://pacto.acme.example", "--hub-public-ca-configmap=hub-ca",
 		"--registry=ghcr.io/acme", "--chart-version=7.0.0", "--registry-pull-secret=pacto-system/regcreds",
 		"--publishers-registry=ghcr.io/acme", "--publishers-policy=ghcr.io/acme/policy:current",
-		"--publishers-policy-signers=" + signers, "--trusted-root=/etc/root.json"}); err != nil {
+		"--publishers-policy-signers=" + signers, "--trusted-root=/etc/root.json",
+		"--hub-evidence-url=http://evidence.acme.example:8686",
+		"--hub-evidence-trust-secret=hub-evidence-trust"}); err != nil {
 		t.Fatal(err)
 	}
 	b := memberBaseline(o)
@@ -424,7 +426,8 @@ func TestMemberBaselineFromFlags(t *testing.T) {
 		CAConfigMap:  "hub-ca",
 		ChartVersion: "7.0.0", RegistryPullSecret: "regcreds", PublishersRegistry: "ghcr.io/acme",
 		PublishersDefaultBranch: "main", PublishersPolicy: "ghcr.io/acme/policy:current",
-		PublishersPolicySigners: "keys: []\n", TrustedRoot: true}
+		PublishersPolicySigners: "keys: []\n", TrustedRoot: true,
+		HubEvidenceURL: "http://evidence.acme.example:8686", HubEvidenceTrustSecret: "hub-evidence-trust"}
 	if *b != want {
 		t.Fatalf("baseline = %+v", *b)
 	}

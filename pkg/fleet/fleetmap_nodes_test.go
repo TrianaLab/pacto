@@ -328,11 +328,14 @@ func TestAttentionForNarrowsEveryProducer(t *testing.T) {
 			t.Errorf("%v: %d items, want %d", keys, len(got), len(want))
 		}
 	}
-	// The items are gathered once: a caller's copy is its own to change.
-	mine := q.collectAttention()
-	mine[0].Service = "changed"
-	if reflect.DeepEqual(q.collectAttention(), mine) {
-		t.Error("collectAttention shared its memoized items")
+	// The items are gathered once and shared, clipped: a caller's append never reaches them, and a narrowed or sorted
+	// population is its own copy.
+	mine, before := q.collectAttention(), slices.Clone(all)
+	_ = append(mine, AttentionItem{Service: "appended"})
+	pop := q.attentionPopulation(mine, AttentionFilter{})
+	pop[0].Service = "changed"
+	if again := q.collectAttention(); cap(again) != len(again) || !reflect.DeepEqual(again, before) {
+		t.Error("a caller's append or population reached the gathered items")
 	}
 }
 

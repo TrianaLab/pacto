@@ -179,6 +179,7 @@ func TestUndeclaredAttentionMatchesOverviewTile(t *testing.T) {
 	for _, w := range want {
 		got := byLabel[w.Label]
 		w.Owner = got.Owner // the page's owner (TestAttentionItemsNameTheOwner)
+		w.FixKey = "checks:" + w.Service + ":deps"
 		if !reflect.DeepEqual(got, w) {
 			t.Errorf("item %q:\n got %+v\nwant %+v", w.Label, got, w)
 		}

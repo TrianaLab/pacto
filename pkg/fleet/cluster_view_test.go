@@ -339,3 +339,15 @@ func TestClusterSummariesFoldFailedLiveSources(t *testing.T) {
 		}
 	}
 }
+
+// TestClusterCountIsTheSameForEveryReader (R15-hosts): a restricted view
+// that lost a cluster still counts every cluster the fleet knows, so a gate
+// that reads the count passes or fails alike for every reader.
+func TestClusterCountIsTheSameForEveryReader(t *testing.T) {
+	s := &FleetSnapshot{Clusters: []ClusterRecord{{Cluster: Cluster{ID: "a"}}, {Cluster: Cluster{ID: "b"}}}}
+	view := &FleetSnapshot{Clusters: s.Clusters[:1]}
+	placeReports(view, s)
+	if s.ClusterCount() != 2 || view.ClusterCount() != 2 {
+		t.Fatalf("full %d, view %d", s.ClusterCount(), view.ClusterCount())
+	}
+}

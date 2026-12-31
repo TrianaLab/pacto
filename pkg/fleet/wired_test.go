@@ -4,6 +4,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/trianalab/pacto/v5/pkg/finding"
 )
 
 // TestWorkloadReadsSecretConformance pins the wired value of a keys output:
@@ -66,7 +68,19 @@ func TestWorkloadReadsSecretConformance(t *testing.T) {
 				items[0].Label != "orders: postgresql in production is Ready, and no workload of orders references its connection Secret" {
 				t.Errorf("items = %+v", items)
 			}
+			catalogWords(t, items[0])
 		})
+	}
+}
+
+// catalogWords fails t unless it reads in the finding catalog's sentence
+// and fix, which the CLI, MCP and dashboard all read, with a contract edit
+// as its action.
+func catalogWords(t *testing.T, it AttentionItem) {
+	t.Helper()
+	if w, _ := finding.CaseWords(codeProvisioningNonconformant, it.Summary, "orders"); it.Reason != w.Say || it.NextStep != w.Fix ||
+		w.Say == "" || it.NextAction == nil || it.NextAction.Verb != "edit-contract" {
+		t.Errorf("words = %q / %q, action %+v", it.Reason, it.NextStep, it.NextAction)
 	}
 }
 

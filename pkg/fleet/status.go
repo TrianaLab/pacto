@@ -1,9 +1,13 @@
 package fleet
 
 import (
+	"cmp"
 	"fmt"
 	"slices"
-	"strconv"
+
+	"github.com/trianalab/pacto/v5/pkg/finding"
+	"github.com/trianalab/pacto/v5/pkg/validation"
+	"github.com/trianalab/pacto/v5/pkg/words"
 )
 
 // The five parts of an entity's status strip, in strip order.
@@ -39,6 +43,27 @@ type StatusPart struct {
 	Drill  *EntityRef `json:"drill,omitempty" doc:"Where the reason comes from: the revision, target or service to open"`
 	Checks []string   `json:"checks,omitempty" doc:"Readiness: the ids of the checks that earn no full credit"`
 	Count  int        `json:"count,omitempty" doc:"Owner, domain and offering: how many of their services are in this part's state"`
+	Field  string     `json:"field,omitempty" doc:"Contract: the block and field of the first error, <configuration>.<key>, that a person's editor opens; empty when the error names no configuration"`
+	// Score and MinScore are the readiness score and minimum the reason
+	// names, so a reader says them from the fields, never from the reason's
+	// words (R15-fields).
+	Score    *int `json:"score,omitempty" doc:"Readiness: the score the contract's readiness reaches, when it declares one"`
+	MinScore *int `json:"minScore,omitempty" doc:"Readiness: the minimum score the contract asks for, when it declares one"`
+}
+
+// invalidReason is the reason an invalid revision's contract part and
+// attention item give: its first error, at its contract path, in the words
+// the plan refuses it with (validation.InvalidAt), and the block and field
+// it is about (validation.FieldOf). A revision whose errors were not kept
+// says only that it is invalid.
+func invalidReason(r *ContractRevision, label string) (reason, field string) {
+	for _, f := range r.Validation {
+		if f.Severity == finding.SeverityError {
+			at := cmp.Or(f.ContractPath, "pacto.yaml")
+			return validation.InvalidAt(label, at, f.Message), validation.FieldOf(r.Contract, f.ContractPath, f.Message)
+		}
+	}
+	return "the contract " + label + " is not valid", ""
 }
 
 // EntityStatus is the one status of an entity: five parts and the reason of
@@ -205,8 +230,8 @@ func (q *Query) contractPart(sc statusScope) StatusPart {
 	for _, r := range sc.revs {
 		if r.validated && !r.Valid {
 			ref := revisionEntityRef(r)
-			return StatusPart{Name: PartContract, State: PartErr, Code: "INVALID_CONTRACT", Drill: &ref,
-				Reason: "the contract " + ref.Label + " is structurally invalid"}
+			reason, field := invalidReason(r, ref.Label)
+			return StatusPart{Name: PartContract, State: PartErr, Code: "INVALID_CONTRACT", Drill: &ref, Reason: reason, Field: field}
 		}
 	}
 	if p, unread := unreadPart(PartContract, sc); unread {
@@ -264,7 +289,7 @@ func (q *Query) noTargets(name string, s *ServiceRecord) StatusPart {
 	if q.snap.targetsHidden[s.Key] {
 		return StatusPart{Name: name, State: PartUnknown, Reason: "every operational target of this service is hidden from you"}
 	}
-	return StatusPart{Name: name, State: PartUnknown, Reason: "no operational target reports this service"}
+	return StatusPart{Name: name, State: PartUnknown, Reason: "published, not running yet: no operational target reports this service"}
 }
 
 // hiddenTargets turns an ok part unknown when some targets of s are hidden
@@ -348,7 +373,7 @@ func (q *Query) dependencyPart(rel *Relationship, svc *ServiceRecord) StatusPart
 		return StatusPart{Name: PartDependencies, State: state, Code: code, Reason: reason, Drill: &ref}
 	}
 	if rel.RangeStatus == RangeUnknown {
-		return StatusPart{Name: PartDependencies, State: PartUnknown, Reason: "Pacto cannot tell whether " + rel.To + " fits the range " + rel.Compatibility, Drill: &ref}
+		return StatusPart{Name: PartDependencies, State: PartUnknown, Reason: "the fleet has no single version of " + rel.To + " to check against the range " + rel.Compatibility, Drill: &ref}
 	}
 	return StatusPart{Name: PartDependencies, State: PartOK, Drill: &ref}
 }
@@ -393,9 +418,9 @@ func (q *Query) revisionReadiness(r *ContractRevision) StatusPart {
 		if len(checks) > 0 {
 			reason += "; checks without full credit: " + joinWords(checks)
 		}
-		return StatusPart{Name: PartReadiness, State: PartWarn, Code: codeReadinessBelow, Reason: reason, Checks: checks, Drill: &ref}
+		return StatusPart{Name: PartReadiness, State: PartWarn, Code: codeReadinessBelow, Reason: reason, Checks: checks, Drill: &ref, Score: &res.Score, MinScore: &res.MinScore}
 	}
-	return StatusPart{Name: PartReadiness, State: PartOK, Reason: fmt.Sprintf("readiness scores %d, at or above its minimum of %d", res.Score, res.MinScore), Drill: &ref}
+	return StatusPart{Name: PartReadiness, State: PartOK, Reason: fmt.Sprintf("readiness scores %d, at or above its minimum of %d", res.Score, res.MinScore), Drill: &ref, Score: &res.Score, MinScore: &res.MinScore}
 }
 
 // groupStrip is the strip of the services member keeps (no inferred
@@ -459,5 +484,5 @@ func itoaDays(n int) string {
 	if n == 1 {
 		return "1 day"
 	}
-	return strconv.Itoa(n) + " days"
+	return words.Count(n, "day", "days") + ""
 }

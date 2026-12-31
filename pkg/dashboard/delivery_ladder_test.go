@@ -1,12 +1,17 @@
 package dashboard
 
 import (
+	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"slices"
+	"strings"
 	"testing"
 
+	"github.com/trianalab/pacto/v5/pkg/contract"
 	"github.com/trianalab/pacto/v5/pkg/delivery"
+	"github.com/trianalab/pacto/v5/pkg/fleet"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
 )
 
@@ -70,8 +75,8 @@ func TestEnvironmentsNoDeliveryUnchanged(t *testing.T) {
 		expect(t, !hasSource && !hasPlacement, "no installation ladder, no source: %v", row)
 	}
 	_, unplaced := envs["unplaced"]
-	_, hidden := envs["unplacedHidden"]
-	expect(t, !unplaced && !hidden && envs["completeness"] == "complete", "nothing new: %v", envs)
+	// a hidden count is served at 0 (tests/architecture TestHiddenCountsAlwaysServed): none hidden, never "not counted"
+	expect(t, !unplaced && envs["unplacedHidden"] == float64(0) && envs["completeness"] == "complete", "nothing new: %v", envs)
 }
 
 // TestEnvironmentsPromotionOwnedBy: the promoter's gate-only view reaches
@@ -142,7 +147,30 @@ func TestUnplacedNarrowedByNamespace(t *testing.T) {
 
 func inboxLadderOf(t *testing.T, f *fakeDelivery) map[string]any {
 	t.Helper()
-	base := startDelivery(t, f, (&authed{state: AuthState{SignedIn: true}}).auth(false, true), true, nil)
+	return inboxLadderAs(t, f, ladderOwner)
+}
+
+// ladderOwner is a person of team platform, the ladder's owner (kindOwners), by session group; offTeam is one of none.
+var ladderOwner, offTeam = AuthState{SignedIn: true, User: "https://idp#pat", Groups: []string{"platform"}}, AuthState{SignedIn: true, User: "https://idp#carol", Groups: []string{"payments"}}
+
+// platformFleet is ownedFleet with a service of team platform, so the session group names a team the fleet knows.
+func platformFleet(t *testing.T) func(context.Context) (*fleet.Query, error) {
+	t.Helper()
+	b := func(name, team string) *contract.Bundle {
+		return &contract.Bundle{Contract: &contract.Contract{PactoVersion: "2.0", Service: contract.Service{Name: name, Version: "1.0.0", Owner: contract.Owner{Team: team}}}}
+	}
+	snap, err := fleet.Build(context.Background(), fleet.BuildOptions{}, fleet.NewMemorySource("local", "local", &fleet.Collection{
+		Revisions: []fleet.RawRevision{{Bundle: b("payments", "payments")}, {Bundle: b("pipelines", "platform")}}}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	q := fleet.NewQuery(snap)
+	return func(context.Context) (*fleet.Query, error) { return q, nil }
+}
+
+func inboxLadderAs(t *testing.T, f *fakeDelivery, st AuthState) map[string]any {
+	t.Helper()
+	base := startDeliveryWith(t, f, Options{Fleet: platformFleet(t), Auth: (&authed{state: st}).auth(false, true)}, true, nil)
 	code, inbox := call(t, http.MethodGet, base+"/api/delivery/inbox", nil)
 	expect(t, code == http.StatusOK, "inbox: %d %v", code, inbox)
 	l, _ := inbox["ladder"].(map[string]any)
@@ -153,6 +181,9 @@ func TestInboxLadderCanConfirmBySAR(t *testing.T) {
 	f := ladderCluster()
 	l := inboxLadderOf(t, f)
 	expect(t, l["canConfirm"] == true && f.cans.Load() == 1, "a person allowed to approve environmentladders: %v", l)
+	// the ladder is team platform's (kindOwners): a person the apiserver allows who is off that team is offered no Confirm,
+	// as the To do lists no row for them and the write refuses them (ladderFor, the one rule)
+	expect(t, inboxLadderAs(t, ladderCluster(), offTeam)["canConfirm"] == false, "a person off the ladder's team")
 	f.deny = map[string]bool{"approve environmentladders": true}
 	expect(t, inboxLadderOf(t, f)["canConfirm"] == false, "denied")
 	f.deny, f.canErr = nil, errors.New("timeout")
@@ -230,4 +261,24 @@ func TestUnplacedWithoutPlacement(t *testing.T) {
 	row := un[0].(map[string]any)
 	_, hasPlacement := row["placement"]
 	expect(t, len(un) == 1 && !hasPlacement && row["reason"] == "waiting: publisher not trusted yet", "an environment with no placement has none: %v", un)
+}
+
+// TestTodoReviewListsTheLadderProposal: the installation ladder proposal a
+// person may confirm is a row of To do's Review (todo.review); a cluster
+// Pacto cannot read, a caller it cannot name or no proposal lists none.
+func TestTodoReviewListsTheLadderProposal(t *testing.T) {
+	review := func(f *fakeDelivery, factoryErr error) string {
+		t.Helper()
+		base := startDeliveryWith(t, f, Options{Fleet: ownedFleet(t)}, true, factoryErr)
+		_, a := call(t, http.MethodGet, base+"/api/facts?rows=-1&keys=todo.review", nil)
+		return fmt.Sprint(a)
+	}
+	expect(t, strings.Contains(review(ladderCluster(), nil), "ladder:"+ladderDigest), "the proposal is no review row")
+	noCaller := ladderCluster()
+	noCaller.callerErr = errors.New("timeout")
+	noProposal := ladderCluster()
+	noProposal.ladder = nil
+	for name, got := range map[string]string{"no client": review(ladderCluster(), errors.New("no client")), "no caller": review(noCaller, nil), "no proposal": review(noProposal, nil)} {
+		expect(t, !strings.Contains(got, "ladder:"), "%s lists the proposal: %s", name, got)
+	}
 }

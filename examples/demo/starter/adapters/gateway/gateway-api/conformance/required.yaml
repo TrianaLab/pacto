@@ -1,0 +1,15 @@
+# The installation objects the Compositions read, as the render leg renders
+# with them: the allowed lists, which allow the conformance domain, issuer
+# and identity provider.
+apiVersion: v1
+kind: ConfigMap
+metadata: {name: pacto-operator-idp-allowed, namespace: pacto-operator-system}
+data:
+  domains: |
+    - conformance.test
+  issuers: |
+    - conformance-ca
+  identityProviders: |
+    []
+  models: |
+    []

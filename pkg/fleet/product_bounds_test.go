@@ -186,3 +186,22 @@ func TestAttention_CapsAndReportsLimit(t *testing.T) {
 		t.Errorf("default attention limit not reported: %d", def.Limit)
 	}
 }
+
+// TestBoundLimitationsFoldsOwnerBlocked (cold test r17 C24): more than a few
+// services whose owner the owner rule could not check answer one limitation
+// naming the count and some of them, in place of the first, never one each;
+// a few stay one each, and other limitations keep their place.
+func TestBoundLimitationsFoldsOwnerBlocked(t *testing.T) {
+	owner := func(name string) Limitation {
+		return Limitation{Code: LimitationOwnerDeclarationUnverified, Source: "fleet", Message: name + ": 1 registry revision(s) set an owner the owner rule could not check, so that owner is not used"}
+	}
+	other := Limitation{Code: LimitationClustersUnread, Message: "clusters"}
+	got, _ := BoundLimitations([]Limitation{owner("a"), other, owner("b"), owner("c"), owner("c"), owner("d"), owner("e")})
+	if len(got) != 2 || got[1] != other || got[0].Message != "5 services have registry revisions that set an owner the owner rule could not check, so that owner is not used: a, b, c, 2 more" {
+		t.Fatalf("%+v", got)
+	}
+	few := []Limitation{owner("a"), owner("b"), other}
+	if got, _ := BoundLimitations(few); len(got) != 3 {
+		t.Fatalf("%+v", got)
+	}
+}

@@ -12,6 +12,7 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/block"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
+	"github.com/trianalab/pacto/v5/pkg/words"
 	"github.com/trianalab/pacto/v5/pkg/workloadmanager"
 	"gopkg.in/yaml.v3"
 )
@@ -66,6 +67,20 @@ type DeclaredObject struct {
 	Kind      string `json:"kind"`
 	Namespace string `json:"namespace"`
 	Name      string `json:"name"`
+}
+
+// Words is how o reads in a sentence (workloadmanager.ObjectWords): the one
+// way a switch's reason, the declaration sentence, names it.
+func (o DeclaredObject) Words() string {
+	return workloadmanager.ObjectWords(o.Kind, o.Namespace, o.Name)
+}
+
+// NamedIn reports whether sentence, a switch's reason, names o: it ends with
+// o's words or names them before a comma. It reads the sentence Words
+// writes, so a reader finds the switch of o whatever words name it.
+func (o DeclaredObject) NamedIn(sentence string) bool {
+	what := " " + o.Words()
+	return strings.HasSuffix(sentence, what) || strings.Contains(sentence, what+",")
 }
 
 // ParseDeclaration is the step o declares, from its annotations and whether
@@ -223,7 +238,7 @@ func ParentOf(o workloadmanager.Object, self DeclaredObject) (workloadmanager.Ma
 // invalidDeclaration is the refusal of value at annotation key of o.
 func invalidDeclaration(o DeclaredObject, key, value, want string) *refusal.Refusal {
 	r := refusal.New(refusal.AdoptionDeclarationInvalid, "metadata.annotations["+key+"]",
-		fmt.Sprintf("%s %s/%s: %q is not a value of %s; the accepted value is %q", o.Kind, o.Namespace, o.Name, value, key, want))
+		fmt.Sprintf("On the %s %s/%s, %q is not a value of %s; the accepted value is %q", o.Kind, o.Namespace, o.Name, value, key, want))
 	r.Closest = want
 	return r
 }
@@ -315,7 +330,7 @@ func (a *TargetAdoptions) Bound() {
 	for i := range a.Sources {
 		a.Sources[i].Completeness = fleet.CompletenessPartial
 		a.Sources[i].Limitations = append(a.Sources[i].Limitations, fleet.Limitation{Code: fleet.LimitationTargetSnapshotBound,
-			Source: SourceKindKubernetesAdoptions, Message: fmt.Sprintf("%d objects declare a step; the statement lists the first %d", n, MaxSnapshotAdoptions)})
+			Source: SourceKindKubernetesAdoptions, Message: fmt.Sprintf("%s a step; the statement lists the first %d", words.Count(n, "object", "objects", "declares", "declare"), MaxSnapshotAdoptions)})
 	}
 }
 
@@ -356,7 +371,7 @@ func (a TargetAdoptions) Check() error {
 		return fmt.Errorf("source %s: %w", SourceKindKubernetesAdoptions, err)
 	}
 	if len(a.Adoptions) > MaxSnapshotAdoptions {
-		return fmt.Errorf("%d adoptions, over the %d bound", len(a.Adoptions), MaxSnapshotAdoptions)
+		return fmt.Errorf("%s, over the %d bound", words.Count(len(a.Adoptions), "adoption", "adoptions"), MaxSnapshotAdoptions)
 	}
 	for i, ad := range a.Adoptions {
 		if err := ad.check(); err != nil {

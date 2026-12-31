@@ -59,7 +59,7 @@ func TestInitFromVariablesAndSensitive(t *testing.T) {
 	if r, ok := refusal.As(err); !ok || r.Code != refusal.ParameterOutOfRange {
 		t.Errorf("out of range: %v", err)
 	}
-	if _, _, err := runRoot(t, defaultDeps(), nil, "init", "--from", from, "--owner", "checkout", "--variables", "/nope.yaml"); err == nil || !strings.Contains(err.Error(), "reading /nope.yaml") {
+	if _, _, err := runRoot(t, defaultDeps(), nil, "init", "--from", from, "--owner", "checkout", "--variables", "/nope.yaml"); err == nil || !strings.Contains(err.Error(), "Reading /nope.yaml") {
 		t.Errorf("missing file: %v", err)
 	}
 	if _, _, err := runRoot(t, defaultDeps(), nil, "init", t.TempDir(), "--confirm-sensitive"); err == nil || !strings.Contains(err.Error(), "go with --from") {
@@ -100,6 +100,15 @@ func TestConfirmSensitivePrompt(t *testing.T) {
 func TestInitLanguageGoesWithFrom(t *testing.T) {
 	_, _, err := runRoot(t, defaultDeps(), nil, "init", filepath.Join(t.TempDir(), "x"), "--language", "go")
 	if err == nil || !strings.Contains(err.Error(), "--language") {
+		t.Fatal(err)
+	}
+}
+
+// TestInitWithoutGoesWithFrom: --without leaves out what a golden path
+// requests, so it is refused without --from.
+func TestInitWithoutGoesWithFrom(t *testing.T) {
+	_, _, err := runRoot(t, defaultDeps(), nil, "init", filepath.Join(t.TempDir(), "x"), "--without", "postgresql")
+	if err == nil || !strings.Contains(err.Error(), "--without") {
 		t.Fatal(err)
 	}
 }

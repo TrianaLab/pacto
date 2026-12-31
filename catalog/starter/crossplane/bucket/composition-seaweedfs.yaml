@@ -28,6 +28,9 @@ spec:
             {{- $name := $xr.metadata.name }}
             {{- $ns := $xr.metadata.namespace }}
             {{- $observed := default (dict) .observed.resources }}
+            {{- /* the backup configuration this bucket names: Velero selects what carries its label */}}
+            {{- $backup := dig "extensions" "seaweedfs" "backup" "" $xr.spec }}
+            {{- with $backup }}{{ $_ := set $pactoLabels "pacto.trianalab.io/backup" . }}{{ end }}
             {{- $id := randAlphaNum 20 }}
             {{- $key := randAlphaNum 40 }}
             {{- with index $observed "credentials" }}
@@ -81,7 +84,12 @@ spec:
                 matchLabels: {app.kubernetes.io/instance: {{ $name }}, app.kubernetes.io/name: seaweedfs}
               template:
                 metadata:
-                  labels: {app.kubernetes.io/instance: {{ $name }}, app.kubernetes.io/name: seaweedfs}
+                  labels:
+                    app.kubernetes.io/instance: {{ $name }}
+                    app.kubernetes.io/name: seaweedfs
+                    {{- with $backup }}
+                    pacto.trianalab.io/backup: {{ . }}
+                    {{- end }}
                 spec:
                   initContainers:
                     # The server's identity file, written into memory from the

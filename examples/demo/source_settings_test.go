@@ -3,9 +3,12 @@ package main
 import (
 	"context"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/trianalab/pacto/v5/pkg/block"
+	"github.com/trianalab/pacto/v5/pkg/contract"
+	"github.com/trianalab/pacto/v5/pkg/fleet"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
 	"gopkg.in/yaml.v3"
 )
@@ -45,6 +48,12 @@ func TestDemoDocumentPlanner(t *testing.T) {
 	if d := p.Detail.(demoDocDetail); len(d.Changed) == 0 || d.Changed[0] == "" {
 		t.Fatalf("changed keys = %+v", d)
 	}
+	// R11-32: a plan without its document names the schema read, then --values-json, as the installation's planner does
+	if _, err := k.PlanChange(context.Background(), block.Change{Kind: block.KindSettings}); err == nil {
+		t.Fatal("a settings plan without its document")
+	} else if r, _ := refusal.As(err); !strings.HasPrefix(r.CLI, "pacto block get settings --detail schema") || !strings.Contains(r.Message, "--values-json") {
+		t.Fatalf("no document: %+v", r)
+	}
 	was := demoDocumentPlanner{kind: block.KindSettings}.was("")
 	was["replicaCount"] = float64(3)
 	p, _ = k.PlanChange(context.Background(), block.Change{Kind: block.KindSettings, Edit: &block.Edit{Values: was}})
@@ -62,5 +71,51 @@ func TestDemoDocumentPlanner(t *testing.T) {
 		if !slices.ContainsFunc(p.Refusals, func(r refusal.Refusal) bool { return r.Code == code }) {
 			t.Errorf("%v: refusals = %+v", path, p.Refusals)
 		}
+	}
+}
+
+// TestDemoLadderInUse: the tab's ladder plan refuses dropping a ladder a
+// service of its fleet still follows (LadderInUse at the ladder), as the
+// installation's ladder planner does, and lets one nobody follows go.
+func TestDemoLadderInUse(t *testing.T) {
+	key := fleet.ServiceKey("demo.pacto.local/orders")
+	rk := fleet.RevisionKey(string(key) + "@1")
+	snap := &fleet.FleetSnapshot{Services: map[fleet.ServiceKey]*fleet.ServiceRecord{key: {Key: key, Name: "orders", Revisions: []fleet.RevisionKey{rk}}},
+		Revisions: map[fleet.RevisionKey]*fleet.ContractRevision{rk: {Key: rk, ServiceKey: key, Contract: &contract.Contract{Service: contract.Service{Name: "orders", Domain: "loyalty"}}}}}
+	k := demoBlockKernel(nil, func() *fleet.Query { return fleet.NewQuery(snap) })
+	without := func(ladder string) map[string]any {
+		m := *demoPlatformMapFacts()
+		m.Ladders = slices.DeleteFunc(slices.Clone(m.Ladders), func(l block.MapLadder) bool { return l.Name == ladder })
+		m.Assignments = slices.DeleteFunc(slices.Clone(m.Assignments), func(a block.MapAssignment) bool { return a.Ladder == ladder })
+		return m.Values()
+	}
+	inUse := func(ladder string) bool {
+		p, _ := k.PlanChange(context.Background(), block.Change{Kind: block.KindLadder, Name: "platform-map", Edit: &block.Edit{Values: without(ladder)}})
+		return slices.ContainsFunc(p.Refusals, func(r refusal.Refusal) bool { return r.Code == refusal.LadderInUse && r.Path == "ladders."+ladder })
+	}
+	if !inUse("eu") {
+		t.Error("dropping eu, which orders follows, planned")
+	}
+	if inUse("eu-us") {
+		t.Error("dropping eu-us, which nobody follows, refused")
+	}
+	// renaming eu moves its rules with it: no binding breaks, so nothing is in use
+	m := *demoPlatformMapFacts()
+	m.Ladders, m.Assignments = slices.Clone(m.Ladders), slices.Clone(m.Assignments)
+	for i := range m.Ladders {
+		if m.Ladders[i].Name == "eu" {
+			m.Ladders[i].Name = "europe"
+		}
+	}
+	for i := range m.Assignments {
+		if m.Assignments[i].Ladder == "eu" {
+			m.Assignments[i].Ladder = "europe"
+		}
+	}
+	if p, _ := k.PlanChange(context.Background(), block.Change{Kind: block.KindLadder, Name: "platform-map", Edit: &block.Edit{Values: m.Values()}}); slices.ContainsFunc(p.Refusals, func(r refusal.Refusal) bool { return r.Code == refusal.LadderInUse }) {
+		t.Errorf("renaming eu, whose rules move with it, refused: %+v", p.Refusals)
+	}
+	if demoLaddersUsed(nil, nil, nil) != nil {
+		t.Error("a tab with no fleet judged who follows a ladder")
 	}
 }

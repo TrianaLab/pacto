@@ -15,8 +15,10 @@ import (
 	"encoding/json"
 	"encoding/pem"
 	"errors"
+	"fmt"
 	"io"
 	"log"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -399,6 +401,21 @@ func TestRunnerAppliesVerifiedIntent(t *testing.T) {
 	}
 }
 
+// TestRunnerAdmitsAPersonsIntentPastTheBudget: under mode warn a person's
+// approval confirmed the estimate, so the adapter applies their intent.
+func TestRunnerAdmitsAPersonsIntentPastTheBudget(t *testing.T) {
+	e := newAdapterEnv(t)
+	zero := 0.0
+	e.runner.Budget = block.Budget{Monthly: &zero, Currency: "USD", Mode: block.BudgetWarn}
+	p := intent(1, delivery.ProvisionCreate, values(20))
+	p.RequestedBy = &delivery.PublisherIdentity{Issuer: "https://issuer.example", Subject: "alice@example.com", Class: delivery.ClassHuman}
+	e.push(e.key, p)
+	e.tick()
+	if e.object() == nil {
+		t.Fatalf("a person's confirmed intent was not applied: %v", e.logs)
+	}
+}
+
 // TestRunnerWritesAClusterScopedXR: for a Cluster XRD the adapter creates,
 // updates, reports, finds gone and deletes the cluster-scoped XR named for
 // the change's namespace and name, and its reports name it with no
@@ -529,6 +546,47 @@ func TestRunnerWaitsForReady(t *testing.T) {
 	defer cancel()
 	if err := e3.runner.Tick(ctx); !errors.Is(err, context.DeadlineExceeded) || e3.lastSeq() != "" {
 		t.Fatalf("tick %v, state %q", err, e3.lastSeq())
+	}
+}
+
+// TestRunnerWaitsOutATransientFailed: Crossplane writes Synced False for any
+// reconcile error, a write conflict included, and clears it on the next
+// reconcile; a resource that reads Failed once and then Ready reports Ready,
+// and one that keeps reading Failed for failedSettle reports Failed.
+func TestRunnerWaitsOutATransientFailed(t *testing.T) {
+	failed := func(u *unstructured.Unstructured) {
+		_ = unstructured.SetNestedSlice(u.Object, []any{map[string]any{"type": "Synced", "status": "False"}}, "status", "conditions")
+	}
+	for _, tc := range []struct {
+		name  string
+		ready bool
+		want  evidence.ProvisionPhase
+	}{{"transient", true, evidence.PhaseReady}, {"held", false, evidence.PhaseFailed}} {
+		e := newAdapterEnv(t)
+		e.ready = false
+		gets := 0
+		e.dyn.PrependReactor("get", "postgresqlinstances", func(a k8stesting.Action) (bool, runtime.Object, error) {
+			gets++
+			u, _ := e.dyn.Tracker().Get(xrGVR, "team-billing", a.(k8stesting.GetAction).GetName())
+			switch {
+			case gets == 3 || (gets > 3 && !tc.ready): // the existence check and the apply's read, then Failed
+				failed(u.(*unstructured.Unstructured))
+			case gets > 3:
+				markReady(u.(*unstructured.Unstructured))
+			}
+			if gets > 2 {
+				must(t, e.dyn.Tracker().Update(xrGVR, u, "team-billing"))
+			}
+			return false, nil, nil
+		})
+		clock := time.Now().Add(-time.Hour)
+		e.runner.ReadyBound, e.runner.ReadyPoll = time.Hour, time.Millisecond
+		e.runner.Now = func() time.Time { clock = clock.Add(10 * time.Second); return clock }
+		e.push(e.key, intent(1, delivery.ProvisionCreate, values(20)))
+		e.tick()
+		if p := provisioned(t, e.reports()[0]); p.Phase != tc.want {
+			t.Fatalf("%s: phase %s", tc.name, p.Phase)
+		}
 	}
 }
 
@@ -951,6 +1009,13 @@ func TestRunnerChangesItCannotApply(t *testing.T) {
 				b.FS.(fstest.MapFS)["values.yaml"] = &fstest.MapFile{Data: []byte("accessKeyId: AKIA" + "Q3EGRTN5" + "UVWXYZ23\n")}
 				return b, nil
 			}
+		},
+		// An agent's intent past the installation's 0 USD ceiling, on an
+		// offering whose producers declare no cost (an unknown cost).
+		"BudgetExceeded": func(e *adapterEnv, p *delivery.ProvisionIntent) {
+			zero := 0.0
+			e.runner.Budget = block.Budget{Monthly: &zero, Currency: "USD", Mode: block.BudgetWarn}
+			p.RequestedBy = &delivery.PublisherIdentity{Issuer: "https://issuer.example", Subject: "agent@example.com", Class: delivery.ClassAgent}
 		},
 		"lacks the label pacto.trianalab.io/block-version": func(e *adapterEnv, _ *delivery.ProvisionIntent) {
 			e.runner.Pull = func(context.Context, string) (*contract.Bundle, error) {
@@ -1487,6 +1552,23 @@ func TestRunnerAppliesRestoreAndKeepsIt(t *testing.T) {
 	}
 }
 
+// TestRunnerAppliesBackupNowAndKeepsIt: a backup intent renders
+// spec.backupNow, the time its operation concluded, onto the claim, and a
+// later update keeps it, so the backup the Composition made from it stays.
+func TestRunnerAppliesBackupNowAndKeepsIt(t *testing.T) {
+	e := newAdapterEnv(t)
+	e.push(e.key, intent(1, delivery.ProvisionCreate, values(20)))
+	b := intent(2, delivery.ProvisionBackup, values(20))
+	b.At = "2026-12-14T10:00:00Z"
+	e.push(e.key, b)
+	e.push(e.key, intent(3, delivery.ProvisionUpdate, values(30)))
+	e.tick()
+	u := e.object()
+	if got := str(t, u, "spec", "backupNow"); got != "2026-12-14T10:00:00Z" || u.GetAnnotations()[AnnotationIntentSeq] != "3" {
+		t.Fatalf("object %+v", u.Object)
+	}
+}
+
 // TestRunnerWritesEveryChangeBeforeWaiting: a change that reads Ready only
 // once a later change of the same intent exists (a route and its
 // certificate's Secret) does not hold the intent for ReadyBound.
@@ -1750,5 +1832,90 @@ func TestRunnerSecretApprover(t *testing.T) {
 	}
 	if who := (&Runner{}).approver(t.Context(), "reg.io/acme/pg@sha256:a")(); who != "" {
 		t.Errorf("no approver wired: %q", who)
+	}
+}
+
+// statusIntent is intent 1 creating the resource and asking the adapter to
+// report endpoints.otlp from the XR path ingest.url and endpoints.ui from
+// endpoints.ui.
+func statusIntent() delivery.ProvisionIntent {
+	p := intent(1, delivery.ProvisionCreate, values(20))
+	p.Changes[0].Status = map[string]string{"endpoints.otlp": "ingest.url", "endpoints.ui": "endpoints.ui"}
+	return p
+}
+
+// TestRunnerReportsDeclaredStatusOnReady: a Ready resource reports the
+// value at each status path the intent names, through its XR path; a path
+// it does not name, a value with credentials and one over the bound are
+// never reported.
+func TestRunnerReportsDeclaredStatusOnReady(t *testing.T) {
+	e := newAdapterEnv(t)
+	e.statusOnGet(func(o *unstructured.Unstructured) {
+		_ = unstructured.SetNestedField(o.Object, "https://otlp.obs.example.io:443", "status", "ingest", "url")
+		_ = unstructured.SetNestedField(o.Object, "https://admin:pw@grafana.obs.example.io", "status", "endpoints", "ui")
+		_ = unstructured.SetNestedField(o.Object, "s3cret", "status", "password")
+	})
+	e.push(e.key, statusIntent())
+	e.tick()
+	p := provisioned(t, e.reports()[0])
+	if want := map[string]string{"endpoints.otlp": "https://otlp.obs.example.io:443"}; p.Phase != evidence.PhaseReady || !maps.Equal(p.Status, want) {
+		t.Fatalf("status %v, want %v", p.Status, want)
+	}
+}
+
+// TestRunnerReportsAgainWhenStatusChanges: a Ready resource whose status
+// value appears after its first report is reported again with it.
+func TestRunnerReportsAgainWhenStatusChanges(t *testing.T) {
+	e := newAdapterEnv(t)
+	e.push(e.key, statusIntent())
+	e.tick()
+	if p := provisioned(t, e.reports()[0]); p.Status != nil {
+		t.Fatalf("status %v before the XR holds one", p.Status)
+	}
+	o := e.object()
+	must(t, unstructured.SetNestedField(o.Object, "https://otlp.obs.example.io:443", "status", "ingest", "url"))
+	must(t, e.dyn.Tracker().Update(xrGVR, o, "team-billing"))
+	e.runner.observeApplied(t.Context())
+	e.runner.flush(t.Context())
+	r := e.reports()
+	if got := provisioned(t, r[len(r)-1]); len(r) != 2 || got.Status["endpoints.otlp"] != "https://otlp.obs.example.io:443" {
+		t.Fatalf("%d reports, last status %v", len(r), got.Status)
+	}
+}
+
+func TestAppliedSigChangesWithStatus(t *testing.T) {
+	a := outcome{phase: evidence.PhaseReady, status: map[string]string{"endpoints.otlp": "https://a"}}
+	b := outcome{phase: evidence.PhaseReady, status: map[string]string{"endpoints.otlp": "https://b"}}
+	if appliedSig(a) == appliedSig(b) || appliedSig(a) == appliedSig(outcome{phase: evidence.PhaseReady}) {
+		t.Fatal("a status change leaves the signature unchanged")
+	}
+}
+
+// TestStatusValuesBounded: at most MaxProvisionStatus values, an unreadable
+// annotation or a non-string value reports none.
+func TestStatusValuesBounded(t *testing.T) {
+	u := &unstructured.Unstructured{Object: map[string]any{}}
+	markReady(u)
+	paths := map[string]string{}
+	for i := range evidence.MaxProvisionStatus + 3 {
+		k := fmt.Sprintf("e%02d", i)
+		paths[k] = k
+		_ = unstructured.SetNestedField(u.Object, "v", "status", k)
+	}
+	_ = unstructured.SetNestedField(u.Object, int64(3), "status", "n")
+	paths["n"] = "n"
+	b, _ := json.Marshal(paths)
+	u.SetAnnotations(map[string]string{AnnotationStatusPaths: string(b)})
+	if got := statusValues(u); len(got) != evidence.MaxProvisionStatus || got["e00"] != "v" {
+		t.Fatalf("values %v", got)
+	}
+	u.SetAnnotations(map[string]string{AnnotationStatusPaths: "{"})
+	if got := statusValues(u); got != nil {
+		t.Fatalf("an unreadable annotation read %v", got)
+	}
+	u.SetAnnotations(map[string]string{AnnotationStatusPaths: string(b)})
+	_ = unstructured.SetNestedSlice(u.Object, []any{map[string]any{"type": "Ready", "status": "False"}}, "status", "conditions")
+	if got := statusValues(u); got != nil {
+		t.Fatalf("a resource not Ready read %v", got)
 	}
 }

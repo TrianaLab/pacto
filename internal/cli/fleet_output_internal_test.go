@@ -10,6 +10,7 @@ import (
 	"github.com/spf13/cobra"
 	"github.com/trianalab/pacto/v5/pkg/contract"
 	"github.com/trianalab/pacto/v5/pkg/evidence"
+	"github.com/trianalab/pacto/v5/pkg/facts"
 	"github.com/trianalab/pacto/v5/pkg/finding"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
 )
@@ -304,11 +305,11 @@ func TestPrintNonCompliantRanking(t *testing.T) {
 		ServiceCompliance:         fleet.ComplianceTally{NonCompliant: 9},
 		NonCompliantByOwner:       []fleet.OwnerCount{{Key: "team:a", Services: 10, NonCompliant: 3}},
 		NonCompliantBeyondRanking: 4, NonCompliantUnidentified: 2,
-		NonCompliantByDomain: []fleet.DomainCount{{Domain: "pay", Services: 5, NonCompliant: 5}},
+		NonCompliantByDomain: []fleet.DomainCount{{Domain: "pay", NonCompliant: 5}},
 		NonCompliantNoDomain: 3, NonCompliantDomainUnknown: 1,
 	})
 	want := "Non-compliant services by owner (9): team:a 3 of 10, 4 with other owners, 2 with no identified owner\n" +
-		"Non-compliant services by domain (9): pay 5 of 5, 3 with no domain, 1 whose domain is unknown\n"
+		"Non-compliant services by domain (9): pay 5, 3 with no domain, 1 whose domain is unknown\n"
 	if buf.String() != want {
 		t.Errorf("ranking text = %q, want %q", buf.String(), want)
 	}
@@ -413,7 +414,7 @@ func TestPrintResourcesHiddenProviders(t *testing.T) {
 	}
 	// Only hidden uses still print the block: nothing visible never reads as none.
 	out := printedResources(&fleet.ServiceDetailData{HiddenProviders: 1})
-	if !strings.HasPrefix(out, "Resources:\n  at least 1 resources from providers you may not see\n") {
+	if !strings.HasPrefix(out, "Resources:\n  at least 1 resource from providers you may not see\n") {
 		t.Errorf("only hidden:\n%s", out)
 	}
 	if out := printedResources(&fleet.ServiceDetailData{}); out != "" {
@@ -496,7 +497,7 @@ func TestPrintOfferingAdapters(t *testing.T) {
 		"  scanner by security-adapter, signed: production; 1 ready; last reported 2026-11-01T10:00:00Z\n",
 		"  scanner by security-adapter, unsigned target-state file: default, staging; 1 ready (1 unsigned), 1 unknown, disagrees on 1\n",
 		"  unnamed adapter by platform-adapter, unsigned target-state file: default; 1 unknown\n",
-		"  1 more\n", "  1 requests where adapters disagree, so their status is Unknown\n", "  2 requests no adapter reports on\n",
+		"  1 more\n", "  1 request where adapters disagree, so their status is Unknown\n", "  2 requests no adapter reports on\n",
 		"Unresolved uses (inferred): 2 may name a provider of this offering (not pinned)\n",
 		"  provisioning requests: 0 requested, 0 provisioning, 3 ready (2 unsigned), 0 failed",
 		"  consumers by phase: 0 requested, 0 provisioning, 2 ready (1 unsigned), 0 failed",
@@ -527,7 +528,7 @@ func TestOverviewPrinterEdges(t *testing.T) {
 		t.Errorf("domainLabel = %q", got)
 	}
 	var buf bytes.Buffer
-	if printOverviewDomains(&buf, nil); buf.Len() != 0 {
+	if printOverviewDomains(&buf, nil, nil); buf.Len() != 0 {
 		t.Errorf("no domain prints a table: %q", buf.String())
 	}
 }
@@ -1065,5 +1066,15 @@ func TestPrintOfferingTextPublisher(t *testing.T) {
 	}}})
 	if got := buf.String(); strings.Count(got, "publisher:") != 1 || !strings.Contains(got, "    publisher: trianalab (signature unverified)\n") {
 		t.Errorf("offering text:\n%s", got)
+	}
+}
+
+// TestOverviewFirstLineUnknownFacts: a summary fact Pacto cannot tell reads
+// unknown on the overview's first line, never 0.
+func TestOverviewFirstLineUnknownFacts(t *testing.T) {
+	var buf bytes.Buffer
+	printOverviewFirstRisks(&buf, &fleet.Overview{}, []facts.Fact{{Key: "services.declared"}})
+	if line := strings.SplitN(buf.String(), "\n", 2)[0]; line != "fleet     services unknown, unknown inferred, 0 with an owner" {
+		t.Errorf("first line = %q", line)
 	}
 }

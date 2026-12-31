@@ -3,6 +3,8 @@ package cli
 import (
 	"context"
 	"fmt"
+	"io"
+	"log/slog"
 	"net/http"
 	"os"
 	"os/signal"
@@ -30,8 +32,10 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/doc"
 	"github.com/trianalab/pacto/v5/pkg/logging"
 	"github.com/trianalab/pacto/v5/pkg/oci"
+	"github.com/trianalab/pacto/v5/pkg/positioning"
 	"github.com/trianalab/pacto/v5/pkg/publish"
 	"github.com/trianalab/pacto/v5/pkg/runrecord"
+	"github.com/trianalab/pacto/v5/pkg/tasks"
 	"github.com/trianalab/pacto/v5/pkg/vuln"
 )
 
@@ -84,6 +88,13 @@ type deps struct {
 	// gitCredentialFill asks git's credential helper for the person's token (nil runs git credential fill).
 	gitTransport      http.RoundTripper
 	gitCredentialFill func(ctx context.Context, stdin string) (string, error)
+	// bootstrapRecipe reads and verifies the recipe block `pacto bootstrap` runs; runShell runs one of its steps.
+	bootstrapRecipe func(svc *app.Service, ctx context.Context, ref string) (block.Block, error)
+	runShell        func(ctx context.Context, shell string, out, errOut io.Writer) error
+	// installationFound is whether bare pacto finds something to work on: a
+	// pacto.yaml here or a kube context; without one its help points at
+	// pacto bootstrap.
+	installationFound func() bool
 	// blockKernel is the kernel `pacto block` calls: the service's planners and registry.
 	blockKernel func(svc *app.Service) *block.Kernel
 	// blockSchema explains a published block's fields: `pacto block get --detail schema` and `pacto block plan --explain`.
@@ -116,7 +127,7 @@ func defaultDeps() deps {
 		readPassword:        term.ReadPassword,
 		buildStaticExport:   doc.BuildStaticExport,
 		newCollector:        ebpf.New,
-		newDynamic:          k8sclient.NewDynamic,
+		newDynamic:          kubeconfigDynamic,
 		clusterConfig:       k8sclient.Config,
 		contextConfig:       k8sclient.ConfigFor,
 		inCluster:           rest.InClusterConfig,
@@ -136,6 +147,9 @@ func defaultDeps() deps {
 		publish:             (*app.Service).PublishBlock,
 		ciPublish:           (*app.Service).CIPublish,
 		blockKernel:         (*app.Service).BlockKernel,
+		bootstrapRecipe:     (*app.Service).BootstrapRecipe,
+		runShell:            runShell,
+		installationFound:   installationFound,
 		blockSchema:         blockSchemaDetail,
 		producerInstall:     producerInstallDetail,
 		attachBlockTest:     (*app.Service).AttachBlockTest,
@@ -159,8 +173,8 @@ func newRootCommand(svc *app.Service, info VersionInfo, d deps) *cobra.Command {
 
 	root := &cobra.Command{
 		Use:           "pacto",
-		Short:         "Pacto: know which services a change breaks before it ships",
-		Long:          "Pacto tells you which services a change breaks before it ships, and checks what is actually running. A contract (pacto.yaml) describes one service: who owns it, what it offers, which services it calls and which of their versions it accepts. Its delivery component, which ships the changes the contract graph clears, is opt-in and runs on Kubernetes.",
+		Short:         positioning.Tagline,
+		Long:          positioning.Text() + "\n\n" + startHere(),
 		SilenceUsage:  true,
 		SilenceErrors: true,
 	}
@@ -197,7 +211,7 @@ func newRootCommand(svc *app.Service, info VersionInfo, d deps) *cobra.Command {
 		// command context (per-invocation, never a process global). Every app
 		// and pkg call site logs through it via logging.LoggerFromContext, so
 		// concurrent in-process Execute calls never race on a shared logger.
-		lg := logging.New(cmd.ErrOrStderr(), v.GetBool("verbose"))
+		lg := newCommandLogger(cmd, v)
 		cmd.SetContext(logging.WithLogger(cmd.Context(), lg))
 
 		cfgFile := v.GetString("config")
@@ -290,6 +304,7 @@ func newRootCommand(svc *app.Service, info VersionInfo, d deps) *cobra.Command {
 	root.AddCommand(newPushCommand(svc, v))
 	root.AddCommand(newPublishCommand(svc, v, d, rec))
 	root.AddCommand(newBlockCommand(svc, v, d))
+	root.AddCommand(newBootstrapCommand(svc, v, d))
 	root.AddCommand(newPullCommand(svc, v))
 	root.AddCommand(newGraphCommand(svc, v))
 	root.AddCommand(newExportCommand(svc, v, d))
@@ -317,9 +332,39 @@ func newRootCommand(svc *app.Service, info VersionInfo, d deps) *cobra.Command {
 	root.AddCommand(newDashboardCommand(svc, v, info.Version, d))
 	root.AddCommand(newStatsCommand(svc, v, d))
 
-	attachBanner(root)
+	groupCommands(root)
+	attachBanner(root, d)
 	wrapJSONExit(root, v)
 	return root
+}
+
+// startHere is root help's "Start here": each Start task's command and
+// name, from the task registry.
+func startHere() string {
+	var b strings.Builder
+	b.WriteString("Start here:")
+	for _, t := range tasks.Start() {
+		fmt.Fprintf(&b, "\n  %-16s %s", "pacto "+t.Command, t.Name)
+	}
+	return b.String()
+}
+
+// commandGroups are the steps of the promise root help groups commands by.
+var commandGroups = []*cobra.Group{{ID: "see", Title: "See:"}, {ID: "gate", Title: "Gate:"}, {ID: "deliver", Title: "Deliver:"}}
+
+// groupCommands puts each top-level command in the group of the first task
+// that runs it (tasks.Tasks); a command no task runs stays ungrouped, a
+// hole pkg/tasks/testdata/gaps.yaml names.
+func groupCommands(root *cobra.Command) {
+	root.AddGroup(commandGroups...)
+	for _, c := range root.Commands() {
+		for _, t := range tasks.Tasks() {
+			if first, _, _ := strings.Cut(t.Command, " "); first == c.Name() {
+				c.GroupID = t.Group
+				break
+			}
+		}
+	}
 }
 
 // sendUpdate posts an update-check result without ever blocking. The channel is
@@ -334,7 +379,7 @@ func sendUpdate(ch chan<- *update.CheckResult, r *update.CheckResult) {
 }
 
 // attachBanner prints the colored logo above the root command's help on a TTY.
-func attachBanner(root *cobra.Command) {
+func attachBanner(root *cobra.Command, d deps) {
 	def := root.HelpFunc()
 	root.SetHelpFunc(func(cmd *cobra.Command, args []string) {
 		out := cmd.OutOrStdout()
@@ -342,7 +387,21 @@ func attachBanner(root *cobra.Command) {
 			_, _ = fmt.Fprint(out, bannerStatic(true)) // static colored banner, no animation
 		}
 		def(cmd, args)
+		if !cmd.HasParent() && !d.installationFound() {
+			_, _ = fmt.Fprintln(out, "\nNo installation found. Start from nothing: pacto bootstrap")
+		}
 	})
+}
+
+// installationFound is whether there is a pacto.yaml here or a kube context
+// to reach an installation through.
+// ponytail: a kube context stands for a reachable installation; dialing the
+// cluster on bare pacto would stall the help.
+func installationFound() bool {
+	if _, err := os.Stat("pacto.yaml"); err == nil {
+		return true
+	}
+	return k8sclient.CurrentKubeContext() != ""
 }
 
 // externalCatalogRef is the one organization external catalog for every
@@ -358,4 +417,16 @@ func externalCatalogRef(cmd *cobra.Command, configured string) string {
 		_ = f.Value.Set(configured)
 	}
 	return configured
+}
+
+// newCommandLogger is the logger of one command Execute: a command that
+// prints text (it has --output, not json) writes its audit records as text
+// lines (logging.NewText), so no raw JSON line lands in what a person or an
+// agent reads (cold test r16 M18); a server, which has no --output, and a
+// command printing JSON keep JSON audit records for their collectors.
+func newCommandLogger(cmd *cobra.Command, v *viper.Viper) *slog.Logger {
+	if f := cmd.Flags().Lookup("output"); f != nil && f.Value.String() != "json" && v.GetString(outputFormatKey) != "json" {
+		return logging.NewText(cmd.ErrOrStderr(), v.GetBool("verbose"))
+	}
+	return logging.New(cmd.ErrOrStderr(), v.GetBool("verbose"))
 }

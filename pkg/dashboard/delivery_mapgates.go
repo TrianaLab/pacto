@@ -8,6 +8,9 @@ import (
 	"strings"
 
 	"github.com/trianalab/pacto/v5/pkg/block"
+	"github.com/trianalab/pacto/v5/pkg/delivery"
+	"github.com/trianalab/pacto/v5/pkg/facts"
+	"github.com/trianalab/pacto/v5/pkg/words"
 )
 
 // The gate types a gate block of the platform map shows as that no Stage
@@ -23,10 +26,6 @@ const (
 // mapGateOrder is gateTypeOrder with the types only a gate block sets.
 var mapGateOrder = append(slices.Clone(gateTypeOrder), GateTypePolicy, GateTypeWindow, GateTypeExternal, GateTypeRuntime)
 
-// gateBlockTypes are the segment gate type of each gate block type
-// (policy.schema.json); a type missing here shows as itself.
-var gateBlockTypes = map[string]string{"approval": GateTypePerson, "vulnerability": GateTypeVuln, "progressive": GateTypeWaves}
-
 // mapGates is the newest published platform map and the values of each gate
 // block (kind policy) by name, as the viewer may see them; ok is false when
 // either could not be read, so no step names a gate block.
@@ -39,12 +38,13 @@ func (s *Server) mapGates(ctx context.Context) (m *block.PlatformMap, gates map[
 	if err != nil {
 		return nil, nil, false
 	}
-	ladders, err := k.List(ctx, block.ListQuery{Kind: block.KindLadder, Visible: scope, Limit: 10})
+	// R6-02 (RC03): only published versions: a proposal waiting for its owners (a draft) is pending, never the map
+	ladders, err := k.List(ctx, block.ListQuery{Kind: block.KindLadder, State: block.StateBuilt, Visible: scope, Limit: 10})
 	if err != nil {
 		return nil, nil, false
 	}
 	// ponytail: one page of gate blocks (the kernel's most); a gate block past it shows by its name as its type
-	policies, err := k.List(ctx, block.ListQuery{Kind: block.KindPolicy, Visible: scope, Limit: 100})
+	policies, err := k.List(ctx, block.ListQuery{Kind: block.KindPolicy, State: block.StateBuilt, Visible: scope, Limit: 100})
 	if err != nil {
 		return nil, nil, false
 	}
@@ -112,7 +112,7 @@ func withMapGates(ladders []DeliveryLadder, m *block.PlatformMap, gates map[stri
 func nameGate(seg *LadderSegment, name string, values map[string]any) {
 	t, _ := values["type"].(string)
 	t = cmp.Or(t, name)
-	t = cmp.Or(gateBlockTypes[t], t)
+	t = facts.GateDrawnAs(t)
 	if !slices.Contains(mapGateOrder, t) {
 		return
 	}
@@ -122,11 +122,15 @@ func nameGate(seg *LadderSegment, name string, values map[string]any) {
 			if r := blockRule(t, values); r != "" {
 				seg.Gates[i].Rule = r + "; " + seg.Gates[i].Rule
 			}
+			if th := blockThreshold(t, values); th != nil {
+				seg.Gates[i].Threshold = th
+			}
 		}
 		return
 	}
 	rule := cmp.Or(blockRule(t, values), "Set by the gate block "+name)
-	seg.Gates = append(seg.Gates, SegmentGate{Type: t, Rule: rule + " (the platform map's; no Stage runs it yet)", State: GateClear, Block: name})
+	// on is empty, never nil: no Stage on the step runs it, so a Stage's step reads it as not run here
+	seg.Gates = append(seg.Gates, SegmentGate{Type: t, Rule: rule + " (the platform map's; no Stage runs it yet)", State: GateClear, Block: name, Threshold: blockThreshold(t, values), on: map[string]bool{}})
 }
 
 // blockRule is the rule a gate block's values say in words, for the gate
@@ -139,15 +143,61 @@ func blockRule(t string, v map[string]any) string {
 		return wavesRule(v)
 	case t == GateTypePerson:
 		who, _ := v["approvers"].([]any)
-		words := make([]string, 0, len(who))
+		names := make([]string, 0, len(who))
 		for _, w := range who {
-			words = append(words, strings.Replace(fmt.Sprint(w), ":", " ", 1))
+			names = append(names, strings.Replace(fmt.Sprint(w), ":", " ", 1))
 		}
-		if len(words) > 0 {
-			return "A person of " + strings.Join(words, " or ") + " approves"
+		if len(names) > 0 {
+			return "A person of " + strings.Join(names, " or ") + " approves"
 		}
 	}
 	return ""
+}
+
+// blockThreshold is what a gate block's values set, as fields (RC10): a
+// progressive block's waves, sizes, wait and error budget, an approval
+// block's approvers, a vulnerability block's minSeverity and maxScanAge
+// (the tuning its promote judges by), the figures blockRule says; nil for
+// any other block, or one that was not read.
+func blockThreshold(t string, v map[string]any) *facts.GateThreshold {
+	if v == nil {
+		return nil
+	}
+	if t == GateTypeVuln {
+		g := delivery.VulnerabilityGateOf(v)
+		return &facts.GateThreshold{Severity: g.MinSeverity, MaxScanAge: g.MaxScanAge}
+	}
+	if t == GateTypePerson {
+		who, _ := v["approvers"].([]any)
+		if len(who) == 0 {
+			return nil
+		}
+		th := &facts.GateThreshold{}
+		for _, w := range who {
+			th.Approvers = append(th.Approvers, fmt.Sprint(w))
+		}
+		return th
+	}
+	if facts.GateGroup(t) != facts.GateGroup(GateTypeWaves) {
+		return nil
+	}
+	num := func(k string) *int {
+		switch n := v[k].(type) {
+		case float64:
+			i := int(n)
+			return &i
+		case int:
+			return &n
+		}
+		return nil
+	}
+	th := &facts.GateThreshold{Waves: num("waves"), BudgetMin: num("budget")}
+	th.Wait, _ = v["wait"].(string)
+	sizes, _ := v["sizes"].([]any)
+	for _, s := range sizes {
+		th.Sizes = append(th.Sizes, fmt.Sprint(s))
+	}
+	return th
 }
 
 // wavesRule is a progressive gate block's rule in words: its waves, the
@@ -158,19 +208,19 @@ func wavesRule(v map[string]any) string {
 	if i, ok := v["waves"].(int); ok {
 		n = float64(i)
 	}
-	rule := fmt.Sprintf("Moves in %d waves", int(n))
+	rule := fmt.Sprintf("Moves in %s", words.Count(int(n), "wave", "waves"))
 	if sizes, _ := v["sizes"].([]any); len(sizes) > 0 {
-		words := make([]string, len(sizes))
+		sizeNames := make([]string, len(sizes))
 		for i, s := range sizes {
-			words[i] = fmt.Sprint(s)
+			sizeNames[i] = fmt.Sprint(s)
 		}
-		rule += " of " + strings.Join(words, ", ") + ", 100%"
+		rule += " of " + strings.Join(sizeNames, ", ") + ", 100%"
 	}
 	if w, _ := v["wait"].(string); w != "" {
 		rule += ", waiting " + w + " between waves"
 	}
 	if b, ok := v["budget"]; ok {
-		rule += fmt.Sprintf(", holding while less than %v%% of the error budget remains", b)
+		rule += fmt.Sprintf(", waiting while less than %v%% of the error budget remains", b)
 	}
 	return rule
 }

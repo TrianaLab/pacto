@@ -30,7 +30,7 @@ func demoServer(t *testing.T) (*demoDelivery, http.Handler) {
 // demoServerWith is demoServer with more options set by with.
 func demoServerWith(t *testing.T, with func(*dashboard.Options)) (*demoDelivery, http.Handler) {
 	t.Helper()
-	d, err := newDemoDelivery(time.Now, nil)
+	d, err := newDemoDelivery(writeNow, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -38,6 +38,10 @@ func demoServerWith(t *testing.T, with func(*dashboard.Options)) (*demoDelivery,
 	d.wire(&opts)
 	if with != nil {
 		with(&opts)
+	}
+	d.emitting = true // the tab's own operations and publishes leave run records Metrics read (emitRun, keepPublish)
+	if opts.Stats != nil {
+		opts.Stats = d.withRuns(opts.Stats)
 	}
 	return d, demoHandler(opts)
 }
@@ -171,8 +175,9 @@ func storyReplayed(t *testing.T, d *demoDelivery) {
 	for _, s := range stages {
 		cands[s.Metadata.Name] = versionOf(s.Metadata.Name, s.Status.Candidate)
 	}
-	// audit-log and notification-worker travel paths of their own (SPEC 21) and offer nothing yet.
-	if want := map[string]string{"payments": "3.0.0", "checkout": "1.9.0", "fraud": "1.0.0", "orders": "1.4.1", "pay-agent": "", "audit-log": "", "notification-worker": "", rampService: "", budgetService: ""}; !maps.Equal(cands, want) {
+	// audit-log and notification-worker travel paths of their own (SPEC 21) and offer nothing yet; the refunds story's
+	// payments-api and refunds-worker reach prod last and run no version yet.
+	if want := map[string]string{"payments": "3.0.0", "checkout": "1.9.0", "fraud": "1.0.0", "orders": "1.4.1", "pay-agent": "", "audit-log": "", "notification-worker": "", rampService: "", budgetService: "", stackGateway: "", "payments-api": "", "refunds-worker": ""}; !maps.Equal(cands, want) {
 		t.Fatalf("prod candidates %v, want %v", cands, want)
 	}
 
@@ -881,8 +886,8 @@ func TestDemoStagesCarryApplier(t *testing.T) {
 			t.Errorf("%s: applyRef kind %q, manager %q", id, st.Spec.ApplyRef.Kind, a.Manager)
 		}
 	}
-	for svc, want := range map[string]string{"payments": "Argo CD (Application prod/payments, tracking annotation)",
-		"orders": "Flux (Kustomization prod/orders, kustomize-controller labels)"} {
+	for svc, want := range map[string]string{"payments": "Argo CD (Application payments in namespace prod, tracking annotation)",
+		"orders": "Flux (Kustomization orders in namespace prod, kustomize-controller labels)"} {
 		if r := rowOf(t, environments(t, h, svc), story.Prod, svc); r.Applier == nil || r.Applier.Display != want {
 			t.Errorf("%s: dashboard row applier %+v, want %q", svc, r.Applier, want)
 		}
@@ -1031,7 +1036,7 @@ func TestDemoStagesAreManaged(t *testing.T) {
 // proposal with the digest ProposalDigest gives, and only a person may
 // confirm it.
 func TestDemoLadderProposal(t *testing.T) {
-	d, h := demoServer(t)
+	_, h := demoServer(t)
 	ladder := func() dashboard.InboxLadder {
 		t.Helper()
 		var out struct {
@@ -1059,11 +1064,33 @@ func TestDemoLadderProposal(t *testing.T) {
 	if l.CanConfirm {
 		t.Error("the agent persona may confirm the installation ladder")
 	}
+}
+
+// TestDemoLadderConfirmer: the ladder is the platform team's (ladderFor):
+// pat of platform confirms it, alice of payments does not.
+func TestDemoLadderConfirmer(t *testing.T) {
+	d, h := demoServer(t)
+	ladder := func() dashboard.InboxLadder {
+		t.Helper()
+		var out struct {
+			Ladder *dashboard.InboxLadder `json:"ladder"`
+		}
+		if code := call(t, h, "GET", "/api/delivery/inbox", "", &out); code != 200 || out.Ladder == nil {
+			t.Fatalf("inbox %d, ladder %v", code, out.Ladder)
+		}
+		return *out.Ladder
+	}
 	if err := d.SetPersona(story.Alice.Name, true); err != nil {
 		t.Fatal(err)
 	}
+	if ladder().CanConfirm {
+		t.Error("alice of payments may confirm the platform's installation ladder")
+	}
+	if err := d.SetPersona(story.Pat.Name, true); err != nil {
+		t.Fatal(err)
+	}
 	if !ladder().CanConfirm {
-		t.Error("alice may not confirm the installation ladder")
+		t.Error("pat of platform may not confirm the installation ladder")
 	}
 }
 
@@ -1073,9 +1100,10 @@ func TestDemoLadderProposal(t *testing.T) {
 func TestDemoReadinessBeatPlays(t *testing.T) {
 	d, h := demoServer(t)
 	// 2.4.4 verified in test, so prod may take it and only its readiness decides.
-	test, dg := d.stage(story.Test, "payments"), digest("payments", "2.4.4")
-	test.Status.Verified = delivery.AddDigest(test.Status.Verified, dg, delivery.MaxVerified)
-	test.Status.Offered = delivery.AddDigest(test.Status.Offered, dg, delivery.MaxOffered)
+	dg := digest("payments", "2.4.4")
+	d.mu.Lock()
+	d.delivered(d.stage(story.Test, "payments"), dg, time.Now()) // published, promoted and verified in test
+	d.mu.Unlock()
 	req := `{"namespace":"` + story.Prod + `","stage":"payments","onBehalfOf":"dana@example.com","to":"` + dg + `"}`
 	var p delivery.PlanAnswer
 	if code := call(t, h, "POST", "/api/delivery/plan", req, &p); code != 200 {
@@ -1088,32 +1116,30 @@ func TestDemoReadinessBeatPlays(t *testing.T) {
 	}
 }
 
-// TestDemoRampItem: receipts' service-wide raise waits in the inbox as one
-// item that asks the plan question and lists the Stage it lifts; team
-// payments approves it, test stops asking a person and prod keeps asking.
+// TestDemoRampItem: the promoter raises a service-wide raise only once
+// delivery.ProposeRamp finds it earned. receipts has no contract running in
+// production and no verified promotes, so it earns none: nothing waits in
+// alice's inbox, and the proposal says why.
 func TestDemoRampItem(t *testing.T) {
 	d, h := demoServer(t)
 	if err := d.SetPersona(story.Alice.Name, true); err != nil {
 		t.Fatal(err)
 	}
-	items := inbox(t, h)
-	i := slices.IndexFunc(items, func(it dashboard.InboxItem) bool { return it.Type == delivery.TypeAutonomyRamp })
-	if i < 0 {
-		t.Fatalf("no service-wide raise in alice's inbox: %+v", items)
+	if i := slices.IndexFunc(inbox(t, h), func(it dashboard.InboxItem) bool { return it.Type == delivery.TypeAutonomyRamp }); i >= 0 {
+		t.Fatal("a service-wide raise nobody earned waits in alice's inbox")
 	}
-	it := items[i]
-	if it.Question != "Raise receipts to automatic test and approval-gated production (12 verified test promotions, 0 rollbacks)?" ||
-		!slices.Equal(it.Stages, []string{"test/receipts"}) || it.HiddenStages != 0 {
-		t.Fatalf("ramp item %+v", it)
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	var stages []delivery.StageObject
+	for _, s := range d.stages {
+		stages = append(stages, *s)
 	}
-	if _, err := d.Approve(t.Context(), it.Namespace, it.Name, delivery.Approve, ""); err != nil {
-		t.Fatal(err)
+	owned := func(s delivery.StageObject) bool {
+		return s.Metadata.Labels[delivery.ManagedLabel] == delivery.ManagedBy
 	}
-	o, _ := d.Get(t.Context(), it.Namespace, it.Name)
-	test, prod := d.stage(story.Test, rampService), d.stage(story.Prod, rampService)
-	if o.Status.Outcome != delivery.Succeeded || !strings.HasPrefix(o.Status.Reason, "AutonomyRaised: receipts automatic on test/receipts") ||
-		test.Spec.Approval.Always || !prod.Spec.Approval.Always {
-		t.Fatalf("after approval: %s %q, test always %v, prod always %v", o.Status.Outcome, o.Status.Reason, test.Spec.Approval.Always, prod.Spec.Approval.Always)
+	prop := delivery.ProposeRamp(delivery.ServiceRef{Name: rampService}, stages, owned, []string{story.Prod}, nil, d.now())
+	if !slices.ContainsFunc(prop.Blockers, func(b delivery.Blocker) bool { return b.Kind == delivery.BlockerReadiness }) {
+		t.Fatalf("receipts' raise blockers %+v, want its production readiness among them", prop.Blockers)
 	}
 }
 
@@ -1138,16 +1164,6 @@ func TestDemoRefusalsCarryNext(t *testing.T) {
 	}
 }
 
-func TestSessionGroupsNameTheTeam(t *testing.T) {
-	got := sessionGroups(story.Alice.Groups)
-	if !slices.Equal(got, []string{"team-payments", "team-payments-leads", "payments", "payments-leads"}) {
-		t.Fatalf("alice's session groups = %v, want team-payments, team-payments-leads, payments and payments-leads", got)
-	}
-	if got := sessionGroups(story.PayAgent.Groups); len(got) != 0 {
-		t.Fatalf("pay-agent's session groups = %v, want none", got)
-	}
-}
-
 // TestDemoSixLadders: the metro map's demo draws six ladders (#600 P37d):
 // the installation ladder test then prod, the demo story's dev, staging then
 // production (source_story_seed.go), notification-worker's, which starts
@@ -1169,7 +1185,7 @@ func TestDemoSixLadders(t *testing.T) {
 	for _, l := range out.Ladders {
 		ids = append(ids, l.ID)
 	}
-	if !slices.Equal(ids, []string{"test>prod", "dev>staging>production", "test>prod-eu", "test>prod-us", "edge-cluster/staging>prod", "test>prod-eu>prod-us"}) || out.Ladders[0].Provenance != "declared" {
+	if !slices.Equal(ids, []string{"test>prod", "dev>staging>prod", "test>prod-eu", "test>prod-us", "edge-cluster/staging>prod", "test>prod-eu>prod-us"}) || out.Ladders[0].Provenance != "declared" {
 		t.Fatalf("ladders %v", ids)
 	}
 	edge := out.Ladders[4].Segments[0]
@@ -1290,7 +1306,7 @@ func TestOrgStagesRideTheLadders(t *testing.T) {
 }
 
 // TestDemoConfirmLadder: an agent may not confirm the ladder proposal; a
-// person confirms exactly the proposal they read, its rungs become
+// person of the platform team, who owns the ladder, confirms exactly the proposal they read, its rungs become
 // confirmed and the proposal closes; a stale digest is refused.
 func TestDemoConfirmLadder(t *testing.T) {
 	d, h := demoServer(t)
@@ -1304,7 +1320,7 @@ func TestDemoConfirmLadder(t *testing.T) {
 	if code := call(t, h, "POST", "/api/delivery/ladder/confirmation", body, nil); code != 403 {
 		t.Fatalf("an agent confirmed the ladder: %d", code)
 	}
-	if err := d.SetPersona("alice", true); err != nil {
+	if err := d.SetPersona(story.Pat.Name, true); err != nil {
 		t.Fatal(err)
 	}
 	stale := `{"proposalDigest":"sha256:` + strings.Repeat("0", 64) + `"}`
@@ -1315,10 +1331,10 @@ func TestDemoConfirmLadder(t *testing.T) {
 		Record string `json:"record"`
 	}
 	if code := call(t, h, "POST", "/api/delivery/ladder/confirmation", body, &out); code != 201 || out.Record == "" {
-		t.Fatalf("alice: %d %+v", code, out)
+		t.Fatalf("pat: %d %+v", code, out)
 	}
 	v, _, _, _ := d.Environments(t.Context())
-	if v.ProposalDigest != "" || v.ConfirmedBy != story.Alice.User || !slices.ContainsFunc(v.Confirmed, func(r delivery.LadderRung) bool { return r.Name == in.Ladder.Proposal[0].Name }) {
+	if v.ProposalDigest != "" || v.ConfirmedBy != story.Pat.User || !slices.ContainsFunc(v.Confirmed, func(r delivery.LadderRung) bool { return r.Name == in.Ladder.Proposal[0].Name }) {
 		t.Fatalf("after the confirmation: %+v", v)
 	}
 }
@@ -1359,7 +1375,9 @@ func TestDemoOrgReadinessHold(t *testing.T) {
 	}) {
 		t.Fatalf("reasons %+v", p.Reasons)
 	}
-	if st, _ := d.Stage(t.Context(), story.Prod, "payments-batch"); st.Status.Proposal == nil || st.Status.Proposal.Level != delivery.LevelAutoNonBreaking {
+	// the readiness gate refused every promote into prod, so the Stage earned no raise: the proposal names why
+	if st, _ := d.Stage(t.Context(), story.Prod, "payments-batch"); st.Status.Proposal == nil || st.Status.Proposal.Level != "" ||
+		!slices.ContainsFunc(st.Status.Proposal.Blockers, func(b delivery.Blocker) bool { return b.Kind == delivery.BlockerNeedsVerified }) {
 		t.Fatalf("proposal %+v", st.Status.Proposal)
 	}
 }
@@ -1450,20 +1468,62 @@ func TestDemoBreakingPaymentsHeldForItsConsumers(t *testing.T) {
 }
 
 // TestDemoFlagshipStages: payments-service runs through Stages in test and
-// prod: prod runs 2.1.3 from the narrative's bundle and test the 2.2.0 that
-// waits at prod (the seed spec), and prod's Stage judges each release, so the
-// service's ladder has a gate into production.
+// prod: test runs the 2.2.0 that waits at prod (the seed spec); prod's
+// readiness gate refused 2.1.3 (70 of 80), so its Stage runs nothing yet, and
+// prod's Stage judges each release, so the service's ladder has a gate into
+// production.
 func TestDemoFlagshipStages(t *testing.T) {
 	src, _ := demoNarrativeFleet(t)
 	d, h := demoServer(t)
 	d.flagship(src, time.Now())
 	rows := environments(t, h, "payments-service")
-	for env, want := range map[string]string{story.Test: flagshipNextVersion, story.Prod: "2.1.3"} {
+	for env, want := range map[string]string{story.Test: flagshipNextVersion, story.Prod: ""} {
 		if r := rowOf(t, rows, env, "payments-service"); r.Version != want {
 			t.Errorf("%s version = %q, want %s", env, r.Version, want)
 		}
 	}
 	if st := d.stage(story.Prod, "payments-service"); st.Spec.Gates.Verify.Window == "" {
 		t.Errorf("prod gates = %+v", st.Spec.Gates)
+	}
+}
+
+// TestDemoPausedStageOffersNoDecision (R10-03): no change on the paused
+// pay-agent/prod-us Stage is in the inbox, and every in-flight decision on it
+// names the pause and is not the caller's to decide.
+func TestDemoPausedStageOffersNoDecision(t *testing.T) {
+	_, h := demoServer(t)
+	var inbox struct {
+		Held []dashboard.InboxItem `json:"held"`
+	}
+	if code := call(t, h, "GET", "/api/delivery/inbox?limit=200", "", &inbox); code != 200 {
+		t.Fatalf("inbox: %d", code)
+	}
+	for _, it := range inbox.Held {
+		if it.Hold != nil && it.Hold.Kind == "paused" {
+			t.Fatalf("a paused step's change waits on nobody: %+v", it)
+		}
+	}
+	var inf struct {
+		Decisions []dashboard.InflightDecision `json:"decisions"`
+	}
+	if code := call(t, h, "GET", "/api/delivery/inflight", "", &inf); code != 200 {
+		t.Fatalf("inflight: %d", code)
+	}
+	for _, d := range inf.Decisions {
+		if d.Hold != nil && d.Hold.Kind == "paused" && d.MayDecide {
+			t.Fatalf("a paused step's change is offered: %+v", d)
+		}
+	}
+	// the held promote into prod-us: its own read names the pause and offers no decision
+	r := rowOf(t, environments(t, h, "pay-agent"), "prod-us", "pay-agent")
+	var op struct {
+		Actions []string            `json:"actions"`
+		Hold    *dashboard.StepHold `json:"hold"`
+	}
+	if r.HeldOperation == "" || call(t, h, "GET", "/api/delivery/operations/prod-us/"+r.HeldOperation, "", &op) != 200 {
+		t.Fatalf("prod-us holds pay-agent's promote: %+v", r)
+	}
+	if op.Hold == nil || op.Hold.Kind != "paused" || slices.Contains(op.Actions, "approve") {
+		t.Fatalf("the paused step's change: hold %+v actions %v", op.Hold, op.Actions)
 	}
 }

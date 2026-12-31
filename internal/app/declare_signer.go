@@ -63,6 +63,16 @@ type declareSigning struct {
 	Draft bool
 }
 
+// KeyTransparency is the one transparency default of a key signature, on
+// every surface (pacto block publish, pacto mcp): a key names no person, so
+// it signs drafts only, recorded in no transparency log unless the caller
+// named one (rekorSet). A login keeps its log (unified audit R9-14).
+func (r *DeclareRequest) KeyTransparency(rekorSet bool) {
+	if r.Signing.Key != "" && !rekorSet {
+		r.Signing.RekorURL = ""
+	}
+}
+
 // declareLogin is the interactive Sigstore login a person declares with.
 type declareLogin struct {
 	Issuer, ClientID string
@@ -140,7 +150,7 @@ func ambientChoice(ctx context.Context, o declareSigning, agent bool) (signerCho
 	c := signerChoice{Source: signerAmbient}
 	if sub, iss, err := signing.TokenIdentity(tok); err != nil {
 		c.Identity = delivery.PublisherIdentity{Class: delivery.ClassAgent, ClassifiedBy: "default:the token names no identity Pacto can read"}
-		c.Why = "the ambient OIDC token names no person (" + err.Error() + "): this run writes a draft signed by it"
+		c.Why = "the ambient OIDC token names no person (" + refusal.Cause(ctx, err) + "): this run writes a draft signed by it"
 	} else {
 		c.Identity = delivery.Classified(delivery.PublisherIdentity{Subject: sub, Issuer: iss}, o.Rules)
 	}

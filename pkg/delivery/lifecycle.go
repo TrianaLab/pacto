@@ -8,7 +8,9 @@ import (
 	"strings"
 	"time"
 
+	"github.com/trianalab/pacto/v5/pkg/contract"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
+	"github.com/trianalab/pacto/v5/pkg/validation"
 )
 
 // Login freshness is off unless the promoter runs with --auth-freshness:
@@ -129,17 +131,18 @@ func DeclaredApprovers(plan *Plan) []string {
 }
 
 // namesApprover reports whether a's author is the approver t a declared
-// approval gate lists: the person t, or a member of the group t (a
-// team:<name> is the team name, with TeamGroupPrefix when set). A system:
-// group names no one.
+// approval gate lists: the person t, or a member of the team t names (a
+// team:<name> is the team name), by the one group rule InTeams reads too
+// (contract.GroupNamesTeam).
 func (p ClassPolicy) namesApprover(a ApprovalSpec, t string) bool {
 	if samePerson(a.By, t) {
 		return true
 	}
-	team := strings.TrimPrefix(t, "team:")
-	return slices.ContainsFunc(a.Groups, func(g string) bool {
-		return !strings.HasPrefix(g, "system:") && (g == team || p.TeamGroupPrefix != "" && g == p.TeamGroupPrefix+team)
-	})
+	team := t
+	if tm, ok := contract.TeamOfKey(t); ok {
+		team = tm
+	}
+	return slices.ContainsFunc(a.Groups, func(g string) bool { return contract.GroupNamesTeam(g, p.TeamGroupPrefix, team) })
 }
 
 // mayAnswer reports whether a's author may answer the question plan asks of
@@ -172,7 +175,7 @@ func approvalAnswers(spec OperationSpec, st OperationStatus, uid string, a Appro
 		return refusal.NotHeld, "the operation is not waiting for a decision"
 	case a.OperationUID != uid || a.IntentDigest != spec.IntentDigest:
 		return refusal.OtherIntent, "it answers another operation or an older intent"
-	case !slices.Contains([]Decision{Approve, AcceptUnknown, Reject}, a.Decision):
+	case !slices.Contains(Decisions, a.Decision):
 		return refusal.NotADecision, fmt.Sprintf("%q is not a decision", a.Decision)
 	case st.Applied && a.Decision == Approve:
 		return refusal.AlreadyShipped, "the version already shipped, so only accept-unknown or reject answers the question now"
@@ -188,23 +191,23 @@ func approvalAnswers(spec OperationSpec, st OperationStatus, uid string, a Appro
 // itself, a service account, a system user or the promoter. The name is asserted, never
 // verified; requiring it stops that person approving the change (OwnChange).
 // Only proposals are checked: a plan is a preview and names nobody.
-func AdmitPrincipal(spec OperationSpec, class ActorClass, p ClassPolicy) (refusal.Code, string) {
+func AdmitPrincipal(spec OperationSpec, class ActorClass, p ClassPolicy) (refusal.Code, refusal.Text) {
 	switch {
 	case class != ClassAgent:
-		return "", ""
+		return "", refusal.Text{}
 	case !named(spec):
-		return refusal.NoPrincipal, "an agent must name the person it acts for (onBehalfOf); that person may not approve this change"
+		return refusal.NoPrincipal, refusal.Sentence("an agent must name the person it acts for (onBehalfOf); that person may not approve this change")
 	case samePerson(spec.OnBehalfOf.User, spec.Actor.User):
-		return refusal.SelfPrincipal, "an agent cannot act on behalf of itself; name the person who asked for this change"
+		return refusal.SelfPrincipal, refusal.Sentence("an agent cannot act on behalf of itself; name the person who asked for this change")
 	case strings.HasPrefix(strings.TrimSpace(spec.OnBehalfOf.User), "system:") || samePerson(spec.OnBehalfOf.User, p.ControllerUser):
-		return refusal.NotAPerson, "onBehalfOf names a service account, a system user or the promoter; name the person who asked for this change"
+		return refusal.NotAPerson, refusal.Sentence("the onBehalfOf field names a service account, a system user or the promoter; name the person who asked for this change")
 	}
-	return "", ""
+	return "", refusal.Text{}
 }
 
 // named says whether spec names a principal.
 func named(spec OperationSpec) bool {
-	return spec.OnBehalfOf != nil && strings.TrimSpace(spec.OnBehalfOf.User) != ""
+	return spec.OnBehalfOf != nil && refusal.PersonNamed(spec.OnBehalfOf.User) // a placeholder names nobody (R10-30)
 }
 
 // samePerson compares two user names the way a person reads them. The
@@ -346,26 +349,26 @@ type CitedOp struct {
 // with one: for anyone else that is a promote. An agent rolling back a frozen
 // Stage must cite a Fail verdict.
 // It returns the refusal reason, or "" when the rollback is admissible.
-func AdmitRollback(spec OperationSpec, status StageStatus, cited *CitedOp, class ActorClass) string {
+func AdmitRollback(spec OperationSpec, status StageStatus, cited *CitedOp, class ActorClass) (refusal.Code, refusal.Text) {
 	switch {
 	case cited == nil:
-		return "UnboundRollback: params.undoes names no operation on this Stage"
+		return refusal.UnboundRollback, refusal.Sentence("the field params.undoes names no operation on this Stage")
 	case !cited.Applied:
-		return "UnboundRollback: the cited operation never moved the pointer"
+		return refusal.UnboundRollback, refusal.Sentence("the cited operation never moved the pointer")
 	case spec.Params.From != cited.Pointer.After || spec.Params.From != status.Pointer:
-		return "UnboundRollback: from must be the cited operation's after and the Stage's pointer"
+		return refusal.UnboundRollback, refusal.Sentence("the field from must be the cited operation's after and the Stage's pointer")
 	case spec.Params.To != cited.Pointer.Before:
-		return "UnboundRollback: to must be the cited operation's before; anything else is a promote"
+		return refusal.UnboundRollback, refusal.Sentence("the field to must be the cited operation's before; anything else is a promote")
 	case spec.Params.To == "":
-		return "UnboundRollback: the cited operation started from an empty Stage, so there is nothing to roll back to"
+		return refusal.UnboundRollback, refusal.Sentence("the cited operation started from an empty Stage, so there is nothing to roll back to")
 	case !mayUndo(cited.Type, class):
-		return "UnboundRollback: undoing a rollback or override is a promote; propose it"
+		return refusal.UnboundRollback, refusal.Sentence("undoing a rollback or override is a promote; propose it")
 	case slices.Contains(status.FailedDigests, spec.Params.To):
-		return "FailedDigest: a rollback may never target a failed digest"
+		return refusal.FailedDigest, refusal.Sentence("a rollback may never target a failed digest")
 	case status.Frozen && class == ClassAgent && (spec.Cause == nil || spec.Cause.Verdict == nil || spec.Cause.Verdict.Result != Fail):
-		return "Frozen: an agent rollback on a frozen Stage needs a Fail verdict as its cause"
+		return refusal.StageFrozen, refusal.Sentence("an agent rollback on a frozen Stage needs a Fail verdict as its cause")
 	}
-	return ""
+	return "", refusal.Text{}
 }
 
 // mayUndo reports whether class may roll back an operation of type typ. A
@@ -546,8 +549,17 @@ func succeeded(s *StageStatus, name string, spec OperationSpec, st OperationStat
 	case spec.Type == TypeFreeze && !s.Frozen:
 		// A freeze a failed re-check raised finds the Stage frozen already,
 		// with that check's reason, which it keeps.
-		s.Frozen, s.FrozenReason = true, name+": frozen: "+spec.Reason
+		// R6-05 (RC10): the reason names the person who froze it, never only the operation
+		s.Frozen, s.FrozenReason = true, name+": frozen"+byActor(spec)+": "+spec.Reason
 	}
+}
+
+// byActor is " by <user>" for the person an operation was asked by, "" when it names none.
+func byActor(spec OperationSpec) string {
+	if spec.Actor.User == "" {
+		return ""
+	}
+	return " by " + spec.Actor.User
 }
 
 // failed is how a failed operation ends on the Stage: its one automatic
@@ -601,4 +613,15 @@ func LevelRefusal(spec OperationSpec, stage StageSpec, st StageStatus) string {
 		return "PointerBusy: operation " + st.Locks[FacetPointer] + " holds the pointer, so it cannot be adopted now"
 	}
 	return ""
+}
+
+// DecisionNoteRefusal refuses a rejection whose note says no reason, by the
+// one reason rule (validation.ReasonRefusal): a rejection is recorded with
+// why. Every surface that writes a decision asks it before it writes; the
+// promoter counts the decisions already recorded as they are.
+func DecisionNoteRefusal(decision Decision, note string) *refusal.Refusal {
+	if decision != Reject {
+		return nil
+	}
+	return validation.ReasonRefusal("note", "why you reject it", note)
 }

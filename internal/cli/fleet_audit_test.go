@@ -108,6 +108,10 @@ func TestFleetAuditReadsAPage(t *testing.T) {
 			t.Fatalf("missing %q in:\n%s", want, out)
 		}
 	}
+	// RC33: who approved is the events the verb names
+	if out, err := runAudit(t, "json", "--oci", "oci://ghcr.io/acme/payments", "--did", "approved"); err != nil || !strings.Contains(out, `"total": 1`) || !strings.Contains(out, `"action": "approved"`) {
+		t.Fatalf("did approved = %v\n%s", err, out)
+	}
 	out, err = runAudit(t, "json", "--oci", "oci://ghcr.io/acme/payments", "--verdict", "unsigned")
 	if err != nil || !strings.Contains(out, `"total": 1`) || !strings.Contains(out, `"verdict": "unsigned"`) {
 		t.Fatalf("json = %v\n%s", err, out)
@@ -158,6 +162,7 @@ func TestFleetAuditRefusesBadInput(t *testing.T) {
 		{[]string{"--oci", "oci://ghcr.io/acme/payments", "--until", "never"}},
 		{[]string{"--oci", "oci://ghcr.io/acme/payments", "--cursor", "!!"}},
 		{[]string{"--oci", "oci://ghcr.io/acme/payments", "--format", "xml"}},
+		{[]string{"--oci", "oci://ghcr.io/acme/payments", "--did", "waved"}},
 	} {
 		if _, err := runAudit(t, "text", c.args...); err == nil {
 			t.Fatalf("%v: want an error", c.args)

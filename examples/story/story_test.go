@@ -482,8 +482,8 @@ func TestB2RollbackIsBoundAndNeverRetried(t *testing.T) {
 	}
 	cited := &delivery.CitedOp{Type: delivery.TypePromote, Applied: true,
 		Pointer: delivery.PointerChange{Before: in.To.Digest, After: in.From.Digest}}
-	if why := delivery.AdmitRollback(in.Spec, in.Status, cited, b.Actor.Class()); why != "" {
-		t.Fatal(why)
+	if code, why := delivery.AdmitRollback(in.Spec, in.Status, cited, b.Actor.Class()); code != "" {
+		t.Fatal(code, why)
 	}
 	if delivery.SetsAutoHold(in.Spec, b.Actor.Class(), in.Status) {
 		t.Fatal("the controller's own rollback must not hold automation")

@@ -57,3 +57,24 @@ describe('fleet map view', () => {
     expect(interpolate({ k: 1, tx: 0, ty: 0 }, { k: 1, tx: 100, ty: 0 }, 1).tx).toBe(100);
   });
 });
+
+// R11-19 (RC32): the level of detail is the page's: a grouping opens at the level the reader is on, and its kept camera is
+// restored only at that level
+import { firstView, kAt, levelView, gapOf } from './view';
+describe('firstView: the reader keeps their level across groupings (R11-19)', () => {
+  const vp = { w: 1000, h: 600 }, b = { minX: 0, minY: 0, maxX: 400, maxY: 300 }, fit = 1;
+  const at = (l: number) => levelView(vp, b, l, fit);
+  it('each level lands on its own zoom', () => {
+    for (const l of [0, 1, 2, 3]) expect(level(gapOf(kAt(l, 10)))).toBe(l);
+  });
+  it('restores the grouping\'s kept camera only at the kept level', () => {
+    const names = at(2);
+    expect(firstView(names, 2, b, b, vp, fit)).toEqual(names);
+    expect(firstView(names, null, b, b, vp, fit)).toEqual(names);
+    // the grouping was left at Names, the reader is now on Services: it opens at Services
+    expect(level(gapOf(firstView(names, 1, b, b, vp, fit).k))).toBe(1);
+    // a grouping never visited opens at the reader's level, not at Groups
+    expect(level(gapOf(firstView(null, 2, b, b, vp, fit).k))).toBe(2);
+    expect(firstView(null, null, b, b, vp, fit)).toEqual(fitView(b, vp));
+  });
+});

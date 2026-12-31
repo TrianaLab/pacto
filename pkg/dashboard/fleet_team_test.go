@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"errors"
 	"fmt"
+	"maps"
 	"net/http"
 	"net/url"
 	"reflect"
@@ -368,5 +369,68 @@ func TestPendingOnWaitingLongestFirst(t *testing.T) {
 	got := pendingOn([]delivery.OperationObject{op("new", "2026-12-02T10:00:00Z"), op("old", "2026-12-02T08:00:00Z")}, contract.OwnerKey{Value: "team-a"})
 	if len(got) != 2 || got[0].Name != "old" || got[1].Name != "new" {
 		t.Fatalf("pending %+v", got)
+	}
+}
+
+// R7-15 (RC38): one person under a handle and an email is one member.
+func TestTeamMemberHandleAndEmailAreOnePerson(t *testing.T) {
+	at := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
+	m := memberSet{}
+	m.add("james.wilson@acme.com", memberContractDRI, at)
+	m.add("james.wilson", memberRecord, at.Add(time.Hour))
+	m.add("ana@acme.com", memberContractDRI, at)
+	m.add("bo", memberRecord, at)
+	m.add("bo@acme.com", memberContractDRI, at.Add(2*time.Hour))
+	got := m.sorted()
+	if len(got) != 3 {
+		t.Fatalf("members = %+v, want james.wilson once, ana and bo once", got)
+	}
+	var jw, bo TeamMember
+	for _, x := range got {
+		switch x.Identity {
+		case "james.wilson":
+			jw = x
+		case "bo":
+			bo = x
+		}
+	}
+	if !bo.AsOf.Equal(at.Add(2 * time.Hour)) {
+		t.Fatalf("bo is as of his newest sighting: %+v", bo)
+	}
+	if jw.Email != "james.wilson@acme.com" || jw.Role != "dri" || jw.Provenance != "declared" || len(jw.Sources) != 2 || !jw.AsOf.Equal(at.Add(time.Hour)) {
+		t.Fatalf("merged member = %+v", jw)
+	}
+}
+
+// TestTeamMailboxIsNoMember (R17-20, RC38): an email contact named after the team itself is the team's mailbox, listed
+// under Contacts and never counted a member; a person's email contact stays a member.
+func TestTeamMailboxIsNoMember(t *testing.T) {
+	m := memberSet{}
+	m.contract(contract.Owner{Team: "payments", DRI: "james.wilson", Contacts: []contract.OwnerContact{{Type: "email", Value: "Payments@acme.com"}, {Type: "email", Value: "bob@acme.com"}}}, time.Now())
+	if _, ok := m["payments@acme.com"]; ok || m["bob@acme.com"] == nil || m["james.wilson"] == nil {
+		t.Fatalf("members = %v, want james.wilson and bob@acme.com, never the mailbox payments@acme.com", slices.Collect(maps.Keys(m)))
+	}
+}
+
+// TestPersonSaid: the teams a person page draws are the first
+// personTeamsDrawn, the rest counted, and the header sentence is served:
+// the first three by name, the rest counted, never "and more" with no count.
+func TestPersonSaid(t *testing.T) {
+	team := func(n int) []PersonTeam {
+		out := make([]PersonTeam, n)
+		for i := range out {
+			out[i] = PersonTeam{Label: fmt.Sprintf("t%d", i)}
+		}
+		return out
+	}
+	for n, want := range map[int]string{0: "Pacto reads no team that names this person.", 1: "Member of t0.", 3: "Member of t0, t1 and t2.",
+		4: "Member of t0, t1, t2 and 1 more team.", 9: "Member of t0, t1, t2 and 6 more teams."} {
+		if got := personSaid(team(n)); got != want {
+			t.Errorf("%d teams: %q, want %q", n, got, want)
+		}
+	}
+	p := personRead(t, teamHost(t, Options{Delivery: withDelivery(teamDelivery())}), "frank", "")
+	if p.TeamsMore != 0 || p.Said != "Member of team-a." {
+		t.Errorf("frank: more %d, said %q", p.TeamsMore, p.Said)
 	}
 }

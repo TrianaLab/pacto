@@ -7,6 +7,7 @@ import (
 	"fmt"
 
 	"github.com/trianalab/pacto/v5/pkg/strictjson"
+	"github.com/trianalab/pacto/v5/pkg/words"
 )
 
 // Signing format: a DSSE envelope over the Statement, in a Sigstore bundle.
@@ -126,7 +127,7 @@ func openStatementWith(bundle []byte, want string, st any, decode func([]byte, a
 	case env.PayloadType != PayloadType:
 		return nil, fmt.Errorf("payload type %q", env.PayloadType)
 	case len(env.Signatures) != 1:
-		return nil, fmt.Errorf("%d signatures, want 1", len(env.Signatures))
+		return nil, fmt.Errorf("%s, want 1", words.Count(len(env.Signatures), "signature", "signatures"))
 	}
 	var head struct {
 		Type          string `json:"_type"`

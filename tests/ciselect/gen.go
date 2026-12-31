@@ -10,6 +10,8 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+
+	"github.com/trianalab/pacto/v5/pkg/words"
 )
 
 // fullPaths run everything: the workflow and its actions, the module files,
@@ -61,6 +63,16 @@ var kindGroups = []group{
 	// on its own cluster.
 	{"idp-starter", []string{"idp-starter"}},
 	{"idp-starter-extend", []string{"idp-starter-extend"}},
+	// Composable blocks (#452) installs profile platform and creates a
+	// member kind cluster and a vcluster environment beside it, so it runs
+	// alone.
+	{"composable-blocks", []string{"composable-blocks"}},
+	// Its retire half (DATA_KEPT, restore, delete-data) needs the hour of a
+	// runner of its own.
+	{"composable-blocks-retire", []string{"composable-blocks-retire"}},
+	// Its member half runs a second platform cluster and a vcluster
+	// environment whose promoters fill from the hub's reports.
+	{"composable-blocks-members", []string{"composable-blocks-members"}},
 	// The starter catalog end to end (#452 Lane J): each family installs
 	// profile platform with the catalog and its own operators, so each runs
 	// on its own runner and cluster.
@@ -115,6 +127,11 @@ var kindGroups = []group{
 	{"observe", []string{"observe", "operational-graph"}},
 	{"runtime-conformance", []string{"runtime-conformance"}},
 	{"delivery-idp-flux", []string{"delivery-idp-flux"}},
+	// pacto bootstrap installs the solo profile on a cluster of its own.
+	{"bootstrap-generic", []string{"bootstrap-generic"}},
+	// solo-graduate runs two clusters of its own: the solo install and the
+	// one its exported chart graduates to.
+	{"solo-graduate", []string{"solo-graduate"}},
 }
 
 // maxGroup is how many scenario steps a ci-e2e-kind job has.
@@ -122,10 +139,11 @@ const maxGroup = 4
 
 // ownJobs are scenarios a job of their own runs (the legs of
 // ci-e2e-kind-delivery, which runs them all when one is selected);
-// delivery-demo has its own workflow and never enters the map.
+// delivery-demo and solo-fit have their own workflows and never enter the
+// map.
 var (
 	ownJobs     = []string{"delivery-core", "delivery-health", "delivery-publish", "delivery-identity", "delivery-records", "delivery-ladder", "delivery-registrytags"}
-	notInMap    = []string{"delivery-demo"}
+	notInMap    = []string{"delivery-demo", "solo-fit"}
 	kindIgnore  = []string{"pkg/dashboard/frontend/**", "pkg/dashboard/ui/**", "**/*_test.go", "**/testdata/**", "**/*.md", "docs/**"}
 	kindShared  = []string{"Dockerfile", "integrations/kubernetes/Dockerfile", "integrations/kubernetes/charts/**", "integrations/kubernetes/config/**"}
 	dashFull    = []string{frontend + "package.json", frontend + "package-lock.json", frontend + "*.config.*", frontend + "tsconfig.json", frontend + "src/test-setup.ts"}
@@ -199,7 +217,11 @@ func generate(root string) (*selectionMap, error) {
 	if err != nil {
 		return nil, err
 	}
-	m.Dashboard = dashboardMap{Inputs: inputs, Full: dashFull, E2E: dashboardE2, Routes: routes, AnyRoute: anyRoute, Journeys: journeys}
+	journeyShards, err := journeyShards(root)
+	if err != nil {
+		return nil, err
+	}
+	m.Dashboard = dashboardMap{Inputs: inputs, Full: dashFull, E2E: dashboardE2, Routes: routes, AnyRoute: anyRoute, Journeys: journeys, JourneyShards: journeyShards}
 	return m, nil
 }
 
@@ -233,7 +255,7 @@ func checkGroups(k kindMap) error {
 	seen := map[string]string{}
 	for _, g := range k.Groups {
 		if len(g.Scenarios) > maxGroup {
-			return fmt.Errorf("kind group %s has %d scenarios; a ci-e2e-kind job has %d scenario steps", g.Name, len(g.Scenarios), maxGroup)
+			return fmt.Errorf("kind group %s has %s; a ci-e2e-kind job has %d scenario steps", g.Name, words.Count(len(g.Scenarios), "scenario", "scenarios"), maxGroup)
 		}
 		for _, s := range g.Scenarios {
 			if prev, dup := seen[s]; dup {

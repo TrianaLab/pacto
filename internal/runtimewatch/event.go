@@ -19,6 +19,8 @@ import (
 	"fmt"
 	"net/netip"
 	"strings"
+
+	"github.com/trianalab/pacto/v5/pkg/words"
 )
 
 // EventKind is the socket state transition the eBPF program reported. The values
@@ -98,7 +100,7 @@ const RawEventSize = 88
 func DecodeEvent(b []byte) (Event, error) {
 	// A record of another size comes from an object built for another layout.
 	if len(b) != RawEventSize {
-		return Event{}, fmt.Errorf("decode event: %d bytes, want %d", len(b), RawEventSize)
+		return Event{}, fmt.Errorf("decode event: %s, want %d", words.Count(len(b), "byte", "bytes"), RawEventSize)
 	}
 	var r rawEvent
 	// A fixed-size struct from a buffer of exactly its size cannot fail.
@@ -151,7 +153,7 @@ const RawDNSEventSize = 536
 // target) into an EventDNSAnswer carrying the payload's first Len bytes.
 func DecodeDNS(b []byte) (Event, error) {
 	if len(b) != RawDNSEventSize {
-		return Event{}, fmt.Errorf("decode dns event: %d bytes, want %d", len(b), RawDNSEventSize)
+		return Event{}, fmt.Errorf("decode dns event: %s, want %d", words.Count(len(b), "byte", "bytes"), RawDNSEventSize)
 	}
 	var r rawDNSEvent
 	// A fixed-size struct from a buffer of exactly its size cannot fail.

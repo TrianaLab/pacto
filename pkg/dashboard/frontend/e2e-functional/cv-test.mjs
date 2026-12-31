@@ -8,7 +8,8 @@ import { pageKit } from './kit.mjs';
 const AxeBuilder = (await import(ENV.NM + '@axe-core/playwright/dist/index.mjs')).default;
 const { open, ok, done } = await pageKit();
 const p = await open(1440, 1000);
-const text = (s) => p.locator(s).first().textContent().then((t) => (t || '').replace(/\s+/g, ' ').trim());
+// the words a person reads plus the codes kept for tools on data-code (flow audit B6)
+const text = (s) => p.locator(s).first().evaluate((e) => e.textContent + ' ' + [e, ...e.querySelectorAll('[data-code]')].map((x) => x.getAttribute('data-code') || '').join(' ')).then((t) => (t || '').replace(/\s+/g, ' ').trim());
 const zoomed = async () => /focus=/.test(await p.hash());
 const PATH = '#/build/path';
 
@@ -16,7 +17,9 @@ await p.go(PATH);
 ok(/Environments are where services run/.test(await text('#app [data-bk-def]')), 'Path to production opens on its definition line');
 const st = await p.$$eval('.mt-map [data-mst]', (S) => S.map((e) => [e.dataset.mst, e.textContent.replace(/\s+/g, ' ').trim()]));
 ok(st.length > 1 && new Set(st.map((x) => x[0])).size === st.length && !(await p.locator('.mt-st .mp-tile').count()), `each environment is one station; stations show no tile lists (${st.length})`);
-ok(st.every(([, t]) => /\d+ ladders? · \d+ Stages?$/.test(t)), `a station shows only its name and counts (${st.map((x) => x[1]).join(', ')})`);
+// one figure, one place (5409cbe9a1): a station names itself and the ladders it is on in words; its Stages are counted only
+// at their home, never on the map
+ok(st.every(([id, t]) => t.startsWith(id) && !/\b\d+ (ladders?|Stages?)\b/.test(t)), `a station shows its name and its ladders, never a count (${st.map((x) => x[1]).join(', ')})`);
 const dash = await p.$$eval('.mt-l', (L) => L.map((l) => [...new Set([...l.querySelectorAll('.mt-p')].map((e) => e.getAttribute('stroke-dasharray') || ''))]));
 ok(dash.length >= 2 && dash.every((d) => d.length === 1) && dash.length === (await p.locator('.mt-leg .mt-lb').count()), `each ladder is one line with one pattern, one legend chip each (${dash.length})`);
 await p.hover('.mt-leg .mt-lb >> nth=0'); await p.waitForTimeout(200);
@@ -41,7 +44,8 @@ await p.click(`.mt-map [data-mst="${env}"]`); await p.waitForTimeout(700); await
 await p.locator(`.mt-map [data-mst="${st[0][0]}"]`).focus(); await p.keyboard.press('Enter'); await p.waitForTimeout(600);
 ok((await p.hash()).endsWith(`focus=env:${st[0][0]}`), 'keyboard: Enter on a station zooms'); await p.keyboard.press('Escape'); await p.waitForTimeout(500);
 await p.click('.mt-gate .mt-dia >> nth=0'); await p.waitForTimeout(700);
-ok(/waits here (\d+|unknown)/.test(await text('.mt-card')) && /\/gate:/.test(await p.hash()), "a gate marker zooms to the step's gates");
+// what waits at a gate is said in words (changes waiting, nothing waiting): its count lives on its home (one figure, one place)
+ok(/changes waiting|nothing waiting/.test(await text('.mt-card')) && /\/gate:/.test(await p.hash()), "a gate marker zooms to the step's gates");
 await p.go(PATH); await p.click('.mt-leg .mt-lb >> nth=0'); await p.waitForTimeout(700);
 { const lt = await text('.mt-card'); ok(/focus=ladder:/.test(await p.hash()) && /Steps, in order/.test(lt) && /Gates on the way in/.test(lt) && /Who follows it/.test(lt), 'a ladder chip zooms to the ladder: its steps, gates and who follows it'); }
 const lad = decodeURIComponent((await p.hash()).split('focus=')[1]);
@@ -50,7 +54,8 @@ const lad = decodeURIComponent((await p.hash()).split('focus=')[1]);
 await p.go('#/build/advanced'); await p.fill('[data-mlq]', 'redis'); await p.waitForTimeout(500);
 ok((await p.locator('#app .rows li').count()) >= 1 && (await p.$$eval('#app .rows li', (L) => L.every((x) => /redis/i.test(x.textContent)))), 'Advanced lists the blocks, searchable');
 await p.go('#/build/advanced'); const src = await p.inputValue('#cv-src');
-ok(/^environments:\n {2}- name: /.test(src) && /\nladders:\n {2}- name: /.test(src), 'Code shows environments and ladders');
+// the platform map as code, its keys in order (assignments, environments, ladders; a ladder's own keys sorted too)
+ok(/(^|\n)environments:\n {2}- name: /.test(src) && /\nladders:\n {2}- [a-z]+:/.test(src), 'Code shows environments and ladders');
 const P = src.match(/\n {4}path:\n {6}- ([^\n]+)\n {6}- ([^\n]+)\n/); const errs = async (edit) => { await p.fill('#cv-src', edit); await p.waitForTimeout(700); await p.waitForFunction(() => !/Checking/.test(document.querySelector('#cv-errs')?.textContent || ''), null, { timeout: 15000 }).catch(() => {}); return text('#cv-errs'); };
 const into = P && (await errs(src.replace(P[0], `\n    path:\n      - ${P[1]}\n      - ${P[1]}\n`)));
 ok(/✕ .*EnvironmentSelfUpstream/.test(into), `Code: a step into itself is EnvironmentSelfUpstream (${into})`);

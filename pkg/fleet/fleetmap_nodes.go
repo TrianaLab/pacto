@@ -239,10 +239,10 @@ func (f *nodeFacts) serviceNode(s *ServiceRecord, counts func(AttentionItem) boo
 	q := f.b.q
 	n := MapNode{Key: string(s.Key), Name: s.Name, Status: s.Status, Match: q.serviceMatch(s), Inferred: s.Inferred(),
 		Owner: s.Owner.DisplayString(), In: f.in[s.Key], Out: f.out[s.Key]}
-	if w := s.Workload; s.Inferred() && w != nil {
+	if s.inferredWorkload() {
 		// An inferred service is named after its workload's canonical key, cluster UID included: the map labels it
-		// "namespace/kind/name", as a target's DisplayName reads, and the key stays its identity
-		n.Label = w.Namespace + "/" + w.Kind + "/" + w.Name
+		// "namespace/kind/name" (Label), as a target's DisplayName reads, and the key stays its identity
+		n.Label = s.Label()
 	}
 	n.Severity, n.Worst = worstItem(slices.DeleteFunc(slices.Clone(f.attention[s.Key]), func(it AttentionItem) bool { return !counts(it) }))
 	if rev := q.currentRevision(s); rev != nil {
@@ -283,11 +283,15 @@ func worstItem(items []AttentionItem) (severity, category string) {
 	if len(items) == 0 {
 		return "", ""
 	}
-	w := slices.MinFunc(items, func(a, b AttentionItem) int {
-		return cmp.Or(cmp.Compare(attentionSeverityRank[a.Severity], attentionSeverityRank[b.Severity]),
-			cmp.Compare(slices.Index(attentionCategoryOrder, a.Category), slices.Index(attentionCategoryOrder, b.Category)))
-	})
+	w := slices.MinFunc(items, worseItem)
 	return w.Severity, w.Category
+}
+
+// worseItem orders attention items worst first: by severity, then the
+// canonical category order.
+func worseItem(a, b AttentionItem) int {
+	return cmp.Or(cmp.Compare(attentionSeverityRank[a.Severity], attentionSeverityRank[b.Severity]),
+		cmp.Compare(slices.Index(attentionCategoryOrder, a.Category), slices.Index(attentionCategoryOrder, b.Category)))
 }
 
 // targetVersion is the version of the revision target t runs, "" when Pacto

@@ -74,6 +74,7 @@
         "arrives"
       ],
       "specs": [
+        "e2e/draft-store.spec.ts",
         "e2e/drawings.spec.ts",
         "e2e/iso3d.spec.ts",
         "e2e/story.spec.ts"
@@ -241,6 +242,7 @@
       ],
       "specs": [
         "e2e/csp.spec.ts",
+        "e2e/draft-store.spec.ts",
         "e2e/drawings.spec.ts",
         "e2e/iso3d.spec.ts",
         "e2e/offline-export.spec.ts",
@@ -258,11 +260,18 @@
         "e2e/iso3d.spec.ts"
       ]
     },
+    "services/*/data": {
+      "views": [
+        "entity"
+      ],
+      "specs": []
+    },
     "settings": {
       "views": [
         "arrives"
       ],
       "specs": [
+        "e2e/draft-store.spec.ts",
         "e2e/settings-vulnerabilities.spec.ts"
       ]
     },
@@ -272,7 +281,8 @@
       ],
       "specs": [
         "e2e/iso3d.spec.ts",
-        "e2e/sources-evidence.spec.ts"
+        "e2e/sources-evidence.spec.ts",
+        "e2e/stress.spec.ts"
       ]
     },
     "stages": {
@@ -326,6 +336,7 @@
     "arrives": [
       "UC-AGENT",
       "UC-BUILD-WRITE",
+      "UC-DECLARE",
       "UC-ENVIRONMENTS",
       "UC-EXPLAIN-CAUSE",
       "UC-GP-CREATE",
@@ -333,15 +344,20 @@
       "UC-INTERFACES",
       "UC-OFFER-ACCEPT",
       "UC-OFFER-AUTHOR",
+      "UC-OWN-WORK",
       "UC-REPO-BADGE",
       "UC-SECURITY-LENS",
+      "UC-SERVICE-BUILD",
       "UC-SETTINGS",
       "UC-SHARE-CATALOG",
       "UC-WELCOME"
     ],
     "changes": [
       "UC-CHECK-CHANGE",
-      "UC-EXTERNAL"
+      "UC-CONTRACT",
+      "UC-EXPLAIN-CAUSE",
+      "UC-EXTERNAL",
+      "UC-VERSION-HISTORY"
     ],
     "delivery": [
       "UC-AGENT",
@@ -359,16 +375,19 @@
       "UC-AGENT",
       "UC-ASK-OWNER",
       "UC-AUTHOR",
+      "UC-BACKUP",
       "UC-CONTRACT",
       "UC-DAY2-OP",
       "UC-DECLARE",
       "UC-EVIDENCE",
       "UC-EXPLAIN-CAUSE",
       "UC-EXTERNAL",
+      "UC-OWN-WORK",
       "UC-OWNERS",
       "UC-RUNTIME",
       "UC-SEARCH-SUGGEST",
       "UC-SERVICE",
+      "UC-SERVICE-BUILD",
       "UC-SERVICE-LIFECYCLE",
       "UC-UNDO",
       "UC-VERSION-HISTORY"
@@ -405,5 +424,112 @@
       "UC-INSTALL",
       "UC-METRICS"
     ]
-  }
+  },
+  "journeyShards": [
+    [
+      "cold-test-regressions-r14-data.spec.ts",
+      "shell.spec.ts",
+      "unified-audit-r13-facts.spec.ts",
+      "unified-audit-r2-builder.spec.ts"
+    ],
+    [
+      "builder-drafts.spec.ts",
+      "cold-test-regressions-r8-b.spec.ts",
+      "crud.spec.ts",
+      "published-state.spec.ts",
+      "unified-audit-r4-build.spec.ts"
+    ],
+    [
+      "cold-test-regressions-r11-decide.spec.ts",
+      "composed.spec.ts",
+      "gaps.spec.ts",
+      "shell-lens.spec.ts",
+      "shell-r7.spec.ts",
+      "user-menu.spec.ts"
+    ],
+    [
+      "home.spec.ts",
+      "offer-accept-wizard.spec.ts",
+      "unified-audit-r1-shell.spec.ts",
+      "unified-audit-r10-builder.spec.ts",
+      "unified-audit-r13-flows.spec.ts",
+      "unified-audit-r13-map.spec.ts",
+      "unified-audit-r5-flows.spec.ts"
+    ],
+    [
+      "cold-test-regressions-r16-decide.spec.ts",
+      "cold-test-regressions-r17-decide.spec.ts",
+      "cold-test-regressions-r5-b.spec.ts",
+      "service-builder.spec.ts",
+      "unified-audit-r14-builder.spec.ts",
+      "unified-audit-r2-lane-v.spec.ts",
+      "unified-audit-r7-builder.spec.ts"
+    ],
+    [
+      "audit.spec.ts",
+      "cold-test-regressions-r6.spec.ts",
+      "cold-test-regressions-r9-wizards.spec.ts",
+      "own-work.spec.ts",
+      "parity.spec.ts",
+      "shell-route.spec.ts",
+      "unified-audit-r11-ax.spec.ts",
+      "unified-audit-r2-shell.spec.ts",
+      "unified-audit-r4-act.spec.ts"
+    ],
+    [
+      "cold-test-regressions-r12-decide.spec.ts",
+      "cold-test-regressions.spec.ts",
+      "entity.spec.ts",
+      "flow-audit-l3.spec.ts",
+      "unified-audit-r12-facts.spec.ts",
+      "unified-audit-r14-views.spec.ts",
+      "unified-audit-r3-shell.spec.ts",
+      "unified-audit-r4-facts.spec.ts",
+      "unified-audit-r9-shell.spec.ts"
+    ],
+    [
+      "ax-r6.spec.ts",
+      "backups.spec.ts",
+      "cold-test-regressions-r10-adapters.spec.ts",
+      "cold-test-regressions-r16-data.spec.ts",
+      "cold-test-regressions-r5-c.spec.ts",
+      "cold-test-regressions-r8.spec.ts",
+      "combine.spec.ts",
+      "invariants.spec.ts",
+      "unified-audit-r12-builder.spec.ts"
+    ],
+    [
+      "cold-test-regressions-r15-data.spec.ts",
+      "cold-test-regressions-r17-builder.spec.ts",
+      "cold-test-regressions-r9-gates.spec.ts",
+      "platform.spec.ts",
+      "shell-once.spec.ts",
+      "surface-adapts.spec.ts",
+      "theme.spec.ts",
+      "unified-audit-r1-finish.spec.ts",
+      "unified-audit-r5-builder.spec.ts"
+    ],
+    [
+      "cold-test-regressions-r13-data.spec.ts",
+      "cold-test-regressions-r13-decide.spec.ts",
+      "cold-test-regressions-r17-data.spec.ts",
+      "cold-test-regressions-r5-a.spec.ts",
+      "cold-test-regressions-r5-e.spec.ts",
+      "unified-audit-r1-views.spec.ts",
+      "unified-audit-r10-shell.spec.ts",
+      "unified-audit-r11-builder.spec.ts",
+      "unified-audit-r4-ax.spec.ts"
+    ],
+    [
+      "catalog.spec.ts",
+      "cold-test-regressions-r16-builder.spec.ts",
+      "cold-test-regressions-r7.spec.ts",
+      "delivery.spec.ts",
+      "maintainer-stage-scene.spec.ts",
+      "offerings.spec.ts",
+      "unified-audit-r10-flows.spec.ts",
+      "unified-audit-r14-facts.spec.ts",
+      "unified-audit-r5-shell.spec.ts"
+    ]
+  ]
 }

@@ -86,6 +86,12 @@ func TestInterfaceCoreRules(t *testing.T) {
 		want string // a part of the InterfaceInvalid message; "" for none
 	}{
 		"valid": {func(map[string]any, *contract.Contract, fstest.MapFS) {}, ""},
+		"attaches a hint outside to": {func(_ map[string]any, c *contract.Contract, _ fstest.MapFS) {
+			c.Interface.Attaches = &contract.InterfaceAttaches{To: []string{"gateway"}, Hint: "service"}
+		}, "attaches.hint service is none of attaches.to"},
+		"attaches a hint in to": {func(_ map[string]any, c *contract.Contract, _ fstest.MapFS) {
+			c.Interface.Attaches = &contract.InterfaceAttaches{To: []string{"gateway"}, Hint: "gateway"}
+		}, ""},
 		"open core": {func(core map[string]any, _ *contract.Contract, _ fstest.MapFS) {
 			delete(core, "additionalProperties")
 		}, "is open"},
@@ -124,13 +130,13 @@ func TestInterfaceCoreRules(t *testing.T) {
 		}, "no x-pacto-tier (contract or tunable): storageGi"},
 		"core not in the XRD": {func(core map[string]any, _ *contract.Contract, _ fstest.MapFS) {
 			props(core)["version"] = map[string]any{"type": "string", "default": "17", "x-pacto-tier": "contract"}
-		}, "the core field version is not declared with the same type in the v1 spec"},
+		}, "The core field version is not declared with the same type in the v1 spec"},
 		"core of another type than the XRD": {func(core map[string]any, _ *contract.Contract, _ fstest.MapFS) {
 			props(core)["storageGi"].(map[string]any)["type"] = "string"
-		}, "the core field storageGi is not declared with the same type"},
+		}, "The core field storageGi is not declared with the same type"},
 		"status the XRD cannot report": {func(_ map[string]any, c *contract.Contract, _ fstest.MapFS) {
 			c.Interface.Outputs.Status = append(c.Interface.Outputs.Status, contract.InterfaceStatus{Path: "restored"})
-		}, "the output status path restored is not in the v1 status"},
+		}, "The output status path restored is not in the v1 status"},
 		"echo of no core field": {func(_ map[string]any, c *contract.Contract, _ fstest.MapFS) {
 			c.Interface.Outputs.Status[0].Echoes = "restore"
 		}, "echoes restore, which is no core field"},
@@ -146,7 +152,7 @@ func TestInterfaceCoreRules(t *testing.T) {
 		}, "serves no version v2"},
 		"no XRD": {func(_ map[string]any, _ *contract.Contract, fsys fstest.MapFS) {
 			delete(fsys, "crossplane/xrd.yaml")
-		}, "the embedded XRD crossplane/xrd.yaml does not read"},
+		}, "The embedded XRD crossplane/xrd.yaml does not read"},
 		"no core": {func(_ map[string]any, c *contract.Contract, _ fstest.MapFS) {
 			c.Configurations[0].Name = "settings"
 		}, "has no provisioning configuration"},
@@ -177,6 +183,33 @@ func TestInterfaceCoreRules(t *testing.T) {
 func TestNamesOnlyGatewayService(t *testing.T) {
 	if !namesOnly(map[string]any{"type": "string", "x-pacto-service": "gateway"}) || namesOnly(map[string]any{"type": "string"}) {
 		t.Fatal("namesOnly")
+	}
+}
+
+// TestCoreBackendNeedsNoDefault: the backend Pacto renders on a part route
+// needs neither a required entry nor a default.
+func TestCoreBackendNeedsNoDefault(t *testing.T) {
+	core := map[string]any{"type": "object", "additionalProperties": false, "properties": map[string]any{
+		"extensions": map[string]any{"type": "object"},
+		"backend":    map[string]any{"type": "object", "additionalProperties": false, "x-pacto-tier": "contract", "properties": map[string]any{"claim": map[string]any{"type": "string"}}}}}
+	if got := coreFindings(core); got != nil {
+		t.Fatalf("got %v", got)
+	}
+}
+
+// TestCoreFilledFieldNeedsNoDefault: a field a use fills needs neither a
+// required entry nor a default; a field no use fills still does.
+func TestCoreFilledFieldNeedsNoDefault(t *testing.T) {
+	core := map[string]any{"type": "object", "additionalProperties": false, "properties": map[string]any{
+		"extensions": map[string]any{"type": "object"},
+		"endpoint":   map[string]any{"type": "string", "x-pacto-tier": "contract"},
+		"backend":    map[string]any{"type": "string", "x-pacto-tier": "contract", "x-pacto-service": "otlp", "x-pacto-fills": map[string]any{"endpoint": "endpoints.otlp"}}}}
+	if got := coreFindings(core); got != nil {
+		t.Fatalf("got %v", got)
+	}
+	delete(core["properties"].(map[string]any)["backend"].(map[string]any), "x-pacto-fills")
+	if got := coreFindings(core); len(got) != 1 || !strings.HasSuffix(got[0].msg, ": endpoint") {
+		t.Fatalf("got %v", got)
 	}
 }
 
@@ -316,12 +349,13 @@ func TestAdapterExtensionsChecked(t *testing.T) {
 
 func TestExtensionOwnerMismatch(t *testing.T) {
 	ext := awsRdsExtensions()
-	consumer := ExtensionOwnerFindings(ext, map[string]any{"instanceClass": "db.r7g.large", "region": "eu-west-1"}, "consumer", "values.extensions.awsRds")
+	consumer := ExtensionOwnerFindings(ext, map[string]any{"instanceClass": "db.r7g.large", "region": "eu-west-1"}, "consumer", "values.extensions.awsRds", "")
 	if len(consumer) != 1 || consumer[0].Code != refusal.ExtensionOwnerMismatch || consumer[0].Path != "values.extensions.awsRds.region" || strings.Contains(consumer[0].Message, "eu-west-1") {
 		t.Fatalf("a consumer sets a platform-owned field: %+v", consumer)
 	}
-	binding := ExtensionOwnerFindings(ext, map[string]any{"multiAz": true, "subnetGroup": "db"}, "platform", "adapterValues")
-	if len(binding) != 1 || binding[0].Path != "adapterValues.multiAz" {
+	binding := ExtensionOwnerFindings(ext, map[string]any{"multiAz": true, "subnetGroup": "db"}, "platform", "adapterValues", "awsRds")
+	// R11-34: the next step names where each service sets it, the adapter's own key
+	if len(binding) != 1 || binding[0].Path != "adapterValues.multiAz" || !strings.Contains(binding[0].CLI, "values.extensions.awsRds.multiAz") {
 		t.Fatalf("a binding sets a consumer-owned field: %+v", binding)
 	}
 }
@@ -394,5 +428,82 @@ func TestInterfaceCreatesRefusesTheCoreSecret(t *testing.T) {
 		!strings.Contains(r.Errors[0].Message, "Next: remove it from interface.creates: a Secret comes through "+
 			"outputs.keys") {
 		t.Fatalf("%+v", r.Errors)
+	}
+}
+
+func TestServesSchemaRefusesBadEntries(t *testing.T) {
+	const doc = "pactoVersion: \"2.6\"\nservice: {name: lgtm}\ninterface: {apiVersion: catalog.pacto.trianalab.io/v1, kind: LGTM, xrd: crossplane/xrd.yaml, category: observability, family: telemetry, outputs: {keys: [uri]}, conditions: [Ready], creates: [{group: helm.crossplane.io}], serves: [%s]}\n"
+	if r := ValidateStructuralRaw([]byte(strings.Replace(doc, "%s", "{name: otlp, protocol: grpc, port: 4317}", 1))); len(r.Errors) > 0 {
+		t.Fatalf("a good entry refused: %+v", r.Errors)
+	}
+	for _, bad := range []string{"{name: otlp, protocol: tcp, port: 4317}", "{name: otlp, protocol: grpc, port: 0}", "{name: Otlp, protocol: grpc, port: 4317}"} {
+		if got := codesOf(ValidateStructuralRaw([]byte(strings.Replace(doc, "%s", bad, 1)))); !slices.Contains(got, "SCHEMA_VIOLATION") {
+			t.Errorf("%s: got %v", bad, got)
+		}
+	}
+}
+
+// servesCore is coreSchema with an ingest block: a route need and an allow
+// list whose items refuse "*".
+func servesCore(allowItems map[string]any) map[string]any {
+	core := coreSchema()
+	core["properties"].(map[string]any)["ingest"] = map[string]any{"type": "object", "x-pacto-tier": "contract", "properties": map[string]any{
+		"route": map[string]any{"type": "string", "x-pacto-dependency": "grpc-route"},
+		"allow": map[string]any{"type": "array", "items": allowItems}}}
+	return core
+}
+
+// servesFindingsOf is the serves findings of an interface whose core is
+// core and whose serves are serves.
+func servesFindingsOf(core map[string]any, serves ...contract.InterfaceServe) []string {
+	return servesFindings(&contract.CanonicalInterface{Serves: serves}, core)
+}
+
+func TestServesRouteMustNameANeed(t *testing.T) {
+	core := servesCore(nil)
+	if got := servesFindingsOf(core, contract.InterfaceServe{Name: "otlp", Route: "ingest.route"}); got != nil {
+		t.Fatal(got)
+	}
+	got := servesFindingsOf(core, contract.InterfaceServe{Name: "otlp", Route: "storageGi"})
+	if len(got) != 1 || got[0] != "The route storageGi of serves[0] is not a need of the core" {
+		t.Fatal(got)
+	}
+	c, fsys := interfaceWith(t, core)
+	c.Interface.Serves = []contract.InterfaceServe{{Name: "otlp", Protocol: "grpc", Port: 4317, Route: "size"}}
+	rs := InterfaceRefusals(c, fsys)
+	if !slices.ContainsFunc(rs, func(r refusal.Refusal) bool {
+		return r.Code == refusal.InterfaceInvalid && r.Message == "The route size of serves[0] is not a need of the core."
+	}) {
+		t.Fatalf("got %+v", rs)
+	}
+}
+
+func TestServesAllowIsAnyOrAStringListPath(t *testing.T) {
+	good := map[string]any{"type": "string", "pattern": "^[a-z0-9-]+/[a-z0-9-]+$"}
+	for name, tc := range map[string]struct {
+		items map[string]any
+		allow string
+		ok    bool
+	}{
+		"any":                {nil, "any", true},
+		"a list":             {good, "ingest.allow", true},
+		"a pattern admits *": {map[string]any{"type": "string", "pattern": ".*"}, "ingest.allow", false},
+		"no pattern":         {map[string]any{"type": "string"}, "ingest.allow", false},
+		"a bad pattern":      {map[string]any{"type": "string", "pattern": "("}, "ingest.allow", false},
+		"items not strings":  {map[string]any{"type": "integer", "pattern": "^a$"}, "ingest.allow", false},
+		"not a list":         {good, "ingest.route", false},
+		"no such path":       {good, "nowhere", false},
+	} {
+		got := servesFindingsOf(servesCore(tc.items), contract.InterfaceServe{Name: "otlp", Allow: tc.allow})
+		if (got == nil) != tc.ok {
+			t.Errorf("%s: got %v", name, got)
+		}
+	}
+}
+
+func TestServesNamesAreUnique(t *testing.T) {
+	got := servesFindingsOf(coreSchema(), contract.InterfaceServe{Name: "otlp"}, contract.InterfaceServe{Name: "ui"}, contract.InterfaceServe{Name: "otlp"})
+	if len(got) != 1 || got[0] != "serves names otlp twice" {
+		t.Fatal(got)
 	}
 }

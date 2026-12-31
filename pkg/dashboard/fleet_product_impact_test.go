@@ -273,6 +273,9 @@ func TestStubProvidersForSchemaExport(t *testing.T) {
 	if _, err := s.opts.AgentPrompt("p", nil); err == nil {
 		t.Error("stub agent prompt must error")
 	}
+	if _, err := s.opts.Recipes(context.Background()); err == nil {
+		t.Error("stub recipes must error")
+	}
 }
 
 // TestProductImpact_RejectsNegativePaging covers the paging-validation branch of
@@ -331,7 +334,7 @@ func TestImpactAnswerCarriesRefusals(t *testing.T) {
 		t.Fatalf("refusals = %d of %d", len(out.Refusals), out.RefusalsTotal)
 	}
 	r := out.Refusals[0]
-	if r.Code != refusal.DependencyRangeBroken || r.Subject != "c00" || r.Message != "c00 runs and its range ^1.0.0 rejects a 2.0.0" || !strings.HasPrefix(r.CLI, "pacto impact oci://") {
+	if r.Code != refusal.DependencyRangeBroken || r.Subject != "c00" || r.Message != "The consumer c00 runs, and its range ^1.0.0 rejects a 2.0.0." || !strings.HasPrefix(r.CLI, "pacto impact oci://") {
 		t.Fatalf("refusal = %+v", r)
 	}
 	res.Gate = impact.GateUnverified

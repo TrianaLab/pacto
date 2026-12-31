@@ -109,7 +109,7 @@ wasmexec:
 inject:
 	@bust=$$(git hash-object $(DIST)/app.wasm | cut -c1-12); \
 	  gz=$$(gzip -6 -c $(DIST)/app.wasm | wc -c | tr -d ' '); \
-	  cp boot.js engine.js $(DIST)/; cp ../../docs/llms.txt $(DIST)/llms.txt; \
+	  cp boot.js engine.js preview-app.html preview-app.js $(DIST)/; cp ../../docs/llms.txt $(DIST)/llms.txt; \
 	  f=$(DIST)/index.html; \
 	  grep -q 'boot.js' $$f || { awk -v base="$(BASE)" -v bust="$$bust" -v csp="$(DEMO_CSP)" '\
 	    /<meta name="viewport"/ && !csp_done { \

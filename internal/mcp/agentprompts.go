@@ -34,7 +34,7 @@ var (
 			{Name: "key", Description: "The owner key, business domain or service name", Required: true},
 		}}, fixAllSteps, nil}
 	prepareDecisionPrompt = flowPrompt{&mcpsdk.Prompt{Name: "prepare_decision", Title: "Prepare a decision for a person",
-		Description: "Prepare what a person decides (an approval, a break-glass, a deletion or a signature) with its evidence and affected consumers, and never perform it.",
+		Description: "Prepare what a person decides (an approval, an emergency access, a deletion or a signature) with its evidence and affected consumers, and never perform it.",
 		Arguments: []*mcpsdk.PromptArgument{
 			{Name: "code", Description: "The code that needs a person", Required: true},
 			{Name: "subject", Description: "The entity or operation it is about"},
@@ -47,7 +47,7 @@ var (
 var scopeArgs = map[string]string{"owner": "owner_key", "domain": "business_domain", "service": "service"}
 
 // mustNots is what an agent never does on a fix.
-const mustNots = "Never approve, sign as a person, override a gate or change the cluster directly. Operate through Pacto; use the cluster directly only for break-glass."
+const mustNots = "Never approve, sign as a person, override a gate or change the cluster directly. Operate through Pacto; use the cluster directly only under emergency access."
 
 // problemLine states the problem with what of its evidence the arguments
 // give.
@@ -159,7 +159,7 @@ func PromptText(name string, args map[string]string) (string, error) {
 // missing argument stays a placeholder, as in every prompt.
 func checkPromptArgs(p flowPrompt, args map[string]string) error {
 	if v, ok := args["scope"]; ok && v != "" && p.prompt.Name == fixAllPrompt.prompt.Name && scopeArgs[v] == "" {
-		return refusal.New(refusal.ArgumentInvalid, "scope", "scope is owner, domain or service, not "+v)
+		return refusal.New(refusal.ArgumentInvalid, "scope", "The argument scope is owner, domain or service, not "+v)
 	}
 	return nil
 }

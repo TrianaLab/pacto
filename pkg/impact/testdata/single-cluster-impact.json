@@ -1,6 +1,6 @@
 {
   "schemaVersion": "pacto.dev/impact/v1",
-  "snapshotId": "sha256:adf383de4f9799a7ab6986b5f1b59579fe1f38ba4796026442a556bf67729163",
+  "snapshotId": "sha256:ac17fe517bbf0a7d74afca162759559efd0e853a35cac79bb1346e538d020a38",
   "asOf": "2026-11-10T12:00:00Z",
   "service": "payments",
   "oldVersion": "1.0.0",
@@ -107,17 +107,20 @@
     {
       "code": "REVISION_IDENTITY_UNRESOLVED",
       "source": "oci",
-      "message": "revision checkout has no immutable digest; a content digest was derived, so its identity is not an immutable registry reference"
+      "message": "revision checkout has no immutable digest; a content digest was derived, so its identity is not an immutable registry reference",
+      "service": "checkout"
     },
     {
       "code": "REVISION_IDENTITY_UNRESOLVED",
       "source": "oci",
-      "message": "revision ledger has no immutable digest; a content digest was derived, so its identity is not an immutable registry reference"
+      "message": "revision ledger has no immutable digest; a content digest was derived, so its identity is not an immutable registry reference",
+      "service": "ledger"
     },
     {
       "code": "REVISION_IDENTITY_UNRESOLVED",
       "source": "oci",
-      "message": "revision payments has no immutable digest; a content digest was derived, so its identity is not an immutable registry reference"
+      "message": "revision payments has no immutable digest; a content digest was derived, so its identity is not an immutable registry reference",
+      "service": "payments"
     }
   ],
   "sources": [
@@ -184,6 +187,7 @@
     "noOwner": 0,
     "owners": 2
   },
+  "hidden": 0,
   "ranges": {
     "scope": "consumers of payments",
     "edges": 2,

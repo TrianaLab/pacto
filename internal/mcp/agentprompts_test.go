@@ -56,7 +56,7 @@ func TestFixAllInScopePrompt(t *testing.T) {
 		"pacto_delivery_inbox", "fix_problem prompt", "prepare_decision prompt", "unknown, never fixed")
 	wantAll(t, "fix_all_in_scope with no scope", promptOn(t, server, "fix_all_in_scope", nil), "<owner_key, business_domain or service> <key>")
 	_, err := catalogSession(t, server).GetPrompt(context.Background(), &mcpsdk.GetPromptParams{Name: "fix_all_in_scope", Arguments: map[string]string{"scope": "team"}})
-	if err == nil || !strings.Contains(err.Error(), "scope is owner, domain or service") {
+	if err == nil || !strings.Contains(err.Error(), "The argument scope is owner, domain or service") {
 		t.Errorf("scope team: %v", err)
 	}
 }
@@ -81,7 +81,7 @@ func TestSharedPromptsCarryOnlyTheTask(t *testing.T) {
 func TestPromptText(t *testing.T) {
 	text, err := PromptText("prepare_decision", map[string]string{"code": string(refusal.OwnerSignerNotPerson), "subject": "service/payments"})
 	if err != nil || !strings.HasPrefix(text, "Prepare a decision for a person\n\n1. The decision: "+string(refusal.OwnerSignerNotPerson)+" on service/payments.") ||
-		!strings.Contains(text, "a person of the owning team runs pacto block publish") {
+		!strings.Contains(text, "a person of the owning team publishes the plan: pacto block publish --plan plan.json") {
 		t.Errorf("prepare_decision: %v\n%s", err, text)
 	}
 	for name, args := range map[string]map[string]string{"nope": nil, "fix_all_in_scope": {"scope": "cluster"}} {

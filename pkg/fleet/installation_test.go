@@ -400,7 +400,7 @@ func TestInstallationEngineCrossplane(t *testing.T) {
 func TestInstallationEngineAdapterFromProvisioningRecordOnly(t *testing.T) {
 	none := crossplaneRow("uid-1", "staging", SourceAvailable, crossplaneNone)
 	q := idpQuery(t, ordersFleet(), &Collection{Provisioning: []RawProvisioning{report()}}, installRow("uid-1", "staging"), none)
-	if p := engineOf(q, "uid-1"); p.Engine != InstallationEngineAdapter || p.Completeness != InstallationComplete || !strings.Contains(p.Source, "an adapter reported provisioning in this cluster: 1 reports") {
+	if p := engineOf(q, "uid-1"); p.Engine != InstallationEngineAdapter || p.Completeness != InstallationComplete || !strings.Contains(p.Source, "an adapter reported provisioning in this cluster: 1 report") {
 		t.Errorf("provisioning = %+v", p)
 	}
 	q = idpQuery(t, ordersFleet(), &Collection{Usage: []RawUsage{usageReport()}}, installRow("uid-1", "staging"), none)

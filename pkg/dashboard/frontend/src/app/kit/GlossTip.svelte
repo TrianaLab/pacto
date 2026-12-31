@@ -1,12 +1,13 @@
 <script lang="ts">
   // The glossary tooltip: one #gloss-tip for the page. Hovering or focusing a Term shows its sentence under it;
   // leaving for anything but the tip, focusing elsewhere or Escape hides it.
-  import { GLOSS } from './kit.ts';
+  import { TERMS, withQ } from './kit.ts';
   let g = $state<[string, string] | null>(null);
+  let gk = $state('');
   let pos = $state('');
   function show(el: HTMLElement) {
-    const x = GLOSS[el.dataset.term ?? '']; if (!x) return;
-    g = x; const r = el.getBoundingClientRect();
+    const x = TERMS[el.dataset.term ?? '']; if (!x) return;
+    g = x; gk = el.dataset.term ?? ''; const r = el.getBoundingClientRect();
     pos = `left: ${Math.min(innerWidth - 300, Math.max(8, r.left))}px; top: ${r.bottom + 6}px;`;
     el.setAttribute('aria-describedby', 'gloss-tip');
   }
@@ -17,4 +18,4 @@
 </script>
 
 <svelte:document onmouseover={over} onfocusin={focusin} onkeydown={keydown} />
-<div id="gloss-tip" role="tooltip" hidden={!g} style={pos || undefined}>{#if g}<b>{g[0]}</b> {g[1]} <a href="#/glossary">Glossary</a>{/if}</div>
+<div id="gloss-tip" role="tooltip" hidden={!g} style={pos || undefined}>{#if g}<b>{g[0]}</b> {g[1]} <a href={withQ(location.hash, { glossary: gk })}>Glossary</a>{/if}</div>

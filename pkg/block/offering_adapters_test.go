@@ -170,7 +170,7 @@ func TestOfferingPlanRerunsStaticLeg(t *testing.T) {
 	if got := refusalsAt(refused); !slices.Equal(got, []string{"AdapterOutputMissing@adapter"}) {
 		t.Fatal(got)
 	}
-	if len(notes) != 2 || notes[0].Code != refusal.AdapterPartialCoverage || notes[0].Path != "adapter" || notes[1].Code != refusal.AdapterNotConformant {
+	if len(notes) != 2 || notes[0].Code != refusal.AdapterPartialCoverage || notes[0].Path != "adapter" || notes[1].Code != refusal.ConformanceUnknown {
 		t.Fatalf("the partial coverage, then the proofs this kernel reads none of: %+v", notes)
 	}
 }
@@ -201,6 +201,7 @@ func TestOfferingPlanNeedsAdapterProof(t *testing.T) {
 	}{
 		{"no reader", nil, false, true},
 		{"read failed", &adapterkit.Proofs{Err: "registry down"}, false, true},
+		{"trust list unread", &adapterkit.Proofs{Err: "no trust list: pass --trust-file"}, false, true},
 		{"missing", &adapterkit.Proofs{}, true, false},
 		{"stale core digest", &adapterkit.Proofs{Proofs: []adapterkit.SignedProof{{Proof: stale, Signer: "release", Attests: true}}}, true, false},
 		{"untrusted signer", &adapterkit.Proofs{Proofs: []adapterkit.SignedProof{{Proof: good}}}, true, false},
@@ -218,9 +219,22 @@ func TestOfferingPlanNeedsAdapterProof(t *testing.T) {
 			}
 			refused, notes := NewKernel(o).adaptersOf(t.Context(), implementingFiles(t, producers), b, []string{"staging"})
 			gotRefused := slices.Equal(refusalsAt(refused), []string{"AdapterNotConformant@adapter"})
-			gotPerson := slices.ContainsFunc(notes, func(n Note) bool { return n.Code == refusal.AdapterNotConformant })
+			gotPerson := slices.ContainsFunc(notes, func(n Note) bool {
+				return n.Code == refusal.AdapterNotConformant || n.Code == refusal.ConformanceUnknown
+			})
+			// proofs not read are the server's ConformanceUnknown, never a refusal code read from the note's words (R15-fields)
+			if unread := tc.proofs == nil || tc.proofs.Err != ""; unread != slices.ContainsFunc(notes, func(n Note) bool { return n.Code == refusal.ConformanceUnknown }) {
+				t.Fatalf("unread %v, notes %+v", unread, notes)
+			}
 			if gotRefused != tc.refused || gotPerson != tc.person || !tc.refused && len(refused) > 0 {
 				t.Fatalf("refused %v, notes %+v", refused, notes)
+			}
+			// the next step reads the trust list when the proofs need it to
+			wantTrust := tc.proofs != nil && strings.Contains(tc.proofs.Err, "--trust-file")
+			for _, n := range notes {
+				if strings.HasSuffix(n.Next, " --trust-file <file>") != wantTrust {
+					t.Fatalf("next %q", n.Next)
+				}
 			}
 		})
 	}
@@ -236,8 +250,15 @@ func TestProducersOfImplementing(t *testing.T) {
 	if refused := k.producersOf(t.Context(), p); len(refused) != 0 {
 		t.Fatal(refusalsAt(refused))
 	}
-	if len(p.Notes) != 1 || p.Notes[0].Code != refusal.AdapterNotConformant || p.Notes[0].Path != "adapter" || !slices.Equal(p.NeedsPerson, []refusal.Code{refusal.AdapterNotConformant}) {
+	if len(p.Notes) != 1 || p.Notes[0].Code != refusal.ConformanceUnknown || p.Notes[0].Path != "adapter" || !slices.Equal(p.NeedsPerson, []refusal.Code{refusal.ConformanceUnknown}) {
 		t.Fatalf("notes %+v, person %v", p.Notes, p.NeedsPerson)
+	}
+	// A change that leaves the binding as it is (it sets allowedAccounts
+	// alone) gets no note for it (cold test r14 C15).
+	p = &Plan{Name: "postgresql", Change: Change{Edit: &Edit{Set: map[string]any{"allowedAccounts": []any{"123456789012"}}}},
+		Files: implementingFiles(t, "adapter: "+rdsRepo+"@"+rdsDigest+"\nadapterValues: {region: eu-west-1}\n")}
+	if refused := k.producersOf(t.Context(), p); len(refused) != 0 || len(p.Notes) != 0 || len(p.NeedsPerson) != 0 {
+		t.Fatalf("%v notes %+v, person %v", refusalsAt(refused), p.Notes, p.NeedsPerson)
 	}
 }
 

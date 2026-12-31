@@ -19,6 +19,7 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/delivery"
 	"github.com/trianalab/pacto/v5/pkg/oci"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
+	"github.com/trianalab/pacto/v5/pkg/words"
 )
 
 // Tools run what Pacto does not do itself. internal/app implements them by
@@ -149,7 +150,7 @@ func Apply(ctx context.Context, reg Registry, tools Tools, in Input) (*Result, e
 		}
 	}
 	if len(tags) > 0 {
-		res.Actions = append(res.Actions, fmt.Sprintf("tagged %d artifacts %s", len(tags), p.Version))
+		res.Actions = append(res.Actions, fmt.Sprintf("tagged %s %s", words.Count(len(tags), "artifact", "artifacts"), p.Version))
 	}
 	return res, nil
 }

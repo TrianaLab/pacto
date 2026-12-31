@@ -8,6 +8,7 @@ import (
 
 	"github.com/trianalab/pacto/v5/pkg/impact"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
+	"github.com/trianalab/pacto/v5/pkg/words"
 )
 
 // Plan is one pacto ci run: every detected value with its source, one row
@@ -431,12 +432,12 @@ func (p *Plan) Settle(root string) {
 		p.Gate, p.Exit = impact.GateUnverified, 2
 	case p.Unreadable > 0:
 		p.Gate, p.Exit = impact.GateUnverified, 2
-		p.Reason = fmt.Sprintf("unverified: %d folders could not be read", p.Unreadable)
+		p.Reason = fmt.Sprintf("unverified: %s could not be read", words.Count(p.Unreadable, "folder", "folders"))
 		return
 	default:
 		return
 	}
-	p.Reason = fmt.Sprintf("%s: %d of %d services", p.Gate, count[p.Gate], len(p.Rows))
+	p.Reason = fmt.Sprintf("%s: %d of %s", p.Gate, count[p.Gate], words.Count(len(p.Rows), "service", "services"))
 }
 
 // testFolders hold test inputs, never a service to publish.
@@ -479,9 +480,9 @@ func (p *Plan) SettlePublish(root string) {
 	case len(p.Rows) == 0:
 		p.Gate, p.Exit, p.Reason = StateFailed, 1, "not published: no pacto.yaml under "+root
 	case bad > 0:
-		p.Gate, p.Exit, p.Reason = StateFailed, 1, fmt.Sprintf("not published: %d of %d services", bad, len(p.Rows))
+		p.Gate, p.Exit, p.Reason = StateFailed, 1, fmt.Sprintf("not published: %d of %s", bad, words.Count(len(p.Rows), "service", "services"))
 	case p.Unreadable > 0:
-		p.Gate, p.Exit, p.Reason = StateFailed, 1, fmt.Sprintf("not published: %d folders could not be read", p.Unreadable)
+		p.Gate, p.Exit, p.Reason = StateFailed, 1, fmt.Sprintf("not published: %s could not be read", words.Count(p.Unreadable, "folder", "folders"))
 	case p.Held != "":
 		p.Gate, p.Exit, p.Reason = StateHeld, 1, "held: "+p.Held
 	}

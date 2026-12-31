@@ -262,7 +262,7 @@ func TestLabelAnswerNeedsConfirmation(t *testing.T) {
 	in := repoInputs{Label: invoicesRepo}
 	err := prCheck(in, resolveRepository(in), cli)
 	var de *DeclareError
-	if !errors.As(err, &de) || de.Code != refusal.RepositoryUnconfirmed || de.Message != "the image label is unsigned: confirm with --repository "+invoicesRepo ||
+	if !errors.As(err, &de) || de.Code != refusal.RepositoryUnconfirmed || de.Message != "The image label is unsigned: confirm with --repository "+invoicesRepo+"." ||
 		de.CLI != cli(invoicesRepo) {
 		t.Fatalf("%+v", err)
 	}
@@ -330,7 +330,7 @@ func TestPRWithoutAnswerRefused(t *testing.T) {
 	req.PR = true
 	_, _, err := e.svc.PlanDeclare(t.Context(), req)
 	var de *DeclareError
-	if !errors.As(err, &de) || de.Code != refusal.RepositoryUnknown || !strings.Contains(de.Message, "pass --repository <url> or add the service to --repo-map") ||
+	if !errors.As(err, &de) || de.Code != refusal.RepositoryUnknown || !strings.Contains(de.Message, "give repository (--repository <url> on the CLI) or add the service to --repo-map") ||
 		de.CLI != "pacto block plan service --start workload:invoices --namespace billing --registry "+e.host+"/acme --repository <url> --pr" {
 		t.Fatalf("%+v", err)
 	}

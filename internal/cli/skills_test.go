@@ -10,6 +10,7 @@ import (
 
 	pactomcp "github.com/trianalab/pacto/v5/internal/mcp"
 	"github.com/trianalab/pacto/v5/internal/pactify"
+	"github.com/trianalab/pacto/v5/pkg/tasks"
 )
 
 type failWriter struct{}
@@ -18,10 +19,15 @@ func (failWriter) Write([]byte) (int, error) { return 0, errors.New("closed") }
 
 func TestSkillsCommandPrintsContext(t *testing.T) {
 	out, _, err := runRoot(t, defaultDeps(), nil, "skills")
-	all, _ := pactomcp.ServedOver("stdio")
-	expect(t, err == nil && out == pactomcp.AgentContext(all), "pacto skills: %v\n%s", err, out)
+	all, _ := pactomcp.ServedOver("stdio", false, false)
+	expect(t, err == nil && out == pactomcp.AgentContext(all) && !strings.Contains(out, "pacto_fleet_search") && strings.Contains(out, tasks.RestartCommand("<registry>")),
+		"pacto skills describes pacto mcp with no flag (cold test r3 C14): %v\n%s", err, out)
+	out, _, err = runRoot(t, defaultDeps(), nil, "skills", "--fleet", "--delivery")
+	expect(t, err == nil && strings.Contains(out, "pacto_fleet_get") && strings.Contains(out, "pacto_delivery_status") && !strings.Contains(out, "pacto_publish,"),
+		"pacto skills --fleet --delivery: %v\n%s", err, out)
 	out, _, err = runRoot(t, defaultDeps(), nil, "skills", "--for", "http")
-	expect(t, err == nil && strings.Contains(out, "pacto_schema") && !strings.Contains(out, "pacto_edit"), "pacto skills --for http: %v\n%s", err, out)
+	expect(t, err == nil && strings.Contains(out, "pacto_schema") && strings.Count(out, "pacto_edit") == strings.Count(out, "pacto_edit (not served here)"),
+		"pacto skills --for http names pacto_edit unmarked: %v\n%s", err, out)
 	_, _, err = runRoot(t, defaultDeps(), nil, "skills", "--for", "ws")
 	expect(t, err != nil && strings.Contains(err.Error(), "stdio or http"), "pacto skills --for ws: %v", err)
 	out, _, err = runRoot(t, defaultDeps(), nil, "skills", "--output-format", "json")
@@ -36,7 +42,7 @@ func TestSkillsCommandPrintsContext(t *testing.T) {
 func TestLLMSTxtIsCurrent(t *testing.T) {
 	want, err := os.ReadFile(filepath.Join("..", "..", "docs", "llms.txt"))
 	expect(t, err == nil, "read docs/llms.txt: %v (run make gen-agent-context)", err)
-	out, _, err := runRoot(t, defaultDeps(), nil, "skills")
+	out, _, err := runRoot(t, defaultDeps(), nil, "skills", "--fleet", "--delivery")
 	expect(t, err == nil && out == string(want), "docs/llms.txt is out of date: run make gen-agent-context")
 }
 
@@ -45,8 +51,8 @@ func TestLLMSTxtIsCurrent(t *testing.T) {
 // line (Amendment 2026-11-27e), and every tool the section names is one
 // the widest server registers.
 func TestInitAgentsSectionSaysWhatTheAgentContextSays(t *testing.T) {
-	const steer = "Operate through Pacto; use the cluster directly only for break-glass."
-	all, _ := pactomcp.ServedOver("stdio")
+	const steer = "Operate through Pacto; use the cluster directly only under emergency access."
+	all, _ := pactomcp.ServedOver("stdio", true, true)
 	context := pactomcp.AgentContext(all)
 	if !strings.Contains(pactify.AgentsSection, steer) || !strings.Contains(context, steer) {
 		t.Fatalf("the steering line differs:\n%s\n---\n%s", pactify.AgentsSection, context)

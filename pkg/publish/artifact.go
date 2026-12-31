@@ -31,6 +31,7 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/ocireferrer"
 	"github.com/trianalab/pacto/v5/pkg/strictjson"
 	"github.com/trianalab/pacto/v5/pkg/vuln"
+	"github.com/trianalab/pacto/v5/pkg/words"
 )
 
 // Media types of the artifacts Pacto packages itself.
@@ -57,13 +58,11 @@ const (
 
 // Annotations on every SBOM, scan and VEX referrer Pacto attaches: what it
 // did, who signed it, the service it speaks for and the tool that made it.
-// AnnotationAction is the key the registry index reads an entry's action
-// from.
+// Their action and object keys are ociindex.AnnAction and AnnObject,
+// written through ociindex.Record.
 const (
-	AnnotationAction = ociindex.AnnAction
-	AnnotationActor  = ociindex.AnnActor
-	AnnotationObject = ociindex.AnnObject
-	AnnotationTool   = "io.pacto.tool"
+	AnnotationActor = ociindex.AnnActor
+	AnnotationTool  = "io.pacto.tool"
 )
 
 // The io.pacto.action values of the evidence referrers.
@@ -109,7 +108,7 @@ const maxImagesRecordBytes = 64 << 10
 // unknown field and every digest sha256:<64 hex>.
 func DecodeImages(b []byte) ([]ImageRecord, error) {
 	if len(b) > maxImagesRecordBytes {
-		return nil, fmt.Errorf("the images record is %d bytes, over the %d-byte bound", len(b), maxImagesRecordBytes)
+		return nil, fmt.Errorf("the images record is %s, over the %d-byte bound", words.Count(len(b), "byte", "bytes"), maxImagesRecordBytes)
 	}
 	var r imagesRecord
 	if err := strictjson.Unmarshal(b, &r); err != nil {
@@ -262,7 +261,7 @@ func loadImage(dir string, annotations map[string]string) (Artifact, error) {
 		return nil, err
 	}
 	if len(m.Manifests) != 1 {
-		return nil, fmt.Errorf("the OCI image layout holds %d manifests; publish needs exactly one image or image index", len(m.Manifests))
+		return nil, fmt.Errorf("the OCI image layout holds %s; publish needs exactly one image or image index", words.Count(len(m.Manifests), "manifest", "manifests"))
 	}
 	d := m.Manifests[0]
 	if d.MediaType.IsIndex() {

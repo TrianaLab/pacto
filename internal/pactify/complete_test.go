@@ -193,3 +193,22 @@ func TestCompletePlannedErrors(t *testing.T) {
 		t.Errorf("unreadable folder: %v, %+v", err, p.r.Inferred)
 	}
 }
+
+// TestInitListsDeclaredDependencies (cold test 9, C26): a folder whose
+// pacto.yaml declares a dependency and configures an offering lists both
+// under "Depends on", saying where each is declared, never "none found".
+func TestInitListsDeclaredDependencies(t *testing.T) {
+	dir := writeTree(t, t.TempDir(), map[string]string{"pacto.yaml": "service: {name: p, version: 1.0.0}\n" +
+		"dependencies:\n  - {name: ledger, ref: oci://ghcr.io/acme/ledger, compatibility: ^1.0.0, required: true}\n" +
+		"configurations:\n  - {name: db, ref: oci://ghcr.io/acme/offerings/postgresql:1.0.0, required: true}\n"})
+	r, err := Init(context.Background(), Options{Dir: dir, Plan: true}, os.WriteFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []Finding{{Name: "ledger", Where: declaredWhere}, {Name: "db", Where: offeringWhere}}
+	for _, w := range want {
+		if !slices.Contains(r.Dependencies, w) {
+			t.Errorf("dependencies %+v lack %+v", r.Dependencies, w)
+		}
+	}
+}

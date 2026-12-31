@@ -156,7 +156,7 @@ func (h *changeHub) observe(ctx context.Context) (prev, next *fleet.Query, chang
 	}
 	h.prev = next
 	if prev == nil {
-		h.log.begin(next.ProductMeta().AsOf)
+		h.log.begin(next.AsOf())
 		return nil, next, nil, nil
 	}
 	changes = fleet.Changes(prev, next)
@@ -525,7 +525,7 @@ func parseChangesURI(uri string) (string, time.Time, error) {
 	var since time.Time
 	if s := u.Query().Get("since"); s != "" {
 		if since, err = time.Parse(time.RFC3339, s); err != nil {
-			return "", time.Time{}, refusal.New(refusal.ArgumentInvalid, "since", "since is an RFC 3339 time, such as the asOf of the last change you read")
+			return "", time.Time{}, refusal.New(refusal.ArgumentInvalid, "since", "The argument since is an RFC 3339 time, such as the asOf of the last change you read")
 		}
 	}
 	return strings.TrimPrefix(u.Path, "/"), since, nil

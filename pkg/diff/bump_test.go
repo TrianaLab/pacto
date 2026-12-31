@@ -1,8 +1,11 @@
 package diff
 
 import (
+	"context"
 	"strings"
 	"testing"
+
+	"github.com/trianalab/pacto/v5/pkg/contract"
 )
 
 func TestRequiredBump(t *testing.T) {
@@ -85,5 +88,41 @@ func TestFloor(t *testing.T) {
 	}
 	if _, err := Floor("latest", BumpPatch); err == nil {
 		t.Error("a non-semver base must fail")
+	}
+}
+
+// TestSuggestedBump: an addition of function that breaks nothing derives a
+// minor; a non-breaking change that adds none, or adds a description or
+// an environment, a patch; and a breaking one keeps
+// the bump it needs.
+func TestSuggestedBump(t *testing.T) {
+	for _, tc := range []struct {
+		r    Result
+		want Bump
+	}{
+		{Result{Classification: NonBreaking, Changes: []Change{{Type: Added, Path: "configurations[db]"}}}, BumpMinor},
+		{Result{Classification: NonBreaking, Changes: []Change{{Type: Added, Path: "service.summary"}}}, BumpPatch},
+		{Result{Classification: NonBreaking, Changes: []Change{{Type: Added, Path: "environments[pr-1]"}}}, BumpPatch},
+		{Result{Classification: NonBreaking, Changes: []Change{{Type: Added, Path: "interfaces"}}}, BumpMinor},
+		{Result{Classification: NonBreaking, Changes: []Change{{Type: Modified}}}, BumpPatch},
+		{Result{Classification: Breaking, Changes: []Change{{Type: Added}}}, BumpMajor},
+	} {
+		if got := SuggestedBump(&tc.r, "1.2.3"); got != tc.want {
+			t.Errorf("%+v: %s, want %s", tc.r, got, tc.want)
+		}
+	}
+}
+
+// TestNextVersion: the one version rule raises the baseline by the bump
+// the change since it needs, and names no version over a non-semver one.
+func TestNextVersion(t *testing.T) {
+	ctx := context.Background()
+	base := &contract.Bundle{Contract: &contract.Contract{PactoVersion: "2.6", Service: contract.Service{Name: "a", Version: "1.2.0"}}}
+	local := &contract.Bundle{Contract: &contract.Contract{PactoVersion: "2.6", Service: contract.Service{Name: "a", Version: "1.2.0", Summary: "x"}}}
+	if v, c, b := NextVersion(ctx, base, local, "1.2.0"); v != "1.2.1" || c != NonBreaking || b != BumpPatch {
+		t.Fatalf("%s %s %s", v, c, b)
+	}
+	if v, _, _ := NextVersion(ctx, base, local, "latest"); v != "" {
+		t.Fatalf("over a non-semver baseline: %q", v)
 	}
 }

@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/trianalab/pacto/v5/pkg/contract"
+	"github.com/trianalab/pacto/v5/pkg/words"
 )
 
 // The codes of what discovery recognized but could not read. A finding
@@ -64,7 +65,7 @@ func unresolvedSystemMessage(source string) string {
 
 // truncatedMessage says discovery stopped after read files with left not read.
 func truncatedMessage(read, left int) string {
-	return fmt.Sprintf("discovery stopped after %d files; %d files were not read, so results are partial", read, left)
+	return fmt.Sprintf("discovery stopped after %s; %s not read, so results are partial", words.Count(read, "file", "files"), words.Count(left, "file", "files", "was", "were"))
 }
 
 // ambiguousSpecMessage says several files hold specs of one kind, label, so
@@ -75,7 +76,7 @@ func ambiguousSpecMessage(label string, paths []string) string {
 
 // componentsMessage says a values file sets the image of n components.
 func componentsMessage(n int) string {
-	return fmt.Sprintf("%d components: one contract per component; each image this values file sets is a service of its own", n)
+	return fmt.Sprintf("%s: one contract per component; each image this values file sets is a service of its own", words.Count(n, "component", "components"))
 }
 
 // unlockedDependencyMessage says the chart dependency name has no Chart.lock
@@ -178,7 +179,7 @@ func noBuildToolMessage(source string) string {
 // skaffoldArtifactsMessage says the skaffold.yaml at source builds n
 // artifacts, and Pacto builds one image per service.
 func skaffoldArtifactsMessage(source string, n int) string {
-	return fmt.Sprintf("%s builds %d artifacts; Pacto builds one image per service: pass --image or declare publish", source, n)
+	return fmt.Sprintf("%s builds %s; Pacto builds one image per service: pass --image or declare publish", source, words.Count(n, "artifact", "artifacts"))
 }
 
 // severalDeployMessage says the folder shows the deploy sources labels, so

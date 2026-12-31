@@ -19,7 +19,7 @@ spec:
     version: ">=v2.0.0"
   dependsOn:
     - configuration: ghcr.io/trianalab/pacto/catalog/crossplane/postgresql
-      version: "2.0.0"
+      version: "2.1.0"
     # v2.10.0
     - provider: xpkg.upbound.io/upbound/provider-aws-rds
       version: sha256:7789545911ebee973d2af11a50d486c1f2a8866de8f41d8bb079d169f93da36d

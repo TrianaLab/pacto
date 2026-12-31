@@ -52,10 +52,14 @@ func adoptStageObj(conds ...any) *unstructured.Unstructured {
 	})
 }
 
-// adoptOp is a source switch of the Application payments/payments.
+// adoptOp is a source switch of the Application payments/payments, its
+// reason the declaration sentence the operator raises it with
+// (delivery.PlanAdoption), never a copy of its words.
 func adoptOp(name, typ, phase string, applied bool, created string) *unstructured.Unstructured {
+	reason := delivery.PlanAdoption(delivery.AdoptionInput{Object: delivery.DeclaredObject{Kind: delivery.KindApplication, Namespace: "payments", Name: "payments"},
+		Obj: adoptApp(nil).Object, Step: delivery.AdoptionOCI}).Declaration
 	u := obj(DeliveryGroup+"/v1", "Operation", "payments", name, map[string]any{
-		"spec": map[string]any{"type": typ, "stage": "payments-staging", "facet": "source", "reason": "add pacto.trianalab.io/delivery: oci to Application payments/payments",
+		"spec": map[string]any{"type": typ, "stage": "payments-staging", "facet": "source", "reason": reason,
 			"source": map[string]any{"from": map[string]any{"kind": "git", "url": "https://git.acme.internal/payments.git", "revision": "main", "path": "deploy/"},
 				"to": map[string]any{"kind": "oci", "url": "oci://ghcr.io/acme/payments-deploy", "revision": adoptDigest, "path": "."}}},
 		"status": map[string]any{"phase": phase, "applied": applied, "plan": map[string]any{"objects": map[string]any{"unchanged": int64(1), "completeness": "complete"}}},
@@ -101,7 +105,7 @@ func TestAdoptPlanReadsOpenOperation(t *testing.T) {
 	if p.Objects.Unchanged != 1 || p.Completeness != "complete" || p.Project != "allowed" || len(p.Refusals) != 0 {
 		t.Fatalf("%+v", p)
 	}
-	if p.Impact != "clear" || p.Declaration != "unchanged on Application payments/payments" {
+	if p.Impact != "clear" || p.Declaration != "unchanged on Application payments in namespace payments" {
 		t.Fatalf("%+v", p)
 	}
 }
@@ -161,7 +165,9 @@ func TestAdoptPlanRevertNamesTheRecordedSource(t *testing.T) {
 		t.Fatalf("%+v %v", p, err)
 	}
 	rel := adoptOp("payments-staging-release-1", delivery.TypeRelease, "Held", false, "2026-11-23T10:00:00Z")
-	_ = unstructured.SetNestedField(rel.Object, "remove pacto.trianalab.io/delivery from Application payments/payments, keep pacto.trianalab.io/gate: impact", "spec", "reason")
+	release := delivery.PlanAdoption(delivery.AdoptionInput{Object: delivery.DeclaredObject{Kind: delivery.KindApplication, Namespace: "payments", Name: "payments"},
+		Obj: adoptApp(ociAnnotation).Object, Step: delivery.AdoptionGate}).Declaration
+	_ = unstructured.SetNestedField(rel.Object, release, "spec", "reason")
 	_ = unstructured.SetNestedMap(rel.Object, map[string]any{"kind": "git", "url": "https://git.acme.internal/back.git", "revision": "main"}, "spec", "source", "to")
 	app.SetAnnotations(map[string]string{delivery.AnnotationGate: "impact"})
 	d, _ = adoptFixture(t, app, adoptStageObj(), rel)
@@ -374,7 +380,20 @@ func TestAdoptionPublishedSigned(t *testing.T) {
 	if r, err = publish(e.person, block.Approval{}); err != nil || r.Version != "application.payments.payments-2" {
 		t.Fatalf("the next one: %+v %v", r, err)
 	}
-	if _, err := publish(e.agent, block.Approval{Agent: true}); !isCode(err, refusal.SettingNeedsPerson) {
+	if _, err := publish(e.agent, block.Approval{Agent: true, OnBehalfOf: "dana"}); !isCode(err, refusal.SettingNeedsPerson) {
 		t.Fatalf("an agent: %v", err)
+	}
+}
+
+// TestAdoptPlanWithoutDelivery: on a cluster that serves no delivery
+// resource, the client's DeliveryAbsent answer is delivery off: the gate
+// step plans with no Stage to carry the switch, never a refusal.
+func TestAdoptPlanWithoutDelivery(t *testing.T) {
+	d, c := adoptFixture(t, adoptApp(nil))
+	c.PrependReactor("list", "stages", func(k8stesting.Action) (bool, runtime.Object, error) { return true, nil, unserved })
+	d.Dynamic = DeliveryServed(d.Dynamic)
+	p, err := d.AdoptPlan(t.Context(), AdoptQuery{Name: "payments", Kind: "Application", Namespace: "payments"})
+	if err != nil || p.Step != delivery.AdoptionGate {
+		t.Fatalf("%+v %v", p, err)
 	}
 }

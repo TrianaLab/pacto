@@ -1114,6 +1114,180 @@ fields:
           integration:
           - tests/integration/field_coverage_test.go:TestFieldCoverage/interface.network.protocol=SCTP
           e2e: []
+  interface.serves:
+    meaning: What the interface offers to uses in other services, by served name.
+    runtime: static-only
+    evidence: 'none: what an interface serves is catalog data the plan reads, never a runtime fact'
+    rule: 'schema: at most 8 entries; a name served twice is InterfaceInvalid'
+    outcomes: SCHEMA_VIOLATION, InterfaceInvalid
+    limitations: the plan reads it when it resolves a use; nothing checks it in the cluster
+    tests:
+      unit:
+      - pkg/validation/offering_interface_test.go:TestServesNamesAreUnique
+      integration:
+      - tests/integration/field_coverage_test.go:TestFieldCoverage/interface.serves/valid
+      - tests/integration/field_coverage_test.go:TestFieldCoverage/interface.serves/invalid
+      e2e: []
+  interface.serves[]:
+    meaning: One served name with its protocol, port, route and allow list.
+    runtime: static-only
+    evidence: 'none: what an interface serves is catalog data the plan reads, never a runtime fact'
+    rule: 'schema: name, protocol and port required; nothing else'
+    outcomes: SCHEMA_VIOLATION
+    limitations: the plan reads it when it resolves a use; nothing checks it in the cluster
+    tests:
+      unit:
+      - pkg/validation/offering_interface_test.go:TestServesSchemaRefusesBadEntries
+      integration:
+      - tests/integration/field_coverage_test.go:TestFieldCoverage/interface.serves[]/valid
+      - tests/integration/field_coverage_test.go:TestFieldCoverage/interface.serves[]/invalid
+      e2e: []
+  interface.serves[].name:
+    meaning: The served name a use names with x-pacto-service.
+    runtime: static-only
+    evidence: 'none: what an interface serves is catalog data the plan reads, never a runtime fact'
+    rule: 'schema: a DNS label of at most 63 characters starting with a letter'
+    outcomes: SCHEMA_VIOLATION
+    limitations: the plan reads it when it resolves a use; nothing checks it in the cluster
+    tests:
+      unit:
+      - pkg/validation/offering_interface_test.go:TestServesSchemaRefusesBadEntries
+      integration:
+      - tests/integration/field_coverage_test.go:TestFieldCoverage/interface.serves[].name/valid
+      - tests/integration/field_coverage_test.go:TestFieldCoverage/interface.serves[].name/invalid
+      e2e: []
+  interface.serves[].protocol:
+    meaning: The protocol the name is served on.
+    runtime: static-only
+    evidence: 'none: what an interface serves is catalog data the plan reads, never a runtime fact'
+    rule: 'schema: http or grpc'
+    outcomes: SCHEMA_VIOLATION
+    limitations: the plan reads it when it resolves a use; nothing checks it in the cluster
+    tests:
+      unit:
+      - pkg/validation/offering_interface_test.go:TestServesSchemaRefusesBadEntries
+      integration:
+      - tests/integration/field_coverage_test.go:TestFieldCoverage/interface.serves[].protocol/valid
+      - tests/integration/field_coverage_test.go:TestFieldCoverage/interface.serves[].protocol/invalid
+      e2e: []
+    values:
+      http:
+        meaning: served over HTTP
+        runtime: static-only
+        tests:
+          unit: []
+          integration:
+          - tests/integration/field_coverage_test.go:TestFieldCoverage/interface.serves[].protocol=http
+          e2e: []
+      grpc:
+        meaning: served over gRPC
+        runtime: static-only
+        tests:
+          unit: []
+          integration:
+          - tests/integration/field_coverage_test.go:TestFieldCoverage/interface.serves[].protocol=grpc
+          e2e: []
+  interface.serves[].port:
+    meaning: The port of the Kubernetes Service the adapter composes for the name.
+    runtime: static-only
+    evidence: 'none: what an interface serves is catalog data the plan reads, never a runtime fact'
+    rule: 'schema: 1-65535'
+    outcomes: SCHEMA_VIOLATION
+    limitations: the plan reads it when it resolves a use; nothing checks it in the cluster
+    tests:
+      unit:
+      - pkg/validation/offering_interface_test.go:TestServesSchemaRefusesBadEntries
+      integration:
+      - tests/integration/field_coverage_test.go:TestFieldCoverage/interface.serves[].port/valid
+      - tests/integration/field_coverage_test.go:TestFieldCoverage/interface.serves[].port/invalid
+      e2e: []
+  interface.serves[].route:
+    meaning: The core path of the need that names the route exposing the name.
+    runtime: static-only
+    evidence: 'none: what an interface serves is catalog data the plan reads, never a runtime fact'
+    rule: 'the path must name a need (x-pacto-dependency) of the core'
+    outcomes: InterfaceInvalid
+    limitations: the plan reads it when it resolves a use; nothing checks it in the cluster
+    tests:
+      unit:
+      - pkg/validation/offering_interface_test.go:TestServesRouteMustNameANeed
+      integration:
+      - tests/integration/field_coverage_test.go:TestFieldCoverage/interface.serves[].route/valid
+      - tests/integration/field_coverage_test.go:TestFieldCoverage/interface.serves[].route/invalid
+      e2e: []
+  interface.serves[].allow:
+    meaning: 'Who may use the name: the core path of an allow list, or any; absent, only its own service.'
+    runtime: static-only
+    evidence: 'none: what an interface serves is catalog data the plan reads, never a runtime fact'
+    rule: 'any, or the path of a string list whose items pattern refuses *'
+    outcomes: InterfaceInvalid
+    limitations: the plan reads it when it resolves a use; nothing checks it in the cluster
+    tests:
+      unit:
+      - pkg/validation/offering_interface_test.go:TestServesAllowIsAnyOrAStringListPath
+      integration:
+      - tests/integration/field_coverage_test.go:TestFieldCoverage/interface.serves[].allow/valid
+      - tests/integration/field_coverage_test.go:TestFieldCoverage/interface.serves[].allow/invalid
+      e2e: []
+  interface.attaches:
+    meaning: What a configuration of the interface attaches to.
+    runtime: static-only
+    evidence: 'none: the block plan and the canvas read it from the bundle, never a runtime fact'
+    rule: 'schema: an object with to; check: hint is one of to (InterfaceInvalid); plan: a pair the target does not accept (AttachmentNotAccepted)'
+    outcomes: SCHEMA_VIOLATION, InterfaceInvalid, AttachmentNotAccepted
+    limitations: a target accepts an attachable only through an input marked x-pacto-dependency
+    tests:
+      unit:
+      - pkg/block/attach_test.go:TestAttach
+      - pkg/validation/offering_interface_test.go:TestInterfaceCoreRules
+      integration:
+      - tests/integration/field_coverage_test.go:TestFieldCoverage/interface.attaches/valid
+      - tests/integration/field_coverage_test.go:TestFieldCoverage/interface.attaches/invalid
+      e2e: []
+  interface.attaches.to:
+    meaning: The targets it attaches to, each an interface name, a family, service or environment.
+    runtime: static-only
+    evidence: 'none: the block plan and the canvas read it from the bundle, never a runtime fact'
+    rule: 'schema: 1-32 unique lower-case words'
+    outcomes: SCHEMA_VIOLATION
+    limitations: a target accepts an attachable only through an input marked x-pacto-dependency
+    tests:
+      unit:
+      - pkg/block/attach_test.go:TestAttach
+      - pkg/validation/offering_interface_test.go:TestInterfaceCoreRules
+      integration:
+      - tests/integration/field_coverage_test.go:TestFieldCoverage/interface.attaches.to/valid
+      - tests/integration/field_coverage_test.go:TestFieldCoverage/interface.attaches.to/invalid
+      e2e: []
+  interface.attaches.to[]:
+    meaning: One target, an interface name, a family, service or environment.
+    runtime: static-only
+    evidence: 'none: the block plan and the canvas read it from the bundle, never a runtime fact'
+    rule: 'schema: a lower-case word'
+    outcomes: SCHEMA_VIOLATION
+    limitations: a target accepts an attachable only through an input marked x-pacto-dependency
+    tests:
+      unit:
+      - pkg/block/attach_test.go:TestAttach
+      integration:
+      - tests/integration/field_coverage_test.go:TestFieldCoverage/interface.attaches.to[]/valid
+      - tests/integration/field_coverage_test.go:TestFieldCoverage/interface.attaches.to[]/invalid
+      e2e: []
+  interface.attaches.hint:
+    meaning: The target a canvas offers first.
+    runtime: static-only
+    evidence: 'none: the block plan and the canvas read it from the bundle, never a runtime fact'
+    rule: 'schema: a lower-case word; check: one of to (InterfaceInvalid)'
+    outcomes: SCHEMA_VIOLATION, InterfaceInvalid
+    limitations: a target accepts an attachable only through an input marked x-pacto-dependency
+    tests:
+      unit:
+      - pkg/block/attach_test.go:TestAttach
+      - pkg/validation/offering_interface_test.go:TestInterfaceCoreRules
+      integration:
+      - tests/integration/field_coverage_test.go:TestFieldCoverage/interface.attaches.hint/valid
+      - tests/integration/field_coverage_test.go:TestFieldCoverage/interface.attaches.hint/invalid
+      e2e: []
   interface.creates:
     meaning: The ceiling of kinds any adapter may compose.
     runtime: static-only
@@ -1847,6 +2021,26 @@ fields:
       integration:
       - tests/integration/field_coverage_test.go:TestFieldCoverage/configurations[].values/valid
       - tests/integration/field_coverage_test.go:TestFieldCoverage/configurations[].values/invalid
+      e2e: []
+  configurations[].env:
+    meaning: The environment variable the workload reads each connection key of the referenced offering as (pactoVersion 2.6); a key left out keeps its own name.
+    runtime: static-only
+    evidence: 'none: the promoter''s connection patch reads it, and Resources reads whether the workload references the Secret'
+    rule: 'schema: only beside a ref, each name a valid environment variable name; configuration-refs: each key one the offering gives the workload (its interface''s outputs.keys, else its producers file''s keys and keyMap), each name read by no other key'
+    outcomes: NEEDS_PACTO_2_6 in an older contract; SCHEMA_VIOLATION for an invalid name or beside a schema; ConnectionEnvInvalid
+      for a key the offering does not give or a name another key is read as
+    limitations: an implementing offering is judged by its interface's keys, so an adapter's own keys are not mapped; a ref
+      Pacto cannot read the keys of is not judged
+    tests:
+      unit:
+      - pkg/validation/connection_env_test.go:TestCheckConnectionEnv
+      - pkg/validation/connection_env_test.go:TestConnectionEnvNeeds26
+      - pkg/delivery/connection_test.go:TestConnectionEnvNamesKeys
+      integration:
+      - tests/integration/field_coverage_test.go:TestFieldCoverage/configurations[].env/valid
+      - tests/integration/field_coverage_test.go:TestFieldCoverage/configurations[].env/invalid
+      - tests/integration/field_coverage_test.go:TestFieldCoverage/configurations[].env/unknown-key
+      - tests/integration/field_coverage_test.go:TestFieldCoverage/configurations[].env/needs-2.6
       e2e: []
   configurations[].required:
     meaning: Whether the service cannot run without it.

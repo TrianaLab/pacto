@@ -16,6 +16,7 @@ import (
 	"testing/fstest"
 	"time"
 
+	"github.com/trianalab/pacto/v5/pkg/block"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
 	"github.com/trianalab/pacto/v5/pkg/logging"
 )
@@ -50,6 +51,18 @@ func TestServerHealth(t *testing.T) {
 	}
 	if body["version"] != "1.2.3" {
 		t.Errorf("expected version '1.2.3', got %v", body["version"])
+	}
+	if body["docs"] != "1.2.3" {
+		t.Errorf("expected docs '1.2.3', got %v", body["docs"])
+	}
+}
+
+// TestDocsRelease (R15-fields): a release opens its own docs, any other build latest.
+func TestDocsRelease(t *testing.T) {
+	for v, want := range map[string]string{"1.2.3": "1.2.3", "v4.0.1": "4.0.1", "1.2.3-rc.1": "latest", "1.2.3+dirty": "latest", "dev": "latest", "": "latest"} {
+		if got := docsRelease(v); got != want {
+			t.Errorf("docsRelease(%q) = %q, want %q", v, got, want)
+		}
 	}
 }
 
@@ -555,5 +568,33 @@ func TestExportConfigSchema(t *testing.T) {
 	}
 	if port["description"] != "HTTP server port" {
 		t.Errorf("port description = %v", port["description"])
+	}
+}
+
+// A block route this dashboard does not serve answers the refusal that says
+// why, in the catalog's code (R15-fields): the page reads the code and words
+// it is answered, never a bare 404 it words itself.
+func TestUnservedBlockRouteAnswersItsRefusal(t *testing.T) {
+	for _, c := range []struct {
+		name, path, code, want string
+		opts                   Options
+	}{
+		{"no registry", "/api/block/plan", "NoRegistry", "started without a registry", Options{UI: testUI(), Blocks: block.NewKernel(block.Options{})}},
+		{"no credentials", "/api/block/publish", "NoRegistry", "--declare-registry-config", Options{UI: testUI(), Blocks: block.NewKernel(block.Options{}), BlockRegistry: "reg.example/acme"}},
+		{"writes served", "/api/block/attachments", "NotFound", "serves no POST /api/block/attachments", Options{UI: testUI(), Blocks: block.NewKernel(block.Options{}), BlockWrites: &fakeBlockWriter{}}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			base := startServer(t, NewServer(c.opts))
+			resp, err := http.Post(base+c.path, "application/json", strings.NewReader("{}"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			var body struct{ Code, Message string }
+			err = json.NewDecoder(resp.Body).Decode(&body)
+			_ = resp.Body.Close()
+			if err != nil || resp.StatusCode != http.StatusNotFound || body.Code != c.code || !strings.Contains(body.Message, c.want) {
+				t.Errorf("%d %+v, %v", resp.StatusCode, body, err)
+			}
+		})
 	}
 }

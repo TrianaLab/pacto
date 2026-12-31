@@ -15,6 +15,7 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/evidence"
 	"github.com/trianalab/pacto/v5/pkg/finding"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
+	"github.com/trianalab/pacto/v5/pkg/words"
 )
 
 // TargetStateFileSource reads operational targets and their evaluation results
@@ -149,7 +150,7 @@ func (d *targetStateDoc) check() error {
 	case d.SchemaVersion == TargetStateSchemaV1 && (d.Provisioning != nil || d.Usage != nil):
 		return fmt.Errorf("provisioning and usage need schemaVersion %q", TargetStateSchemaV2)
 	case len(d.Targets) > maxTargetFixtures:
-		return fmt.Errorf("%d targets exceeds the limit of %d", len(d.Targets), maxTargetFixtures)
+		return fmt.Errorf("%s the limit of %d", words.Count(len(d.Targets), "target", "targets", "exceeds", "exceed"), maxTargetFixtures)
 	case d.Cluster != nil && d.Cluster.ID == "":
 		return errors.New("cluster needs an id")
 	}

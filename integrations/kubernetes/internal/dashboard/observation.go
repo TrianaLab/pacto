@@ -15,6 +15,8 @@ import (
 	"strings"
 
 	"k8s.io/apimachinery/pkg/util/validation"
+
+	"github.com/trianalab/pacto/v5/pkg/words"
 )
 
 // ObservationMountRoot is the parent directory under which every configured
@@ -85,7 +87,7 @@ func (o ObservationSource) Validate() error {
 		return fmt.Errorf("observation source name must be set")
 	}
 	if len(o.Name) > maxObservationNameLength {
-		return fmt.Errorf("observation source name %q is longer than %d characters", o.Name, maxObservationNameLength)
+		return fmt.Errorf("observation source name %q is longer than %s", o.Name, words.Count(maxObservationNameLength, "character", "characters"))
 	}
 	if errs := validation.IsDNS1123Label(o.Name); len(errs) > 0 {
 		return fmt.Errorf("invalid observation source name %q: %s", o.Name, strings.Join(errs, "; "))

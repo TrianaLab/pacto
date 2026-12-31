@@ -10,6 +10,8 @@ routes:
   - { id: x-home-scope, uc: UC-HOME, dashboard: '#/?show=payments' }
   - { id: x-home-scope-team, uc: UC-HOME, dashboard: '#/?show=payments&group=team' }
   - { id: x-home-inferred, uc: UC-HOME, dashboard: '#/?show=all&lens=unowned' }
+  # the Audit log's chain view over every team (maintainer finding 2026-12-29: its digests ran out of their cards)
+  - { id: x-audit-chain-all, uc: UC-AUDIT, dashboard: '#/audit?view=chain&show=all' }
   # Build: the inspector on an environment, a ladder and a gate, and the list view
   - { id: x-build-env, uc: UC-ENVIRONMENTS, dashboard: '#/build/path?focus=env:prod' }
   - { id: x-build-ladder, uc: UC-ENVIRONMENTS, dashboard: '#/build/path?focus=ladder:test%3Eprod' }
@@ -29,6 +31,7 @@ routes:
   - { id: x-build-offer-built, uc: UC-INTERFACES, dashboard: '#/build/offer/postgresql?tab=built' }
   - { id: x-build-offer-history, uc: UC-OFFER-AUTHOR, dashboard: '#/build/offer/postgresql?tab=history' }
   - { id: x-request-result, uc: UC-OFFER-REQUEST, dashboard: '#/offerings/requests/payments-service.postgresql' }
+  - { id: x-my-requests, uc: UC-OFFER-REQUEST, dashboard: '#/offerings/requests' }
   # Data sources: each connect flow, the source and cluster inspectors, a lens and adding a cluster. The dashboard
   # invents no Connect endpoint, so its flows open with the endpoint a person typed
   - { id: x-connect-argocd2, uc: UC-CONNECT-SOURCE, dashboard: '#/sources/connect?kind=argocd&step=2&ep=https%3A%2F%2Fargocd.acme.example' }
@@ -39,14 +42,14 @@ routes:
   - { id: x-sources-cluster, uc: UC-ADD-CLUSTER, dashboard: '#/sources?focus=src:cl:eu-prod' }
   - { id: x-sources-touched, uc: UC-ADD-CLUSTER, dashboard: '#/sources?lens=touched' }
   - { id: x-add-cluster, uc: UC-ADD-CLUSTER, dashboard: '#/sources/add-cluster' }
-  - { id: x-add-cluster-found, uc: UC-ADD-CLUSTER, dashboard: '#/sources/add-cluster?how=found&cl=ap-dev&js=4' }
+  - { id: x-add-cluster-found, uc: UC-ADD-CLUSTER, dashboard: '#/sources/add-cluster?cl=ap-dev' }
   # Metrics, Delivery, contract and settings anchors the map never opens
   - { id: x-metrics-runs, uc: UC-METRICS, dashboard: '#/metrics/runs' }
   - { id: x-metrics-cost, uc: UC-METRICS, dashboard: '#/metrics?lens=cost' }
   - { id: x-delivery-env, uc: UC-PROMOTE, dashboard: '#/delivery?focus=env:prod' }
   # the Showcase's contract, payments-reconciler (no readiness yet, the object store claimed), asked for a dependency it
   # does not have, so its drawer stays closed, and payments-ledger, which calls the Showcase, is none of payments-reconciler's either
-  - { id: x-contract-dep, uc: UC-CONTRACT, dashboard: '#/services/payments-reconciler/contract?dep=payments-ledger' }
+  - { id: x-contract-dep, uc: UC-CONTRACT, dashboard: '#/services/payments-reconciler/contract?dep=payments-service' }
   # the break-glass card is on Settings, so the route opens Settings: at #breakglass itself the break-glass row's link to
   # the card would point at the page it is on
   - { id: x-settings-breakglass, uc: UC-SETTINGS, dashboard: '#/settings' }

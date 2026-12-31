@@ -14,8 +14,8 @@ describe('kit AuditSection', () => {
     const s = d.querySelector('.aud-mini')!;
     expect(s.getAttribute('data-aud-ref')).toBe('offering/postgresql');
     expect(s.getAttribute('data-aud-cmd')).toBe('pacto fleet audit --object offering/postgresql');
-    expect(s.textContent).toContain('No event about postgresql in the connected registries yet.');
-    expect(d.querySelector('a[href^="#/audit"]')!.getAttribute('href')).toBe('#/audit?obj=postgresql');
+    expect(s.textContent).toContain('No event in the connected registries yet.');
+    expect(d.querySelector('a[href^="#/audit"]')!.getAttribute('href')).toBe('#/audit?obj=postgresql&show=all'); // the object's events whoever's team they are (R6-16)
   });
   it('keeps one heading per section when a page draws two', () => {
     show({ page, objs: ['a'], ref: 'service/a' });
@@ -23,6 +23,6 @@ describe('kit AuditSection', () => {
     const ids = [...document.querySelectorAll('.aud-mini h2')].map((h) => h.id);
     expect(new Set(ids).size).toBe(2);
     for (const s of document.querySelectorAll('.aud-mini')) expect(document.getElementById(s.getAttribute('aria-labelledby')!)?.closest('.aud-mini')).toBe(s);
-    expect(document.querySelectorAll('.aud-mini')[1].textContent).toContain('events about b are unknown');
+    expect(document.querySelectorAll('.aud-mini')[1].textContent).toContain('so its events are unknown');
   });
 });

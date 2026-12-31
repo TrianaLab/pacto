@@ -434,7 +434,7 @@ func TestSourcesFromFleet(t *testing.T) {
 		{
 			"stale stays enabled and falls back to its counts when there is no error",
 			query(fleet.SourceState{ID: "disk", Kind: "cache", Status: fleet.SourceStale, RevisionCount: 4, TargetCount: 1}),
-			[]SourceInfo{{Type: "cache", Enabled: true, Reason: "stale, 4 revisions, 1 targets"}},
+			[]SourceInfo{{Type: "cache", Enabled: true, Reason: "stale, 4 revisions, 1 target"}},
 		},
 		{
 			"unavailable is disabled and carries the sanitized message",
@@ -461,7 +461,7 @@ func TestSourcesFromFleet(t *testing.T) {
 				fleet.SourceState{ID: "argo", Kind: "target-state", Status: fleet.SourceAvailable, TargetCount: 5},
 			),
 			[]SourceInfo{
-				{Type: "evidence-http", Enabled: true, Reason: "1 revisions, 0 targets"},
+				{Type: "evidence-http", Enabled: true, Reason: "1 revision, 0 targets"},
 				{Type: "observation", Enabled: true, Reason: "stale, 0 revisions, 0 targets"},
 				{Type: "target-state", Enabled: true, Reason: "0 revisions, 5 targets"},
 			},
@@ -473,7 +473,7 @@ func TestSourcesFromFleet(t *testing.T) {
 				fleet.SourceState{ID: "cluster", Kind: "kubernetes", Status: fleet.SourceUnavailable},
 			),
 			[]SourceInfo{
-				{Type: "local", Enabled: true, Reason: "2 revisions, 1 targets"},
+				{Type: "local", Enabled: true, Reason: "2 revisions, 1 target"},
 				{Type: "kubernetes", Enabled: false, Reason: "source unavailable"},
 			},
 		},
@@ -492,7 +492,7 @@ func TestSourcesFromFleet(t *testing.T) {
 			),
 			[]SourceInfo{
 				{Type: "oci", Enabled: true, Reason: "2 sources, 1 degraded, 6 revisions, 2 targets"},
-				{Type: "local", Enabled: true, Reason: "1 revisions, 0 targets"},
+				{Type: "local", Enabled: true, Reason: "1 revision, 0 targets"},
 			},
 		},
 		{

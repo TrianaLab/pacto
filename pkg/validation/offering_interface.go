@@ -2,10 +2,12 @@ package validation
 
 import (
 	"bytes"
+	"cmp"
 	"encoding/json"
 	"fmt"
 	"io/fs"
 	"maps"
+	"regexp"
 	"slices"
 	"strings"
 
@@ -20,7 +22,7 @@ import (
 // next step.
 func interfaceFindings(c *contract.Contract, fsys fs.FS, result *ValidationResult) {
 	for _, r := range InterfaceRefusals(c, fsys) {
-		result.AddError(r.Path, string(r.Code), r.Message+". Next: "+r.CLI)
+		result.AddError(r.Path, string(r.Code), refusal.Clause(r.Message)+". Next: "+r.CLI)
 	}
 }
 
@@ -28,7 +30,8 @@ func interfaceFindings(c *contract.Contract, fsys fs.FS, result *ValidationResul
 // c whose core (its CoreConfiguration) breaks a rule: it is open, lacks the
 // reserved extensions property, marks a field x-pacto-owner, has a field
 // with no tier or with neither a required entry nor a default (a field
-// that only names other configurations needs neither, see namesOnly), or
+// that only names other configurations needs neither, see namesOnly, nor
+// does one a use fills), or
 // is not a
 // subset of the v<major> spec of its embedded XRD, or whose outputs name a
 // status path the XRD cannot report; and, with ProducerResourceNotAllowed,
@@ -39,16 +42,12 @@ func InterfaceRefusals(c *contract.Contract, fsys fs.FS) []refusal.Refusal {
 	if c.Interface == nil || fsys == nil {
 		return nil
 	}
-	var out []refusal.Refusal
-	for i, r := range c.Interface.Creates {
-		if r.Group == "" && r.Kind == "Secret" {
-			at := fmt.Sprintf("interface.creates[%d]", i)
-			out = append(out, *refusal.New(refusal.ProducerResourceNotAllowed, at,
-				at+" lists the core Secret, which no adapter composes through creates").
-				WithCLI("remove it from interface.creates: a Secret comes through outputs.keys"))
-		}
-	}
+	out := createsRefusals(c.Interface)
 	add := func(msg string) { out = append(out, *refusal.New(refusal.InterfaceInvalid, "interface", msg)) }
+	if a := c.Interface.Attaches; a != nil && a.Hint != "" && !slices.Contains(a.To, a.Hint) {
+		out = append(out, *refusal.New(refusal.InterfaceInvalid, "interface.attaches.hint",
+			"The field interface.attaches.hint "+a.Hint+" is none of attaches.to ("+strings.Join(a.To, ", ")+"): a hint is one of the targets"))
+	}
 	p := c.SchemaOf(contract.CoreConfiguration)
 	if p == "" {
 		add("the interface has no " + contract.CoreConfiguration + " configuration with a schema, which holds its core")
@@ -59,29 +58,90 @@ func InterfaceRefusals(c *contract.Contract, fsys fs.FS) []refusal.Refusal {
 	if err != nil || json.Unmarshal(data, &core) != nil || schemax.CheckBounds(core) != nil {
 		return out
 	}
-	for _, msg := range coreFindings(core) {
-		add("the core " + p + " " + msg)
+	for _, f := range coreFindings(core) {
+		// a finding about one field is at that field's path, so the next
+		// step sets it there (unified audit R16-13); the rest are about the
+		// core document, never the interface flag a path "interface" read as
+		out = append(out, *refusal.New(refusal.InterfaceInvalid, cmp.Or(f.at, "core"), "the core "+p+" "+f.msg))
 	}
 	for _, msg := range xrdFindings(c.Interface, core, fsys) {
+		add(msg)
+	}
+	for _, msg := range servesFindings(c.Interface, core) {
 		add(msg)
 	}
 	return out
 }
 
-// coreFindings is each rule of a canonical core the schema core breaks.
-func coreFindings(core map[string]any) []string {
+// createsRefusals is ProducerResourceNotAllowed for each core Secret in
+// ci.Creates, which no adapter composes through creates.
+func createsRefusals(ci *contract.CanonicalInterface) []refusal.Refusal {
+	var out []refusal.Refusal
+	for i, r := range ci.Creates {
+		if r.Group == "" && r.Kind == "Secret" {
+			at := fmt.Sprintf("interface.creates[%d]", i)
+			out = append(out, *refusal.New(refusal.ProducerResourceNotAllowed, at,
+				"The field "+at+" lists the core Secret, which no adapter composes through creates").
+				WithCLI("remove it from interface.creates: a Secret comes through outputs.keys"))
+		}
+	}
+	return out
+}
+
+// servesFindings is each way an entry of ci.Serves breaks a rule: a name
+// served twice, a route that names no need of the core, or an allow that
+// is neither ServeAllowAny nor the path of a list of strings whose items
+// pattern refuses "*".
+func servesFindings(ci *contract.CanonicalInterface, core map[string]any) []string {
 	var out []string
+	needs := map[string]bool{}
+	for _, s := range schemax.Slots(core) {
+		needs[s.Path] = s.Kind == schemax.SlotNeed
+	}
+	seen := map[string]bool{}
+	for i, s := range ci.Serves {
+		if seen[s.Name] {
+			out = append(out, "serves names "+s.Name+" twice")
+		}
+		seen[s.Name] = true
+		if s.Route != "" && !needs[s.Route] {
+			out = append(out, fmt.Sprintf("The route %s of serves[%d] is not a need of the core", s.Route, i))
+		}
+		if s.Allow != "" && s.Allow != contract.ServeAllowAny && !allowList(schemax.NodeAt(core, strings.Split(s.Allow, "."))) {
+			out = append(out, fmt.Sprintf("serves[%d].allow %s is neither %s nor a list of strings whose items pattern refuses *", i, s.Allow, contract.ServeAllowAny))
+		}
+	}
+	return out
+}
+
+// allowList reports whether node is an array of strings whose items
+// pattern compiles and refuses "*".
+func allowList(node map[string]any) bool {
+	items, _ := node["items"].(map[string]any)
+	pattern, _ := items["pattern"].(string)
+	re, err := regexp.Compile(pattern)
+	return node["type"] == "array" && items["type"] == "string" && pattern != "" && err == nil && !re.MatchString("*")
+}
+
+// coreFinding is one rule of a canonical core the schema core breaks: what
+// it says and, when it is about a field the plan sets, the path it is at.
+type coreFinding struct{ msg, at string }
+
+// coreFindings is each rule of a canonical core the schema core breaks.
+func coreFindings(core map[string]any) []coreFinding {
+	var out []coreFinding
 	if open := schemax.OpenPaths(core); len(open) > 0 || core["additionalProperties"] != false {
-		out = append(out, "is open"+strings.TrimSuffix(" at "+strings.Join(open, ", "), " at "))
+		out = append(out, coreFinding{msg: "is open" + strings.TrimSuffix(" at "+strings.Join(open, ", "), " at ")})
 	}
 	props, _ := core["properties"].(map[string]any)
 	if !schemax.ReservedExtensions(props[schemax.ExtensionsProperty]) {
-		out = append(out, `lacks the reserved property extensions: {"type": "object"}`)
+		out = append(out, coreFinding{msg: `lacks the reserved property extensions: {"type": "object"}`})
 	}
 	if schemax.UsesKeyword(core, schemax.OwnerKeyword) {
-		out = append(out, "marks a field "+schemax.OwnerKeyword+", which only an adapter's extensions schema carries")
+		out = append(out, coreFinding{msg: "marks a field " + schemax.OwnerKeyword + ", which only an adapter's extensions schema carries"})
 	}
 	required, _ := core["required"].([]any)
+	filled := filledFields(core)
 	var untiered, unset []string
 	for _, name := range slices.Sorted(maps.Keys(props)) {
 		node, _ := props[name].(map[string]any)
@@ -91,15 +151,32 @@ func coreFindings(core map[string]any) []string {
 		if t, _ := node[schemax.TierKeyword].(string); t != schemax.TierContract && t != schemax.TierTunable {
 			untiered = append(untiered, name)
 		}
-		if _, def := node["default"]; !def && !namesOnly(node) && !slices.Contains(required, any(name)) {
+		if _, def := node["default"]; !def && !namesOnly(node) && !filled[name] && !slices.Contains(required, any(name)) {
 			unset = append(unset, name)
 		}
 	}
 	if len(untiered) > 0 {
-		out = append(out, "has fields with no "+schemax.TierKeyword+" (contract or tunable): "+strings.Join(untiered, ", "))
+		out = append(out, coreFinding{msg: "has fields with no " + schemax.TierKeyword + " (contract or tunable): " + strings.Join(untiered, ", "),
+			at: "core.properties." + untiered[0] + "." + schemax.TierKeyword})
 	}
 	if len(unset) > 0 {
-		out = append(out, "has fields with neither a required entry nor a default, so an omitted value means different things across adapters: "+strings.Join(unset, ", "))
+		out = append(out, coreFinding{msg: "has fields with neither a required entry nor a default, so an omitted value means different things across adapters: " + strings.Join(unset, ", ")})
+	}
+	return out
+}
+
+// filledFields are the root fields of core that need neither a required
+// entry nor a default: one a root use fills (absent, the use fills it) and
+// backend, which Pacto renders on a part route only (absent, the route is
+// no part): one meaning everywhere.
+func filledFields(core map[string]any) map[string]bool {
+	out := map[string]bool{schemax.BackendProperty: true}
+	for _, sl := range schemax.Slots(core) {
+		for sibling := range sl.Fills {
+			if !strings.Contains(sl.Path, ".") {
+				out[sibling] = true
+			}
+		}
 	}
 	return out
 }
@@ -222,14 +299,15 @@ func adapterFindings(c *contract.Contract, fsys fs.FS, result *ValidationResult)
 // (schemax.OwnerConsumer for a consumer's values, schemax.OwnerPlatform for
 // the offering's binding). prefix is the path values sit at. Messages name
 // fields, never values.
-func ExtensionOwnerFindings(ext, values map[string]any, setter, prefix string) []refusal.Refusal {
+func ExtensionOwnerFindings(ext, values map[string]any, setter, prefix, adapter string) []refusal.Refusal {
 	var out []refusal.Refusal
 	props, _ := ext["properties"].(map[string]any)
 	for _, name := range slices.Sorted(maps.Keys(values)) {
 		node, declared := props[name].(map[string]any)
 		if owner, _ := schemax.Owner(node); declared && owner != setter {
 			at := prefix + "." + name
-			out = append(out, *refusal.New(refusal.ExtensionOwnerMismatch, at, at+" is "+owner+"-owned, so the "+setter+" does not set it"))
+			cli, mcp := refusal.OwnerNext(owner, "", adapter, name)
+			out = append(out, *refusal.New(refusal.ExtensionOwnerMismatch, at, "The field "+at+" is "+owner+"-owned, so the "+setter+" does not set it").WithCLI(cli).WithMCP(mcp))
 		}
 	}
 	return out

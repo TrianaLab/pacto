@@ -32,11 +32,11 @@ const (
 // CheckResult is one suite check's verdict, the refusals that failed it and
 // why it did not run or does not apply.
 type CheckResult struct {
-	Check    int
-	Name     string
-	Verdict  string
-	Why      string `json:",omitempty"`
-	Refusals []refusal.Refusal
+	Check    int               `json:"check"`
+	Name     string            `json:"name"`
+	Verdict  string            `json:"verdict"`
+	Why      string            `json:"why,omitempty"`
+	Refusals []refusal.Refusal `json:"refusals,omitempty"`
 }
 
 // Report is the conformance suite's verdict about one block, by digest:
@@ -44,12 +44,12 @@ type CheckResult struct {
 // when every check ran and passed or does not apply; and the sandbox
 // instance the test started, when it asked for one.
 type Report struct {
-	Ref     Ref
-	Verdict string
-	Checks  []CheckResult
-	Sandbox *SandboxResult `json:",omitempty"`
+	Ref     Ref            `json:"ref"`
+	Verdict string         `json:"verdict"`
+	Checks  []CheckResult  `json:"checks"`
+	Sandbox *SandboxResult `json:"sandbox,omitempty"`
 	// Live is what an adapter's live leg found, when one was asked.
-	Live *adapterkit.LiveReport `json:",omitempty"`
+	Live *adapterkit.LiveReport `json:"live,omitempty"`
 }
 
 // SuiteCheck is one numbered check of the suite: run, or judge for a check
@@ -103,7 +103,7 @@ func (k *Kernel) Test(ctx context.Context, r Ref, opts TestOptions) Report {
 // about the plan a person reviewed. A plan with no intent digest, refused,
 // or moved since fails check 1 and runs no other.
 func (k *Kernel) TestPlan(ctx context.Context, p Plan, opts TestOptions) Report {
-	r := Ref{Repo: repoOf(p.Kind, p.Change.Registry, p.Name)}
+	r := Ref{Repo: k.repoOf(ctx, p.Change)}
 	if p.IntentDigest == "" {
 		return k.test(ctx, r, Block{}, refusal.New(refusal.IntentRequired, "plan", "testing a plan takes its intent digest: plan the change first"), opts)
 	}
@@ -227,10 +227,10 @@ func identityCheck(ctx context.Context, k *Kernel, b Block) []refusal.Refusal {
 	var out []refusal.Refusal
 	at := b.Ref.String()
 	if _, err := semver.Parse(b.Version, semver.Strict); err != nil {
-		out = append(out, *refusal.New(refusal.ContractInvalid, "service.version", fmt.Sprintf("%s declares version %q, which is no semver version", at, b.Version)))
+		out = append(out, *refusal.New(refusal.ContractInvalid, "service.version", fmt.Sprintf("The block %s declares version %q, which is no semver version", at, b.Version)))
 	}
 	if trust := k.facts(ctx).Trust; b.Provenance.Signer != "" && trust != nil && !slices.Contains(trust.Signers, b.Provenance.Signer) {
-		out = append(out, *refusal.New(refusal.BlockSignatureUnverified, at, at+": its signer "+b.Provenance.Signer+" is not one the trust policy accepts"))
+		out = append(out, *refusal.New(refusal.BlockSignatureUnverified, at, "The signer "+b.Provenance.Signer+" of "+at+" is not one the trust policy accepts"))
 	}
 	return out
 }
@@ -243,10 +243,10 @@ func signerUnknown(ctx context.Context, k *Kernel, b Block) ([]refusal.Refusal, 
 	switch {
 	case b.Provenance.Signer == "":
 		// ponytail: the block registry verifies no signature yet, so this is every block's answer; drop the CLI override once it does.
-		return []refusal.Refusal{*refusal.New(refusal.BlockSignatureUnverified, at, at+": no signature of it was verified, so whether its signer is accepted is unknown").
+		return []refusal.Refusal{*refusal.New(refusal.BlockSignatureUnverified, at, "No signature of "+at+" was verified, so whether its signer is accepted is unknown").
 			WithCLI("verify the block's signature before you use it, as pacto block test verifies none yet")}, true
 	case k.facts(ctx).Trust == nil:
-		return []refusal.Refusal{*refusal.New(refusal.BlockSignatureUnverified, at, at+": no trust policy was read, so whether its signer "+b.Provenance.Signer+" is accepted is unknown")}, true
+		return []refusal.Refusal{*refusal.New(refusal.BlockSignatureUnverified, at, "No trust policy was read, so whether the signer "+b.Provenance.Signer+" of "+at+" is accepted is unknown")}, true
 	}
 	return nil, false
 }
@@ -320,7 +320,7 @@ func tiersCheck(_ context.Context, _ *Kernel, b Block) []refusal.Refusal {
 	var out []refusal.Refusal
 	eachNode(b, func(path string, m map[string]any) {
 		if t, has := m[schemax.TierKeyword]; has && t != schemax.TierContract && t != schemax.TierTunable {
-			out = append(out, *refusal.New(refusal.ContractInvalid, path, fmt.Sprintf("%s %v is neither %s nor %s", schemax.TierKeyword, t, schemax.TierContract, schemax.TierTunable)))
+			out = append(out, *refusal.New(refusal.ContractInvalid, path, fmt.Sprintf("The %s value %v is neither %s nor %s", schemax.TierKeyword, t, schemax.TierContract, schemax.TierTunable)))
 		}
 	})
 	return out

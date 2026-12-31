@@ -78,7 +78,7 @@ func TestPrintBulkCoverageHiddenContinue(t *testing.T) {
 	}
 	for _, want := range []string{
 		"\nCoverage: workloads partial (stopped at the item bound (1)), endpointslices failed (forbidden)\n",
-		"\nHidden: 3 callers and 1 services you may not read\n",
+		"\nHidden: 3 callers and 1 service you may not read\n",
 		"\nContinue: pacto init --cluster --max-items 1 --namespace shop --out 'my drafts' --plan=false --continue eyJ0b2tlbiI6MX0\n",
 	} {
 		if !strings.Contains(out, want) {

@@ -166,10 +166,10 @@ func TestRampGateStagesMustMatch(t *testing.T) {
 	fails("readiness of another version", in, "not the contract running on the production Stage of payments")
 	in = rampPlanInput(rampStages())
 	in.Stages[1].Status.Stream.Concluded = append(in.Stages[1].Status.Stream.Concluded, Concluded{UID: "rb", Type: TypeRollback, Outcome: Succeeded})
-	fails("a rollback after the raise", in, "has not earned a service-wide raise (incident")
+	fails("a rollback after the raise", in, "has not earned a service-wide raise (a ")
 	in = rampPlanInput(rampStages())
 	in.ProductionEnvironments = []string{"staging"}
-	fails("staging became production", in, BlockerNothingToLift)
+	fails("staging became production", in, "below production still asks a person for every promote")
 }
 
 func TestRampGatePassRoutesToServiceTeam(t *testing.T) {

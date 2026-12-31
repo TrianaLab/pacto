@@ -1382,7 +1382,7 @@ func TestDetectedInterfacesReadsTheAdvertisedMap(t *testing.T) {
 	if r := read(e.registry); r.Map != nil || r.Why != "" {
 		t.Errorf("no map published: %+v", r)
 	}
-	if r := read("127.0.0.1:1/acme"); r.Map != nil || !strings.Contains(r.Why, "reading the platform map") {
+	if r := read("127.0.0.1:1/acme"); r.Map != nil || !strings.Contains(r.Why, "Reading the platform map") {
 		t.Errorf("a registry not read: %+v", r)
 	}
 }

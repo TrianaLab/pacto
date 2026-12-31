@@ -1,9 +1,10 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
-import { EDGE_DASH, MIN_FONT, NODE_DASH, SEVERITY_GLYPH, lineContrast, placeEdges, placeNodes, render, type DrawnLabel, type Palette, type Scene } from './render';
+import { EDGE_DASH, MIN_FONT, NODE_DASH, severityGlyph, lineContrast, onFontsLoaded, placeEdges, placeNodes, render, type DrawnLabel, type Palette, type Scene } from './render';
 import { mapAnswer, nodesPage, recordingContext, type Call } from './testkit';
 import type { MapEdge, MapGroup, MapNode } from './lens';
 import { L2, L3, kForGap } from './view';
+import { themeMaps } from '../../app/styles/wcag';
 
 const P: Palette = {
   bg: 'bg', raised: 'raised', border: 'border', borderStrong: 'strong', text: 'text', text2: 'text2', text3: 'text3',
@@ -69,7 +70,9 @@ describe('fleet map render', () => {
     expect(share?.args[4]).toBeCloseTo(-Math.PI / 2 + Math.PI * 1.5);
     // Pills carry a glyph and a count, so severity never reads by colour alone.
     const texts = ctx.calls.filter((c) => c.name === 'fillText').map((c) => c.args[0]);
-    expect(texts).toEqual(expect.arrayContaining(['✕ 2', '▲ 3', 'Payments', 'Checkout', '3 services', '50% match']));
+    expect(texts).toEqual(expect.arrayContaining(['✕ 2', '▲ 3', 'Payments', 'Checkout']));
+    // text diet (2026-12-29): a bubble names its group; its count and match are its tip's and its page's
+    expect(texts.some((t) => /\bservices?$|% match$/.test(String(t)))).toBe(false);
     expect(ctx.calls.filter((c) => c.name === 'roundRect')).toHaveLength(2);
     expect(res.nodes).toBe(0);
     expect(res.labels.every((l) => l.size >= MIN_FONT)).toBe(true);
@@ -138,6 +141,14 @@ describe('fleet map render', () => {
     expect(placeNodes(g, page, 'both').map((p) => [p.x, p.y])).toEqual([[196.5, 12.1], [200, 0]]);
   });
 
+  it('r4 M15: a group always keeps its caption at the Services level: under its rim when the HUD holds the room above, before any name', () => {
+    const k = 1.5, R = 40 * k, top = 250 - R - 12;
+    const nodes = Array.from({ length: 12 }, (_, i) => ({ x: (i % 4) * 8 - 12, y: 36 - Math.floor(i / 4) * 3, version: '1.2.3' }));
+    const ctx = recordingContext();
+    const res = render(ctx, withNodes(k, nodes, { reserved: [[0, top - 14, 800, top + 14]] }));
+    // text diet (2026-12-29): the caption is the group's name and its marks, never its count
+    expect(res.labels.map((l) => l.text).some((t) => t === 'Payments')).toBe(true);
+  });
   it('draws no label under the HUD or over the canvas edge', () => {
     const ctx = recordingContext();
     const res = render(ctx, scene(0.8, { reserved: [[0, 0, 800, 500]] }));
@@ -151,7 +162,7 @@ describe('fleet map render', () => {
     const res = render(ctx, withNodes(K2, nodes));
     const names = res.labels.filter((l) => /^payments-\d+$/.test(l.text));
     expect(names.length).toBeGreaterThan(0);
-    expect(names.length).toBeLessThan(40);
+    expect(names.length).toBeLessThanOrEqual(40); // names alone (text diet): every one may fit
     for (const [i, a] of res.labels.entries()) {
       expect(a.size).toBeGreaterThanOrEqual(MIN_FONT);
       expect(a.x).toBeGreaterThanOrEqual(0);
@@ -159,7 +170,7 @@ describe('fleet map render', () => {
       for (const b of res.labels.slice(i + 1)) expect(overlap(a, b), `${a.text} over ${b.text}`).toBe(false);
     }
     // A name carries its version, and a warning its glyph beside it.
-    expect(res.labels.map((l) => l.text)).toEqual(expect.arrayContaining(['1.2.3', SEVERITY_GLYPH.warning]));
+    expect(res.labels.map((l) => l.text)).toEqual(expect.arrayContaining(['1.2.3', severityGlyph('warning')]));
   });
 
   it('details cards show the worst attention item', () => {
@@ -222,11 +233,11 @@ describe('fleet map render', () => {
     expect(fills.some((c) => c.fillStyle === 'text3' && c.globalAlpha <= 0.3)).toBe(true);
     expect(fills.some((c) => c.fillStyle === 'err' && c.globalAlpha === 1)).toBe(true);
     expect(fills.some((c) => c.fillStyle === 'warn' && c.globalAlpha === 1)).toBe(true);
-    // At the Groups level a group with nothing wrong fades and its third line counts problems.
+    // At the Groups level a group with nothing wrong fades (text diet, 2026-12-29: its name alone, no count of its problems).
     const l0 = recordingContext();
     const big = mapAnswer().groups!.map((g) => ({ ...g, x: g.x * 2, r: g.r * 2 }));
     const res = render(l0, scene(0.8, { groups: big, mode: { kind: 'problems' } }));
-    expect(texts(l0.calls)).toEqual(expect.arrayContaining(['5 problems', '0 problems']));
+    expect(texts(l0.calls)).toEqual(expect.arrayContaining(['has problems', 'no problems'])); // a state in words, never '5 flagged'
     expect(res.labels.length).toBeGreaterThan(0);
     const checkout = l0.calls.find((c) => c.name === 'fillText' && c.args[0] === 'Checkout');
     expect(checkout?.globalAlpha).toBeLessThan(1);
@@ -284,7 +295,7 @@ describe('fleet map render', () => {
     ] as MapGroup[];
     const ctx = recordingContext();
     render(ctx, scene(0.8, { groups, ribbons: [], groupBy: 'environment' }));
-    expect(texts(ctx.calls)).toEqual(expect.arrayContaining(['Previews (2)', '5 running', 'prod', '3 running']));
+    expect(texts(ctx.calls)).toEqual(expect.arrayContaining(['Previews (2)', 'prod']));
   });
 
   it('wraps a dashed team name after its middle dash rather than dropping it (home-18)', () => {
@@ -305,10 +316,8 @@ describe('fleet map render', () => {
 
   /** The colour tokens of one theme block of the dashboard stylesheet. */
   function themeTokens(light: boolean): Palette {
-    const css = readFileSync(`${process.cwd()}/src/app/styles.css`, 'utf8');
-    const at = css.indexOf('[data-theme="light"]');
-    const block = light ? css.slice(at) : css.slice(0, at);
-    const t = (n: string) => new RegExp(`--c-${n}:\\s*(#[0-9a-fA-F]+)`).exec(block)![1];
+    const tokens = themeMaps(readFileSync(`${process.cwd()}/src/app/styles/tokens.css`, 'utf8'))[light ? 'light' : 'dark'];
+    const t = (n: string) => tokens[`--c-${n}`];
     return { ...P, bg: t('surface'), text3: t('text-3'), info: t('info'), warn: t('warn'), err: t('err'), neutral: t('neutral'), accent: t('accent'), dark: !light };
   }
 
@@ -353,5 +362,43 @@ describe('fleet map render', () => {
     }
     // with under and over held, Alpha's name goes beside its bubble (home-18), still on no disc
     expect(texts(ctx.calls)).toContain('Alpha');
+  });
+});
+
+describe('fonts', () => {
+  it('asks for the canvas faces and redraws, with fresh widths, each time one arrives', () => {
+    const loads: string[] = [];
+    const fonts = Object.assign(new EventTarget(), { load: (f: string) => { loads.push(f); return Promise.resolve([]); } });
+    Object.defineProperty(document, 'fonts', { value: fonts, configurable: true });
+    try {
+      // a width measured in the fallback face
+      const measured: string[] = [];
+      const ctx = recordingContext(); const mt = ctx.measureText.bind(ctx); ctx.measureText = (t: string) => { measured.push(t); return mt(t); };
+      const s = withNodes(L3 * 1.2, [{ name: 'fontcheck', version: '1.0.0' }]);
+      render(ctx, s); const first = measured.length;
+      render(ctx, s); expect(measured.length, 'a width is measured once').toBe(first);
+      let redraws = 0; const off = onFontsLoaded(['"IBM Plex Sans", sans-serif', ''], () => redraws++);
+      expect(loads).toEqual(['500 12px "IBM Plex Sans", sans-serif']);
+      fonts.dispatchEvent(new Event('loadingdone'));
+      expect(redraws).toBe(1);
+      render(ctx, s); expect(measured.length, 'the face that arrived is measured again').toBeGreaterThan(first);
+      off(); fonts.dispatchEvent(new Event('loadingdone')); expect(redraws).toBe(1);
+    } finally { delete (document as { fonts?: unknown }).fonts; }
+  });
+});
+
+// R11-23 (RC39): the crumbs and level row reserve their whole band, so no name sits in their row beside them; a zoomed card
+// is clamped to the viewport and scrolls inside
+import { reservedRect } from './render';
+describe('reservedRect (R11-23)', () => {
+  const c = { left: 100, top: 50, right: 1100, bottom: 650, width: 1000 };
+  const r = { left: 120, top: 60, right: 400, bottom: 90, width: 280 };
+  it('the HUD band spans the canvas; any other HUD element keeps its own box', () => {
+    expect(reservedRect(r, c, true)).toEqual([0, 4, 1000, 46]);
+    expect(reservedRect(r, c, false)).toEqual([14, 4, 306, 46]);
+  });
+  it('a zoomed card is clamped to the viewport and scrolls inside', () => {
+    const css = readFileSync(`${process.cwd()}/src/app/styles/views.css`, 'utf8');
+    expect(css).toMatch(/\.mt-wrap\.zoomed \.mt-card \{ max-block-size: calc\(100dvh - 120px\); overflow-y: auto; overscroll-behavior: contain; \}/);
   });
 });

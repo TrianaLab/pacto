@@ -34,6 +34,9 @@ type ValidationError struct {
 	// File is the bundle file the failure is in, with Line and Column pointing
 	// into it, when that file is not pacto.yaml.
 	File string `json:"file,omitempty"`
+	// Field is the key inside the configuration's values the failure is
+	// about (egressCIDRs.0), when Path names only the values (R15-fields).
+	Field string `json:"field,omitempty"`
 }
 
 // Error formats the failure as "[CODE] path: message".

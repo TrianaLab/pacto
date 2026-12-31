@@ -10,13 +10,15 @@ import (
 )
 
 // uiCodeLiteral is a CamelCase code the dashboard shows or matches: the value
-// of a code property or comparison, an entry of a codes list, or the text of
-// a mono span.
+// of a code property or comparison, an entry of a codes list, the text of a
+// mono span, or a data-code attribute (a literal or any code its expression
+// names).
 var (
 	uiCodeLiteral = regexp.MustCompile(`\bcode\s*(?::|===|!==)\s*['"` + "`" + `]([A-Z]+[a-z0-9]+(?:[A-Z]+[a-z0-9]*)+)['"` + "`" + `]` +
 		`|class="mono">([A-Z]+[a-z0-9]+(?:[A-Z]+[a-z0-9]*)+)<`)
 	uiCodesList  = regexp.MustCompile(`\bcodes\s*:\s*\[([^\]]*)\]`)
 	uiCodeQuoted = regexp.MustCompile(`['"` + "`" + `]([A-Z]+[a-z0-9]+(?:[A-Z]+[a-z0-9]*)+)['"` + "`" + `]`)
+	uiDataCode   = regexp.MustCompile(`\bdata-code=(?:"([A-Z]+[a-z0-9]+(?:[A-Z]+[a-z0-9]*)+)"|\{([^}]*)\})`)
 )
 
 // uiCodesIn lists every CamelCase code literal of one dashboard source.
@@ -27,6 +29,14 @@ func uiCodesIn(text string) []string {
 	}
 	for _, l := range uiCodesList.FindAllStringSubmatch(text, -1) {
 		for _, m := range uiCodeQuoted.FindAllStringSubmatch(l[1], -1) {
+			out = append(out, m[1])
+		}
+	}
+	for _, l := range uiDataCode.FindAllStringSubmatch(text, -1) {
+		if l[1] != "" {
+			out = append(out, l[1])
+		}
+		for _, m := range uiCodeQuoted.FindAllStringSubmatch(l[2], -1) {
 			out = append(out, m[1])
 		}
 	}
@@ -76,8 +86,8 @@ func TestUICodesAreCatalogued(t *testing.T) {
 
 // TestUICodesInFindsEveryForm keeps the scanner honest on each form it reads.
 func TestUICodesInFindsEveryForm(t *testing.T) {
-	got := strings.Join(uiCodesIn(`{ code: 'PlanStale' } x.code === "NoRegistry" codes: ['SBOMNotProduced', 'ArgumentInvalid'] <span class="mono">NotHeld</span> 'AgentPrompt'`), " ")
-	if got != "PlanStale NoRegistry NotHeld SBOMNotProduced ArgumentInvalid" {
+	got := strings.Join(uiCodesIn(`{ code: 'PlanStale' } x.code === "NoRegistry" codes: ['SBOMNotProduced', 'ArgumentInvalid'] <span class="mono">NotHeld</span> 'AgentPrompt' <p data-code="PlanMissing"> <p data-code={why ? 'EntityUnknown' : undefined}> <p data-code={r.code}>`), " ")
+	if got != "PlanStale NoRegistry NotHeld SBOMNotProduced ArgumentInvalid PlanMissing EntityUnknown" {
 		t.Errorf("uiCodesIn = %q", got)
 	}
 }

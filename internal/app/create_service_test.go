@@ -184,6 +184,22 @@ func TestCreatePlanFromGoldenPath(t *testing.T) {
 	}
 }
 
+// TestCreateLandsInTheOwnersDomain (cold test 2, B3): a create that names
+// its owner team's domain declares it, binds it in the intent and recreates
+// it with init --domain, so the service lands beside its team's services.
+func TestCreateLandsInTheOwnersDomain(t *testing.T) {
+	e := newCreateEnv(t, nil)
+	e.at()
+	plain, _ := e.plan(t, e.createReq(t))
+	req := e.createReq(t)
+	req.Create.Domain = "billing"
+	p, d := e.plan(t, req)
+	if d.bundle.Contract.Service.Domain != "billing" || p.IntentDigest == plain.IntentDigest ||
+		!strings.Contains(p.Create.InitCLI, " --registry "+e.host+"/acme --domain billing") {
+		t.Fatalf("domain %q init %q intent moved %v", d.bundle.Contract.Service.Domain, p.Create.InitCLI, p.IntentDigest != plain.IntentDigest)
+	}
+}
+
 func TestCreateServiceCarriesReadiness(t *testing.T) {
 	e := newCreateEnv(t, nil)
 	e.at()
@@ -223,9 +239,9 @@ func TestCreateRunsNoPlugin(t *testing.T) {
 func TestCreateRefusesUnpinnedOrInvalid(t *testing.T) {
 	e := newCreateEnv(t, nil)
 	for want, edit := range map[refusal.Code]func(*DeclareRequest){
-		refusal.GoldenPathNotDeclared: func(r *DeclareRequest) { r.Create.Path = "oci://" + e.host + "/acme/paths/go-http:1.2.0" },
-		refusal.FieldNotAcceptable:    func(r *DeclareRequest) { r.Service = "Not A Name" },
-		refusal.OwnerRequired:         func(r *DeclareRequest) { r.Create.Owner = "" },
+		refusal.GoldenPathRefNotPinned: func(r *DeclareRequest) { r.Create.Path = "oci://" + e.host + "/acme/paths/go-http:1.2.0" },
+		refusal.FieldNotAcceptable:     func(r *DeclareRequest) { r.Service = "Not A Name" },
+		refusal.OwnerRequired:          func(r *DeclareRequest) { r.Create.Owner = "" },
 	} {
 		req := e.createReq(t)
 		edit(&req)
@@ -348,7 +364,7 @@ func TestCreateServiceExistsHiddenRevealsNoDetail(t *testing.T) {
 	e := newCreateEnv(t, nil)
 	e.publishBundle(t, e.host+"/acme/invoices", "1.0.0", e.invoicesBaseline("1.0.0", ""), nil)
 	p, de := e.planRefused(t, e.createReq(t))
-	want := "invoices is already taken in this registry: pick another name, or adopt your own service with pacto block plan service --start workload:<name>"
+	want := "The name invoices is already taken in this registry: pick another name, or adopt your own service with pacto block plan service --start workload:<name>."
 	if de.Code != refusal.ServiceExists || de.Message != want || strings.Contains(de.CLI, "invoices") || len(p.Drafts) != 0 || p.DraftsTotal != 0 || p.IntentDigest != "" {
 		t.Fatalf("%+v %+v", de, p)
 	}
@@ -617,6 +633,7 @@ func TestCreateIntentBindsEveryInput(t *testing.T) {
 		"value": func(c *CreateFrom) {
 			c.Offerings = []OfferingPick{{Offering: "postgresql", Values: map[string]any{"storageGi": 30}}}
 		},
+		"without": func(c *CreateFrom) { c.Without = []string{"postgresql"} },
 	} {
 		req := e.createReq(t)
 		edit(req.Create)
@@ -865,7 +882,7 @@ func TestCreatedDraftExtraContentRefused(t *testing.T) {
 			e.pushEdited(t, "draft-2", mutate)
 			e.login(personToken("ana@acme.com"))
 			_, de := e.planRefused(t, e.accept(t, "ana@acme.com", "draft-2"))
-			if want := e.host + "/acme/invoices:draft-2 holds content its golden path and values do not produce: create the service again"; de.Code != refusal.DraftNotFound || de.Message != want {
+			if want := "The tag " + e.host + "/acme/invoices:draft-2 holds content its golden path and values do not produce: create the service again."; de.Code != refusal.DraftNotFound || de.Message != want {
 				t.Fatalf("%+v", de)
 			}
 		})
@@ -972,7 +989,7 @@ func TestCreateAcceptsOnlyCreatedDraft(t *testing.T) {
 	e := newCreateEnv(t, nil)
 	e.declareEnv.agentDraft(t)
 	e.login(personToken("ana@acme.com"))
-	want := e.host + "/acme/invoices:draft-1 holds no created draft of invoices"
+	want := "The tag " + e.host + "/acme/invoices:draft-1 holds no created draft of invoices."
 	if _, de := e.planRefused(t, e.accept(t, "ana@acme.com", "draft-1")); de.Code != refusal.DraftNotFound || de.Message != want {
 		t.Fatalf("%+v", de)
 	}
@@ -983,7 +1000,7 @@ func TestCLIDeclareRefusesCreatedDraft(t *testing.T) {
 	e.agentDraft(t, "ana@acme.com")
 	e.login(personToken("ana@acme.com"))
 	_, de := e.planRefused(t, e.fromDraft("draft-1"))
-	want := e.host + "/acme/invoices:draft-1 is a created-service draft: review and sign it in the dashboard's Create service, or create the service yourself with pacto init --from"
+	want := "The tag " + e.host + "/acme/invoices:draft-1 is a created-service draft: review and sign it in the dashboard's Create service, or create the service yourself with pacto init --from."
 	if de.Code != refusal.DraftNotFound || de.Message != want {
 		t.Fatalf("%+v", de)
 	}
@@ -1311,7 +1328,7 @@ func heldGoldenPathPlan(t *testing.T, e *createEnv, trust *delivery.TrustConfig)
 	k := e.svc.BlockKernel()
 	p, err := k.PlanChange(kernelCtx(t.Context(), base), c)
 	if r, ok := refusal.As(err); !ok || r.Code != refusal.BlockSignatureUnverified || !slices.Equal(p.NeedsPerson, []refusal.Code{refusal.BlockSignatureUnverified}) ||
-		p.IntentDigest != "" || len(p.Refusals) != 1 || !strings.HasSuffix(p.Refusals[0].Message, "; "+whoSigns) || err.Error() != p.Refusals[0].Error() {
+		p.IntentDigest != "" || len(p.Refusals) != 1 || !strings.HasSuffix(p.Refusals[0].Message, "; "+whoSigns+".") || err.Error() != p.Refusals[0].Error() {
 		t.Fatalf("%+v %v", p, err)
 	}
 	// Nothing is stored, so nothing claims to be held; the next step names
@@ -1470,7 +1487,7 @@ func TestEnvironmentNotDeclared(t *testing.T) {
 	if len(de.Refusals) != 1 || de.Code != refusal.EnvironmentNotDeclared {
 		t.Fatalf("%+v", de)
 	}
-	if r := de.Refusals[0]; r.Code != refusal.EnvironmentNotDeclared || r.Path != "environments[staging]" || r.Message != "the golden path declares no environment staging" {
+	if r := de.Refusals[0]; r.Code != refusal.EnvironmentNotDeclared || r.Path != "environments[staging]" || r.Message != "The golden path declares no environment staging." {
 		t.Fatalf("%+v", r)
 	}
 }
@@ -1799,6 +1816,98 @@ func TestCreatePreview(t *testing.T) {
 	}
 	if again, _ := e.plan(t, e.createReq(t)); again.IntentDigest != reviewed.IntentDigest || again.Version != firstDeclaration {
 		t.Fatalf("%+v", again)
+	}
+}
+
+// TestCreateWithout: a create that leaves out the golden path's postgresql
+// publishes none of it, its pacto init replays that with --without and the
+// person's acceptance of an agent's draft leaves it out again; an offering
+// the golden path does not request is refused at without.
+func TestCreateWithout(t *testing.T) {
+	e := newCreateEnv(t, nil)
+	req := e.createReq(t)
+	req.Create.Without = []string{"postgresql"}
+	p, d := e.plan(t, req)
+	prod, _ := fs.ReadFile(d.bundle.FS, "environments/prod.yaml")
+	if len(d.bundle.Contract.Configurations) != 0 || strings.Contains(string(prod), "database") {
+		t.Fatalf("%s\n%s", d.raw, prod)
+	}
+	if !strings.HasSuffix(p.Create.InitCLI, " --without postgresql") || p.Create.ValuesFile != "" {
+		t.Fatalf("%+v", p.Create)
+	}
+	req.Create.Offerings = []OfferingPick{{Offering: "postgresql", Values: map[string]any{"storageGi": 30}}}
+	if _, de := e.planRefused(t, req); de.Code != refusal.ArgumentInvalid || de.Path != "without" || !strings.Contains(de.Message, "postgresql is left out and given values") {
+		t.Fatalf("%+v", de)
+	}
+	req.Create.Offerings = nil
+	req.Create.Without = []string{"redis"}
+	if _, de := e.planRefused(t, req); de.Code != refusal.ArgumentInvalid || de.Path != "without" || de.Closest != "postgresql" {
+		t.Fatalf("%+v", de)
+	}
+	// An agent's draft created without it is accepted by a person.
+	areq := e.createReq(t)
+	areq.Agent, areq.OnBehalfOf, areq.Create.Caller, areq.Create.ReviewURL, areq.Create.Without = true, "ana@acme.com", "ana@acme.com", reviewURL, []string{"postgresql"}
+	e.declare(t, areq)
+	e.withOwnerPolicy(t)
+	e.login(personToken("ana@acme.com"))
+	res := e.declare(t, e.accept(t, "ana@acme.com", "draft-1"))
+	if b, _ := e.pulled(t, firstDeclaration); res.Tag != firstDeclaration || len(b.Contract.Configurations) != 0 {
+		t.Fatalf("%+v %s", res.Plan, b.RawYAML)
+	}
+}
+
+// TestGoldenPathStartWithout: a golden-path start's without reaches the
+// create.
+func TestGoldenPathStartWithout(t *testing.T) {
+	ref := block.ParseRef("r.io/acme/paths/go-http@sha256:1")
+	req, err := goldenPathRequest(WithBlockCaller(t.Context(), BlockCaller{}), block.Change{Kind: block.KindGoldenPath, Name: "invoices", Owner: "billing",
+		Start: &block.Start{GoldenPath: &ref, Without: []string{"postgresql"}}})
+	if err != nil || !slices.Equal(req.Create.Without, []string{"postgresql"}) {
+		t.Fatalf("%v %+v", err, req.Create)
+	}
+}
+
+// TestEveryStartReadsTheChangesOwner: the owner a change names reaches the
+// declare request of every start that declares one (changeRequest, the one
+// owner rule): a golden path, an inferred template, an external claim and an
+// inferred offering; the caller's owner stands in when the change names none.
+func TestEveryStartReadsTheChangesOwner(t *testing.T) {
+	gp, inf := block.ParseRef("r.io/acme/paths/go-http@sha256:1"), block.ParseRef("default/springboot-service")
+	owner := func(c block.Change, caller string) string {
+		ctx := WithBlockCaller(t.Context(), BlockCaller{Declare: DeclareRequest{Owner: caller}})
+		switch c.Kind {
+		case block.KindOffering:
+			return offeringRequest(ctx, c).Owner
+		case block.KindGoldenPath:
+			req, err := goldenPathRequest(ctx, c)
+			if err != nil {
+				t.Fatalf("%v", err)
+			}
+			if req.Create != nil {
+				return req.Create.Owner
+			}
+			return req.Owner
+		}
+		req, err := serviceRequest(ctx, c)
+		if err != nil {
+			t.Fatalf("%v", err)
+		}
+		return req.Owner
+	}
+	for name, c := range map[string]block.Change{
+		"golden path":       {Kind: block.KindGoldenPath, Name: "invoices", Start: &block.Start{GoldenPath: &gp}},
+		"inferred template": {Kind: block.KindGoldenPath, Name: "springboot-service", Start: &block.Start{Inferred: &inf}},
+		"external claim":    {Kind: block.KindService, Name: "stripe", Start: &block.Start{External: &block.ExternalRef{Identity: "stripe"}}},
+		"inferred offering": {Kind: block.KindOffering, Name: "pg", Start: &block.Start{Inferred: &inf}},
+	} {
+		c.Owner = "billing"
+		if got := owner(c, "platform"); got != "billing" {
+			t.Errorf("%s: the change's owner billing reads %q", name, got)
+		}
+		c.Owner = ""
+		if got := owner(c, "platform"); got != "platform" {
+			t.Errorf("%s: with no owner on the change, the caller's platform reads %q", name, got)
+		}
 	}
 }
 

@@ -6,10 +6,11 @@ import { expect, test, type APIRequestContext, type Locator, type Page } from '@
 //
 // What the surrounding gates already prove, and therefore what this one must not
 // re-prove: `make mermaid-check` parses every fence outside the site, and
-// the dashboard renders no bundle documentation as a diagram. Neither
-// one loads the MkDocs site, so neither can see the Material theme, the
-// integration-doc injection hook, or instant navigation. Those three are the
-// whole subject here.
+// release/scripts/mkdocs_mermaid_hook.py draws each one at build time into an
+// inline SVG card (figure.pd-card). Neither looks at the served site, so neither
+// can see the Material theme, the integration-doc injection hook, or instant
+// navigation. Those three are the whole subject here, plus the promise that no
+// page loads a diagram runtime.
 
 /**
  * Every diagram this gate covers, with labels each one must actually paint.
@@ -19,40 +20,32 @@ import { expect, test, type APIRequestContext, type Locator, type Page } from '@
  * Coverage cannot rot quietly.
  */
 const CORE = {
-  path: '/operational-graph/',
+  path: '/how-pacto-works/',
   diagrams: [
-    ['Operational Graph', 'Queries', 'Evidence Server', 'Live Kubernetes'],
-    ['EvidenceSet', 'Findings + Coverage', 'Query answers'],
+    ['Registry', 'Pacto compares', 'Evidence', 'Operational graph'],
+    ['New revision', 'Semantic diff', 'Release gate', 'Stages'],
+    ['1 Service', '2 Offering', '3 Interface', '4 Adapter', '5 Producer and scope'],
   ],
 };
 
+// A page in the same nav tab as CORE, so its link is one instant navigation intercepts.
 const INSTANT_TARGET = {
-  path: '/impact/',
-  diagrams: [['Semantic diff', 'Operational graph', 'Impact result', 'Owners to notify']],
+  path: '/why-pacto/',
+  diagrams: [
+    ['orders 2.4.0', 'pacto validate', 'pacto diff', 'Who breaks'],
+    ['Interface tools', 'Pacto', 'OCI registry', 'Your platform'],
+  ],
 };
 
-// Owned by integrations/kubernetes/docs/overview.md and assembled into the site
-// by release/scripts/mkdocs_integration_hook.py. It is here because injected
+// Owned by integrations/kubernetes/docs/installation.md and assembled into the
+// site by release/scripts/mkdocs_integration_hook.py. It is here because injected
 // pages are the ones no other check looks at.
 const INTEGRATION = {
-  path: '/integrations/kubernetes/overview/',
-  diagrams: [['Pacto CR', 'K8s API', 'Status + Conditions', 'Prometheus metrics']],
+  path: '/integrations/kubernetes/installation/',
+  diagrams: [['Prerequisites', 'Pick a profile', 'helm install', 'Verify']],
 };
 
 type Covered = typeof CORE;
-
-/**
- * Material renders each diagram into a CLOSED shadow root, which no test can
- * read. Forcing open mode flips the encapsulation flag and nothing else — same
- * Mermaid, same DOM, same pixels — and it is the only way to assert on what the
- * reader actually sees rather than on the source that preceded it.
- */
-function pierceClosedShadowRoots() {
-  const attachShadow = Element.prototype.attachShadow;
-  Element.prototype.attachShadow = function (this: Element, init: ShadowRootInit) {
-    return attachShadow.call(this, { ...init, mode: 'open' });
-  };
-}
 
 /**
  * A diagram that renders because a CDN answered is a diagram that stops
@@ -89,8 +82,8 @@ function watchForErrors(page: Page) {
   page.on('pageerror', error => errors.push(`pageerror: ${error.message}`));
   page.on('console', message => {
     // Aborting off-site requests logs its own network failures; those are the
-    // point of the abort, not a defect. Anything the diagram runtime says is.
-    if (message.type() === 'error' && /mermaid/i.test(message.text())) {
+    // point of the abort, not a defect. Anything the diagram script says is.
+    if (message.type() === 'error' && /mermaid|pacto-diagram/i.test(message.text())) {
       errors.push(`console: ${message.text()}`);
     }
   });
@@ -101,14 +94,13 @@ function watchForErrors(page: Page) {
 async function declaredDiagrams(request: APIRequestContext, path: string) {
   const response = await request.get(path);
   expect(response.ok(), `${path} is served`).toBe(true);
-  return (await response.text()).match(/<pre class="mermaid">/g)?.length ?? 0;
+  return (await response.text()).match(/<figure class="pd-card"/g)?.length ?? 0;
 }
 
 /**
- * The label text of a rendered diagram, with the injected stylesheet removed.
- * Each text node is joined with a space: Mermaid 13 puts every wrapped line of a
- * label in its own node with no whitespace between them, so textContent would
- * read "Findings +" and "Coverage" as "Findings +Coverage".
+ * The label text of a drawn diagram, with its stylesheet removed. Each text node
+ * is joined with a space: Mermaid puts every wrapped line of a label in its own
+ * node with no whitespace between them.
  */
 async function renderedText(svg: Locator) {
   return svg.evaluate(element => {
@@ -127,19 +119,19 @@ async function expectEveryDiagramRendered(page: Page, request: APIRequestContext
     `${covered.path} declares exactly the diagrams this gate covers`,
   ).toBe(covered.diagrams.length);
 
-  // Mermaid replaces each <pre> host with a <div class="mermaid"> holding the
-  // SVG, so this count reaching the declared one is the transformation itself —
-  // and it retries, which is the readiness signal. No sleeps.
-  const svgs = page.locator('div.mermaid svg');
-  await expect(svgs).toHaveCount(covered.diagrams.length);
+  // Each card holds one drawing per width; the one that fits the viewport is the
+  // one shown. The count reaching the declared one retries, which is the readiness
+  // signal. No sleeps.
+  const cards = page.locator('figure.pd-card');
+  await expect(cards).toHaveCount(covered.diagrams.length);
 
-  // Nothing may be left in its pre-render form, and nothing may have rendered
-  // into Mermaid's error placeholder.
-  await expect(page.locator('pre.mermaid, code.language-mermaid')).toHaveCount(0);
-  await expect(page.locator('div.mermaid .error-icon')).toHaveCount(0);
+  // Nothing may be left in its source form, and nothing may have drawn Mermaid's
+  // error placeholder.
+  await expect(page.locator('pre.pd-mermaid, pre.mermaid, code.language-mermaid')).toHaveCount(0);
+  await expect(page.locator('figure.pd-card .error-icon')).toHaveCount(0);
 
   for (const [index, labels] of covered.diagrams.entries()) {
-    const svg = svgs.nth(index);
+    const svg = cards.nth(index).locator('svg.pd-svg:visible').first();
     await expect(svg).toBeVisible();
 
     const box = await svg.boundingBox();
@@ -156,10 +148,6 @@ async function expectEveryDiagramRendered(page: Page, request: APIRequestContext
   }
 }
 
-test.beforeEach(async ({ page }) => {
-  await page.addInitScript(pierceClosedShadowRoots);
-});
-
 test('a core page renders its diagrams from the site itself', async ({ page, request, baseURL }) => {
   const errors = watchForErrors(page);
   const offSite = await serveOnlyFromTheSite(page, new URL(baseURL!).origin);
@@ -169,9 +157,19 @@ test('a core page renders its diagrams from the site itself', async ({ page, req
 
   expect(
     offSite.filter(attempt => attempt.startsWith('script')),
-    'the diagram runtime is served by the site, not fetched from a third party',
+    'no script is fetched from a third party',
   ).toEqual([]);
   expect(errors).toEqual([]);
+});
+
+test('no page loads a diagram runtime', async ({ page }) => {
+  const scripts: string[] = [];
+  page.on('request', request => {
+    if (request.resourceType() === 'script') scripts.push(request.url());
+  });
+  await page.goto(CORE.path);
+  await expect(page.locator('figure.pd-card')).toHaveCount(CORE.diagrams.length);
+  expect(scripts.filter(url => /mermaid/i.test(url)), 'diagrams are drawn at build time').toEqual([]);
 });
 
 test('a look-alike origin is still off-site', async ({ page, baseURL }) => {
@@ -230,3 +228,34 @@ test('diagrams render after instant navigation, not only after a full load', asy
   await expectEveryDiagramRendered(page, request, INSTANT_TARGET);
   expect(errors).toEqual([]);
 });
+
+// The diagrams are laid out at build time with the site's fonts, so each box must
+// still hold its label in the reader's browser. Both schemes, because each carries
+// its own tokens.
+for (const colorScheme of ['light', 'dark'] as const) {
+  test(`no node label overflows its shape (${colorScheme})`, async ({ page, request }) => {
+    await page.emulateMedia({ colorScheme });
+    await page.goto(CORE.path);
+    await expect(page.locator('[data-md-color-scheme]').first()).toHaveAttribute(
+      'data-md-color-scheme',
+      colorScheme === 'light' ? 'default' : 'slate',
+    );
+    await expectEveryDiagramRendered(page, request, CORE);
+    await page.evaluate(() => document.fonts.ready);
+
+    const overflows = await page.locator('figure.pd-card svg.pd-svg:visible').evaluateAll(hosts =>
+      hosts.flatMap((host, diagram) =>
+        [...host.querySelectorAll('g.node')].flatMap(node => {
+          const shape = node.querySelector(':scope > :is(rect, polygon, circle, ellipse, path)');
+          const label = node.querySelector('.nodeLabel, text');
+          if (!shape || !label || !label.textContent?.trim()) return [];
+          const s = shape.getBoundingClientRect();
+          const l = label.getBoundingClientRect();
+          const out = l.left < s.left - 1 || l.right > s.right + 1 || l.top < s.top - 1 || l.bottom > s.bottom + 1;
+          return out ? [`diagram ${diagram}: "${label.textContent.trim()}" (${Math.round(l.width)}px) in a ${Math.round(s.width)}px shape`] : [];
+        }),
+      ),
+    );
+    expect(overflows).toEqual([]);
+  });
+}

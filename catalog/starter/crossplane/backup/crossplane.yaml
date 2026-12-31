@@ -11,7 +11,7 @@ metadata:
   annotations:
     meta.crossplane.io/maintainer: Pacto
     meta.crossplane.io/source: github.com/trianalab/pacto
-    meta.crossplane.io/description: Scheduled backups of a service's namespace by Velero, as CSI snapshots, file copies or database-native backups
+    meta.crossplane.io/description: Scheduled backups of one data store by Velero, as CSI snapshots, file copies or database-native backups
 spec:
   crossplane:
     version: ">=v2.0.0"

@@ -86,6 +86,7 @@ func deliveryDeps(user string, dynErr error) deps {
 			{Group: "pacto.trianalab.io", Version: "v1", Resource: "pactos"}:                  "PactoList",
 			{Group: "kustomize.toolkit.fluxcd.io", Version: "v1", Resource: "kustomizations"}: "KustomizationList",
 			{Version: "v1", Resource: "configmaps"}:                                           "ConfigMapList",
+			{Version: "v1", Resource: "resourcequotas"}:                                       "ResourceQuotaList", // a scale-override plan reads the pod quota's room (delivery.ReplicaBound)
 		}
 		c := dynamicfake.NewSimpleDynamicClientWithCustomListKinds(runtime.NewScheme(), lists,
 			u("delivery.pacto.trianalab.io/v1", "Stage", "payments-prod", map[string]any{
@@ -272,7 +273,7 @@ func TestDeliveryCommandReadVerbs(t *testing.T) {
 		{"text", []string{"describe", "delivery.pacto.trianalab.io/unfreeze"}, false, []string{"inverse:        none"}},
 		{"text", []string{"describe", "adopt"}, false, []string{"inverse:        delivery.pacto.trianalab.io/release", "raisers:        controller", "pacto.readiness"}},
 		{"text", []string{"types"}, false, []string{"delivery.pacto.trianalab.io/adopt", "delivery.pacto.trianalab.io/release"}},
-		{"text", []string{"describe", "scale"}, true, []string{"unknown operation type"}},
+		{"text", []string{"describe", "scale"}, true, []string{"Unknown operation type"}},
 		// This cluster publishes no policy the caller can read, so whether the
 		// promoter inspects the version is unknown, and a person is asked.
 		{"text", append(plan, "--to", cliB), false, []string{"predicted: Held", "pacto.impact", "StageFrozen",
@@ -281,9 +282,9 @@ func TestDeliveryCommandReadVerbs(t *testing.T) {
 		{"json", append(plan, "--to", cliB), false, []string{`"intentDigest": "sha256:`}},
 		{"text", append(plan, "--to", "v2"), false, []string{"-> " + cliB}},
 		{"text", append(plan, "--to", "1.0.0"), false, []string{"-> " + cliB}},
-		{"text", append(plan, "--to", "9.9.9"), true, []string{`no version "9.9.9" was published for Stage prod/payments-prod. It may take 1.0.0 (` + cliB + ")",
+		{"text", append(plan, "--to", "9.9.9"), true, []string{`No version "9.9.9" was published for Stage prod/payments-prod. It may take 1.0.0 (` + cliB + ")",
 			"pacto delivery candidates --stage <stage>"}},
-		{"text", plan, true, []string{"to is required: name the version to move to"}},
+		{"text", plan, true, []string{"The argument to is required: name the version to move to"}},
 		{"text", []string{"candidates", "-n", "prod", "--stage", "payments-prod"}, false, []string{
 			"stage prod/payments-prod (payments) runs " + cliA + ", candidates from the candidate OCIRepository payments", "VERSION", "1.0.0", cliB}},
 		{"json", []string{"candidates", "-n", "prod", "--stage", "payments-prod"}, false, []string{`"version": "1.0.0"`, `"digest": "` + cliB + `"`}},
@@ -346,7 +347,7 @@ func TestDeliveryHistoryWindowAndService(t *testing.T) {
 		{"text", append(history, "--service", "payments"), true, []string{"--service and --domain need --all"}},
 		{"text", append(history, "--domain", "d"), true, []string{"--service and --domain need --all"}},
 		{"text", []string{"history", "--all", "--domain", "d"}, true, []string{"--domain needs --service"}},
-		{"text", append(history, "--since", "30m", "--until", "2h"), true, []string{"since is after until"}},
+		{"text", append(history, "--since", "30m", "--until", "2h"), true, []string{"The since time is after the until time"}},
 		{"text", append(history, "--until", "yesterday"), true, []string{"--until takes an RFC 3339 time or a duration", `"yesterday"`}},
 		{"text", append(history, "--since", "soon"), true, []string{"--since takes an RFC 3339 time"}},
 	})
@@ -669,6 +670,10 @@ func TestMCPDeliveryMode(t *testing.T) {
 		!strings.Contains(stderr.String(), "serves no delivery tools") {
 		t.Fatalf("no cluster: %v %v %q", m, err, stderr.String())
 	}
+	// The server itself still starts, with delivery unserved.
+	if s, err := buildMCPServer(cmd, app.NewService(nil, nil), "v", nil, deliveryDeps("alice", errors.New("down"))); err != nil || s == nil {
+		t.Fatalf("no cluster: %v %v", s, err)
+	}
 	// A cluster with a trust config that cannot be read still fails.
 	_ = cmd.Flags().Set("delivery-trust", filepath.Join(t.TempDir(), "missing.yaml"))
 	if _, err := buildDeliveryMode(cmd, app.NewService(nil, nil), deliveryDeps("alice", nil), nil); err == nil {
@@ -778,18 +783,37 @@ func TestRequestFromCorrelationID(t *testing.T) {
 	}
 }
 
-// TestRequestFromRestore: a restore carries the backup it names.
-func TestRequestFromRestore(t *testing.T) {
+// requestCmd is a command with the request flags, set to flags.
+func requestCmd(flags map[string]string) *cobra.Command {
 	cmd := &cobra.Command{}
 	addRequestFlags(cmd)
-	for k, v := range map[string]string{"type": "restore", "stage": "orders-prod", "configuration": "backup", "snapshot": "snap-1",
-		"point-in-time": "2026-11-30T10:00:00Z", "target-namespace": "orders-restore"} {
+	for k, v := range flags {
 		_ = cmd.Flags().Set(k, v)
 	}
-	req, err := requestFrom(cmd, "prod")
+	return cmd
+}
+
+// TestRequestFromRestore: a restore carries the backup it names.
+func TestRequestFromRestore(t *testing.T) {
+	req, err := requestFrom(requestCmd(map[string]string{"type": "restore", "stage": "orders-prod", "configuration": "backup", "snapshot": "snap-1",
+		"point-in-time": "2026-11-30T10:00:00Z", "target-namespace": "orders-restore"}), "prod")
 	want := delivery.RestoreParams{Configuration: "backup", Snapshot: "snap-1", PointInTime: "2026-11-30T10:00:00Z", TargetNamespace: "orders-restore"}
 	if err != nil || req.Type != delivery.TypeRestore || req.Restore == nil || *req.Restore != want {
 		t.Fatalf("request %+v, err %v", req, err)
+	}
+	// a backup carries the configuration it backs up
+	req, err = requestFrom(requestCmd(map[string]string{"type": "backup", "stage": "orders-prod", "configuration": "backup"}), "prod")
+	if err != nil || req.Type != delivery.TypeBackup || req.Restore == nil || *req.Restore != (delivery.RestoreParams{Configuration: "backup"}) {
+		t.Fatalf("backup: request %+v, err %v", req, err)
+	}
+	// R8-33 (RC19): the flags carry the MCP argument names, and win over the short aliases
+	cmd := requestCmd(map[string]string{"type": "restore", "stage": "orders-prod", "restore-configuration": "backup", "configuration": "old", "restore-snapshot": "snap-1",
+		"restore-point-in-time": "2026-11-30T10:00:00Z", "restore-target-namespace": "orders-restore"})
+	if req, err = requestFrom(cmd, "prod"); err != nil || req.Restore == nil || *req.Restore != want {
+		t.Fatalf("MCP names: request %+v, err %v", req, err)
+	}
+	if f := cmd.Flags().Lookup("configuration"); f == nil || !f.Hidden {
+		t.Fatal("the short alias is hidden from help")
 	}
 }
 
@@ -798,7 +822,7 @@ func TestRequestFromRestore(t *testing.T) {
 func TestRequestFromDeleteData(t *testing.T) {
 	cmd := &cobra.Command{}
 	addRequestFlags(cmd)
-	for k, v := range map[string]string{"type": "delete-data", "stage": "orders-prod", "configuration": "database"} {
+	for k, v := range map[string]string{"type": "delete-data", "stage": "orders-prod", "delete-data-configuration": "database"} {
 		_ = cmd.Flags().Set(k, v)
 	}
 	req, err := requestFrom(cmd, "prod")

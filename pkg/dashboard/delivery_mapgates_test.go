@@ -30,7 +30,7 @@ func TestWithMapGates(t *testing.T) {
 	if len(got) != 4 || got[1].Block != "no-breaks" || got[2].Type != GateTypeWaves || got[3].Block != "two-approvers" || got[0].Block != "" {
 		t.Fatalf("gates = %+v", got)
 	}
-	if want := "Moves in 3 waves of 10%, 50%, 100%, waiting 10m between waves, holding while less than 20% of the error budget remains (the platform map's; no Stage runs it yet)"; got[2].Rule != want || got[2].Block != "rollout" {
+	if want := "Moves in 3 waves of 10%, 50%, 100%, waiting 10m between waves, waiting while less than 20% of the error budget remains (the platform map's; no Stage runs it yet)"; got[2].Rule != want || got[2].Block != "rollout" {
 		t.Fatalf("waves = %+v", got[2])
 	}
 	if g := ladders[1].Segments[0].Gates[0]; g.Block != "" {
@@ -51,9 +51,10 @@ func TestWithMapGatesSaysWhoApproves(t *testing.T) {
 	}
 }
 
-// A read narrowed to one service counts each step over every Stage: a check
-// every Stage runs is the platform's, one only some run is a service's, and
-// a check only Stages the read left out run is listed with no Stage.
+// A read narrowed to one service lists each step over every Stage, and a
+// check is the platform's only when the platform map names its gate block:
+// one every Stage runs is still added by the services (U11), and a check only
+// Stages the read left out run is listed with no Stage.
 func TestMarkPlatformCountsTheWholeStep(t *testing.T) {
 	step := func(stages int, gs ...SegmentGate) []DeliveryLadder {
 		return []DeliveryLadder{{ID: "test>prod", Segments: []LadderSegment{{From: "test", To: "prod", Stages: stages, Gates: gs}}}}
@@ -65,14 +66,14 @@ func TestMarkPlatformCountsTheWholeStep(t *testing.T) {
 	for _, g := range one[0].Segments[0].Gates {
 		got[g.Type] = g
 	}
-	if !got[GateTypeCheck].Platform || !got[GateTypeSoak].Platform || !got[GateTypePerson].Platform {
+	if got[GateTypeCheck].Platform || got[GateTypeSoak].Platform || !got[GateTypePerson].Platform {
 		t.Errorf("platform checks: %+v", got)
 	}
 	if b, ok := got[GateTypeBudget]; !ok || b.Platform || b.Stages != 0 || b.State != GateClear {
 		t.Errorf("the budget only another Stage runs: %+v", b)
 	}
 	markPlatform(wide, wide)
-	if g := wide[0].Segments[0].Gates; len(g) != 3 || g[1].Platform {
+	if g := wide[0].Segments[0].Gates; len(g) != 3 || g[0].Platform || g[1].Platform {
 		t.Errorf("unnarrowed: %+v", g)
 	}
 }
@@ -156,5 +157,34 @@ func TestWideSegmentAndBlockRuleEdges(t *testing.T) {
 	}
 	if r := blockRule(GateTypeWaves, nil); r != "" {
 		t.Fatalf("no values, no rule: %q", r)
+	}
+}
+
+// assertWavesBlockThreshold: a waves block's waves, sizes, wait and budget,
+// decoded as mixed number types, are its threshold fields.
+func assertWavesBlockThreshold(t *testing.T) {
+	t.Helper()
+	th := blockThreshold(GateTypeWaves, map[string]any{"waves": float64(3), "sizes": []any{"10%", "50%"}, "wait": "10m", "budget": 20})
+	if th == nil || *th.Waves != 3 || *th.BudgetMin != 20 || th.Wait != "10m" || len(th.Sizes) != 2 || th.Sizes[1] != "50%" {
+		t.Fatalf("waves threshold = %+v", th)
+	}
+}
+
+// TestBlockThresholdIsTheBlocksFields (RC10): a progressive gate block's waves, sizes, wait and error budget are served as
+// the gate's threshold fields, whatever number type the values decode to; any other block, or one not read, sets none.
+func TestBlockThresholdIsTheBlocksFields(t *testing.T) {
+	assertWavesBlockThreshold(t)
+	if th := blockThreshold(GateTypeWaves, map[string]any{"budget": "x"}); th.Waves != nil || th.BudgetMin != nil {
+		t.Errorf("a value that is no number is absent: %+v", th)
+	}
+	if th := blockThreshold(GateTypePerson, map[string]any{"approvers": []any{"team:a"}}); th == nil || len(th.Approvers) != 1 || th.Approvers[0] != "team:a" {
+		t.Errorf("an approval block's approvers = %+v", th)
+	}
+	// a vulnerability block's tuning is the one its promote judges by (delivery.VulnerabilityGateOf)
+	if th := blockThreshold(GateTypeVuln, map[string]any{"type": "vulnerability", "minSeverity": "high", "maxScanAge": "24h"}); th == nil || th.Severity != "high" || th.MaxScanAge != "24h" {
+		t.Errorf("a vulnerability block's tuning = %+v", th)
+	}
+	if blockThreshold(GateTypePerson, map[string]any{}) != nil || blockThreshold(GateTypeImpact, map[string]any{"x": 1}) != nil || blockThreshold(GateTypeWaves, nil) != nil {
+		t.Error("a block that sets nothing, of another type, or not read, sets no threshold")
 	}
 }

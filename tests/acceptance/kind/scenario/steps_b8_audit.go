@@ -8,6 +8,8 @@ import (
 	"fmt"
 	"strings"
 	"time"
+
+	"github.com/trianalab/pacto/v5/pkg/words"
 )
 
 // auditStep reads the control plane's audit log (a cluster created from
@@ -91,7 +93,7 @@ func (st *auditStep) Run(ctx context.Context, r *Runner, s *scope, _ Action) err
 	case len(violations) > 0:
 		return fail("no ServiceAccount of %s writes outside %s", strings.Join(violations, "\n"), ns, ns)
 	}
-	r.printf("  PASS: audit log: %d writes by ServiceAccounts of %s examined, 0 outside %s (reviews excluded: %s)\n", len(events), ns, ns, strings.Join(auditReviews, " "))
+	r.printf("  PASS: audit log: %s by ServiceAccounts of %s examined, 0 outside %s (reviews excluded: %s)\n", words.Count(len(events), "write", "writes"), ns, ns, strings.Join(auditReviews, " "))
 	return nil
 }
 
@@ -114,7 +116,7 @@ func (st *auditStep) count(r *Runner, events []auditEvent, ns, resource, since s
 	if (st.Min != nil && n < *st.Min) || (st.Max != nil && n > *st.Max) {
 		return fail("the ServiceAccounts of %s wrote %s after %s within [%s, %s] times", fmt.Sprint(n), ns, resource, orDefault(since, "the start"), bound(st.Min), bound(st.Max))
 	}
-	r.printf("  audit log: %d writes on %s by ServiceAccounts of %s after %s\n", n, resource, ns, orDefault(since, "the start"))
+	r.printf("  audit log: %s on %s by ServiceAccounts of %s after %s\n", words.Count(n, "write", "writes"), resource, ns, orDefault(since, "the start"))
 	return nil
 }
 

@@ -936,7 +936,7 @@ func TestInitWritesAgentsSection(t *testing.T) {
 			t.Fatalf("existing %q: %+v %v", existing, r.Files, err)
 		}
 		got, _ := os.ReadFile(filepath.Join(dir, AgentsFile))
-		if strings.Count(string(got), "Operate through Pacto; use the cluster directly only for break-glass.") != 1 || !strings.HasPrefix(string(got), existing) {
+		if strings.Count(string(got), "Operate through Pacto; use the cluster directly only under emergency access.") != 1 || !strings.HasPrefix(string(got), existing) {
 			t.Errorf("existing %q wrote %q", existing, got)
 		}
 	}

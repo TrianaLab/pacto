@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -36,9 +37,13 @@ func open(t *testing.T, wrap func(http.Handler) http.Handler) (*Store, *time.Tim
 	return s, &now
 }
 
+// drafts counts the drafts draft made, so each has an intent of its own: a
+// draft of the same intent repeats a pending one (TestOneActionIsOneDraft).
+var drafts atomic.Int64
+
 func draft(author string) blockdraft.Draft {
 	return blockdraft.Draft{Kind: block.KindService, Name: "invoices", Change: block.Change{Kind: block.KindService, Name: "invoices", Owner: "team-a"},
-		IntentDigest: "sha256:abc", Author: author, AuthorSource: "reviewed", ActorClass: "agent"}
+		IntentDigest: "sha256:abc" + strconv.FormatInt(drafts.Add(1), 10), Author: author, AuthorSource: "reviewed", ActorClass: "agent"}
 }
 
 func code(err error) refusal.Code {
@@ -162,22 +167,37 @@ func TestDraftMalformedAndErrors(t *testing.T) {
 	if err := ocireferrer.PushWriteOnce(ctx, s.repo, art, draftPrefix+"9999999999-x"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.List(ctx); err == nil || !strings.Contains(err.Error(), "malformed") {
-		t.Fatalf("a malformed draft = %v", err)
-	}
-	if _, err := s.Get(ctx, "9999999999-x"); err == nil {
-		t.Fatal("a malformed draft was read")
-	}
-	s.keep(nil) // forget good, read by the listing
+	checkMalformedDraft(t, s, "9999999999-x")
+	s.keep(scan{}) // forget good, read by the listing
 	failManifest = true
 	if _, err := s.Get(ctx, good.ID); err == nil {
 		t.Fatal("an unreadable draft was read")
 	}
 	fail = true
-	for name, err := range map[string]error{"list": second(s.List(ctx)), "get": second(s.Get(ctx, "x")), "put": second(s.Put(ctx, draft("a"))), "close": s.Close(ctx, "x", blockdraft.StateWithdrawn, "a", "")} {
+	for name, err := range map[string]error{"replace": second(s.Replace(ctx, "x", draft("a"))), "list": second(s.List(ctx)), "get": second(s.Get(ctx, "x")), "put": second(s.Put(ctx, draft("a"))), "close": s.Close(ctx, "x", blockdraft.StateWithdrawn, "a", "")} {
 		if err == nil {
 			t.Fatalf("%s with a failing registry = %v", name, err)
 		}
+	}
+}
+
+// checkMalformedDraft: a draft tag id whose payload names another id fails
+// the listing, a read, a put (which reads every pending draft to find a
+// repeat) and a replace.
+func checkMalformedDraft(t *testing.T, s *Store, id string) {
+	t.Helper()
+	ctx := t.Context()
+	if _, err := s.List(ctx); err == nil || !strings.Contains(err.Error(), "malformed") {
+		t.Fatalf("a malformed draft = %v", err)
+	}
+	if _, err := s.Get(ctx, id); err == nil {
+		t.Fatal("a malformed draft was read")
+	}
+	if _, err := s.Put(ctx, draft("b")); err == nil || !strings.Contains(err.Error(), "malformed") {
+		t.Fatalf("a put over a malformed pending draft = %v", err)
+	}
+	if _, err := s.Replace(ctx, id, draft("a")); err == nil {
+		t.Fatal("a malformed draft was replaced")
 	}
 }
 
@@ -245,6 +265,9 @@ func TestDraftCollected(t *testing.T) {
 	a, _ := s.Put(ctx, draft("bot"))
 	if err := s.Close(ctx, a.ID, blockdraft.StateWithdrawn, "bot", ""); err != nil {
 		t.Fatal(err)
+	}
+	if tags := tagsOf(t, s); slices.ContainsFunc(tags, func(tag string) bool { return strings.HasPrefix(tag, draftPrefix+a.ID) }) {
+		t.Fatalf("a withdrawn draft leaves its tags: %v", tags)
 	}
 	b, _ := s.Put(ctx, draft("bot2"))
 	if tags := tagsOf(t, s); slices.Contains(tags, draftPrefix+a.ID) || slices.Contains(tags, draftPrefix+a.ID+closedSuffix) || !slices.Contains(tags, draftPrefix+b.ID) {
@@ -362,6 +385,26 @@ func TestDraftWriteFailures(t *testing.T) {
 	if l, err := s.List(ctx); err != nil || len(l) != 1 {
 		t.Fatalf("list = %v %v", l, err)
 	}
+	id := l1(t, s).ID
+	failPut = draftPrefix + id + revSep
+	if _, err := s.Replace(ctx, id, draft("bot")); err == nil {
+		t.Fatal("a replace whose revision failed stored")
+	}
+	failPut = draftPrefix + id + closedSuffix
+	if err := s.Close(ctx, id, blockdraft.StateWithdrawn, "bot", ""); err == nil {
+		t.Fatal("a close whose closure failed closed")
+	}
+	if _, err := s.Get(ctx, id); err != nil {
+		t.Fatalf("a draft whose close failed is no longer pending: %v", err)
+	}
+}
+
+func l1(t *testing.T, s *Store) blockdraft.Draft {
+	l, err := s.List(t.Context())
+	if err != nil || len(l) == 0 {
+		t.Fatalf("list = %v %v", l, err)
+	}
+	return l[0]
 }
 
 func TestRefusedDelete(t *testing.T) {
@@ -398,5 +441,100 @@ func TestDraftAnchorUnreadable(t *testing.T) {
 	})
 	if _, err := s.List(t.Context()); err == nil {
 		t.Fatal("a listing whose anchor is unreadable answered")
+	}
+}
+
+// TestDraftReplaceKeepsItsID (cold test 14 B2): a draft replaced in place
+// keeps its id, author, creation and expiry, every read answers its newest
+// content, a closure retires its revisions too, and a draft no longer
+// pending cannot be replaced.
+func TestDraftReplaceKeepsItsID(t *testing.T) {
+	s, now := open(t, nil)
+	ctx := t.Context()
+	a, err := s.Put(ctx, draft("alice"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	*now = now.Add(time.Minute)
+	for _, owner := range []string{"team-b", "team-c"} {
+		next := draft("mallory")
+		next.Change.Owner = owner
+		got, err := s.Replace(ctx, a.ID, next)
+		if err != nil || got.ID != a.ID || got.Author != "alice" || !got.CreatedAt.Equal(a.CreatedAt) || !got.ExpiresAt.Equal(a.ExpiresAt) {
+			t.Fatalf("replace = %+v %v", got, err)
+		}
+	}
+	l, err := s.List(ctx)
+	if err != nil || len(l) != 1 || l[0].ID != a.ID || l[0].Change.Owner != "team-c" {
+		t.Fatalf("list = %+v %v", l, err)
+	}
+	if g, err := s.Get(ctx, a.ID); err != nil || g.Change.Owner != "team-c" {
+		t.Fatalf("get = %+v %v", g, err)
+	}
+	checkReplaceRefused(t, s, a.ID)
+}
+
+// checkReplaceRefused: an oversized replace and a replace of a closed draft
+// are refused, and the closure deletes the closed draft's revision tags.
+func checkReplaceRefused(t *testing.T, s *Store, id string) {
+	t.Helper()
+	ctx := t.Context()
+	big := draft("alice")
+	big.IntentDigest = strings.Repeat("y", MaxDraftBytes)
+	if _, err := s.Replace(ctx, id, big); code(err) != refusal.ArgumentInvalid {
+		t.Fatalf("an oversized replace = %v", err)
+	}
+	if err := s.Close(ctx, id, blockdraft.StateWithdrawn, "alice", ""); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Replace(ctx, id, draft("alice")); code(err) != refusal.NotFound {
+		t.Fatalf("replacing a closed draft = %v", err)
+	}
+	sc, err := s.scan(ctx)
+	if tags := tagsOf(t, s); err != nil || slices.Contains(tags, draftPrefix+id+revSep+"2") || len(sc.pending) != 0 {
+		t.Fatalf("the closure deletes the revisions: %v %+v %v", tags, sc, err)
+	}
+}
+
+// TestOneActionIsOneDraft (unified audit R14-08 and R14-32, RC46 and RC89):
+// the one write path of every surface (pacto block publish --draft and
+// preview, pacto_block_publish, the dashboard's ask, the starter import)
+// keeps one draft per action: writing the same intent again for the same
+// author and person answers the pending draft and writes nothing, and the
+// draft keeps the person it is for, read from the change when the caller
+// did not name it. Another person, or another intent, is another draft.
+func TestOneActionIsOneDraft(t *testing.T) {
+	s, _ := open(t, nil)
+	ctx := t.Context()
+	d := draft("local")
+	d.OnBehalfOf = "bob"
+	first, err := s.Put(ctx, d)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for range 3 {
+		again, err := s.Put(ctx, d)
+		if err != nil || again.ID != first.ID {
+			t.Fatalf("a repeat wrote another draft: %+v %v", again, err)
+		}
+	}
+	other := d
+	other.OnBehalfOf = "carol"
+	if o, err := s.Put(ctx, other); err != nil || o.ID == first.ID {
+		t.Fatalf("a draft for another person repeats bob's: %+v %v", o, err)
+	}
+	viaChange := draft("local")
+	viaChange.Change.OnBehalfOf = "dana"
+	if o, err := s.Put(ctx, viaChange); err != nil || o.OnBehalfOf != "dana" || blockdraft.Byline(o) != "local (agent) for dana" {
+		t.Fatalf("the person the change names is lost: %+v %v", o, err)
+	}
+	l, err := s.List(ctx)
+	if err != nil || len(l) != 3 {
+		t.Fatalf("pending = %d %v, want 3", len(l), err)
+	}
+	for _, x := range l {
+		if x.ID == first.ID && x.OnBehalfOf != "bob" {
+			t.Fatalf("the stored draft lost its person: %+v", x)
+		}
 	}
 }

@@ -10,6 +10,7 @@ import (
 	"sync"
 
 	"github.com/trianalab/pacto/v5/pkg/finding"
+	"github.com/trianalab/pacto/v5/pkg/words"
 )
 
 // Bounds of a fleet map answer.
@@ -113,7 +114,7 @@ type MapGroup struct {
 	Key             string         `json:"key"`
 	Label           string         `json:"label"`
 	Kind            string         `json:"kind" enum:"domain,team,environment,cluster,previews,external,unowned,none,unknown,other"`
-	Services        int            `json:"services" doc:"Nodes in the group: services, or targets in the environment grouping, inferred ones included"`
+	Services        int            `json:"services" doc:"Services in the group, each once (an environment group draws their targets, never counts them), inferred ones included: the fact services over an environment group"`
 	Inferred        int            `json:"inferred" doc:"Of those, the inferred ones"`
 	Externals       int            `json:"externals,omitempty" doc:"External systems, in the external group"`
 	OutsideContract int            `json:"outsideContract,omitempty" doc:"Managed resources of the group's external systems no offering produced"`
@@ -123,6 +124,8 @@ type MapGroup struct {
 	Subs            []MapSub       `json:"subs,omitempty"`
 	Match           MatchTally     `json:"match"`
 	PercentComplete *int           `json:"percentComplete,omitempty" doc:"Mean contract completeness of the group's judged services; absent when none is judged"`
+	Judged          int            `json:"judged,omitempty" doc:"The group's judged services, the denominator of fullyDescribed as the fleet's knowledge counts it"`
+	FullyDescribed  int            `json:"fullyDescribed,omitempty" doc:"The group's judged services that declare every applicable section"`
 	Missing         []SectionCount `json:"missing,omitempty" doc:"How many of the group's judged services miss each section, in the checklist's order; a section none misses is left out"`
 	Attention       MapAttention   `json:"attention"`
 	Depth           *int           `json:"depth,omitempty" doc:"The environment's column, lowest first; absent for groups outside the order"`
@@ -161,11 +164,11 @@ type MapRibbon struct {
 	fromKey, toKey string
 }
 
-// MapAttention is the attention items of a group by severity and its worst
-// categories, worst first.
+// MapAttention is a group's services by their worst open finding, its info
+// items and its worst categories, worst first.
 type MapAttention struct {
-	Errors   int                      `json:"errors"`
-	Warnings int                      `json:"warnings"`
+	Errors   int                      `json:"errors" doc:"Services of the group whose worst open finding is an error, each once (the fact services.error over the group)"`
+	Warnings int                      `json:"warnings" doc:"Services of the group whose worst open finding is a warning, each once (the fact services.warning over the group)"`
 	Info     int                      `json:"info"`
 	Worst    []AttentionCategoryCount `json:"worst"`
 }
@@ -233,6 +236,8 @@ type mapBuild struct {
 	// targetGroup of each target (environment grouping).
 	svcGroup    map[ServiceKey]string
 	targetGroup map[TargetKey]string
+	// claims is the team groups each service's attention counts in (teamsOf).
+	claims map[ServiceKey][]string
 	// specialOf is the unknown or none group a service sits in as a
 	// service, and previewSubs the previews drawn (environment grouping).
 	specialOf   map[ServiceKey]string
@@ -273,12 +278,18 @@ func mapKey(mq MapQuery) string {
 	for i, e := range order {
 		order[i] = e + "=" + strconv.Itoa(mq.EnvironmentOrder[e])
 	}
-	key := mq.GroupBy + "|" + mq.OrderWhy + "|" + strings.Join(order, ",")
-	if a := mq.Audience; a != nil {
-		key += "|owners=" + strings.Join(slices.Sorted(slices.Values(a.OwnerKeys)), ",")
-		if a.Person != nil {
-			key += "|person=" + a.Person.Login + "\x00" + a.Person.Email
-		}
+	return mq.GroupBy + "|" + mq.OrderWhy + "|" + strings.Join(order, ",") + audienceKey(mq.Audience)
+}
+
+// audienceKey names the services a holds: its owners and its person, "" for
+// every service.
+func audienceKey(a *Audience) string {
+	if a == nil {
+		return ""
+	}
+	key := "|owners=" + strings.Join(slices.Sorted(slices.Values(a.OwnerKeys)), ",")
+	if a.Person != nil {
+		key += "|person=" + a.Person.Login + "\x00" + a.Person.Email
 	}
 	return key
 }
@@ -359,7 +370,14 @@ func (q *Query) newMapBuild(mq MapQuery) *mapBuild {
 		}
 	}
 	slices.SortFunc(b.services, func(a, c *ServiceRecord) int { return cmp.Compare(a.Key, c.Key) })
-	b.edges = q.dependencyEdges(func(k ServiceKey) bool { return q.populationService(k) && b.audience.has(k) })
+	in := func(k ServiceKey) bool { return q.populationService(k) && b.audience.has(k) }
+	if b.audience == nil {
+		// every grouping of the whole fleet reads the same edges, which no build writes: merged once per query, never
+		// once per grouping (R16-12: about 70 MiB per grouping at x1000)
+		b.edges = q.Memo("fleet.mapEdges", func() any { return q.dependencyEdges(in) }).([]*mapEdge)
+	} else {
+		b.edges = q.dependencyEdges(in)
+	}
 	for _, me := range b.edges {
 		b.degree[me.from]++
 		b.degree[me.to]++
@@ -401,11 +419,15 @@ func (b *mapBuild) worstOf(k ServiceKey) int {
 }
 
 // domainGroup is the group of s by business domain. A service whose domain
-// Pacto cannot tell (an inferred one) declares none either, so it shares the
-// one No domain group, so the map draws a single catch-all; the
-// business-domain filters still tell the two apart.
+// Pacto cannot tell (an inferred one, an Invalid contract) is in the Domain
+// unknown group, apart from No domain: each group is the business-domain
+// filter of its key, so a group's figures are the ones its page counts
+// (relation services.error=domains).
 func (b *mapBuild) domainGroup(s *ServiceRecord) *mapGroupAcc {
-	if s.BusinessDomainUnknown || s.BusinessDomain == "" {
+	switch {
+	case s.BusinessDomainUnknown:
+		return b.group(UnknownBusinessDomain, "Domain unknown", MapKindUnknown)
+	case s.BusinessDomain == "":
 		return b.group(NoBusinessDomain, "No domain", MapKindNone)
 	}
 	return b.group(s.BusinessDomain, s.BusinessDomain, MapKindDomain)
@@ -573,7 +595,7 @@ func (b *mapBuild) fold() {
 	b.groups[mapKeyOther] = other
 	b.order = slices.DeleteFunc(append(b.order, mapKeyOther), func(k string) bool { return b.rename[k] != "" })
 	b.limits = append(b.limits, Limitation{Code: LimitationMapGroupsFolded,
-		Message: strconv.Itoa(len(folded)) + " of the smallest groups are folded into Other: a map shows at most " + strconv.Itoa(MaxMapGroups) + " groups"})
+		Message: strconv.Itoa(len(folded)) + " of the smallest groups are folded into Other: a map shows at most " + words.Count(MaxMapGroups, "group", "groups") + ""})
 }
 
 // resolve is the group a key names after folding.
@@ -615,6 +637,7 @@ func (b *mapBuild) tally() {
 		}
 		g.know.finish()
 		g.g.PercentComplete = g.know.ContractCompleteness.PercentComplete
+		g.g.Judged, g.g.FullyDescribed = g.know.ContractCompleteness.Judged, g.know.ContractCompleteness.FullyDescribed // one denominator with the fleet's figure (R7-03)
 		g.g.Missing = g.know.missingSections()
 		if g.g.Kind != MapKindExternal {
 			g.match.finish(b.q.snap.Completeness)
@@ -650,6 +673,9 @@ func (b *mapBuild) fleetTallies() (MatchTally, KnowledgeTally) {
 // itemGroups are the groups an attention item counts in: its target's
 // environment in the environment grouping, else its service's group.
 func (b *mapBuild) itemGroups(it AttentionItem) []string {
+	if b.mq.GroupBy == MapGroupByTeam && !b.nested {
+		return b.teamsOf(ServiceKey(it.Service))
+	}
 	if b.mq.GroupBy != MapGroupByEnvironment {
 		if g, ok := b.svcGroup[ServiceKey(it.Service)]; ok {
 			return []string{b.resolve(g)}
@@ -670,21 +696,64 @@ func (b *mapBuild) itemGroups(it AttentionItem) []string {
 	return out
 }
 
+// teamsOf is the groups an item about service k counts in by team: every
+// team group whose owner claims k (the services the team's page and the fact
+// services.error with that team count, a service two teams dispute included,
+// drawn in the group it sits in), and the group it is drawn in when that is
+// no team. Memoized per build.
+func (b *mapBuild) teamsOf(k ServiceKey) []string {
+	if out, ok := b.claims[k]; ok {
+		return out
+	}
+	if b.claims == nil {
+		b.claims = map[ServiceKey][]string{}
+	}
+	var out []string
+	s := b.q.snap.Services[k]
+	for _, key := range b.order {
+		if g := b.groups[key]; s != nil && g.g.Kind == MapKindTeam && b.q.matchOwnerKey(s, key) {
+			out = append(out, b.resolve(key))
+		}
+	}
+	if g, ok := b.svcGroup[k]; ok && (b.groups[b.resolve(g)] == nil || b.groups[b.resolve(g)].g.Kind != MapKindTeam) {
+		out = append(out, b.resolve(g))
+	}
+	slices.Sort(out)
+	out = slices.Compact(out)
+	b.claims[k] = out
+	return out
+}
+
 // attentionSeverityRank orders attention severities worst first.
 var attentionSeverityRank = map[string]int{severityError: 0, severityWarning: 1, severityInfo: 2}
 
-// attention counts the attention items of each group in one pass over
-// collectAttention, and keeps each group's worst categories.
+// attention marks each group in one pass over the gathered attention: its
+// services in error and in warning, each service once at its worst finding
+// in the group (the item [worstItem] picks, so its mark is [MarkOf] of the
+// service's items in the group, the rule of the facts services.error and
+// services.warning), its info items, and its worst categories. It reads the
+// shared items in place and keeps one worst item per service and group: a
+// copy of each item per group, then per service, allocated about 200 MiB per
+// grouping at x1000, and the collections it set off took the in-tab engine
+// seconds on Metrics (R16-12).
 func (b *mapBuild) attention() {
-	for _, it := range b.q.collectAttention() {
-		for _, k := range b.itemGroups(it) {
+	items := b.q.attention()
+	worst := map[string]map[string]int{}
+	for i := range items {
+		it := &items[i]
+		for _, k := range b.itemGroups(*it) {
 			g := b.groups[k]
-			switch it.Severity {
-			case severityError:
-				g.g.Attention.Errors++
-			case severityWarning:
-				g.g.Attention.Warnings++
-			default:
+			if it.Service != "" {
+				w := worst[k]
+				if w == nil {
+					w = map[string]int{}
+					worst[k] = w
+				}
+				if j, ok := w[it.Service]; !ok || worseItem(*it, items[j]) < 0 {
+					w[it.Service] = i
+				}
+			}
+			if it.Severity != severityError && it.Severity != severityWarning {
 				g.g.Attention.Info++
 			}
 			g.cats[it.Category]++
@@ -693,7 +762,15 @@ func (b *mapBuild) attention() {
 			}
 		}
 	}
-	for _, g := range b.groups {
+	for k, g := range b.groups {
+		for _, i := range worst[k] {
+			switch MarkOf(items[i : i+1]) {
+			case severityError:
+				g.g.Attention.Errors++
+			case severityWarning:
+				g.g.Attention.Warnings++
+			}
+		}
 		g.g.Attention.Worst = worstCategories(g.cats, g.sev)
 	}
 }
@@ -885,7 +962,7 @@ func (b *mapBuild) layout() ([]MapGroup, MapBounds) {
 	index := map[string]int{}
 	for i, g := range accs {
 		gl := layoutGroup(g.nodes)
-		g.g.Services, g.g.R = len(g.nodes)-g.g.Externals, round1(gl.r)
+		g.g.Services, g.g.R = len(g.services), round1(gl.r) // each service once, whatever nodes it draws (an environment draws its targets)
 		g.g.Subs = subsOf(g, gl)
 		cs[i] = &circle{key: g.g.Key, r: gl.r, special: g.special}
 		index[g.g.Key] = i

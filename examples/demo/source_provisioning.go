@@ -87,7 +87,7 @@ func locked(src *EmbedSource, e *versionEntry, service string) delivery.Revision
 func (d *demoDelivery) provisioning(src *EmbedSource, snap *fleet.FleetSnapshot) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
-	at := stamp(d.now().Add(-5 * time.Minute))
+	at := d.now().Add(-5 * time.Minute)
 	s := newStage("gift-cards", demoProvisionEnv)
 	s.Spec.Service.Domain = "commerce"
 	s.Status.Conditions = []delivery.Condition{ready}
@@ -102,11 +102,8 @@ func (d *demoDelivery) provisioning(src *EmbedSource, snap *fleet.FleetSnapshot)
 	in.Spec.Params.PlanDigest = delivery.ProvisionPlanDigest(changes)
 	in.Spec.IntentDigest = delivery.IntentDigest(in.Spec, s.Spec)
 	p := delivery.PlanFor(context.Background(), in)
-	o := &delivery.OperationObject{Metadata: delivery.ObjectMeta{Namespace: demoProvisionEnv, Name: s.Metadata.Name + "-provision-" + strings.TrimPrefix(in.Spec.Params.PlanDigest, "sha256:")[:10],
-		UID: "op-provision-gift-cards", CreationTimestamp: at}, Spec: in.Spec}
-	o.Status.ActorClass, o.Status.ActorClassifiedBy = story.Policy.ClassifyBy(delivery.Identity{User: story.Promoter.User})
-	o.Status.Plan, o.Status.Times.Admitted, o.Status.Times.Held, o.Status.Phase, o.Status.Question = &p, at, at, delivery.PhaseHeld, p.Question
-	d.ops = append(d.ops, o)
+	d.admit(s, in.Spec, p, delivery.ObjectMeta{Namespace: demoProvisionEnv, Name: s.Metadata.Name + "-provision-" + strings.TrimPrefix(in.Spec.Params.PlanDigest, "sha256:")[:10],
+		UID: "op-provision-gift-cards"}, at)
 	d.provisionRefused = []dashboard.ProvisionRefusal{d.refusedProvision(src)}
 	d.changed()
 }

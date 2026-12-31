@@ -59,7 +59,7 @@ func TestFleetAuditToolOnlyWithAReader(t *testing.T) {
 	}
 	m := auditModes(t, testAuditReader(t), src, nil)
 	tool := listTools(t, mustNew("test", Authoring{}, m))["pacto_fleet_audit"]
-	if tool == nil || tool.Annotations == nil || !tool.Annotations.ReadOnlyHint || !strings.Contains(instructionsFor(Authoring{}, m), auditInstructions) {
+	if tool == nil || tool.Annotations == nil || !tool.Annotations.ReadOnlyHint || !strings.Contains(contextOf(t, Authoring{}, m), auditInstructions) {
 		t.Fatalf("tool = %+v", tool)
 	}
 }
@@ -96,11 +96,11 @@ func TestFleetAuditToolErrorsAreToolErrors(t *testing.T) {
 		args map[string]any
 		want string
 	}{
-		{auditModes(t, testAuditReader(t), src, nil), map[string]any{"since": "yesterday"}, "since is not an RFC 3339 time"},
-		{auditModes(t, testAuditReader(t), src, nil), map[string]any{"until": "later"}, "until is not an RFC 3339 time"},
+		{auditModes(t, testAuditReader(t), src, nil), map[string]any{"since": "yesterday"}, "The argument since is not an RFC 3339 time"},
+		{auditModes(t, testAuditReader(t), src, nil), map[string]any{"until": "later"}, "The argument until is not an RFC 3339 time"},
 		{auditModes(t, testAuditReader(t), src, nil), map[string]any{"cursor": "!!"}, "cursor"},
-		{auditModes(t, testAuditReader(t), src, failing), map[string]any{}, "review failed"},
-		{auditModes(t, testAuditReader(t), broken, allow), map[string]any{}, "no snapshot"},
+		{auditModes(t, testAuditReader(t), src, failing), map[string]any{}, "Review failed"},
+		{auditModes(t, testAuditReader(t), broken, allow), map[string]any{}, "No snapshot"},
 	} {
 		res := callToolOn(t, mustNew("test", Authoring{}, c.m), "pacto_fleet_audit", c.args)
 		if !res.IsError || !strings.Contains(resultText(t, res), c.want) {
@@ -128,6 +128,13 @@ func TestFleetAuditToolReadsAnOutsidePlanRecord(t *testing.T) {
 		map[string]any{"env": "prod"}), &p)
 	if p.Total != 1 || len(p.Events) != 1 {
 		t.Fatalf("page = %+v", p)
+	}
+	// RC33: a verb the Audit log does not answer is refused, naming the ones it does
+	if _, err := (fleetAuditArgs{Did: "waved"}).filter(); err == nil || !strings.Contains(err.Error(), "approved") {
+		t.Fatalf("did waved: %v", err)
+	}
+	if f, err := (fleetAuditArgs{Did: "approved, froze"}).filter(); err != nil || len(f.Verbs) != 2 {
+		t.Fatalf("did = %v, %v", f.Verbs, err)
 	}
 	e := p.Events[0]
 	if !strings.HasPrefix(e.Action, delivery.OutsidePlanActionPrefix) || e.Environment != "prod" || e.Cluster != "eu-prod" || e.Object != "orders" || e.Actor != "bob@acme.io" {
