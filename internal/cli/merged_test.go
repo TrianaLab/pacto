@@ -1,7 +1,7 @@
 package cli
 
 import (
-	"os"
+	"io"
 	"reflect"
 	"strings"
 	"testing"
@@ -10,6 +10,7 @@ import (
 	"github.com/spf13/pflag"
 
 	"github.com/trianalab/pacto/v5/internal/app"
+	"github.com/trianalab/pacto/v5/pkg/refusal"
 	"github.com/trianalab/pacto/v5/pkg/tasks"
 )
 
@@ -81,15 +82,30 @@ func runMergeRecorded(t *testing.T, m tasks.Merge, argv []string) (mergeRun, str
 	return got, stderr.String()
 }
 
+// mergeSourceVerdict runs argv through the root, with no source configured
+// in an empty folder and old's implementation stubbed out, and answers the
+// refusal the root's source gate (requireSource) gives, nil when it lets
+// the command run.
+func mergeSourceVerdict(t *testing.T, m tasks.Merge, argv []string) *refusal.Refusal {
+	t.Helper()
+	t.Setenv("PACTO_REGISTRY", "")
+	t.Setenv(app.EvidenceSourceEnv, "")
+	t.Chdir(t.TempDir())
+	root := newRootCommand(app.NewService(nil, nil), VersionInfo{Version: "test"}, deliveryDeps("alice", nil))
+	mustFind(root, m.Old).RunE = func(*cobra.Command, []string) error { return nil }
+	root.SetOut(io.Discard)
+	root.SetErr(io.Discard)
+	root.SetArgs(argv)
+	r, _ := refusal.As(root.Execute())
+	return r
+}
+
 // TestEveryMergeIsAHiddenAlias (product review #706, section 4.4, D10):
 // every tasks.Merges old name is a hidden command that says its new name,
 // and pacto <old> <argv> and pacto <new> <Flags> <argv> run one
 // implementation with the same arguments and flags. The aliases live for
-// one release: the release's final gate fails while a row is left.
+// one release: pkg/tasks TestAliasesLiveOneRelease.
 func TestEveryMergeIsAHiddenAlias(t *testing.T) {
-	if os.Getenv("PACTO_WAVE_FINAL") == "1" && len(tasks.Merges) > 0 {
-		t.Errorf("tasks.Merges holds %d aliases: they are removed in the release after the merge (D10)", len(tasks.Merges))
-	}
 	for _, m := range tasks.Merges {
 		t.Run(m.Old, func(t *testing.T) {
 			root := newRootCommand(app.NewService(nil, nil), VersionInfo{Version: "test"}, defaultDeps())
@@ -113,6 +129,16 @@ func TestEveryMergeIsAHiddenAlias(t *testing.T) {
 			}
 			if !strings.Contains(note, "is now "+mergeCall(m)) || strings.Contains(quiet, "is now") {
 				t.Errorf("the old name's note: old %q, new %q", note, quiet)
+			}
+			// with no source, both paths read one source: both run or both
+			// refuse, and the new path's next step keeps its selector
+			oldR := mergeSourceVerdict(t, m, append(strings.Fields(m.Old), argv...))
+			newR := mergeSourceVerdict(t, m, append(append(strings.Fields(m.New), m.Flags...), argv...))
+			if (oldR == nil) != (newR == nil) || (oldR != nil && oldR.Code != newR.Code) {
+				t.Errorf("with no source pacto %s refused %v, %s %v", m.Old, oldR, mergeCall(m), newR)
+			}
+			if newR != nil && newR.Code == refusal.NoSource && !strings.HasPrefix(newR.CLI, mergeCall(m)+" ") {
+				t.Errorf("%s refused NoSource with the next step %q, which drops %s", mergeCall(m), newR.CLI, strings.Join(m.Flags, " "))
 			}
 		})
 	}

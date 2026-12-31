@@ -91,26 +91,22 @@ func absorb(nw, old *cobra.Command, m tasks.Merge, choices map[*pflag.Flag][]str
 	}
 	name := strings.TrimPrefix(m.Flags[0], "--")
 	own := old.LocalFlags().Lookup(name) != nil
-	var active func() bool
 	switch {
 	case own:
-		active = func() bool { return nw.Flags().Changed(name) }
 	case len(m.Flags) == 1:
 		if nw.Flags().Lookup(name) == nil {
 			nw.Flags().Bool(name, false, lowerFirst(old.Short))
 			_ = nw.Flags().SetAnnotation(name, mergedFlagAnnotation, []string{m.Old})
 		}
-		active = func() bool { on, _ := nw.Flags().GetBool(name); return on }
 	default:
-		value := m.Flags[1]
 		if nw.Flags().Lookup(name) == nil {
 			nw.Flags().String(name, "", "")
 			_ = nw.Flags().SetAnnotation(name, mergedFlagAnnotation, []string{m.Old})
 		}
 		f := nw.Flags().Lookup(name)
-		choices[f] = append(choices[f], value)
-		active = func() bool { v, _ := nw.Flags().GetString(name); return v == value }
+		choices[f] = append(choices[f], m.Flags[1])
 	}
+	active := func() bool { return selected(nw, old, m) }
 	when := "with " + strings.Join(m.Flags, " ")
 	if own { // old's own flag selects it at any value: the value in Flags is only the alias's
 		when = "with " + m.Flags[0]
@@ -157,6 +153,36 @@ func absorb(nw, old *cobra.Command, m tasks.Merge, choices map[*pflag.Flag][]str
 		}
 		return runMerged(cmd, old, name, own, when, a)
 	}
+}
+
+// selected is whether nw's flags select merge m's old behaviour: old's own
+// flag set at any value, the bool flag on, or the flag at m's value.
+func selected(nw, old *cobra.Command, m tasks.Merge) bool {
+	name := strings.TrimPrefix(m.Flags[0], "--")
+	switch {
+	case old.LocalFlags().Lookup(name) != nil:
+		return nw.Flags().Changed(name)
+	case len(m.Flags) == 1:
+		on, _ := nw.Flags().GetBool(name)
+		return on
+	}
+	v, _ := nw.Flags().GetString(name)
+	return v == m.Flags[1]
+}
+
+// mergedOld is the merged command cmd runs because its flags select one
+// (tasks.Merges), with the call that selects it; nil when they select none.
+// What cmd reads is then old's (requireSource).
+func mergedOld(cmd *cobra.Command) (*cobra.Command, tasks.Merge) {
+	for _, m := range tasks.Merges {
+		if cmd.CommandPath() != "pacto "+m.New {
+			continue
+		}
+		if old, rest, err := cmd.Root().Find(strings.Fields(m.Old)); err == nil && len(rest) == 0 && selected(cmd, old, m) {
+			return old, m
+		}
+	}
+	return nil, tasks.Merge{}
 }
 
 // runMerged runs old with the flags its new path set.

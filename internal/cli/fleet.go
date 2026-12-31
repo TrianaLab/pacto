@@ -392,7 +392,7 @@ var buildQuery = func(cmd *cobra.Command, svc *app.Service) (*fleet.Query, error
 // fleetSnapshot is the snapshot every fleet read builds from the source
 // flags, refused at once when they name no source (requireFleetSource).
 func fleetSnapshot(cmd *cobra.Command, svc *app.Service) (*fleet.FleetSnapshot, error) {
-	if err := requireFleetSource(cmd); err != nil {
+	if err := requireFleetSource(cmd, cmd.CommandPath()); err != nil {
 		return nil, err
 	}
 	return svc.Fleet(cmd.Context(), fleetOptions(cmd))
@@ -419,8 +419,8 @@ func fleetSources() []string {
 // requireFleetSource refuses NoSource when cmd's flags and environment name
 // no source of a fleet (product review #706, C6): an answer read from none
 // would only say it read nothing, an empty list a reader takes for an
-// empty fleet.
-func requireFleetSource(cmd *cobra.Command) error {
+// empty fleet. path is the call its next step names.
+func requireFleetSource(cmd *cobra.Command, path string) error {
 	f := cmd.Flags()
 	// a malformed flag is the caller's error, said before a missing source
 	if ec := f.Lookup("external-catalog"); ec != nil {
@@ -443,7 +443,7 @@ func requireFleetSource(cmd *cobra.Command) error {
 		}
 	}
 	return refusal.New(refusal.NoSource, "--local", "No source is configured: no --local folder holds a pacto.yaml, and no other source flag is set.").
-		WithCLI(cmd.CommandPath() + " --local <dir>")
+		WithCLI(path + " --local <dir>")
 }
 
 // holdsContract is whether dir or a folder under it holds a pacto.yaml.

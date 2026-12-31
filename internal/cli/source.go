@@ -75,8 +75,15 @@ func sourceOf(cmd *cobra.Command) (kind string, alternatives, when []string, con
 // and ClusterUnreachable when its API server does not answer within
 // clusterProbeTimeout; for a registry, no --registry. A changed
 // alternative flag or a set alternative variable names the source too.
+// A merged command's flags that select its old behaviour (mergedOld) make
+// the old command's declaration the one judged, and the next step its
+// new call, so pacto <old> and pacto <new> <Flags> read one source.
 func requireSource(cmd *cobra.Command, d deps) error {
-	kind, alternatives, when, conditional := sourceOf(cmd)
+	decl, path := cmd, cmd.CommandPath()
+	if old, m := mergedOld(cmd); old != nil {
+		decl, path = old, mergeCall(m)
+	}
+	kind, alternatives, when, conditional := sourceOf(decl)
 	if conditional && !slices.ContainsFunc(when, func(n string) bool { f := cmd.Flags().Lookup(n); return f != nil && f.Changed }) {
 		return nil
 	}
@@ -88,10 +95,9 @@ func requireSource(cmd *cobra.Command, d deps) error {
 			return nil
 		}
 	}
-	path := cmd.CommandPath()
 	switch kind {
 	case sourceFleet:
-		return requireFleetSource(cmd)
+		return requireFleetSource(cmd, path)
 	case sourceRegistry:
 		if f := cmd.Flags().Lookup("registry"); f != nil && f.Value.String() != "" {
 			return nil
