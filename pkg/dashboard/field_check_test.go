@@ -72,6 +72,8 @@ func TestFieldCheckJudgesWhatOnlyTheServerReads(t *testing.T) {
 		{map[string]any{"rule": "name", "what": "cluster", "value": "eu-prod", "path": "nm"}, ""},
 		{map[string]any{"rule": "name", "what": "environment", "value": "pr-1", "held": []string{"PR-1"}}, "NameTaken value"},
 		{map[string]any{"rule": "entity", "what": "environment", "value": "books"}, ""},
+		{map[string]any{"rule": "name", "what": "environment", "value": "books", "new": true}, "NameTaken value"},
+		{map[string]any{"rule": "name", "what": "environment", "value": "books"}, ""},
 		{map[string]any{"rule": "entity", "what": "environment", "value": "nope"}, "NotFound value"},
 		{map[string]any{"rule": "entity", "what": "cluster", "value": "eu-prod"}, ""},
 		{map[string]any{"rule": "entity", "what": "cluster", "value": "us-west"}, "NotFound value"},
@@ -141,6 +143,7 @@ func TestFieldCheckRefusesAHeldServiceName(t *testing.T) {
 		snap.Services[k] = &fleet.ServiceRecord{Key: k, Name: string(k)}
 	}
 	snap.Services["zz-last"] = &fleet.ServiceRecord{Key: "zz-last", Name: "zz-last"}
+	snap.Services["keyed-only"] = &fleet.ServiceRecord{Key: "keyed-only", Name: "shown-as"} // its key matches the lookup, its label is another name
 	q := fleet.NewQuery(snap)
 	base := startDeliveryWith(t, sampleCluster(), Options{Fleet: func(context.Context) (*fleet.Query, error) { return q, nil }}, true, nil)
 	check := func(value string, isNew bool) []refusal.Refusal {
@@ -160,5 +163,11 @@ func TestFieldCheckRefusesAHeldServiceName(t *testing.T) {
 	}
 	if r := check("payments", false); len(r) != 0 {
 		t.Fatalf("an edit's own name: %+v", r)
+	}
+	if r := check("keyed-only", true); len(r) != 0 {
+		t.Fatalf("a key whose service goes by another name holds no name: %+v", r)
+	}
+	if r := check("   ", true); len(r) != 1 || r[0].Code == refusal.NameTaken {
+		t.Fatalf("an empty name is its own rule's refusal, never a taken one: %+v", r)
 	}
 }

@@ -69,10 +69,14 @@ func (s *Server) registerFieldCheck(api huma.API) {
 	})
 }
 
-// heldNames are the names Pacto reads for what (a cluster, an offering, a
-// golden-path), which a new one of that kind is never given: the hub and its
-// members, the declared offerings, the golden paths. None when it reads none.
+// heldNames are the names Pacto reads for what (a cluster, an environment,
+// an offering, a golden-path), which a new one of that kind is never given:
+// the hub and its members, Delivery's environments, the declared offerings,
+// the golden paths. None when it reads none.
 func (s *Server) heldNames(ctx context.Context, what string) []string {
+	if what == "environment" {
+		return s.entityNames(ctx, what)
+	}
 	if what == "cluster" {
 		if l, ok := s.clusterJoins(ctx); ok {
 			return l.Names("")

@@ -20,10 +20,25 @@ const nameChecks = (src: string): string[] => {
   return out;
 };
 const saysNew = (call: string) => /[{,]\s*new\s*:/.test(call);
+// the kinds whose names the server reads and holds against a new one (pkg/dashboard field_check.go heldService and
+// heldNames): a check of one of them never hard-codes that the name is not a new one, so a create form cannot drop the
+// registry's refusal by writing new: false
+const HELD = ['service', 'cluster', 'environment', 'offering', 'golden-path'];
+const dropsHeld = (call: string) => {
+  const kind = /^ruleCheck\('name',\s*'([^']+)'/.exec(call)?.[1];
+  return !!kind && HELD.includes(kind) && /[{,]\s*new\s*:\s*false\b/.test(call);
+};
 
 describe('create names (#706 B9)', () => {
   it('reads a call that says new and one that does not', () => {
     expect(nameChecks("x = ruleCheck('name', 'service', f(a), 'name', { held: g(b), new: isNew(n) }); y = ruleCheck('name', 'ladder', v, 'n')").map(saysNew)).toEqual([true, false]);
+  });
+  it('reads a held kind hard-coded as not new', () => {
+    expect(["ruleCheck('name', 'service', v, 'name', { new: false })", "ruleCheck('name', 'service', v, 'name', { new: isNew(x) })", "ruleCheck('name', 'block', v, 'name', { held, new: false })"].map(dropsHeld)).toEqual([true, false, false]);
+  });
+  it('no name check of a kind the server holds hard-codes new: false', () => {
+    const bad = walk(join(APP, 'views')).flatMap((f) => nameChecks(readFileSync(f, 'utf8')).filter(dropsHeld).map((c) => `${relative(APP, f)}: ${c}`));
+    expect(bad, 'say whether the value names a new one; a create passes new: true').toEqual([]);
   });
   it("every name check a view runs says whether the name is a new one", () => {
     const bad = walk(join(APP, 'views')).flatMap((f) => nameChecks(readFileSync(f, 'utf8')).filter((c) => !saysNew(c)).map((c) => `${relative(APP, f)}: ${c}`));

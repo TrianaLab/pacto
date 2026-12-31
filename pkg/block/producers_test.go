@@ -1,8 +1,8 @@
 package block
 
 import (
-	"fmt"
 	"errors"
+	"fmt"
 	"reflect"
 	"slices"
 	"strings"
@@ -362,9 +362,9 @@ func TestRequirementCostStaysNoneForScalarNone(t *testing.T) {
 // first draft from nothing the registry holds (scratch, a wrap, a golden
 // path) never lands on a repository that already holds a block,
 // of its own kind and name included: a create is never the next version of
-// someone's block. Every kind and fresh start a plan takes on an empty
-// repository is refused NameTaken on one that holds the block, for generated
-// names. A start the kind's row lists is the start tried.
+// someone's block. Every kind's fresh start is refused NameTaken on a
+// repository that holds the block, never on an empty one, for generated
+// names (the name is read before the draft, so no kind is skipped). A start the kind's row lists is the start tried.
 func TestFreshStartRefusesHeldName(t *testing.T) {
 	starts := map[string]*Start{
 		"scratch": {Scratch: &Scratch{}}, "wrap": {Wrap: &WrapSource{Kind: "objects"}}, "golden-path": {GoldenPath: &Ref{Repo: "reg.io/acme/gp", Digest: "sha256:gp"}},
@@ -382,10 +382,8 @@ func TestFreshStartRefusesHeldName(t *testing.T) {
 				_, err := k.PlanChange(t.Context(), Change{Kind: spec.Kind, Name: name, Registry: "reg.io/acme", Start: start})
 				return err
 			}
-			if err := plan(&fakeRegistry{}); codeOf(err) == refusal.NameTaken {
+			if err := plan(&fakeRegistry{}); codeOf(err) == refusal.NameTaken { // another refusal is the fake draft's, read before no name
 				t.Fatalf("%s %s: an empty repository refused the name", spec.Kind, sn)
-			} else if err != nil {
-				continue // the fake planner's draft is no document of this kind
 			}
 			held := spec.Kind
 			if held == KindEnvironmentOffering {
