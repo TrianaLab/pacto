@@ -1,6 +1,7 @@
 <script lang="ts">
   import { figAttrs } from '../../data/figures.ts';
   import { hrefFor } from '../../router.ts';
+  import { isPending, validation, form } from '../../kit/validation.ts';
 import { memberState } from '../../data/facts.ts';
   import { wordOf } from '../../data/states.ts';
   import { joinedClusterNames, missingOn, isMissing } from '../../data/sources.ts';
@@ -83,6 +84,8 @@ import { memberState } from '../../data/facts.ts';
   const typeOf = (r: string, n: string) => (/\/charts?\//.test(r) ? 'chart' : /^function-/.test(n) ? 'function' : /^configuration-/.test(n) ? 'configuration' : 'provider');
   const inst = flowOf(() => instChange);
   const instC = checkOf(() => instChange, () => !!ref.trim());
+  // its form's one validation result (use:form): the refusals its check answered, which hold its ChangeFlow (blocked)
+  const instV = $derived(validation([...instC.refused]));
   // Install a producer in Build's Create opens here with ?install=1 (#600 M15l D3): the one install flow
   let instOpen = $state(new URLSearchParams(location.hash.split('?')[1] ?? '').get('install') === '1');
   const instChange = $derived({ kind: 'producer', name: nameOf(ref.trim()), values: { type: typeOf(ref.trim(), nameOf(ref.trim())), package: ref.trim(), install: chosen.map((member) => ({ member })) } });
@@ -112,6 +115,8 @@ import { memberState } from '../../data/facts.ts';
   const edChange = $derived(cur?.upgrade ? { kind: 'producer', name: cur.name, values: { package: pkg.trim() } } : { kind: 'producer', name: cur?.name ?? '', values: parsed ?? {} });
   const ed = flowOf(() => edChange);
   const edC = checkOf(() => edChange, () => !!cur && (cur.upgrade ? !!pkg.trim() : !!parsed));
+  // its form's one validation result (use:form): the refusals its check answered, which hold its ChangeFlow (blocked)
+  const edV = $derived(validation([...edC.refused]));
   // the change in sentences: an upgrade's new package, an edit's type and clusters, each taken out on its own
   const edSentences = $derived.by((): Sentence[] => {
     if (!cur) return [];
@@ -159,11 +164,13 @@ import { memberState } from '../../data/facts.ts';
   let src = $state(''), principal = $state('');
   const ci = flowOf(() => ciChange);
   const ciC = checkOf(() => ciChange, () => !!prov);
+  // its form's one validation result (use:form): the refusals its check answered, which hold its ChangeFlow (blocked)
+  const ciV = $derived(validation([...ciC.refused]));
   // the refusals of the last identity plan, kept once the review goes back to the form: a value the plan requires that the
   // section draws no field for becomes one (kit/planFields, round 9 B6), and a plan refused only for such values goes
   // straight back to the form to draw them
   let ciAll = $state<RefusalT[]>([]);
-  $effect(() => { if (!ci.plans.length || ci.busy) return; const e = ci.errs; ciAll = e; if (e.length && e.every((r) => r.code === 'ParameterRequired' && !!r.path)) untrack(() => ci.reset()); });
+  $effect(() => { if (!ci.plans.length || ci.busy) return; const e = ci.errs; ciAll = e; if (e.length && e.every((r) => isPending(r) && !!r.path)) untrack(() => ci.reset()); });
   $effect(() => { src = id?.source ?? ''; principal = id?.principal ?? ''; ci.reset(); ciAll = []; ciExtra = {}; checked = ''; });
   let ciExtra = $state<Record<string, string>>({});
   const ciFields = $derived(planFields(ciAll, ['identity', 'identity.source', 'identity.principal'], ciExtra));
@@ -179,11 +186,14 @@ import { memberState } from '../../data/facts.ts';
     steps: [`Read the generated policy and ProviderConfig for ${cl} with pacto_block_get {detail: install}.`, 'Ask a person to attach the policy in that cloud account; Pacto never holds the credential.', `Run ${id?.check ?? 'pacto block test'}: the identity can do exactly what the offerings allow.`] }));
 </script>
 
+<!-- a plan refusal of a value shows at its field (det3 rule: the field it names, while it holds the send): each form says its
+     check's refusals here, and its ChangeFlow waits on them (blocked) -->
+{#snippet said(c: FieldCheck, ks: string[])}{#each ks as k (k)}{#if c.of(k)}<p class="ferr" data-ferr={k} data-code={c.at(k)[0]?.code}>{c.of(k)}</p>{/if}{/each}{/snippet}
 {#snippet edCode()}<details class="md"><summary>Code</summary><pre class="code">{ed.plan?.declarations || edCli}</pre></details>{/snippet}
-{#snippet edForm()}<div class="form"><label class="fld"><span>Type</span><select data-prf="type" bind:value={edType} aria-invalid={edC.invalid('type')} onchange={() => ed.reset()}>{#if !edType}<option value="">as published</option>{/if}{#each ['provider', 'function', 'configuration', 'chart'] as t2 (t2)}<option value={t2}>{t2 === 'provider' ? 'Crossplane provider' : t2 === 'chart' ? 'Helm chart' : `Crossplane ${t2}`}</option>{/each}</select></label>
+{#snippet edForm()}<div class="form" use:form={edV}><label class="fld"><span>Type</span><select data-prf="type" bind:value={edType} aria-invalid={edC.invalid('type')} onchange={() => ed.reset()}>{#if !edType}<option value="">as published</option>{/if}{#each ['provider', 'function', 'configuration', 'chart'] as t2 (t2)}<option value={t2}>{t2 === 'provider' ? 'Crossplane provider' : t2 === 'chart' ? 'Helm chart' : `Crossplane ${t2}`}</option>{/each}</select></label>{@render said(edC, ['type'])}
       <fieldset class="fld"><legend>Clusters: hub and members</legend>{#if cls}{#each cls as c (c)}<label class="chk"><input type="checkbox" data-prf-cl={c} checked={edCls.includes(c)} onchange={(e) => { edCls = e.currentTarget.checked ? [...new Set([...edCls, c])] : edCls.filter((x) => x !== c); ed.reset(); }}> {c}{c === hub ? ' (control plane)' : ''}</label>{/each}{:else}<p class="more">Pacto could not read the clusters, so where it can install is unknown.</p>{/if}</fieldset></div>
     {#if !parsed}<p class="more">Change the type or the clusters to plan the next declaration. A new package is an Upgrade.</p>{/if}{@render edCode()}{/snippet}
-{#snippet instForm()}<div class="form"><label class="fld"><span>Add by reference</span><input data-pi="ref" bind:value={ref} aria-invalid={instC.invalid('package')} oninput={() => inst.reset()} placeholder="xpkg.upbound.io/upbound/provider-aws-ec2:v1.14.0@sha256:…" autocomplete="off" spellcheck="false"><small>any OCI package (xpkg.upbound.io, ghcr.io or a private registry), pinned by <Term k="digest" text="digest" />, from a trusted publisher</small></label>
+{#snippet instForm()}<div class="form" use:form={instV}><label class="fld"><span>Add by reference</span><input data-pi="ref" bind:value={ref} aria-invalid={instC.invalid('package')} oninput={() => inst.reset()} placeholder="xpkg.upbound.io/upbound/provider-aws-ec2:v1.14.0@sha256:…" autocomplete="off" spellcheck="false"><small>any OCI package (xpkg.upbound.io, ghcr.io or a private registry), pinned by <Term k="digest" text="digest" />, from a trusted publisher</small></label>{@render said(instC, ['package'])}
     <fieldset class="fld"><legend>Clusters: hub and members</legend>{#if cls}{#each cls as c (c)}<label class="chk"><input type="checkbox" data-pic={c} checked={chosen.includes(c)} onchange={(e) => toggle(c, e.currentTarget.checked)}> {c}{c === hub ? ' (control plane)' : ''}</label>{/each}{:else}<p class="more">Pacto could not read the clusters, so where it can install is unknown.</p>{/if}</fieldset></div>
   <Cli s={instCli} />{/snippet}
 {#snippet ciForm()}<PlanFields fields={ciFields} bind:values={ciExtra} onchange={() => ci.reset()} />{/snippet}
@@ -192,12 +202,12 @@ import { memberState } from '../../data/facts.ts';
   {#if cur.upgrade}{@const lbl = `Upgrade ${cur.name} from v${verOf(cur.name)}`}{@const uses = det[cur.name]?.usedBy ?? []}<h2 tabindex="-1">{lbl} <span class="more">{cur.name}</span></h2>
     <h3 class="h4">Impact</h3>{#if uses.length}<ul class="rows del-uses">{#each uses as u (u)}<li><span class="t1">{u}</span><span class="more">renders through it</span></li>{/each}</ul>{:else}<Empty title="No offering renders through it" why="so the upgrade changes no running offering." act={null}><a class="btn" href={hrefFor('/build/catalog', { open: 'offerings' })}>Open the offerings</a></Empty>{/if}
     <!-- the package stays editable while its plan shows: the upgrade plans again a moment after it changes -->
-    <div class="form"><label class="fld"><span>New package, by reference</span><input data-prf="package" bind:value={pkg} aria-invalid={edC.invalid('package')} oninput={replan} disabled={!!ed.published.length} autocomplete="off" spellcheck="false"><small>pinned by its digest; the kernel refuses a version that drops a field an offering binds or strands a stored version</small></label></div>
+    <div class="form"><label class="fld"><span>New package, by reference</span><input data-prf="package" bind:value={pkg} aria-invalid={edC.invalid('package')} oninput={replan} disabled={!!ed.published.length} autocomplete="off" spellcheck="false"><small>pinned by its digest; the kernel refuses a version that drops a field an offering binds or strands a stored version</small></label>{@render said(edC, ['package'])}</div>
     <ChangeFlow flow={ed} kind="producer" name={cur.name} home={HOME} sentences={edSentences} edit={edCode} what={`the upgrade of ${cur.name}`} next="Plan the upgrade" owner={PLATFORM} done={applies(cur.name)} />
     <div class="actions"><AgentPrompt spec={edSpec} /><button type="button" class="btn" data-dclose="1">Close</button></div>
   {:else}<h2 tabindex="-1">Edit producer <span class="more">{cur.name}</span></h2>
     <details class="md"><summary>As published</summary><pre class="code">{published ?? 'Pacto is reading the published declaration…'}{#if published === ''}Pacto could not read the published declaration, so it is unknown here.{/if}</pre></details><p class="more">Only the fields you set change; everything else stays as published.</p>
-    <ChangeFlow flow={ed} kind="producer" name={cur.name} home={HOME} sentences={edSentences} edit={edForm} what="the producer" next="Plan the change" owner={PLATFORM} done={applies(cur.name)} />
+    <ChangeFlow flow={ed} blocked={edV.why} kind="producer" name={cur.name} home={HOME} sentences={edSentences} edit={edForm} what="the producer" next="Plan the change" owner={PLATFORM} done={applies(cur.name)} />
     <div class="actions"><AgentPrompt spec={edSpec} /><button type="button" class="btn" data-dclose="1">Close</button></div>
   {/if}
 {:else if member}{@const m = member}<h2 tabindex="-1">{m.name} on {m.c.member} <span class="more">{memberState(m.c.state).word}</span></h2>
@@ -215,27 +225,27 @@ import { memberState } from '../../data/facts.ts';
     <span class="more prod-cl" aria-label="{b.name} per cluster">{#each d.clusters ?? [] as c (c.member)}{@const t = memberState(c.state).tone}<Sw status={t}><button type="button" class="linkb" data-prcl="{b.name}|{c.member}" onclick={() => openMember(b.name, c)}>{c.member}</button>: {memberState(c.state).health}</Sw>{' '}{/each}</span>
     {#if miss.length}<span class="more" title="{d.usedBy?.length ? d.usedBy.join(', ') : 'Its offerings'} render where it installs: {miss.join(', ')} still {miss.length > 1 ? 'need' : 'needs'} it">{miss.join(', ')} still {miss.length > 1 ? 'need' : 'needs'} it</span>{/if}
   {:else if d === null}<span class="more">Pacto could not read where it is installed, so its clusters are unknown.</span>{/if}
-  <span class="actions">{#if miss.length}<button type="button" class="btn sm primary" data-pimiss={b.name} onclick={() => missingInstall(b.name)}>Install on missing clusters</button>{/if}<button type="button" class="btn sm" data-predit={b.name} onclick={() => open({ name: b.name, ref: b.ref }, 'edit')}>Edit</button><button type="button" class="btn sm" data-prup={b.name} disabled={!d?.package} onclick={() => open({ name: b.name, ref: b.ref }, 'upgrade')}>Upgrade</button><DelMenu items={[{ key: `producer:${b.name}`, label: 'Delete', heading: 'Delete producer', verb: 'Delete', kind: 'producer', name: b.name, uses: d?.usedBy ?? [], usesLabel: 'What uses it', change: removal('producer', b.name, 'Delete') }]} owner={PLATFORM} sm /></span></li>{/each}</ul>{#if page.nextCursor}<p class="more">More producers than one page: an unlisted one is unknown here (pacto block list --kind producer).</p>{/if}
+  <span class="actions">{#if miss.length}<button type="button" class="btn sm primary" data-pimiss={b.name} onclick={() => missingInstall(b.name)}>Install on missing clusters</button>{/if}<button type="button" class="btn sm" data-predit={b.name} onclick={() => open({ name: b.name, ref: b.ref }, 'edit')}>Edit</button><button type="button" class="btn sm" data-prup={b.name} disabled={!d?.package} onclick={() => open({ name: b.name, ref: b.ref }, 'upgrade')}>Upgrade</button><DelMenu items={[{ key: `producer:${b.name}`, label: 'Delete', heading: 'Delete producer', verb: 'Delete', kind: 'producer', name: b.name, uses: d?.usedBy ?? [], usesLabel: 'What uses it', change: removal('producer', b.name, 'Delete') }]} owner={PLATFORM} sm /></span></li>{/each}</ul>{#if page.nextCursor}<p class="more">More producers than one page: an unlisted one is unknown here.</p>{/if}
 {:else}<p class="more">Pacto installs no producer yet.</p>{/if}
 {#if bare.length}<ul class="rows" aria-label="Clusters with no Crossplane">{#each bare as c (c)}<li><span class="t1"><Sw status="unknown" word="Crossplane is not seen on {c}" /></span><span class="r"><button type="button" class="btn sm" data-xpinst={c} onclick={() => installOn(c)}>Install it</button></span></li>{/each}</ul>{/if}
 <p class="more">Any Crossplane package works when it is pinned by <Term k="digest" text="digest" /> and its publisher is trusted. <a href="#/settings?q=publishers">Add a trusted publisher in Settings</a></p>
 
 <details class="md prod-inst" bind:open={instOpen}><summary data-prinstall="1">Install a producer</summary><p class="more">Any Crossplane package, from any OCI registry, on any connected cluster.</p>
-  <ChangeFlow flow={inst} kind="producer" name={nameOf(ref.trim())} home={HOME} sentences={instSentences} edit={instForm} what={`the install of ${nameOf(ref.trim()) || 'the producer'}`} next="Plan the install" owner={PLATFORM} done={applies(nameOf(ref.trim()))} />
+  <ChangeFlow flow={inst} blocked={instV.why} kind="producer" name={nameOf(ref.trim())} home={HOME} sentences={instSentences} edit={instForm} what={`the install of ${nameOf(ref.trim()) || 'the producer'}`} next="Plan the install" owner={PLATFORM} done={applies(nameOf(ref.trim()))} />
   <div class="actions"><AgentPrompt spec={instSpec} /></div>
 </details>
 
 <h3 class="h4" id="pi-ci">Cloud identity <span class="more">Pacto keeps no cloud credentials</span></h3><p class="more">Each <Term k="producer" text="producer" />'s ServiceAccount is bound to a workload identity through its ProviderConfig. Pacto generates the least-privilege policy from what the offerings that use it allow. Identity is set for each one on each cluster: members can run in other accounts or projects.</p>
 {#if !withId.length}{@const reading = !(page && Object.keys(det).length === (page.blocks?.length ?? 0))}{#if reading}<p class="more" aria-busy={page !== null ? 'true' : undefined}>Pacto is reading the cloud identity of each producer…</p>{:else}<Empty title="No producer names a cloud identity yet" why="Its ProviderConfig binds none, so the producer acts with no workload identity." act={{ label: 'Open the producers', href: hrefFor('/build/catalog', { open: 'producers' }) }} />{/if}
 {:else}
-  <div class="form ci-pick"><label class="fld"><span><Term k="producer" text="Producer" /></span><select data-ci="prov" value={prov} aria-invalid={ciC.invalid('prov')} onchange={(e) => (ciProv = e.currentTarget.value)}>{#each Object.keys(det) as n (n)}<option value={n}>{n}</option>{/each}</select></label><label class="fld"><span>Cluster</span><select data-ci="cl" value={cl} aria-invalid={ciC.invalid('cl')} onchange={(e) => (ciCl = e.currentTarget.value)}>{#each idCls as c (c)}<option value={c}>{c}</option>{/each}</select></label></div>
+  <div class="form ci-pick" use:form={ciV}><label class="fld"><span><Term k="producer" text="Producer" /></span><select data-ci="prov" value={prov} aria-invalid={ciC.invalid('prov')} onchange={(e) => (ciProv = e.currentTarget.value)}>{#each Object.keys(det) as n (n)}<option value={n}>{n}</option>{/each}</select></label><label class="fld"><span>Cluster</span><select data-ci="cl" value={cl} aria-invalid={ciC.invalid('cl')} onchange={(e) => (ciCl = e.currentTarget.value)}>{#each idCls as c (c)}<option value={c}>{c}</option>{/each}</select></label>{@render said(ciC, ['prov', 'cl'])}</div>
   {#if !id}<p class="more">{prov} names no cloud identity{det[prov] === null ? ' Pacto could read' : ''}: it runs under the cluster's own identity, or its install detail is unknown.</p>{:else}<div class="ci-box">
-    <div class="form"><label class="fld"><span>{prov} on {cl} binds to</span><select data-ci="mode" bind:value={src} aria-invalid={ciC.invalid('mode')} onchange={() => ci.reset()}>{#each SOURCES[id.cloud] ?? [] as [v, l] (v)}<option value={v}>{l}</option>{/each}<option value="Secret">a static credential (not recommended)</option></select></label><label class="fld"><span>{PRINCIPAL[id.cloud] ?? 'Principal'}</span><input data-ci="arn" bind:value={principal} aria-invalid={ciC.invalid('arn')} oninput={() => ci.reset()} autocomplete="off" spellcheck="false"></label></div>
+    <div class="form" use:form={ciV}><label class="fld"><span>{prov} on {cl} binds to</span><select data-ci="mode" bind:value={src} aria-invalid={ciC.invalid('mode')} onchange={() => ci.reset()}>{#each SOURCES[id.cloud] ?? [] as [v, l] (v)}<option value={v}>{l}</option>{/each}<option value="Secret">a static credential (not recommended)</option></select></label><label class="fld"><span>{PRINCIPAL[id.cloud] ?? 'Principal'}</span><input data-ci="arn" bind:value={principal} aria-invalid={ciC.invalid('arn')} oninput={() => ci.reset()} autocomplete="off" spellcheck="false"></label>{@render said(ciC, ['mode', 'arn'])}</div>
     {#if src === 'Secret'}<p class="callout warn"><b>Long-lived secret; prefer workload identity.</b> The key comes from your secrets store, never from Pacto, and the ProviderConfig reads it as a Secret reference.</p>{/if}
     <h4 class="h4">Generated policy <span class="more">{det[prov]?.usedBy?.length ? `from ${det[prov]!.usedBy!.join(', ')}: only what they allow` : 'no offering uses it yet: it allows nothing'}{ciAccount ? ` · account ${ciAccount}` : ''}</span></h4>{#if id.excluded?.length}<p class="more" data-ci-excluded={id.excluded.join(' ')}>Left out: {id.excluded.join(', ')} {id.excluded.length > 1 ? 'allow' : 'allows'} other cloud accounts only, so this policy grants nothing for {id.excluded.length > 1 ? 'them' : 'it'}.</p>{/if}{#if ciPolicy}<pre class="code ci-pol" data-ci-account={ciAccount}>{JSON.stringify(ciPolicy, null, 2)}</pre>{:else}<p class="more">The policy is unknown: {id.unknown?.join('; ') || 'Pacto could not generate it'}.</p>{/if}
     <details class="md"><summary>ProviderConfig on {cl}</summary><pre class="code">{id.providerConfig}</pre></details>
     <details class="md"><summary>Terraform and CLI</summary><pre class="code">{[id.snippets.Terraform, id.snippets.CLI].filter(Boolean).join('\n\n')}</pre></details>
-    <ChangeFlow flow={ci} kind="producer" name={prov} home={HOME} sentences={ciSentences} edit={ciForm} what={`the identity binding on ${cl}`} next="Plan the identity binding" owner={PLATFORM} done={applies(prov)} />
+    <ChangeFlow flow={ci} blocked={ciV.why} kind="producer" name={prov} home={HOME} sentences={ciSentences} edit={ciForm} what={`the identity binding on ${cl}`} next="Plan the identity binding" owner={PLATFORM} done={applies(prov)} />
     <div class="actions"><button type="button" class="btn" data-cicheck="{prov}|{cl}" onclick={() => (checked = id!.check)}>Check the identity</button><AgentPrompt spec={ciSpec} /></div>
     {#if checked}<p class="more ci-res" role="status">Export the policy attached to the identity on {cl} as attached.json, then run <code>{checked}</code>: it compares it with the generated one, action by action.</p>{/if}
   </div>{/if}

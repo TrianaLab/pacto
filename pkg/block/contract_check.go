@@ -5,6 +5,7 @@ import (
 	"cmp"
 	"context"
 	"regexp"
+	"slices"
 	"strconv"
 	"testing/fstest"
 
@@ -55,9 +56,11 @@ func (k *Kernel) contractRefusals(ctx context.Context, spec KindSpec, p Plan) []
 	return out
 }
 
-// configurationAt is a contract path into one configuration,
-// configurations[<index>], and the key inside its values when it names one.
-var configurationAt = regexp.MustCompile(`^configurations\[(\d+)\](?:\.values\.(.+))?`)
+// configurationAt is a contract path into one configuration, by index
+// (configurations[<index>], the contract's own paths) or by name
+// (configurations.<name>, the paths the use, network and prerequisite checks
+// write), and the key inside its values when it names one.
+var configurationAt = regexp.MustCompile(`^configurations(?:\[(\d+)\]|\.([^.\[]+))(?:\.values\.(.+))?`)
 
 // nameConfigurations sets, on each refusal of p whose path is inside one of
 // the contract's configurations, that configuration's name and the key
@@ -73,8 +76,12 @@ func nameConfigurations(p *Plan) {
 		if m == nil {
 			continue
 		}
-		if n, _ := strconv.Atoi(m[1]); n < len(c.Configurations) {
-			p.Refusals[i].Configuration, p.Refusals[i].Field = c.Configurations[n].Name, cmp.Or(r.Field, m[2])
+		n := slices.IndexFunc(c.Configurations, func(x contract.Configuration) bool { return x.Name == m[2] })
+		if m[1] != "" {
+			n, _ = strconv.Atoi(m[1])
+		}
+		if n >= 0 && n < len(c.Configurations) {
+			p.Refusals[i].Configuration, p.Refusals[i].Field = c.Configurations[n].Name, cmp.Or(r.Field, m[3])
 		}
 	}
 }

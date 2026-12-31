@@ -56,6 +56,22 @@ func TestRefusalsAreSentences(t *testing.T) {
 	}
 }
 
+// TestScanReadsAnElementAsItsList holds the one element rule: a list's
+// element, ranged or indexed, opens as the list's name says, so an indexed
+// list of words passes and an indexed list of values is still refused.
+func TestScanReadsAnElementAsItsList(t *testing.T) {
+	s := scope{assigned: map[string][]ast.Expr{}, consts: map[string]ast.Expr{}, pkgs: map[string]bool{}}
+	for src, want := range map[string]bool{"p.Conflicts[0]": true, "msgs[i]": true, "p.IDs[0]": false, "names[0]": false} {
+		e, err := parser.ParseExpr(src)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, ok := s.opens(e, 0); ok != want {
+			t.Errorf("%s opens with words = %v, want %v", src, ok, want)
+		}
+	}
+}
+
 // parseRepo parses every non-test Go file under root and collects its
 // package-level constants and variables by name.
 func parseRepo(t *testing.T, fset *token.FileSet, root string) ([]*ast.File, map[string]ast.Expr) {
@@ -431,6 +447,9 @@ func (s scope) opens(e ast.Expr, depth int) (string, bool) {
 			return s.opens(x.X, depth+1)
 		}
 	case *ast.ParenExpr:
+		return s.opens(x.X, depth+1)
+	case *ast.IndexExpr:
+		// an element of a named list opens as the list, by index as by range (assignments)
 		return s.opens(x.X, depth+1)
 	case *ast.CallExpr:
 		return s.callOpens(x, depth)

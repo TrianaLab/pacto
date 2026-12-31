@@ -57,6 +57,8 @@ if (story) {
     // First in the page, so the demo bar sits above the dashboard in the page flow.
     document.body.prepend(target);
   }
+  // an app of its own over the dashboard: a modal there leaves it live (kit/modal.ts), never naming the story
+  target.dataset.ownApp = '';
   // The engine's gzip size the demo build measured (version.json gzipBytes, Decision 17).
   const root = target;
   fetch(new URL('version.json', document.baseURI))

@@ -39,6 +39,9 @@ export function installHooks() {
     orgLadder: () => { const m = lastModel(); return m && { kind: m.flat ? 'flat' : 'ladder', rungs: m.rungs, ladders: m.ladders, temp: m.temp }; },
     // the platform map Your platform and the create flow read (environments, ladders and their gates, availability)
     platformMap: () => import('./data/api/arrives.ts').then((m) => m.readMap()),
+    // a served ladder step's gates, read by the one reader the map's markers, ports and panels draw (stepGates, the fact
+    // ladder.checks), once it answers: { state: 'known', gates } or 'unknown' (a served ladder carries no gates, e4ec1199ef)
+    stepGates: async (ladder: string, from: string, to: string) => { const { stepGates } = await import('./data/api/delivery.ts'); for (let i = 0; i < 150; i++) { const r = stepGates(ladder, from, to); if (r.state !== 'loading') return r; await new Promise((ok) => setTimeout(ok, 100)); } return { state: 'loading' }; },
     lmModel: () => { const m = lastModel(); return m && { M: m, L: { kind: m.flat ? 'flat' : 'ladder', rungs: m.rungs, ladders: m.ladders, temp: m.temp }, flat: m.flat, envs: m.rungs, toks: m.toks }; },
   });
 }

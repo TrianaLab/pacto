@@ -579,6 +579,10 @@ func TestBlockDraftOwner(t *testing.T) {
 	}
 	expect(t, draftOwner(block.Change{Kind: block.KindService}, block.KindService) == "", "a service's owner is read from the fleet")
 	expect(t, draftOwner(block.Change{Kind: block.KindService, Owner: "team-web"}, block.KindService) == "web", "a service's named owner wins")
+	// Combine's Offer to teams: a service offered as a golden path is the platform's to publish, whoever owns it
+	offered := block.Change{Kind: block.KindService, Name: "pay", Owner: "team-payments", Edit: &block.Edit{Set: map[string]any{"template": map[string]any{}}}}
+	expect(t, draftOwner(offered, block.KindService) == "platform", "an offered service owner = %q", draftOwner(offered, block.KindService))
+	expect(t, draftOwnerOf(offered, map[string]string{"pay": "team-payments"}) == "platform", "a published service offered to teams is still the platform's to publish")
 	expect(t, draftOwner(block.Change{Kind: block.KindOffering, Owner: "team-storage"}, block.KindOffering) == "platform", "a platform object's named owner runs it, the platform publishes it")
 	_, st, _, o := draftHost(t)
 	o.Fleet, o.View = ownedFleet(t), nil

@@ -23,6 +23,14 @@ describe('enhanceSelects', () => {
     $('small').dispatchEvent(text);
     expect(text.defaultPrevented, 'the label text still focuses the combobox').toBe(true);
   });
+  it('hands any focus of the hidden select to its combobox, before and after it is drawn over (dead "Check another pair")', () => {
+    document.body.innerHTML = '<label>From<select id="a"><option>1</option></select></label><label>To<select id="b"><option>2</option></select></label>';
+    $<HTMLSelectElement>('#b').focus();
+    enhanceSelects();
+    expect(document.activeElement, 'a select focused before the enhancer ran').toBe($('#b').nextElementSibling!.querySelector('.dd-btn'));
+    $<HTMLSelectElement>('#a').focus();
+    expect(document.activeElement, 'a caller focusing the select reaches what the person sees').toBe($('#a').nextElementSibling!.querySelector('.dd-btn'));
+  });
   it('puts a themed combobox beside the native select, which keeps the value and fires change', () => {
     document.body.innerHTML = '<label for="s">Environment <small>hint</small><select id="s"><option value="a">Alpha</option><option value="b">B&lt;eta</option></select></label>';
     const sel = $<HTMLSelectElement>('#s'); let changed = 0; sel.addEventListener('change', () => changed++);
@@ -150,6 +158,29 @@ describe('problem marks', () => {
     markProblems();
     expect($('#t').getAttribute('role')).toBeNull();
     expect($('#f').classList.contains('pmark')).toBe(false);
+  });
+  // UC-EXPLAIN-CAUSE owner: a card whose state turned ok redraws its glyph's class (pmark gone) and drops its data-drill;
+  // the role and label the earlier pass wrote stayed, an "explain cause" button that opened nothing. The class rule: after
+  // any redraw, every element labelled "explain cause" opens a cause (problemFor) or zooms to one
+  it('draws no explain-cause control that cannot open its cause, whatever a component redrew since the last pass', async () => {
+    const of = problems.of;
+    problems.of = () => null; // the data layer knows no cause for any entity: only a data-drill opens one
+    const states: [string, string | undefined][] = [['g g-err', 'gap:a'], ['g g-ok', undefined], ['g g-warn', 'gap:a'], ['g g-err pmark', undefined], ['g', undefined]];
+    for (const [c0, d0] of states) for (const [c1, d1] of states) {
+      document.body.innerHTML = `<div data-ent="svc:a"><span id="g" class="${c0}"${d0 ? ` data-drill="${d0}"` : ''}>✕</span></div>`;
+      markProblems();
+      const g = $('#g'); g.className = c1; if (d1) g.dataset.drill = d1; else delete g.dataset.drill; // the component's redraw
+      markProblems();
+      for (const m of document.querySelectorAll<HTMLElement>('[aria-label$="explain cause"], [role=button].pmark')) expect(problemFor(m) || m.hasAttribute('data-zoom') ? 'opens' : `dead: ${c0}/${d0} -> ${c1}/${d1}`).toBe('opens');
+    }
+    // the page's own observer runs the pass when only the data-drill changed (no node moved)
+    document.body.innerHTML = '<div data-ent="svc:a"><span id="g" class="g g-err" data-drill="gap:a">✕</span></div>';
+    const off = installPost();
+    expect($('#g').getAttribute('role')).toBe('button');
+    $('#g').className = 'g g-ok'; delete $('#g').dataset.drill;
+    await new Promise((r) => setTimeout(r, 50));
+    expect($('#g').getAttribute('role'), 'the redrawn glyph is plain').toBeNull();
+    off(); problems.of = of;
   });
 });
 

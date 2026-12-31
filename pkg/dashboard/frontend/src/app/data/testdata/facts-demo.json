@@ -2127,10 +2127,11 @@
  },
  "services|team:team-storage||||": {
   "key": "services",
-  "total": 1,
+  "total": 2,
   "known": true,
   "rows": [
-   "objectstore"
+   "objectstore",
+   "status-page"
   ],
   "unit": "service",
   "scope": {
@@ -2502,7 +2503,7 @@
  },
  "services||platform|||": {
   "key": "services",
-  "total": 14,
+  "total": 15,
   "known": true,
   "rows": [
    "api-gateway",
@@ -2518,7 +2519,8 @@
    "platform-worker-config",
    "postgresql",
    "postgresql-ha",
-   "redis"
+   "redis",
+   "status-page"
   ],
   "unit": "service",
   "scope": {
@@ -2649,10 +2651,10 @@
    "payments-ops",
    "pricing-team",
    "search-team",
+   "team-storage",
    "ledger-team",
    "platform-data",
-   "platform-security",
-   "team-storage"
+   "platform-security"
   ],
   "unit": "team",
   "scope": {},

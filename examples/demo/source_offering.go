@@ -230,6 +230,47 @@ func demoDeclaredObjectstore() (fleet.RawRevision, *contract.Bundle) {
 			Source:  "local", CheckedAt: demoNow()}}, b
 }
 
+// demoStatusPage is status-page 1.0.0, an offering whose provider fixes every
+// value: its provisioning schema is closed and declares no field, so a block of
+// it says it has no settings (cold test 3 M17). dana accepted it from the XRD
+// the operator found, as she accepted objectstore.
+var demoStatusPage = demoXRD{slug: "status-page", kind: "CompositeResourceDefinition", name: "xstatuspages.ops.acme.io", generation: 1,
+	summary: "A public status page entry for the service, with every value fixed by the platform."}
+
+var demoStatusPagePacto = `pactoVersion: "` + contract.Current() + `"
+service:
+  name: status-page
+  version: 1.0.0
+  domain: platform
+  offering: status-page
+  summary: ` + demoStatusPage.summary + `
+  owner:
+    team: team-storage
+configurations:
+- name: provisioning
+  schema: configuration/provisioning.schema.json
+  required: true
+`
+
+// demoStatusPageSchema is a closed schema with no field: nothing to set.
+const demoStatusPageSchema = "{\n  \"additionalProperties\": false,\n  \"properties\": {},\n  \"type\": \"object\"\n}\n"
+
+// demoDeclaredStatusPage is status-page 1.0.0 as dana accepted it, built in
+// memory as demoDeclaredObjectstore is.
+func demoDeclaredStatusPage() (fleet.RawRevision, *contract.Bundle) {
+	rec := &contract.InferredRecord{Format: contract.InferredRecordFormat, Inputs: contract.InferredInputs{Pacto: "4.6.0"},
+		Declaration: &contract.InferredDeclaration{State: contract.DeclarationDeclared,
+			Asker:        contract.InferredSigner{Subject: demoObjectstoreAsker, Issuer: handoverIssuer, Class: contract.SignerClassHuman},
+			InferredFrom: contract.OfferingInferredFrom(demoOfferingProducer, "status-page", demoStatusPage.digest())}}
+	b, doc, h := offeringBundle(fstest.MapFS{"pacto.yaml": {Data: []byte(demoStatusPagePacto)},
+		demoOfferingSchema: {Data: []byte(demoStatusPageSchema)}, contract.InferredRecordFile: {Data: rec.Marshal()}})
+	return fleet.RawRevision{Bundle: b, Document: doc, RequestedRef: requestedRef(demoRegistry, "status-page", "1.0.0"),
+		ResolvedRef: demoRegistry + "status-page@" + h, Digest: h,
+		Provenance: &fleet.BundleProvenance{Signature: fleet.BundleSignature{Status: fleet.SignatureUnverified},
+			Signers: []fleet.VerifiedSigner{{Subject: demoObjectstoreAsker, Issuer: handoverIssuer, Class: contract.SignerClassHuman}},
+			Source:  "local", CheckedAt: demoNow()}}, b
+}
+
 // demoDeclaredOfferings are the offerings already declared, by name, with
 // their version: a later acceptance must be above it and names no owner.
 var demoDeclaredOfferings = map[string]string{"objectstore": "1.0.0"}

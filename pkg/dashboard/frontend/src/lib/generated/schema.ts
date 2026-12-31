@@ -12727,7 +12727,7 @@ export interface components {
         InboxLadder: {
             /** @description When the promoter published this proposal */
             asOf: string;
-            /** @description The caller is a person the apiserver allows to approve environmentladders.delivery.pacto.trianalab.io (groups included), and the promoter read the ladder records in full. The promoter counts only a grant to the user itself, and pacto delivery ladder confirm refuses a grant through a group alone */
+            /** @description The caller is a person the apiserver allows to approve environmentladders.delivery.pacto.trianalab.io (groups included), on the team that owns the installation ladder, and the promoter read the ladder records in full. The promoter counts only a grant to the user itself, and pacto delivery ladder confirm refuses a grant through a group alone */
             canConfirm: boolean;
             /** @description The command that signs a confirmation of exactly this proposal as the person who runs it */
             command: string;

@@ -86,7 +86,7 @@ const ONE: [what: string, sig: RegExp, only: string[]][] = [
   // unified audit round 1, U42: a found offering (a Crossplane XRD the cluster runs) is accepted on one path, its Build page
   // behind The catalog door, and the producer that defines such kinds is installed from one place, The catalog's row
   ['accepting a found offering anywhere but its Build page', /<Declare\b[^>]*kind="offering"/, ['views/arrives/BuildOfferPage.svelte']],
-  ['a producer install link outside The catalog', /src:crossplane&install=1/, ['views/arrives/BuildCatalog.svelte']],
+  ['a producer install link outside The catalog', /open=producers&install=1|src:crossplane&install=1/, ['kit/vocab.ts']],
   // a field's value turned to UTC through isoAt-style parsing only: a half-typed date never throws Invalid time value
   ['a field value turned to UTC with no check that it is a date', /new Date\(f\.[a-zA-Z]+\)\.toISOString\(\)/, []],
 ];

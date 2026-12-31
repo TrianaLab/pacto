@@ -1098,13 +1098,14 @@ func analyze(ctx context.Context, old, new *contract.Contract, oldFS, newFS fs.F
 		}
 	}
 	newBundle := &contract.Bundle{Contract: new, FS: newFS}
+	edges := groupEdges(snap)
 	for _, cn := range unionConsumers(graph, changed, resolvedObserved, snapshotInferredEdges(snap)) {
-		c := consumerImpact(snap, changed, cn, newBundle, resolvedObserved)
-		c.Unmet = unmetGuarantees(snap, cn.key, changed, new)
+		c := consumerImpact(snap, edges, changed, cn, newBundle, resolvedObserved)
+		c.Unmet = unmetGuarantees(snap, edges.between(cn.key, changed), new)
 		c.versionGuessed = versionGuessed(snap, cn.key)
 		res.Consumers = append(res.Consumers, c)
 	}
-	res.addPolicyReferrers(snap, changed, newBundle, resolvedObserved)
+	res.addPolicyReferrers(snap, edges, changed, newBundle, resolvedObserved)
 	if opts.IncludeObserved {
 		res.Consumers = append(res.Consumers, uncontractedCallers(snap, changed)...)
 	}
@@ -1113,7 +1114,7 @@ func analyze(ctx context.Context, old, new *contract.Contract, oldFS, newFS fs.F
 	res.hiddenReferrers = hiddenReferrers(snap.Services[changed], newBundle)
 	res.noteStaleConsumers()
 	if opts.Breaks != nil {
-		res.applyBreaks(snap, opts.Breaks, changed)
+		res.applyBreaks(snap, edges, opts.Breaks, changed)
 	}
 	return res
 }
@@ -1492,9 +1493,9 @@ func unionConsumers(graph *fleet.GraphResult, changed fleet.ServiceKey, observed
 
 // consumerImpact builds the affected-consumer record for one consumer of the
 // changed service's new revision. Its path is the shortest walk to changed.
-func consumerImpact(snap *fleet.FleetSnapshot, changed fleet.ServiceKey, node consumerNode, newBundle *contract.Bundle, observedEdges []resolvedObservedEdge) AffectedConsumer {
+func consumerImpact(snap *fleet.FleetSnapshot, edges *analysisEdges, changed fleet.ServiceKey, node consumerNode, newBundle *contract.Bundle, observedEdges []resolvedObservedEdge) AffectedConsumer {
 	newVersion := newBundle.Contract.Service.Version
-	c, _, _ := consumerEdges(snap, changed, node, newVersion, observedEdges, func(rel fleet.Relationship, hasDeclared bool, refs []fleet.Relationship) (string, string) {
+	c, _, _ := consumerEdges(snap, edges, changed, node, newVersion, observedEdges, func(rel fleet.Relationship, hasDeclared bool, refs []fleet.Relationship) (string, string) {
 		verdict, note := compatibilityVerdict(rel.Compatibility, newVersion, hasDeclared), ""
 		judged := hasDeclared
 		// Pacto judges the consumer's uses and configuration-reference values
@@ -1528,9 +1529,9 @@ func consumerImpact(snap *fleet.FleetSnapshot, changed fleet.ServiceKey, node co
 // still reads unknown. declared and seen report a declared edge (dependency or
 // configuration reference) and a runtime call. Required is the direct declared edge's flag; Path is
 // left to the caller, because the two answers justify it differently.
-func consumerEdges(snap *fleet.FleetSnapshot, changed fleet.ServiceKey, node consumerNode, newVersion string, observedEdges []resolvedObservedEdge,
+func consumerEdges(snap *fleet.FleetSnapshot, edges *analysisEdges, changed fleet.ServiceKey, node consumerNode, newVersion string, observedEdges []resolvedObservedEdge,
 	judge func(rel fleet.Relationship, hasDeclared bool, refs []fleet.Relationship) (verdict, note string)) (c AffectedConsumer, declared, seen bool) {
-	c, stale := consumerBase(snap, node.key, changed, observedEdges)
+	c, stale := consumerBase(snap, edges, node.key, changed, observedEdges)
 	c.Service, c.Depth, c.Direct = node.name, node.depth, node.depth == 1
 	var hasDeclared, observedFresh bool
 	var rel fleet.Relationship
@@ -1539,7 +1540,7 @@ func consumerEdges(snap *fleet.FleetSnapshot, changed fleet.ServiceKey, node con
 	// resolved to unique domain-qualified keys, so `observed` is already gated.
 	// Only a fresh observed call corroborates; a stale one still makes the
 	// caller a consumer (seen) and lowers its confidence below.
-	rel, hasDeclared, observedFresh, seen, refs = edgeEvidence(snap, node.key, changed, newVersion, observedEdges)
+	rel, hasDeclared, observedFresh, seen, refs = edgeEvidence(edges.between(node.key, changed), node.key, changed, newVersion, observedEdges)
 	c.Required, c.Compatibility = rel.Required, rel.Compatibility
 	c.CompatibilityVerdict, c.Note = judge(rel, hasDeclared, refs)
 	if hasDeclared {
@@ -1595,11 +1596,11 @@ func inferredOnly(snap *fleet.FleetSnapshot, c *AffectedConsumer, node consumerN
 // about who a consumer is or where it runs. stale reports evidence older than
 // the recent window: the builder sets the confidence to unknown after its own
 // grading, never the reverse.
-func consumerBase(snap *fleet.FleetSnapshot, key, changed fleet.ServiceKey, observed []resolvedObservedEdge) (AffectedConsumer, bool) {
+func consumerBase(snap *fleet.FleetSnapshot, edges *analysisEdges, key, changed fleet.ServiceKey, observed []resolvedObservedEdge) (AffectedConsumer, bool) {
 	domain, name := fleet.ParseServiceKey(key)
 	c := AffectedConsumer{Service: name, Domain: domain, Path: []string{string(key), string(changed)}}
 	var stale bool
-	c.Evidence, stale = consumerEvidence(snap, key, changed, observed)
+	c.Evidence, stale = consumerEvidence(snap, edges, key, changed, observed)
 	if s := snap.Services[key]; s != nil {
 		c.Owner = s.Owner.DisplayString()
 		c.OwnerKey = s.Owner.KeyString()
@@ -1615,7 +1616,8 @@ func consumerBase(snap *fleet.FleetSnapshot, key, changed fleet.ServiceKey, obse
 	return c, stale
 }
 
-// edgeEvidence finds the declared dependency edge from consumer→changed and
+// edgeEvidence finds, in rels (consumer's relationships to changed), the
+// declared dependency edge from consumer→changed and
 // whether an observed edge exists — either recorded in the graph as an observed
 // relationship or supplied via telemetry. The observedEdges are pre-resolved to
 // unique domain-qualified keys, so comparison is a plain key match (no default-
@@ -1635,10 +1637,9 @@ func consumerBase(snap *fleet.FleetSnapshot, key, changed fleet.ServiceKey, obse
 // unconditionally, so reading corroboration out of them here would bypass the
 // opt-in; when the caller DOES opt in, snapshotObservedEdges supplies the same
 // edges through observedEdges.
-func edgeEvidence(snap *fleet.FleetSnapshot, consumer, changed fleet.ServiceKey, newVersion string, observedEdges []resolvedObservedEdge) (rel fleet.Relationship, declared, observed, seen bool, refs []fleet.Relationship) {
-	for i := range snap.Relationships {
-		r := snap.Relationships[i]
-		if !fleet.ConsumesEdge(r) || r.FromService != consumer || r.ToService != changed {
+func edgeEvidence(rels []fleet.Relationship, consumer, changed fleet.ServiceKey, newVersion string, observedEdges []resolvedObservedEdge) (rel fleet.Relationship, declared, observed, seen bool, refs []fleet.Relationship) {
+	for _, r := range rels {
+		if !fleet.ConsumesEdge(r) {
 			continue
 		}
 		if r.Type == fleet.RelationshipConfigRef || r.Type == fleet.RelationshipServiceRef {
@@ -1659,16 +1660,16 @@ func edgeEvidence(snap *fleet.FleetSnapshot, consumer, changed fleet.ServiceKey,
 	return rel, declared, observed, seen, refs
 }
 
-// unmetGuarantees lists what the consumer's declared dependencies on the
-// changed service require that the new revision does not meet, once each,
-// over every revision of the consumer the snapshot holds.
-func unmetGuarantees(snap *fleet.FleetSnapshot, consumer, changed fleet.ServiceKey, newC *contract.Contract) []contract.Mismatch {
+// unmetGuarantees lists what the consumer's declared dependencies in rels (its
+// relationships to the changed service) require that the new revision does
+// not meet, once each, over every revision of the consumer the snapshot holds.
+func unmetGuarantees(snap *fleet.FleetSnapshot, rels []fleet.Relationship, newC *contract.Contract) []contract.Mismatch {
 	var out []contract.Mismatch
 	seen := map[contract.Mismatch]bool{}
-	for _, r := range snap.Relationships {
+	for _, r := range rels {
 		rev := snap.Revisions[r.FromRevision]
 		// Dependencies only: guarantee requirements live on dependencies.
-		if r.Type != fleet.RelationshipDependency || r.Provenance != fleet.ProvenanceDeclared || r.FromService != consumer || r.ToService != changed || rev == nil || rev.Contract == nil {
+		if r.Type != fleet.RelationshipDependency || r.Provenance != fleet.ProvenanceDeclared || rev == nil || rev.Contract == nil {
 			continue
 		}
 		for _, dep := range rev.Contract.Dependencies {

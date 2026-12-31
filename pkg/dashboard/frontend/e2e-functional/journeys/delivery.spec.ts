@@ -11,7 +11,9 @@ const unfoldGates = async (page: Page, name: RegExp = /^Gate into /) => {
   if (await fold.count() && await fold.evaluate((x) => !(x as HTMLDetailsElement).open)) await fold.locator('summary').click();
 };
 
-const DECISION = 'pay-agent-promote-22'; // the demo's held promote alice may decide (names.mjs)
+// the demo's held promote alice may decide: pay-agent into prod-eu (examples/demo/source_delivery.go agentRegions). Its
+// prod-us twin waits behind its Stage's paused watch, so nobody decides it until the Stage resumes (R18-04)
+const DECISION = 'pay-agent-promote-21';
 const NS = 'payments';
 const dialog = (page: Page) => page.locator('[role=dialog]:visible, dialog[open]').last();
 // a dialog field by its label, the themed select's visible combobox rather than its hidden native select
@@ -76,7 +78,7 @@ test.describe('UC-APPROVE', () => {
   test('[UC-APPROVE] happy: a decision waiting for me shows where it is and what acting does', async ({ page }) => {
     await open(page, `#/delivery/decisions/${DECISION}`);
     await expect(view(page)).toContainText('Where is it now?');
-    await expect(view(page)).toContainText('Waiting for');
+    await expect(view(page)).toContainText(/waits for a person to approve it/); // the step's own sentence (R10-03)
     await expect(view(page).getByRole('button', { name: 'Reject' }).first()).toBeVisible();
   });
   test('[UC-APPROVE] edge: an unknown decision is said so; a decision with a bad verdict is refused', async ({ page }) => {
@@ -113,8 +115,12 @@ test.describe('UC-BREAK-GLASS', () => {
     await expect(dialog(page)).toContainText(/approv/i);
     await expect(field(page, 'Reason'), 'break-glass asks for its reason').toBeVisible();
     await expect(field(page, 'For'), 'break-glass is time-boxed').toBeVisible();
-    await dialog(page).getByRole('button', { name: /^Send for approval$/ }).click();
-    await expect(dialog(page).locator('.ferr[data-code="ParameterRequired"]').filter({ hasText: 'reason' }), 'no reason, no break-glass, said in words').toHaveCount(1);
+    const go = dialog(page).getByRole('button', { name: /^Send for approval$/ });
+    // the dialog's field check plans what it holds as it opens (OpsGroup fc), and the server's ReasonRequired is a refusal
+    // that holds the send at once with its reason in words beside it (kit/validation.ts: only ParameterRequired waits for
+    // a press), so no press races the check's answer
+    await expect(go, 'no reason, no break-glass').toBeDisabled();
+    await expect(dialog(page).locator(`[id="${await go.getAttribute('aria-describedby')}"]`), 'no reason, no break-glass, said in words').toContainText(/Say why access is elevated/);
     await expect(dialog(page).locator('pre.code')).toContainText('--type delivery.pacto.trianalab.io/break-glass');
   });
   test('[UC-BREAK-GLASS] edge: break-glass without a reason is refused', async ({ page }) => {
@@ -303,13 +309,13 @@ test.describe('UC-APPROVE rebuilt', () => {
     await page.locator('#sq').fill('Stage payments-service prod');
     // the first result is the Stage, and the keyboard opens it (keys are not clicks)
     const opts = page.locator('#sres [role=option]');
-    await expect.poll(async () => (await opts.allInnerTexts()).join('|'), { timeout: 10_000 }).toMatch(/^Stage payments-service prod[^|]*$/);
+    await expect.poll(async () => (await opts.allInnerTexts()).join('|'), { timeout: 10_000 }).toMatch(/^Stage payments-service prod[^|]*(\||$)/);
     await page.locator('#sq').press('Enter');
     await expect(page).toHaveURL(/#\/stages\/payments-service\/prod/);
     const safe = view(page).locator('#st-auto .segb', { hasText: 'Safe changes go on their own' }).first();
     test.skip(await safe.getAttribute('aria-pressed') === 'true', 'already safe changes on their own');
     await safe.click(); // 2
-    await expect(dialog(page)).toContainText(/non-breaking changes on its own/);
+    await expect(dialog(page)).toContainText(/safe changes on its own/);
     await acceptGates(dialog(page));
     await dialog(page).locator('.btn.primary').click(); // 3
     await expect(page.locator('#toast')).toBeVisible();
@@ -354,8 +360,9 @@ test.describe('UC-APPROVE rebuilt', () => {
     await page.locator('a[data-route="audit"]').click(); // 5
     await expect(view(page).locator('.aud-e').first()).toContainText(/approved payments-service 2\.2\.0[\s\S]*prod/, { timeout: 20_000 });
     const go = async (h: string) => { await page.evaluate((x) => { location.hash = x; }, h); await settled(page); };
-    // the approved change verifies in prod for a while (the demo's verify window): the service reads it rolling out
-    await go('#/services/payments-service');
+    // the approved change verifies in prod for a while (the demo's verify window, 18 s): the service reads it rolling out.
+    // It is read without settled: a rollout keeps the page reading every promoter step, so a settle waits out the window
+    await page.evaluate(() => { location.hash = '#/services/payments-service'; });
     // on a loaded runner the promoter starts the rollout late: the header reads it once it starts (it lasts the verify window)
     await expect(view(page).locator('.ph'), 'the service reads the approved change on its way').toContainText('Rolling out to prod', { timeout: 45_000 });
     await expect(view(page).getByRole('link', { name: /^Approve .+ into \S+$/ })).toHaveCount(0);

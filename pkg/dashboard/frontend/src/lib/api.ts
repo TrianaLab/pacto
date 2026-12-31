@@ -17,6 +17,7 @@
 import type { operations, components, paths } from './generated/schema';
 import { client, dashboardFetch } from './transport';
 import { draftAuthors } from './session.svelte.ts';
+import { personForm, personMessage } from './refusalText.ts';
 
 export class ApiError extends Error {
   status: number;
@@ -523,8 +524,11 @@ function errorMessage(error: unknown, response: Response): string {
 async function unwrap<T>(p: Promise<FetchResult<T>>): Promise<T> {
   const { data, error, response } = await p;
   if (!response.ok || error !== undefined) {
+    // every refusal an answer carries reads in its person form, whichever component draws it (lib/refusalText.ts)
+    personForm(error);
     const { code, plan, differs } = errorCode(error);
-    const err = new ApiError(response.status, errorMessage(error, response), code, plan, differs);
+    const msg = errorMessage(error, response);
+    const err = new ApiError(response.status, code ? personMessage(msg) : msg, code, plan, differs);
     err.candidates = errorCandidates(error);
     Object.assign(err, errorRefusal(error));
     const impact = (error as { impact?: unknown } | null)?.impact;
@@ -535,7 +539,7 @@ async function unwrap<T>(p: Promise<FetchResult<T>>): Promise<T> {
     if (bp && typeof bp === 'object' && (typeof bp.intentDigest === 'string' || typeof bp.declarations === 'string' || typeof bp.kind === 'string')) err.blockPlan = bp as BlockPlan;
     throw err;
   }
-  return (data ?? null) as T;
+  return personForm((data ?? null) as T);
 }
 
 /** productGet/productPost validate the product schema version at the boundary. */

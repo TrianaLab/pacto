@@ -1,7 +1,6 @@
 <script lang="ts">
   import { samePage } from '../router.ts';
-  import { fact } from '../data/facts.registry.ts';
-  import { callerOfRow } from '../data/factRows.ts';
+  import { modal } from './modal.ts';
   // changeFlow() (#600 M16 phase 5): every change ends the same way. Edit, then Review and publish (the drawer: the change in
   // plain sentences, each with Remove from draft, what it changes in real counts, Before you publish, Who publishes and the
   // change folded as YAML), then the result, which names the published revision, says Changing until the store serves it
@@ -12,7 +11,7 @@
   // says so instead of Who publishes, and offers no publish.
   import { resultMark, isBlocked } from '../data/flows/states.ts';
   import { wordOf, toneOf, glyphOf } from '../data/states.ts';
-  import { impactSaid, EMPTY } from '../data/flows/words.ts';
+  import { impactOf, impactSaid, EMPTY, PLANNING, type Impact } from '../data/flows/words.ts';
   import Empty from './Empty.svelte';
   import type { Snippet } from 'svelte';
   import { andList, plural, offWhy } from './kit.ts';
@@ -20,8 +19,9 @@
   import type { Finding, Step } from './readiness.ts';
   import Act from './Act.svelte';
   import { lineDiff } from './lineDiff.ts';
+  import { press as pressTry, pristine, isPending } from './validation.ts';
   import { isChanging, type createBlockFlow, type Hold } from '../data/blockFlow.svelte.ts';
-  import { resultOf, verbOf, whoPublishes, publishLabel, planFiles, VIEW_ONLY_WHY, verdictOf, flowSteps } from '../data/changeFlow.ts';
+  import { resultOf, verbOf, whoPublishes, publishLabel, whatSaid, planFiles, VIEW_ONLY_WHY, verdictOf, flowSteps } from '../data/changeFlow.ts';
   import { draftChanges, draftObjects } from '../data/draftStore.ts';
   import { refusalLine } from '../data/refusal.ts';
   import { envParts } from '../data/prereq.ts';
@@ -36,6 +36,8 @@
   type Flow = Pick<ReturnType<typeof createBlockFlow>, 'plans' | 'busy' | 'errs' | 'ready' | 'published' | 'unconfirmed' | 'proposeTo' | 'proposed' | 'joined' | 'reset' | 'preview' | 'publish'> & { hold?: Hold | null; owner?: string; given?: string; claims?: boolean; whoSays?: string; note?: string; verb?: string; off?: string };
   // of: the planned change a sentence describes (R7-21, RC64): a wizard's one change is said in several sentences, one per
   // field it collected; Review's heading names the step, never a count of what it lists (one figure, one place)
+  // pendingLi: the host's <li> for one value not given yet (its words and its Select), else the refusal's message
+  type Judged = { code?: string; path?: string; message?: string; of?: string };
   export type Sentence = { text: string; remove?: () => void; of?: string };
   // next: the label of the button that opens the review (a two-screen flow reads Next); what: the noun after the verb on the
   // publish button (Request database)
@@ -59,8 +61,8 @@
   // gateways: the shared gateways the change routes through, each with its owner: Who publishes says why their team need not sign
   // approve (R17-12, RC101): the review signs an approval (a member cluster's), its button that verb ('Approve and sign'):
   // Publish then asks person.may to decide the object, so a signature takes the same review and fresh sign-in as a publish
-  type Props = { flow: Flow; kind: string; name: string; home: string; sentences: Sentence[]; edit: Snippet; approve?: string; request?: boolean; drawer?: boolean; commit?: string; next?: string; what?: string; version?: string; ver?: string; from?: From | null; bases?: Record<string, string>; checks?: Check[]; then?: Step[]; blocked?: string; notes?: string[]; after?: { text: string; href: string; act: string; acts?: boolean } | null; steps?: boolean; gateways?: { name: string; owner: string }[]; done?: string; keep?: string; holds?: string; owner?: string; said?: number };
-  let { flow, kind, name, home, sentences, edit, approve = '', request = false, drawer = false, commit = '', next = '', what = '', version = '', ver = '', from = null, bases = {}, checks = [], then = [], blocked = '', notes = [], after = null, gateways = [], steps = true, done = '', keep = '', holds = '', owner = '', said = 0 }: Props = $props();
+  type Props = { flow: Flow; kind: string; name: string; home: string; sentences: Sentence[]; edit: Snippet; approve?: string; request?: boolean; drawer?: boolean; commit?: string; next?: string; what?: string; version?: string; ver?: string; from?: From | null; bases?: Record<string, string>; checks?: Check[]; then?: Step[]; blocked?: string; pending?: readonly Judged[]; pendingLi?: Snippet<[Judged]>; impact?: Impact; tried?: ReadonlySet<string>; notes?: string[]; after?: { text: string; href: string; act: string; acts?: boolean } | null; steps?: boolean; gateways?: { name: string; owner: string }[]; done?: string; keep?: string; holds?: string; owner?: string; said?: number };
+  let { flow, kind, name, home, sentences, edit, approve = '', request = false, drawer = false, commit = '', next = '', what = '', version = '', ver = '', from = null, bases = {}, checks = [], then = [], blocked = '', pending = [], tried = $bindable(new Set()), notes = [], after = null, gateways = [], steps = true, done = '', keep = '', holds = '', owner = '', said = 0, pendingLi, impact }: Props = $props();
   // R10 R9-05 (RC02): the team that owns what the change edits (the kind's owner when the page names none): a view-only
   // person reads who can publish it and the ask (kit/Act, WhoCan) beside the disabled Review, never only 'ask them'
   // the host's owner, else the team the flow's planned changes name, else the kind's owner
@@ -68,11 +70,9 @@
   // reads, so Publish, Who publishes and the header read one answer (never the team the plan names, which is the NEW owner
   // of a Change owner, nor '' until a page read it)
   const ref = $derived(objRef(kind === 'external system' ? 'external' : kind, name));
-  // RC84: the services that call what the change edits, named in What changes even when none of them needs a change: the
-  // object's one served caller list (pkg/facts service.callers, external.callers), never a list its host assembles
-  const CF = $derived(kind === 'external system' ? fact('external.callers', { object: name }) : kind === 'service' || kind === 'canvas' ? fact('service.callers', { object: name }) : null);
-  // a kind no caller list serves has none; a list still read or that Pacto cannot tell is its state, never no caller
-  const callers = $derived(CF?.state === 'known' ? CF.rows.map((r) => callerOfRow(r).name) : CF ? CF.state : []);
+  // RC84: who else the change reaches is the one verdict (data/flows impactOf: the plan's reach, the object's served
+  // callers, what the host lists): a host that lists what uses it (DelMenu) passes the verdict its own list reads
+  const imp = $derived(impact ?? impactOf(flow, kind, name));
   // RC02: Publish is the one action component's, asked of the one permission selector: a change sent to the owning team
   // (a proposal, a draft a person accepts) is a request of them; any other publishes what its owner owns (own: a host that
   // names no owner still asks of the team its changes name, never of nobody, which person.may refuses as noowner)
@@ -120,6 +120,9 @@
   const toBody = (el: HTMLElement) => { document.body.append(el); return { destroy: () => el.remove() }; };
   // the result never links to the page the person is on
   const away = (h: string) => !samePage(h);
+  // an empty flow's review says there is nothing to publish, and names what it reviews (what): two flows on one view (a
+  // producer's install and its identity binding) never draw two controls of the same name (duplicate-control)
+  const nothing = $derived(`Nothing to ${commit ? 'commit' : 'publish'}`);
   // cold test 12 B8: the server's one permission check, read from the plan, so the button says what the server would refuse
   const denied = $derived(plans.find((p) => p.notPublishable)?.notPublishable ?? '');
   // cold test 13 C6: a new version of a service replaces the decision still waiting on an older one: the review says so
@@ -130,9 +133,6 @@
   // a flow that proposes (cold test 11 B5) ends by sending the change to the owning team, never by publishing it
   const proposal = $derived(flow.proposeTo ? { team: flow.proposeTo, why: '' } : null);
   const verb = $derived(proposal ? proposeVerb(proposal) : approve || flow.verb || verbOf({ request, ...person }));
-  const reached = $derived([...new Set(plans.flatMap((p) => (p.impact ?? []).map((a) => a.service)))]);
-  // cold test 14 C10: each service the change reaches with how, from the plan's own reason
-  const reachedSaid = $derived(reached.map((svc) => { const why = plans.flatMap((p) => p.impact ?? []).find((a) => a.service === svc && a.why)?.why?.replace(/\.$/, ''); return why ? `${svc} (${why})` : svc; }));
   const grade = $derived(plans.find((p) => p.grade)?.grade);
   // R5-03 (RC64): the change folded as YAML is every file the plan publishes, the declarations and each other file (an
   // offering's producers.yaml, where its adapter lives), so Review shows every value the wizard put in the change
@@ -143,7 +143,10 @@
   const changedKeys = $derived([...new Set(plans.flatMap((p) => p.changed ?? []))]);
   const diff = $derived(plans.some((p) => bases[p.name ?? '']) ? plans.filter((p) => p.declarations).map((p) => { const was = bases[p.name ?? '']; if (!was) return p.declarations; const d = lineDiff(was, p.declarations!) || '  (no change to the file)'; return `${p.name}: what changes against the published file\n${d}`; }).join('\n---\n') : '');
   let whole = $state(false);
-  const step = $derived(flow.published.length ? 2 : flow.plans.length || flow.busy || flow.errs.length ? 1 : 0);
+  // a Review pressed always answers in the review: its plans, its refusals, or the hold that keeps it from planning yet (a
+  // read on its way says Checking, a draft another tab moved says so), never a press into nothing (r6 B4: Review pressed
+  // while the postgresql block's consume entries were still read opened no drawer)
+  const step = $derived(flow.published.length ? 2 : flow.plans.length || flow.busy || flow.errs.length || flow.hold ? 1 : 0);
   const res = $derived(flow.published[0] ? resultOf(flow.published[0], flow.unconfirmed.includes(flow.published[0].ref)) : null);
   const mk = $derived(resultMark(res ?? { state: 'Not confirmed' }));
   // R5-04 (RC50): the result is projected from the change as it was planned and published, never from the page after it:
@@ -165,13 +168,18 @@
   // and Send all say n (draftChanges' objects), never 4 rows under a figure of 3
   const objs = $derived(draftObjects(shown));
   const rev = $derived(flowSteps(!!commit)[1]);
+  // the pristine rule's press (kit/validation press) is answered where it is pressed: every value not given yet stands here,
+  // beside Review (and the host's other actions that press through the same tried set, the builder's Try), as a hint, and
+  // a press that holds on it moves it into the alert, whatever the host draws elsewhere (path-graph 25 and 34: the
+  // builder's list stood in a panel a selected block hides, so Review and Try held with nothing shown)
+  const pp = $derived(pristine(pending.filter(isPending), tried));
   // removing a sentence edits the draft: the plan is read again for what is left
   const drop = (s: Sentence) => { s.remove?.(); flow.reset(); if (n > 1) void flow.preview(); };
 </script>
 
 {#snippet review()}
   {#if !drawer}<h3 class="h4">{rev}</h3>{/if}
-  {#if said && !planSaid.length && n}<ol class="rows cf-sents" aria-label="The change" aria-busy="true"><li data-cf-checking data-tri="Checking"><span class="g g-wait spin" aria-hidden="true">⧗</span> <span class="t1">{impactSaid({ planning: true, reached: [], callers: [], name, holds, grade: '' })}</span></li></ol>
+  {#if said && !planSaid.length && n}<ol class="rows cf-sents" aria-label="The change" aria-busy="true"><li data-cf-checking data-tri="Checking"><span class="g g-wait spin" aria-hidden="true">⧗</span> <span class="t1">{impactSaid(PLANNING, { name, holds, grade: '' })}</span></li></ol>
   {:else if !n}<Empty title={EMPTY.publish.title} why={EMPTY.publish.why} act={keep || home ? { label: 'Back to the change', href: keep || home } : null} data-cf-empty="1" />{:else}
   <ol class="rows cf-sents" aria-label="The change" data-cf-objects={n}>{#each objs as g (g[0].i)}<li data-cf-obj>{#each g as { s, i }, j (i)}<span class={j ? 's' : 't1'}>{s.text}</span>{#if s.remove}<button type="button" class="btn sm" data-cf-remove={i} onclick={() => drop(s)}>Remove from draft</button>{/if}{/each}</li>{/each}</ol>
   <h4 class="h4">What changes</h4>
@@ -179,7 +187,7 @@
        head claims from a stateful offering), said first and as a warning -->
   {#if destroys.length}<p class="callout warn" data-cf-destroys>Removing it deletes {andList(destroys.map((d) => `the ${d.offering} data of ${d.configuration}`))}: the data in {destroys.length === 1 ? 'it is' : 'them is'} gone once the removal is published.</p>{/if}
   {#if version}<p class="cf-version" data-cf-version>{#each version.split('\n').filter(Boolean) as l, i (i)}{#if i}{' '}<br>{/if}{l}{/each}</p>{/if}{#each [...notes, ...planNotes] as x (x)}<p class="more" data-cf-note>{x}</p>{/each}{#if changedKeys.length}<p class="more" data-cfchanged="1">Changes {changedKeys.join(', ')}</p>{/if}
-  <p data-cf-impact>{impactSaid({ planning: flow.busy && !plans.length, reached: reached.length ? reachedSaid : [], callers, name, holds, grade: grade ?? '' })}{#if replaces.length && plans.length}{' '}<span data-cf-replaces>Publishing replaces the decision waiting on {andList(replaces.map((x) => `${x.ver} to ${x.env}`))}: it stays listed as replaced, with no Approve.</span>{/if}</p>
+  <p data-cf-impact>{impactSaid(imp, { name, holds, grade: grade ?? '' })}{#if replaces.length && plans.length}{' '}<span data-cf-replaces>Publishing replaces the decision waiting on {andList(replaces.map((x) => `${x.ver} to ${x.env}`))}: it stays listed as replaced, with no Approve.</span>{/if}</p>
   <h4 class="h4">Before you {commit ? 'commit' : 'publish'}</h4>
   <ul class="rows" aria-label="Before you {commit ? 'commit' : 'publish'}" role={flow.errs.length || flow.hold?.hold === 'moved' ? 'alert' : undefined}>{#if flow.hold?.hold === 'reading'}<li data-tri="Checking" data-cf-checking aria-busy="true"><span class="g g-wait spin" aria-hidden="true">⧗</span> <span class="t1">Checking… {flow.hold.why}</span></li>{:else if flow.hold}<li data-tri="Problem" data-cf-moved><span class="g g-err" aria-hidden="true">✕</span> <span class="t1">Problem: {flow.hold.why}</span></li>{/if}{#if flow.errs.length}{#each flow.errs as r (r.code + r.message)}<li data-tri="Problem" data-refusal data-code={r.code}><span class="g g-err" aria-hidden="true">✕</span> <span class="t1">Problem: {refusalLine(r)}</span></li>{/each}{:else if plans.length}<li data-tri={wordOf('readiness.state', ready.state)} data-cf-verdict={ready.state}><span class="g g-{toneOf('readiness.state', ready.state)}" aria-hidden="true">{glyphOf(toneOf('readiness.state', ready.state))}</span> <span class="t1">{ready.text}</span></li>{/if}{#each ready.findings as w (w.text)}<li data-tri="Warning" data-cf-check={w.code}><span class="t1"><span class="g g-warn" aria-hidden="true">▲</span> {#each envParts(w.text) as p, i (i)}{#if i % 2}<code class="mono">{p}</code>{:else}{p}{/if}{/each}{#if w.fix}{' '}{#if w.href}<a class="btn sm" href={w.href} data-cf-fix={w.code}>{w.fix}</a>{:else}<b>Fix:</b> {w.fix}{/if}{/if}{#if w.run && w.act}{' '}<button type="button" class="btn sm" data-cf-act={w.code} onclick={w.run}>{w.act}</button>{/if}</span></li>{/each}</ul>
   <!-- R4-06: while a problem stops the publish, the only next step is its fix (Before you publish names it) -->
@@ -206,7 +214,9 @@
 {:else if step === 1 && !drawer}{@render review()}
 {:else}{@render edit()}
   <!-- cold test 14 C2: with nothing to publish, the next step the server holds sits in the reason's place, so a reload keeps it -->
-  <div class="actions"><Act action={writeDoor(host ? { owner: host, verb: approve ? 'decide' : 'publish', what: name } : { ref, verb: approve ? 'decide' : 'publish', what: name })} class="btn{n && !person.view ? ' primary' : ''}" data-cf-review="1" data-cf-n={n} busy={flow.busy} whyId="cf-why" whyShared={!n && !!after} why={offWhy([blocked, blocked], [!n, 'Add or change something first.'], [person.view, VIEW_ONLY_WHY])} onclick={() => flow.preview()}>{n ? next || rev : `Nothing to ${commit ? 'commit' : 'publish'}`}</Act>{#if !n && after}<span class="more" id="cf-why" data-cf-next-standing>Add or change something first. Next: <a href={after.href} data-cf-next="1" title={after.text}>{after.act}</a></span>{/if}</div>
+  <div class="actions"><Act action={writeDoor(host ? { owner: host, verb: approve ? 'decide' : 'publish', what: name } : { ref, verb: approve ? 'decide' : 'publish', what: name })} class="btn{n && !person.view ? ' primary' : ''}" data-cf-review="1" data-cf-n={n} aria-label={!n && what ? `${nothing}: ${whatSaid(what)}` : undefined} busy={flow.busy} whyId="cf-why" whyShared={!n && !!after} why={offWhy([blocked, blocked], [!n, 'Add or change something first.'], [person.view, VIEW_ONLY_WHY])} onclick={() => (tried = pressTry(pending, tried, () => flow.preview()))}>{n ? next || rev : nothing}</Act>{#if !n && after}<span class="more" id="cf-why" data-cf-next-standing>Add or change something first. Next: <a href={after.href} data-cf-next="1" title={after.text}>{after.act}</a></span>{/if}</div>
+  {#snippet pendList(rs: Judged[])}{#each rs as r (r.code + '\u0000' + r.path + '\u0000' + r.message)}{#if pendingLi}{@render pendingLi(r)}{:else}<li>{r.message}</li>{/if}{/each}{/snippet}
+  {#if pp.alert.length}<ul class="rows" role="alert" data-cf-pending-alert>{@render pendList(pp.alert)}</ul>{/if}{#if pp.hint.length}<ul class="rows" role="status" data-pending>{@render pendList(pp.hint)}</ul>{/if}
   <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-  {#if step === 1 && drawer}<div class="cf-portal" use:toBody><div class="drawer-bg" onclick={() => flow.reset()}></div><div class="drawer" role="dialog" aria-modal="true" aria-label={rev} data-cf-drawer="1"><header><h2 data-cf-n={n}>{rev}</h2><button type="button" class="icon-btn" aria-label="Close" onclick={() => flow.reset()}>✕</button></header><div class="body">{@render review()}</div></div></div>{/if}
+  {#if step === 1 && drawer}<div class="cf-portal" use:toBody><div class="drawer-bg" onclick={() => flow.reset()}></div><div class="drawer" role="dialog" aria-modal="true" use:modal aria-label={rev} data-cf-drawer="1"><header><h2 data-cf-n={n}>{rev}</h2><button type="button" class="icon-btn" aria-label="Close" onclick={() => flow.reset()}>✕</button></header><div class="body">{@render review()}</div></div></div>{/if}
 {/if}

@@ -402,7 +402,7 @@ describe('Home', () => {
       const ents = vi.spyOn(api, 'fleetEntities');
       // R11 item 18: the gap is the served todo.repositories for the team, never a raw noCi entity read; the served Review
       // (todo.review) lists it as its review:ci row, as pkg/facts todoReview does
-      const facts = vi.spyOn(api, 'facts').mockImplementation(async (q: { keys?: string }) => ({ facts: (q.keys ?? '').split(',').map((key) => ({ key, total: key === 'todo.repositories' || key === 'todo.review' ? 1 : 0, known: true, rows: key === 'todo.repositories' ? ['github.com/o/b'] : key === 'todo.review' ? ['review:ci'] : [], unit: 'repository', scope: {}, asOf: '' })) }) as never);
+      const facts = vi.spyOn(api, 'facts').mockImplementation(async (q: { keys?: string }) => ({ facts: (q.keys ?? '').split(',').map((key) => ({ key, total: key === 'todo.repositories' || key === 'todo.review' || key === 'services' ? 1 : 0, known: true, rows: key === 'todo.repositories' ? ['github.com/o/b'] : key === 'todo.review' ? ['review:ci'] : [], unit: 'repository', scope: {}, asOf: '' })) }) as never);
       const i = await readInput({ scope: 'teams', teams: 'team:payments' }, 'the payments team');
       expect(facts).toHaveBeenCalledWith(expect.objectContaining({ keys: expect.stringContaining('todo.repositories'), team: 'team:payments' }));
       expect(ents).not.toHaveBeenCalledWith(expect.objectContaining({ noCi: true }));

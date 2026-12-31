@@ -63,6 +63,7 @@
       <li data-cmb-defaults><span class="t1">The values you set</span><span class="s more">the defaults teams start from</span></li>
       <li data-cmb-open><span class="t1">The fields you left open</span><span class="s more">what teams fill when they request it</span></li>
     </ul>
-    <ChangeFlow {flow} owner={PLATFORM} kind="service" name={name.trim() || 'the new block'} home={hrefFor('/build/catalog')} sentences={[]} said={change ? 1 : 0} edit={fields} />
+    <!-- who publishes is the server's draftOwner: offered to teams it is a platform object, used yourself it is its owner's -->
+    <ChangeFlow {flow} owner={offer ? PLATFORM : owner.trim()} kind="service" name={name.trim() || 'the new block'} home={hrefFor('/build/catalog')} sentences={[]} said={change ? 1 : 0} edit={fields} />
   </section>
 {/if}

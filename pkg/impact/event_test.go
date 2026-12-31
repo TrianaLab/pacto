@@ -100,17 +100,17 @@ func TestEventEffectUsesWorstPath(t *testing.T) {
 		rel("a", "b", fleet.RelationshipDependency, false), rel("a", "c", fleet.RelationshipDependency, true),
 		rel("a", "a", fleet.RelationshipDependency, true), {FromService: "a", ToService: "x", Type: fleet.RelationshipDependency, Provenance: fleet.ProvenanceObserved, Resolved: true},
 	}}
-	eff := eventEffects(graph, s)
+	eff := eventEffects(graph, groupEdges(s))
 	if eff["a"].effect != EffectUnknown || !reflect.DeepEqual(eff["a"].path, []fleet.ServiceKey{"a", "c", "x"}) || eff["d"].effect != "" {
 		t.Errorf("a = %+v, d = %+v", eff["a"], eff["d"])
 	}
 	s.Relationships = append(s.Relationships, rel("d", "x", fleet.RelationshipDependency, true), rel("a", "d", fleet.RelationshipDependency, true))
-	if eff := eventEffects(graph, s); eff["a"].effect != EffectBreaks {
+	if eff := eventEffects(graph, groupEdges(s)); eff["a"].effect != EffectBreaks {
 		t.Errorf("with a required path a = %+v", eff["a"])
 	}
 	// A cycle between consumers never makes a path through itself.
 	s.Relationships = []fleet.Relationship{rel("b", "x", fleet.RelationshipDependency, false), rel("a", "b", fleet.RelationshipDependency, true), rel("b", "a", fleet.RelationshipConfigRef, false)}
-	if eff := eventEffects(graph, s); eff["b"].effect != EffectMayDegrade || eff["a"].effect != EffectMayDegrade {
+	if eff := eventEffects(graph, groupEdges(s)); eff["b"].effect != EffectMayDegrade || eff["a"].effect != EffectMayDegrade {
 		t.Errorf("cycle: %+v", eff)
 	}
 }

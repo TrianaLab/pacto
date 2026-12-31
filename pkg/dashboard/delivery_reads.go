@@ -337,7 +337,7 @@ func (s *Server) deliveryInbox(ctx context.Context, in *inboxInput) (*inboxOutpu
 	b := &out.Body
 	b.Asked = askedOf(ops, caller.User, in.Q)
 	b.Listing, b.Showing = uncheckedPartial(l, caller, unchecked), sh
-	b.Ladder = inboxLadder(ctx, api, caller, &b.Listing)
+	b.Ladder = s.ladderFor(ctx, api, caller, &b.Listing)
 	b.ByEnvironment = inboxByEnvironment(stages, held, errored, frozenStages)
 	held, errored, frozenStages = in.byEnvironment(held, errored, frozenStages, byStage)
 	// Only the page is described and drawn: an artifact read per held item
@@ -716,7 +716,7 @@ type InboxLadder struct {
 	Confirmed      []delivery.LadderRung `json:"confirmed"`
 	Proposal       []delivery.LadderRung `json:"proposal" doc:"The inferred rungs Pacto proposes, each a leaf fed from the registry"`
 	ProposalDigest string                `json:"proposalDigest"`
-	CanConfirm     bool                  `json:"canConfirm" doc:"The caller is a person the apiserver allows to approve environmentladders.delivery.pacto.trianalab.io (groups included), and the promoter read the ladder records in full. The promoter counts only a grant to the user itself, and pacto delivery ladder confirm refuses a grant through a group alone"`
+	CanConfirm     bool                  `json:"canConfirm" doc:"The caller is a person the apiserver allows to approve environmentladders.delivery.pacto.trianalab.io (groups included), on the team that owns the installation ladder, and the promoter read the ladder records in full. The promoter counts only a grant to the user itself, and pacto delivery ladder confirm refuses a grant through a group alone"`
 	Command        string                `json:"command" doc:"The command that signs a confirmation of exactly this proposal as the person who runs it"`
 	AsOf           string                `json:"asOf" doc:"When the promoter published this proposal"`
 	Completeness   fleet.Completeness    `json:"completeness" enum:"complete,partial" doc:"partial when the promoter read something the proposal is built from in part"`

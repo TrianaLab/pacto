@@ -80,7 +80,7 @@ func levelPromote(in PlanInput, p *Plan) {
 	case LevelAutoNonBreaking:
 		if c := classification(p); c != diff.NonBreaking.String() {
 			p.Floor = Floor{Human: true, Decision: Approve}
-			p.Question = "This Stage auto-promotes only non-breaking changes, and " + RevisionWord(p) + " is " + cmp.Or(c, "not classified") + ". Approve it?"
+			p.Question = "This Stage auto-promotes only non-breaking changes, and " + RevisionWord(p) + " is " + cmp.Or(strings.ToLower(classWords(c)), "not classified") + ". Approve it?"
 		}
 	}
 }

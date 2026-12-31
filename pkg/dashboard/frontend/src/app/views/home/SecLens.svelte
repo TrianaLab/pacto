@@ -2,6 +2,7 @@
   import { advisoryOfRow, exceptionOfRow } from '../../data/factRows.ts';
   import FactFig from '../../kit/FactFig.svelte';
   import Calm from '../../kit/Calm.svelte';
+  import NoMatch from '../../kit/NoMatch.svelte';
   import FactList from '../../kit/FactList.svelte';
   import { fact } from '../../data/facts.registry.ts';
   import { homeScope } from '../../data/shell/home.ts';
@@ -36,5 +37,5 @@
   <!-- R10-26 (RC63): a filter chip is a toggle button (aria-pressed) that writes the page state, never a link marked current -->
   <p class="chips" role="group" aria-label="Filter the exceptions"><!-- R17-21: a filter chip not picked is a choice, never struck through, and it says how many it would keep (0 included) -->
   <button type="button" class="chip filt" aria-pressed={!exc} onclick={() => (location.hash = fHref(''))}>All</button><button type="button" class="chip filt" aria-pressed={exc === 'soon'} onclick={() => (location.hash = fHref('soon'))} data-excsoon>Expires within {SOON} days · <FactFig f={fact('security.expiringSoon', homeScope())} bare /></button>{#if exc && exc !== 'soon'}<button type="button" class="chip" aria-pressed="true" aria-label="Stop showing only {exc}" onclick={() => (location.hash = fHref(''))}>{exc} ×</button>{/if}</p>
-  <FactList k={excKey} at={excAt} per={50} page="excp" label="Exceptions in force">{#snippet row(key)}{@const e = exceptionOfRow(key)}<li data-secexc={e.svc} title="signed by {e.signer}{e.reason ? ` · ${e.reason}` : ''}"><span class="t1"><a href={vHref(e.id, { do: 'exception', exc: 'update:' + e.svc })}>{e.id}</a> on {e.svc}{e.version ? ` ${e.version}` : ''}</span><span class="r">{SECW.expires} <Ago at={e.expires} /></span></li>{/snippet}{#snippet none()}<Calm>{exc ? 'No exception in force matches this filter.' : 'No exception is in force on a running revision.'}</Calm>{/snippet}</FactList>
+  <FactList k={excKey} at={excAt} per={50} page="excp" label="Exceptions in force">{#snippet row(key)}{@const e = exceptionOfRow(key)}<li data-secexc={e.svc} title="signed by {e.signer}{e.reason ? ` · ${e.reason}` : ''}"><span class="t1"><a href={vHref(e.id, { do: 'exception', exc: 'update:' + e.svc })}>{e.id}</a> on {e.svc}{e.version ? ` ${e.version}` : ''}</span><span class="r">{SECW.expires} <Ago at={e.expires} /></span></li>{/snippet}{#snippet none()}{#if exc}<NoMatch q={exc === 'soon' ? 'expires soon' : exc} where="exception in force" act={{ label: 'Show every exception', href: fHref('') }} />{:else}<Calm>No exception is in force on a running revision.</Calm>{/if}{/snippet}</FactList>
 </section>

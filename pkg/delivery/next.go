@@ -58,11 +58,7 @@ func PlanRefusals(p Plan) []refusal.Refusal {
 	}
 	var out []refusal.Refusal
 	for _, c := range p.Conflicts {
-		if code, message, ok := strings.Cut(c, ": "); ok && !strings.Contains(code, " ") {
-			out = append(out, servedRefusal(code, message))
-		} else {
-			out = append(out, servedRefusal("", c))
-		}
+		out = append(out, conflictRefusal(c))
 	}
 	for _, v := range p.Verdicts {
 		if v.Result == Fail && v.Message != "" {
@@ -71,6 +67,17 @@ func PlanRefusals(p Plan) []refusal.Refusal {
 		}
 	}
 	return out
+}
+
+// conflictRefusal is one conflict ("PointerMoved: ...") as its refusal:
+// the code it starts with, its parameter and its words. A sentence a person
+// reads (PlanNext, the Stage's progress) says the conflict by its Message,
+// never the raw "Code: message" string.
+func conflictRefusal(c string) refusal.Refusal {
+	if code, message, ok := strings.Cut(c, ": "); ok && !strings.Contains(code, " ") {
+		return servedRefusal(code, message)
+	}
+	return servedRefusal("", c)
 }
 
 // servedRefusal is one conflict or failed verdict, message, as a refusal:
@@ -124,7 +131,7 @@ func PlanNext(p Plan, class ActorClass, stage StageSpec) []string {
 	case PredictRejected:
 		next := []string{"Proposing this is refused and nothing changes: do what the failing verdict or the conflict says, then plan again."}
 		if len(p.Conflicts) > 0 {
-			next = append(next, "The conflict: "+p.Conflicts[0])
+			next = append(next, "The conflict: "+conflictRefusal(p.Conflicts[0]).Message)
 		}
 		// each failing verdict with its fix, so every surface names the refusal from the plan alone
 		for _, v := range p.Verdicts {

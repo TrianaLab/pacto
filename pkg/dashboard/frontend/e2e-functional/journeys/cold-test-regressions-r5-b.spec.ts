@@ -160,11 +160,17 @@ test.describe('cold test round 5, lane C', () => {
     expect(clipped, 'no control is cut off').toEqual([]);
     const zoom1 = (await room(page).locator('[data-z="1.25"]').boundingBox())!;
     expect(Math.abs(zoom1.y - zoom0.y), 'the zoom buttons keep their place as the status changes').toBeLessThan(2);
-    // the plan's refusal wraps inside the panel: the builder judges nothing itself (575c50a770 deleted its blockedOf, R15-forms),
-    // the probe plan's refusal stands in the panel's alert in words, whole, and Review opens to say it again
+    // the plan's refusal wraps inside the panel: the builder judges nothing itself (575c50a770 deleted its blockedOf, R15-forms).
+    // A value not given yet is a hint (kit/validation pristine) until Review is pressed: Review stays enabled, opens nothing,
+    // and the hint becomes the panel's alert, in words, whole
     await pal(page, 'http-route');
+    await expect(view(page).locator('.cb-side [role=status][data-pending] li').filter({ hasText: 'host is required' }).first(), 'a hint before any press').toBeVisible({ timeout: 20_000 });
+    await expect(view(page).locator('.cb-side [role=alert] li').filter({ hasText: 'host is required' }), 'no alert before the press').toHaveCount(0);
+    await expect(view(page).locator('[data-cf-review]'), 'a value not given yet never disables Review').toBeEnabled();
+    await view(page).locator('[data-cf-review]').click();
     const why = view(page).locator('.cb-side [role=alert] li').filter({ hasText: 'host is required' }).first();
-    await expect(why).toBeVisible({ timeout: 20_000 });
+    await expect(why, 'Review moves it into the alert').toBeVisible({ timeout: 20_000 });
+    await expect(page.locator('[data-cf-drawer] [data-cf-publish]'), 'and opens no review').toHaveCount(0);
     const cut = await why.evaluate((e) => { const r = e.getBoundingClientRect(), st = document.querySelector('.cb-side')!.getBoundingClientRect(); return e.scrollWidth > e.clientWidth + 1 || r.right > st.right + 1 || getComputedStyle(e).whiteSpace === 'nowrap'; });
     expect(cut, 'the reason publishing would be refused shows whole').toBe(false);
     await named(page, 'http-route').locator('use').click();

@@ -25,7 +25,8 @@ test.describe('UC-AUDIT', () => {
 test.describe('UC-METRICS', () => {
   test('[UC-METRICS] edge: R4-17 unfiltered run records show their default as a visible filter', async ({ page }) => {
     await open(page, '#/metrics/runs');
-    await expect(view(page).locator('[data-runs-metric] select')).toBeVisible({ timeout: 15_000 });
+    // a select draws as the kit's combobox (its native select hidden under it): the visible control is the combobox
+    await expect(view(page).locator('[data-runs-metric]').getByRole('combobox')).toBeVisible({ timeout: 15_000 });
   });
 });
 

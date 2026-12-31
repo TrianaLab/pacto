@@ -26,7 +26,7 @@ await Promise.all([[1440, 900], [390, 844]].map(async ([w, h]) => { /* both widt
     await p.goto(BASE + '&n=' + Math.random() + r); await p.evaluate(() => { localStorage.setItem('pacto-hint-scope', '1'); localStorage.setItem('pacto-scope', 'team'); }); await p.reload(); await ENV.booted(p); await p.waitForTimeout(900);
     // the sections draw after their reads: the fold is opened and the place taken once nothing reads and the page stops
     // growing, or a section landing later moves the place or redraws the fold
-    await p.waitForFunction(() => !document.querySelector('main [aria-busy="true"]') && ![...document.querySelectorAll('main [role=status]')].some((e) => /^Reading /.test(e.textContent.trim())), null, { timeout: 10000 }).catch(() => {}); await p.waitForTimeout(300);
+    await p.waitForFunction(() => !document.querySelector('main [aria-busy="true"], main [data-waiting]'), null, { timeout: 10000 }).catch(() => {}); await p.waitForTimeout(300);
     for (let i = 0, h = -1, same = 0; i < 40 && same < 4; i++) { const h1 = await p.evaluate(() => document.documentElement.scrollHeight); same = h1 === h ? same + 1 : 0; h = h1; await p.waitForTimeout(250); } // the page stops growing
     if (prep) { const s = p.locator(prep).first(); if (await s.count()) { await s.scrollIntoViewIfNeeded(); await s.click(); await p.waitForTimeout(200); } }
     let el; if (typeof ctl === 'string') el = p.locator(ctl).first(); else if (ctl.fill) el = p.locator(ctl.fill).first(); else el = p.locator(ctl.link).filter({ hasText: ctl.text }).first();
@@ -42,7 +42,7 @@ await Promise.all([[1440, 900], [390, 844]].map(async ([w, h]) => { /* both widt
     else { await el.focus(); await p.keyboard.press(tag.startsWith('INPUT') ? 'Space' : 'Enter'); }
     await p.waitForTimeout(700);
     // a slow runner redraws the grouping after its read: the place is measured once nothing reads
-    await p.waitForFunction(() => !document.querySelector('main [aria-busy="true"]') && ![...document.querySelectorAll('main [role=status]')].some((e) => /^Reading /.test(e.textContent.trim())), null, { timeout: 10000 }).catch(() => {}); await p.waitForTimeout(200);
+    await p.waitForFunction(() => !document.querySelector('main [aria-busy="true"], main [data-waiting]'), null, { timeout: 10000 }).catch(() => {}); await p.waitForTimeout(200);
     const s = await p.evaluate(() => ({ y: scrollY, u: location.hash, a: document.activeElement ? document.activeElement.tagName + '|' + (document.activeElement.id || document.activeElement.getAttribute('data-v') || document.activeElement.getAttribute('data-vc') || document.activeElement.getAttribute('data-f') || document.activeElement.textContent.trim().slice(0, 30)) : '' }));
     const fails = [];
     const t1 = (await el.count()) && (await el.isVisible()) ? (await el.boundingBox())?.y : null; // the page may grow above (a new chip): the control staying under the eyes counts as kept

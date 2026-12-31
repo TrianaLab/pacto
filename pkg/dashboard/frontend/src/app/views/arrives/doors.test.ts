@@ -4,7 +4,7 @@
 import { serveFacts, settle } from '../../data/facts.testkit.ts';
 import { it, expect, afterEach, describe } from 'vitest';
 import { mount, unmount, flushSync, tick } from 'svelte';
-import { BUILD_DOORS, BUILD_GOALS, BUILD_LEVELS } from '../../kit/vocab.ts';
+import { BUILD_DOORS, BUILD_GOALS, BUILD_LEVELS, INSTALL_PRODUCER } from '../../kit/vocab.ts';
 import { DOOR_TITLE } from '../../kit/doors.ts';
 import { CF_GOALS, CF_FLOWS, cfGoalHref } from '../../data/api/arrives.ts';
 import { PAL_ACTIONS } from '../../palette.ts';
@@ -39,7 +39,7 @@ it('starts every create goal at one place behind one door', () => {
 
 it('lands every Build word of the palette on a door or a goal start, never a second way', () => {
   // sharing the catalog is no create goal: it has its own path, the registry page's Share (flow audit B12)
-  const starts = new Set([...BUILD_DOORS.map((d) => d.h), ...Object.values(BUILD_GOALS).map((g) => g[1]), /* the sidebar's New service door, no origin (R6-24) */ builderHref(), '#/build', '#/build/advanced', '#/build/registry?share=1']);
+  const starts = new Set([...BUILD_DOORS.map((d) => d.h), ...Object.values(BUILD_GOALS).map((g) => g[1]), /* the sidebar's New service door, no origin (R6-24) */ builderHref(), '#/build', '#/build/advanced', '#/build/registry?share=1', /* the producers' install, in their one home (The catalog) */ INSTALL_PRODUCER]);
   const build = PAL_ACTIONS.filter((a) => a.h.startsWith('#/build'));
   expect(build.length).toBeGreaterThan(10);
   // a goal start searched for a kind (?find=cache, D1) is the same start

@@ -8,6 +8,13 @@ import { teamKey } from '../../src/lib/team.ts';
 
 test.describe('UC-REFUSALS', () => {
   test.skip(LIVE, 'the demo personas');
+  test('[UC-REFUSALS] edge: R6-12 alice, off the owning team, gets orders-service\'s range Fix as a draft for its owners', async ({ page }) => {
+    // crawl 2026-12-31: the served To do lists only what its reader may publish, so the page's Fix left with it
+    await open(page, '#/services/orders-service');
+    const fix = view(page).locator('[data-fix]').first();
+    await expect(fix, 'the page offers the Fix of the range it shows as a problem').toBeVisible();
+    await expect(fix).toHaveAttribute('data-fix-mode', 'draft');
+  });
   test('[UC-REFUSALS] edge: R9-05 view-only Val gets no filled Fix: it is disabled before the flow opens, with why and Ask for access beside it', async ({ page }) => {
     await open(page, '#/services/orders-service', { as: 'val' });
     const fix = view(page).locator('[data-fix]').first();
@@ -77,11 +84,13 @@ test.describe('UC-ENVIRONMENTS', () => {
 test.describe('UC-SETTINGS', () => {
   test.skip(LIVE, 'the demo settings');
   test('[UC-SETTINGS] edge: R9-38 a default approver has a remove control that drafts the change, and an unset setting says its default', async ({ page }) => {
-    await open(page, '#/settings/people');
+    // a removal is offered only to a person person.may allows (kit/destructive.hidden.test.ts): team platform's pat
+    await open(page, '#/settings/people', { as: 'pat' });
     const rm = view(page).locator('[data-ap-remove]').first();
     await expect(rm).toBeVisible();
     await rm.click();
-    await expect(view(page).locator('#set-pend')).toContainText('declare.defaultApprovers.bootstrap');
+    // the pending change names the setting in words (keyWords), never its chart key
+    await expect(view(page).locator('#set-pend')).toContainText('Default approvers');
     await open(page, '#/settings/safety');
     await expect(view(page).locator('[data-skey="vulnerabilities.scanMaxAge"]')).not.toContainText(/^\s*$/);
   });

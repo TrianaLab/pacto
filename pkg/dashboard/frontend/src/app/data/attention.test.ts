@@ -265,6 +265,12 @@ describe('the one attention count', () => {
     expect([total(A), A.items.length, A.empty]).toEqual([0, 0, true]);
   });
 
+  it('an installation that holds no service is the organization\'s empty state, whatever team the reader is on', () => {
+    const A = attentionOf({ agent: false, label: 'payments (your team)', findings: [], waits: [], decisions: [], drafts: [], ciGap: null, orgEmpty: true })!;
+    expect([total(A), A.items.length, A.empty, A.orgEmpty]).toEqual([0, 0, true, true]);
+    expect(attentionOf({ agent: false, label: 'x', findings: [], waits: [], decisions: [], drafts: [], ciGap: null })!.orgEmpty).toBeUndefined();
+  });
+
   it('V03: a view-only person is counted nothing and never told a decision waits for them', () => {
     const dec = { key: 'p/a', svc: 'pay', ver: '1.9.0', env: 'prod', type: PROMOTE, title: 't', why: '', href: '#/d', acts: [['approve:p/a', 'Approve']] as [string, string][] };
     const f = { fixKey: 'checks:pay:readiness', code: 'X', category: 'readiness', severity: 'error', service: 'pay', summary: 'low', entity: { key: 'service:pay', kind: 'service', label: 'pay', owner: 'payments' } };

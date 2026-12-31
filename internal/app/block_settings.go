@@ -253,9 +253,12 @@ func (p ladderPlanner) Plan(ctx context.Context, c block.Change) (block.Plan, er
 }
 
 // laddersUsed appends LadderInUse for each ladder of was that next drops
-// while a service still follows it (blockUses over the installed map); an
+// while a service still follows it and next does not keep that binding
+// (blockUses over the installed map, asked for the followers next takes
+// off it: a rename moves the ladder's rules, so it breaks no binding); an
 // unreadable answer is never "not in use".
 func (p ladderPlanner) laddersUsed(ctx context.Context, registry string, was, next block.PlatformMap, out *block.Plan) {
+	ctx = withLadderNext(ctx, &next)
 	for _, l := range was.Ladders {
 		if slices.ContainsFunc(next.Ladders, func(n block.MapLadder) bool { return n.Name == l.Name }) {
 			continue
@@ -266,7 +269,7 @@ func (p ladderPlanner) laddersUsed(ctx context.Context, registry string, was, ne
 		case err != nil:
 			out.Refusals = append(out.Refusals, *refusal.New(refusal.LadderInUse, at, "who follows ladder "+l.Name+" could not be read ("+refusal.Cause(ctx, err)+"), so it stays"))
 		case len(uses) > 0:
-			out.Refusals = append(out.Refusals, *refusal.New(refusal.LadderInUse, at, "ladder "+l.Name+" is followed by "+block.Places(uses)+": assign them another ladder first"))
+			out.Refusals = append(out.Refusals, *refusal.New(refusal.LadderInUse, at, "ladder "+l.Name+": "+block.Places(uses)+" would lose their binding to it; bind them to another ladder first"))
 		}
 	}
 }

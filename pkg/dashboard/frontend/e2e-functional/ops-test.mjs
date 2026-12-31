@@ -18,16 +18,20 @@ await p.click('main [data-op^="scale-override|"]'); await p.waitForTimeout(800);
 const d = await p.textContent('#dlg-root');
 ok(/reverts after/.test(d) && /who approves/.test(d) && /prod\/payments-worker/.test(d), 'Scale: a mandatory revert, who approves and the Stage it acts on');
 ok(/pacto delivery propose --stage payments-worker --type delivery\.pacto\.trianalab\.io\/scale-override --replicas/.test(d) && !/kubectl/.test(d), 'Scale: its Code is the delivery operation, never kubectl');
-await p.click('#dlg-root .actions .btn.primary'); await p.waitForTimeout(400);
-const ferr = (await p.locator('#dlg-root .ferr').allTextContents()).join(' | ');
-const codes = await p.locator('#dlg-root .ferr').evaluateAll((L) => L.map((e) => e.dataset.code));
-ok(/^Name the replica count/.test(ferr) && /A temporary override needs a reason/.test(ferr) && !/ParameterRequired/.test(ferr) && codes.filter((c) => c === 'ParameterRequired').length === 2, `a temporary override needs a replica count and a reason, said in words with the code kept off the label (${ferr})`);
-await p.fill('[data-opf="replicas"]', '3'); await p.fill('[data-opf="reason"]', 'traffic spike'); await p.click('#dlg-root .actions .btn.primary');
+// R12-09 / R13-31: the send waits, off, with the plan's own refusal beside it (#ops-why), in words with its code kept off
+// the label: first the reason the record keeps, then, once a reason is given, what the override still needs (replicas)
+const send = p.locator('#dlg-root .actions .btn.primary'); const why = () => p.textContent('#ops-why').catch(() => '');
+const w1 = await why(); ok(await send.isDisabled() && /why it is overridden/i.test(w1) && !/ParameterRequired/.test(w1), `the send waits on the reason the record keeps (${w1})`);
+await p.fill('[data-opf="reason"]', 'traffic spike'); await p.locator('[data-opf="reason"]').blur(); await p.waitForTimeout(800);
+const w2 = await why(); ok(await send.isDisabled() && /needs replicas/.test(w2) && !/ParameterRequired/.test(w2), `then on the replica count the override needs, said in words (${w2})`);
+await p.fill('[data-opf="replicas"]', '3'); await p.waitForFunction(() => !document.querySelector('#dlg-root .actions .btn.primary')?.disabled, null, { timeout: 10000 }).catch(() => {}); await send.click();
 // the operation is proposed after the 10 s undo window; its toast then names what it became
-const t = await p.waitForFunction(() => { const x = document.querySelector('#toast')?.textContent?.trim() || ''; return /Open its record|Not proposed/.test(x) && x; }, null, { timeout: 20000 }).then((h) => h.jsonValue(), async () => (await p.textContent('#toast'))?.trim() || '');
+const t = await p.waitForFunction(() => { const x = document.querySelector('#toast')?.textContent?.trim() || ''; return /Open its decision|See its events in the Audit log|Not proposed/.test(x) && x; }, null, { timeout: 20000 }).then((h) => h.jsonValue(), async () => (await p.textContent('#toast'))?.trim() || '');
 const rec = await p.locator('#toast [data-toast-link]').getAttribute('href').catch(() => '');
 // round 7: the toast says what the operation became and links its record (decisionHref, flow audit B5)
-ok(/^Scale of payments-worker in prod (is running|waits until (someone in team [\w-]+|a person) other than (you|the agent and the person it acts for) approves|is requested)\. Open its record\./.test(t) && /^#\/delivery\/decisions\//.test(rec || ''), `the operation lands on the Stage and its toast opens its record (${t} -> ${rec})`);
+// R10-09 / R11-26: the toast says the phase the record holds; one held for an approval opens its decision, one that runs or
+// ran is read in the Audit log by its object and environment
+ok((/^Scale of payments-worker in prod waits until .+\. Open its decision\./.test(t) && /^#\/delivery\/decisions\//.test(rec || '')) || (/^Scale of payments-worker in prod [^.]+\. See its events in the Audit log\./.test(t) && /^#\/audit\b/.test(rec || '')), `the operation lands on the Stage and its toast opens its record (${t} -> ${rec})`);
 
 await p.go('#/delivery?focus=env:prod');
 ok(await p.locator('.mt-card .ops').count() === 0 && await p.locator('.mt-card .env-stages a[href^="#/stages/"]').count() > 0, 'the Delivery environment zoom borrows no service for Operations: it lists its Stages, each holding its own');

@@ -1,10 +1,13 @@
 package release
 
 import (
+	"fmt"
 	"maps"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -83,6 +86,68 @@ func TestVerifyPublicCurlsHaveATimeout(t *testing.T) {
 	for i, line := range strings.Split(string(b), "\n") {
 		if strings.Contains(line, "curl ") && !strings.Contains(line, "--max-time") {
 			t.Errorf("verify-public.sh:%d calls curl with no --max-time: %s", i+1, strings.TrimSpace(line))
+		}
+	}
+}
+
+// e2e-functional/run.sh caps every job at JOB_TIMEOUT. That cap is the one time
+// budget: a job with a wall clock of its own reads it from JOB_TIMEOUT and stops
+// inside it. On run 52817273358, path-graph's own 65-minute deadline (PG_DEADLINE)
+// sat above the 40-minute cap, and ten parts were killed before they could report.
+// So no functional script reads a deadline or budget of its own from the
+// environment, no workflow step sets one, and a step that sets JOB_TIMEOUT
+// leaves room for it inside its own timeout.
+func TestFunctionalJobsHaveOneTimeBudget(t *testing.T) {
+	root := repoRoot(t)
+	dir := filepath.Join(root, "pkg", "dashboard", "frontend", "e2e-functional")
+	ents, err := os.ReadDir(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// a deadline by name, or any variable read on the line that starts a wall clock (Date.now()), unless that line
+	// bounds it by JOB_TIMEOUT (bench.mjs's BUDGET is a frame time, read on no such line)
+	named := regexp.MustCompile(`(?:process\.env\.|environ(?:\.get\()?\[?['"]|\$\{?)([A-Z_]*DEADLINE[A-Z_]*)`)
+	envRead := regexp.MustCompile(`process\.env\.([A-Z_]*(?:BUDGET|TIMEOUT|LIMIT)[A-Z_]*)`)
+	readsCap := false
+	for _, e := range ents {
+		if e.IsDir() || !slices.Contains([]string{".mjs", ".js", ".py", ".sh", ".ts"}, filepath.Ext(e.Name())) {
+			continue
+		}
+		b, err := os.ReadFile(filepath.Join(dir, e.Name()))
+		if err != nil {
+			t.Fatal(err)
+		}
+		for i, line := range strings.Split(string(b), "\n") {
+			bad := named.FindAllStringSubmatch(line, -1)
+			if strings.Contains(line, "Date.now()") && !strings.Contains(line, "JOB_TIMEOUT") {
+				bad = append(bad, envRead.FindAllStringSubmatch(line, -1)...)
+			}
+			for _, m := range bad {
+				if m[1] != "JOB_TIMEOUT" {
+					t.Errorf("e2e-functional/%s:%d reads a time budget of its own (%s); bound it by run.sh's JOB_TIMEOUT and stop inside it", e.Name(), i+1, m[1])
+				}
+			}
+		}
+		if e.Name() == "path-graph.mjs" && strings.Contains(string(b), "process.env.JOB_TIMEOUT") {
+			readsCap = true
+		}
+	}
+	if !readsCap { // integrity: the walker with a deadline is the case this test exists for
+		t.Error("path-graph.mjs no longer derives its part deadline from JOB_TIMEOUT")
+	}
+	for name, job := range workflowJobs(t, root, "ci.yml") {
+		for _, s := range job.Steps {
+			for k, v := range s.Env {
+				if strings.Contains(k, "DEADLINE") || strings.Contains(k, "BUDGET") {
+					t.Errorf("ci.yml job %q step %q sets %s; set JOB_TIMEOUT, the one budget run.sh caps a job at", name, s.Name, k)
+				}
+				if k == "JOB_TIMEOUT" {
+					secs, err := strconv.Atoi(fmt.Sprint(v))
+					if err != nil || s.TimeoutMinutes == 0 || secs+30 >= s.TimeoutMinutes*60 {
+						t.Errorf("ci.yml job %q step %q sets JOB_TIMEOUT=%v, which needs to fit inside its timeout-minutes %d", name, s.Name, v, s.TimeoutMinutes)
+					}
+				}
+			}
 		}
 	}
 }

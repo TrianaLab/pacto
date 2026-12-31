@@ -79,11 +79,13 @@
       const { pages } = await r.load();
       await scopeReady;
       const pg = pages.find((x) => x.match(r.route));
+      // a read another address has overtaken refuses nothing: its refusals are its address's, not the page drawn now
+      const refuse = (k: string, why: string) => { if (my === seq) refuseParam(k, why); };
       // a value the page does not take is said once, never applied silently (W05, RC52)
-      for (const [k, ok] of badValues(pg?.values, r.route.query)) refuseParam(k, `it takes ${ok.split(', ').map((x) => human(x)).join(', ')}, so the page shows its default`);
+      for (const [k, ok] of badValues(pg?.values, r.route.query)) refuse(k, `it takes ${ok.split(', ').map((x) => human(x)).join(', ')}, so the page shows its default`);
       // R7-10 (RC52): a focus token of a kind the page does not open is said, never read as an object of another kind
-      if (badFocus(r.route.path, r.route.query)) refuseParam('focus', 'it names nothing this page opens, so the page shows its map');
-      else if (r.route.query.get('focus')) { const why = await unknownFocus(r.route.path, r.route.query, focusNames); if (why) refuseParam('focus', why); }
+      if (badFocus(r.route.path, r.route.query)) refuse('focus', 'it names nothing this page opens, so the page shows its map');
+      else if (r.route.query.get('focus')) { const why = await unknownFocus(r.route.path, r.route.query, focusNames); if (why) refuse('focus', why); }
       // R6-09 (RC52): an object the address names that the fleet does not hold is the one NotFound before the page reads
       const named = await missingNamed(r.route.path, r.route.query);
       const p = named ? {} : pg?.load ? await pg.load(r.route) : {};
@@ -92,7 +94,7 @@
       // R8-09 (RC52): one URL per page: another spelling of the same object is replaced by the page's own address
       const own = miss ? null : pg?.canonical?.(p, r.route);
       if (own && own !== location.hash) { if (my === seq) location.replace(own); return; }
-      for (const [k, why] of (named ? null : pg?.refuse?.(p, r.route)) ?? []) refuseParam(k, why);
+      for (const [k, why] of (named ? null : pg?.refuse?.(p, r.route)) ?? []) refuse(k, why);
       if (miss) await NotFound();
       if (my !== seq) return;
       const same = r.key === shown && v === view;

@@ -163,11 +163,27 @@ func draftView(d blockdraft.Draft) BlockDraftView {
 // as the block's own owner (an offering team storage runs is still published
 // by the platform, cold test 12 B8), so the owner a Review and publish asks
 // the permission of is the team the publish check lets publish it.
+//
+// A service change that offers the service to teams (its template: a golden
+// path new services start from) is a platform object too, whoever owns the
+// service: Combine's Review asks team platform to publish it, so its next
+// step is that team's Review, never "done" beside a Publish the reader may
+// not press.
 func draftOwner(c block.Change, kind block.Kind) string {
-	if kind != block.KindService {
+	if kind != block.KindService || offersToTeams(c) {
 		return "platform"
 	}
 	return contract.TeamName(c.Owner)
+}
+
+// offersToTeams is whether service change c sets its template: offered to
+// teams as a golden path.
+func offersToTeams(c block.Change) bool {
+	if c.Edit == nil {
+		return false
+	}
+	_, ok := c.Edit.Set["template"]
+	return ok
 }
 
 // draftOwnerOf is draftOwner with a published service's declared owner
@@ -175,7 +191,7 @@ func draftOwner(c block.Change, kind block.Kind) string {
 // an edit of a service to another team's Review.
 func draftOwnerOf(c block.Change, owners map[string]string) string {
 	kind, _ := objectOf(c)
-	if o := owners[c.Name]; kind == block.KindService && o != "" {
+	if o := owners[c.Name]; kind == block.KindService && o != "" && !offersToTeams(c) {
 		return contract.TeamName(o)
 	}
 	return draftOwner(c, kind)

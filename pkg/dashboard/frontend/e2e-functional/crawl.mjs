@@ -25,10 +25,11 @@ import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import * as yaml from 'js-yaml';
-import { lint, hrefLint, siblingGaps } from './copy-lint.mjs';
+import { lint, hrefLint, siblingGaps, hrefNames, controlName } from './copy-lint.mjs';
 import { dropNotInChart } from './chart-scope.mjs';
 import { UNREACHABLE } from './overlay.mjs';
-import { leaveGuard } from './serve-mem.mjs';
+import { routeOf } from './check-kinds.mjs';
+import { jobContext } from './serve-mem.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const { chromium } = await import(path.join(HERE, '..', 'node_modules', 'playwright', 'index.mjs'));
@@ -57,7 +58,7 @@ const PAGE_LIB = () => {
   // the demo host's simulated sign-in (#pacto-signin, boot.js) stands in for the identity provider's login page, which a
   // live host leaves the dashboard for: none of its controls are the dashboard's
   const vis = (x) => x.checkVisibility?.({ visibilityProperty: true }) && x.getBoundingClientRect().width > 0 && !x.closest('[aria-hidden=true], [inert], #pacto-signin');
-  const label = (x) => (x.getAttribute('aria-label') || (x.labels && x.labels[0] && x.labels[0].textContent) || x.getAttribute('placeholder') || x.getAttribute('title') || x.textContent || x.getAttribute('name') || x.value || '').trim().replace(/\s+/g, ' ').slice(0, 60);
+  const label = (x) => window.__controlName(x);
   const kind = (x) => {
     const r = x.getAttribute('role'), t = x.tagName.toLowerCase(), ty = (x.getAttribute('type') || '').toLowerCase();
     if (t === 'canvas') return 'canvas';
@@ -79,11 +80,11 @@ const PAGE_LIB = () => {
     while (e && e !== document.body && parts.length < 5) { let s = e.tagName.toLowerCase(); if (e.id && !/^(dd|svelte-)\d/.test(e.id)) { parts.unshift('#' + CSS.escape(e.id)); break; } const cl = [...e.classList].filter((c) => !/^svelte-/.test(c)).slice(0, 2); if (cl.length) s += '.' + cl.map((c) => CSS.escape(c)).join('.'); const sib = e.parentElement ? [...e.parentElement.children].filter((c) => c.tagName === e.tagName) : []; if (sib.length > 1) s += `:nth-of-type(${sib.indexOf(e) + 1})`; parts.unshift(s); e = e.parentElement; }
     return parts.join(' > ');
   };
-  // the entity names on the page (path segments of its links, never the section an open= query names, and the name a service or external link reads when its
+  // the entity names on the page (its links' hrefNames, copy-lint.mjs: path segments, never a query key or value, and the name a service or external link reads when its
   // address names it by another key, as an inferred workload's) become * in a label, so "Details of postgresql" on the
   // baseline and "Details of messaging" on the demo are the same control; digits go too (counts, dates). Only the links of
   // the visible view and its overlays count: the baseline keeps every other view in the DOM, the build does not
-  const names = () => { const s = new Set(); for (const a of scope().flatMap((r) => [...r.querySelectorAll('a[href^="#/"]')])) for (const seg of a.getAttribute('href').slice(2).replace(/([?&])open=[^&]*/g, '$1').split(/[/?&=]/)) if (seg.length > 2 && !/^(services|offerings|golden-paths|owners|teams|people|clusters|domains|externals|targets|stages|delivery|sources|audit|settings|build|metrics|feed|changes|repositories|vulnerabilities|contract|create|step|tab|new|open|v)$/.test(seg)) s.add(decodeURIComponent(seg)); for (const a of scope().flatMap((r) => [...r.querySelectorAll('a[href^="#/services/"], a[href^="#/externals/"]')])) { const t = a.textContent.trim(); if (t.length > 2 && /^[a-z0-9][a-z0-9.-]*$/.test(t)) s.add(t); } return [...s].sort((a, b) => b.length - a.length); };
+  const names = () => { const s = new Set(); for (const a of scope().flatMap((r) => [...r.querySelectorAll('a[href^="#/"]')])) for (const n of window.__hrefNames(a.getAttribute('href'))) s.add(n); for (const a of scope().flatMap((r) => [...r.querySelectorAll('a[href^="#/services/"], a[href^="#/externals/"]')])) { const t = a.textContent.trim(); if (t.length > 2 && /^[a-z0-9][a-z0-9.-]*$/.test(t)) s.add(t); } return [...s].sort((a, b) => b.length - a.length); };
   // a name drawn twice in a row (an SVG node's text and its <title>) is still one name
   const norm = (l, N) => { let o = l; for (const n of N) if (o.includes(n)) { const e = n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); o = o.replace(new RegExp('(?<![\\w-])' + e + '(?:' + e + ')?(?![\\w-])', 'g'), '*'); } return o.replace(/\d[\d.,:%]*/g, '#').replace(/\b[a-z0-9]+(?:[-.@/][a-z0-9]+)+\b/gi, '*').slice(0, 48); };
   // the demo's simulated sign-in is the identity provider's page, never an overlay of the dashboard (see vis), whether it is
@@ -94,7 +95,11 @@ const PAGE_LIB = () => {
   window.__ctl = {
     list(only) {
       const N = names(); const seen = new Map(); const out = [];
-      for (const root of scope()) for (const x of root.querySelectorAll(SEL)) {
+      // a modal open over the page (a route that opens its review drawer, kit/ChangeFlow's portal on the body) leaves the
+      // page under it out of reach: its controls are listed once the modal closes, never clicked through it (crawl
+      // 2026-12-31: x-connect-argocd3's Ask an agent was "covered by div.drawer")
+      const page = scope()[0], modal = [...document.querySelectorAll('[role=dialog][aria-modal=true], dialog[open]')].some((d) => vis(d) && !d.closest('#pacto-signin'));
+      for (const root of scope()) if (!(modal && root === page)) for (const x of root.querySelectorAll(SEL)) {
         if (!vis(x) || x.closest('.dd-native') || x.classList.contains('dd-native') || x.matches('pre[tabindex], [role=region][tabindex], [draggable=true][aria-keyshortcuts]:not(button, a, [role])')) continue; // a focusable scroll region is no control, nor a step you reorder by drag or Alt+arrow (its own buttons are)
         if (only && !only.some((r) => r.contains(x))) continue;
         const k = kind(x), l = label(x); const key = k + ':' + (x.getAttribute('name') && k !== 'button' && k !== 'link' ? x.getAttribute('name').replace(/\..*$/, '.*') : norm(l, N));
@@ -246,6 +251,9 @@ async function crawlRoute(ctx, r, vp) {
     try { await p.evaluate(() => history.back()); await p.waitForFunction((x) => location.hash === x, r.hash, { timeout: 5000 }); await p.waitForTimeout(400); await p.evaluate(() => window.__ctl.unfold()); } catch { dirty = true; }
     return rec;
   };
+  // settled(): the one busy signal every walker waits on (paths-lib quick): no busy control and no read or check on its way,
+  // capped at 5 s
+  const settled = () => p.waitForFunction(() => !(document.querySelector('#app[aria-busy=true], button[aria-busy=true], a[aria-busy=true]') || window.__pactoFactsBusy?.()), null, { timeout: 5000, polling: 50 }).catch(() => {});
   const exercise = async (c, parent) => {
     const rec = { route: r.id, vp: vp.w, key: (parent ? parent + ' > ' : '') + c.key, kind: c.kind, label: c.label, sel: c.sel, ...(c.envs ? { envs: c.envs } : {}) };
     if (c.dis) { rec.eff = 'disabled'; results.push(rec); return; }
@@ -260,6 +268,10 @@ async function crawlRoute(ctx, r, vp) {
     if (await el.evaluate((x) => { const l = x.closest('body > .ovm-l'); const o = l ? [...document.querySelectorAll('body > .ovm-l')].filter((y) => y !== l && y._d) : []; /* a menu left open over a control outside it is closed too, as a person clicking away would */ const r0 = x.getBoundingClientRect(), cov = document.elementFromPoint(r0.left + r0.width / 2, r0.top + r0.height / 2)?.closest('body > .ovm-l'); if (!l && cov?._d?.open) o.push(cov); for (const y of o) y._d.open = false; return o.length > 0; })) await p.evaluate(() => new Promise((r) => setTimeout(r, 50))); // the closed menus' toggle lands before the click is armed
     // a draft the page keeps in sessionStorage survives the reload, so an earlier exercise can leave this control disabled
     // a control disabled until a read lands (Upgrade waits for the versions it offers) is given a moment on a loaded runner
+    // a control is judged once the page's checks have answered (the one busy signal, settled): a field check an earlier
+    // sibling's edit started can disable it a moment later, and a click that raced it waited out its timeout on a button
+    // no longer enabled (crawl 2026-12-31: Fix the range > Review and publish, after its range field was edited)
+    await settled();
     const off = () => el.evaluate((x) => x.disabled || x.getAttribute('aria-disabled') === 'true');
     if ((await off()) && (await p.waitForTimeout(1500), await off())) { rec.eff = 'disabled'; results.push(rec); return; }
     // a Remove beside the fields of its own form row (a contact route, a list item) edits the form, never a write: it is
@@ -310,7 +322,7 @@ async function crawlRoute(ctx, r, vp) {
         // the effect is judged once the page's work is done, by the one busy signal every walker waits on (paths-lib quick):
         // a control still busy (aria-busy) or a read still on its way (__pactoFactsBusy) has not answered yet, capped at 5 s
         // (crawl 18: a golden path's start read its template past 450 ms on a loaded runner and was judged by its focus alone)
-        await p.waitForFunction(() => !(document.querySelector('#app[aria-busy=true], button[aria-busy=true], a[aria-busy=true]') || window.__pactoFactsBusy?.()), null, { timeout: 5000, polling: 50 }).catch(() => {});
+        await settled();
         let fx = await p.evaluate((t) => window.__ctl.fx(t), el).catch(() => ({ nav: true }));
         // a control whose answer waits on the engine (an action's dialog opens once its plan is read) is given longer on a
         // loaded runner before it counts as doing nothing
@@ -387,7 +399,7 @@ const jobs = units;
 async function worker(list) {
   for (const { r, vp } of list) {
     const ctx = await b.newContext({ viewport: { width: vp.w, height: vp.h }, acceptDownloads: true, ...(TOKEN ? { extraHTTPHeaders: { Authorization: `Bearer ${TOKEN}` } } : {}) });
-    leaveGuard(ctx); await ctx.addInitScript(PAGE_LIB);
+    jobContext(ctx); await ctx.addInitScript(`window.__hrefNames = ${hrefNames}; window.__controlName = ${controlName};`); await ctx.addInitScript(PAGE_LIB);
     // a route load starts from the seed even when the page it leaves wrote a held action as it unloaded (kit/acting.ts
     // commitOnLeave): the demo's kept writes are dropped before boot.js reads them, on the loads that ask (crawlseed=1)
     await ctx.addInitScript(() => { if (location.search.includes('crawlseed=1')) try { localStorage.removeItem('pacto.demo.writes'); } catch { /* no storage */ } });
@@ -403,14 +415,14 @@ await Promise.all(Array.from({ length: P }, (_, k) => worker(jobs.filter((_, i) 
   // the whole view text is judged, not only the heading; a target whose last segment is a hashed id is opened a second
   // time in a fresh browser context, so an id that changes on every boot of the engine fails
   // ponytail: one context reused for the first visit; a fresh one per hashed target (they are a few dozen)
-  const ctx = await b.newContext({ viewport: { width: 1440, height: 900 } }); leaveGuard(ctx); const p = await ctx.newPage();
+  const ctx = await b.newContext({ viewport: { width: 1440, height: 900 } }); jobContext(ctx); const p = await ctx.newPage();
   await ctx.route(/^https?:\/\/(?!127\.0\.0\.1|localhost)/, (rt) => rt.abort()).catch(() => {});
   const visit = async (pg, h) => { await pg.goto(`${BASE}${BASE.includes('?') ? '&' : '?'}n=${Math.random()}${h}`, { timeout: 30000 }); await pg.waitForFunction(() => { const a = document.querySelector('#app'), v = document.querySelector('main .view.on') || a; return !!v && a?.getAttribute('aria-busy') !== 'true' && !!v.querySelector('h1, h2, .empty') && (typeof window.__pactoServe === 'function' || typeof window.__pactoReady === 'undefined'); }, null, { timeout: 60000 }); const t = await pg.evaluate(() => (document.querySelector('main .view.on') || document.querySelector('#app'))?.innerText || ''); const m = t.match(NOT_THERE); return m ? 'not-found: ' + t.slice(Math.max(0, m.index - 20), m.index + 60).replace(/\s+/g, ' ') : 'draws'; };
   for (const [h, from] of linkTargets) {
     if (from.done) continue; // followed in its own boot (sameBoot)
     const err = []; const on = (e) => err.push(e.message.slice(0, 100)); p.on('pageerror', on);
     const rec = { route: from.route, vp: from.vp, key: 'link-target:' + h, kind: 'link-target', label: from.label, sel: from.sel };
-    try { rec.eff = await visit(p, h); if (rec.eff === 'draws' && /-[0-9a-f]{6,}$/.test(h)) { const c2 = await b.newContext({ viewport: { width: 1440, height: 900 } }); leaveGuard(c2); const eff2 = await visit(await c2.newPage(), h).catch((e) => 'none: ' + e.message.slice(0, 60)); await c2.close(); if (eff2 !== 'draws') rec.eff = 'unstable: on a second boot ' + eff2; } rec.err = err[0]; } catch (e) { rec.eff = 'none'; rec.err = e.message.slice(0, 100); }
+    try { rec.eff = await visit(p, h); if (rec.eff === 'draws' && /-[0-9a-f]{6,}$/.test(h)) { const c2 = await b.newContext({ viewport: { width: 1440, height: 900 } }); jobContext(c2); const eff2 = await visit(await c2.newPage(), h).catch((e) => 'none: ' + e.message.slice(0, 60)); await c2.close(); if (eff2 !== 'draws') rec.eff = 'unstable: on a second boot ' + eff2; } rec.err = err[0]; } catch (e) { rec.eff = 'none'; rec.err = e.message.slice(0, 100); }
     results.push(rec); p.off('pageerror', on);
   }
   await ctx.close();
@@ -421,13 +433,16 @@ await Promise.all(Array.from({ length: P }, (_, k) => worker(jobs.filter((_, i) 
 // first slice visits each on Home (stopped opens its decision page).
 const DEMO_STATES = ['empty', 'loading', 'error', 'large', 'long', 'restricted', 'stopped'];
 if (SH === 0 && !ONLY) {
-  const ctx = await b.newContext({ viewport: { width: 1440, height: 900 } }); leaveGuard(ctx);
+  const ctx = await b.newContext({ viewport: { width: 1440, height: 900 } }); jobContext(ctx);
   for (const st of DEMO_STATES) {
     const p = await ctx.newPage(); const err = []; p.on('pageerror', (e) => err.push(e.message.slice(0, 100)));
     const rec = { route: `state-${st}`, vp: 1440, key: `state:${st}`, kind: 'state' };
     try {
       await p.goto(`${BASE}${BASE.includes('?') ? '&' : '?'}state=${st}&delay=4000&n=${Math.random().toString(36).slice(2)}#/`, { timeout: 30000 });
-      await p.waitForFunction(() => !!document.querySelector('main h1, main h2, main .empty, main [role=alert], [data-waiting]'), null, { timeout: st === 'large' ? 180000 : 60000, polling: 200 });
+      // the page is judged once its reads end (kit/Waiting's [data-waiting] gone, the engine's start included): read at the
+      // first heading, Home's h1 drew over the starting engine and an empty or failed state was judged before it came
+      // (crawl 2026-12-31: state-error read no Try again); loading is judged while it waits
+      await p.waitForFunction((loading) => loading ? !!document.querySelector('[data-waiting], main [aria-busy=true]') : !!document.querySelector('main h1, main h2, main .empty, main [role=alert]') && !document.querySelector('[data-waiting]'), st === 'loading', { timeout: st === 'large' ? 180000 : 60000, polling: 200 });
       const seen = await p.evaluate(() => ({ state: (window.__pactoFixture || {}).state || '', text: (document.querySelector('main') || document.body).innerText, alert: !!document.querySelector('[data-load-error] [data-load-error-act]'), empty: !!document.querySelector('main .empty'), hash: location.hash, waiting: !!document.querySelector('[data-waiting], main [aria-busy=true]') }));
       const why = seen.state !== st ? `the page opened state "${seen.state}"` : err.length ? `a page error: ${err[0]}`
         : st === 'error' && !seen.alert ? 'no "could not load" with Try again'
@@ -501,7 +516,7 @@ const fid = (f) => `${f.route}@${f.vp} ${f.key}`;
 const known = (f) => KNOWN.find((k) => new RegExp(k.match).test(fid(f)) && (!k.got || new RegExp(k.got).test(f.got)));
 let hard = 0; const hitKnown = new Set();
 for (const f of fails) { const k = known(f); if (k) { hitKnown.add(k); console.log(`${k.defect ? 'XFAIL ' + k.defect : 'COVERED ' + k.spec} ${f.route} ${f.vp} ${f.sel} "${f.label}": expected ${f.expected}, got ${f.got}`); } else { hard++; console.log(`FAIL ${f.route} ${f.vp} ${f.sel} "${f.label}" [${f.key}]: expected ${f.expected}, got ${f.got}`); } }
-for (const k of KNOWN) if (!hitKnown.has(k) && routes.some((r) => new RegExp(k.match).test(`${r.id}@`)) ) console.log(`FIXED? ${k.defect || k.spec} (${k.match}) did not fail in this slice: delete its known-defects.yaml entry once every slice agrees`);
+for (const k of KNOWN) if (!hitKnown.has(k) && routes.some((r) => VPS.some((vp) => new RegExp(routeOf(k.match)).test(`${r.id}@${vp.w}`)))) console.log(`FIXED? ${k.defect || k.spec} (${k.match}) did not fail in this slice: delete its known-defects.yaml entry once every slice agrees`);
 fs.writeFileSync(OUT, JSON.stringify({ results, fails }, null, 1));
 const ex = results.filter((x) => x.eff && !/disabled|current|self/.test(x.eff)).length;
 console.log(`crawl: ${hard ? 'FAILS ' + hard : 'ALL PASS'} (${results.length} controls, ${ex} exercised, ${linkTargets.size} link targets, ${routes.length} routes, ${units.length} route widths; ${fails.length - hard} expected failures)`);

@@ -171,11 +171,15 @@ func (p demoServicePlanner) bundle(c block.Change) *contract.Bundle {
 		return nil
 	}
 	key, ok := demoBlockKey(p.q(), c.Kind, c.Name)
-	rev := p.q().ProviderCurrentRevision(key)
-	if !ok || rev == nil {
+	if !ok {
 		return nil
 	}
-	return cmp.Or(p.newestRelease(rev.Service), p.byRef[rev.ResolvedRef])
+	// a published release whose contract reads Invalid (obs-trial's empty need) is still the one an edit starts from, so
+	// it is found by name: the fleet's current revision skips a revision that does not validate
+	if rev := p.q().ProviderCurrentRevision(key); rev != nil {
+		return cmp.Or(p.newestRelease(rev.Service), p.byRef[rev.ResolvedRef])
+	}
+	return p.newestRelease(c.Name)
 }
 
 // newestRelease is the bundle of service's newest revision that no preview

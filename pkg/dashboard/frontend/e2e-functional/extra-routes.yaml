@@ -49,7 +49,7 @@ routes:
   - { id: x-delivery-env, uc: UC-PROMOTE, dashboard: '#/delivery?focus=env:prod' }
   # the Showcase's contract, payments-reconciler (no readiness yet, the object store claimed), asked for a dependency it
   # does not have, so its drawer stays closed, and payments-ledger, which calls the Showcase, is none of payments-reconciler's either
-  - { id: x-contract-dep, uc: UC-CONTRACT, dashboard: '#/services/payments-reconciler/contract?dep=payments-ledger' }
+  - { id: x-contract-dep, uc: UC-CONTRACT, dashboard: '#/services/payments-reconciler/contract?dep=payments-service' }
   # the break-glass card is on Settings, so the route opens Settings: at #breakglass itself the break-glass row's link to
   # the card would point at the page it is on
   - { id: x-settings-breakglass, uc: UC-SETTINGS, dashboard: '#/settings' }

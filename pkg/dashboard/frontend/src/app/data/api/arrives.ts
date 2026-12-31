@@ -754,6 +754,9 @@ export function edRetireLadder(x: EdDraft, lid: string) {
 export function edDeleteLadder(x: EdDraft, lid: string) {
   x.ladders = x.ladders.filter((l) => l.id !== lid);
 }
+// ladderAt: the ladder a page focuses, from the edited graph, else from the published map: a ladder this draft deletes keeps
+// its panel (LadderPanel's Deleted in this draft), where the server's refusal of the delete (LadderInUse) is shown
+export const ladderAt = (G: Pick<NonNullable<PlatformMap>, 'ladders'>, pub: Pick<NonNullable<PlatformMap>, 'ladders'>, id: string) => G.ladders.find((x) => x.id === id) ?? pub.ladders.find((x) => x.id === id) ?? null;
 // the gate block a gate type is: the published block that draws as it, else the type's name
 export const blockFor = (m: Pick<NonNullable<PlatformMap>, 'blocks'>, type: string) => Object.entries(m.blocks ?? {}).find(([, t]) => t === type)?.[0] ?? type;
 // A gate taken off a ladder's step in the draft: one this draft put there leaves the draft, one the read gives is dropped.

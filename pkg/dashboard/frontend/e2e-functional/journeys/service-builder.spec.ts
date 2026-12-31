@@ -52,7 +52,7 @@ const ready = async (page: Page) => { await expect(named(page, SVC)).toBeVisible
 
 test.describe('UC-SERVICE-BUILD', () => {
   test.skip(LIVE, 'the builder journeys publish into the browser demo\'s tab');
-  test.beforeEach(async ({ page }) => { await page.addInitScript(() => Object.keys(localStorage).filter((k) => k.startsWith('pacto.draft:canvas:')).forEach((k) => localStorage.removeItem(k))); });
+  test.beforeEach(async ({ page }) => { await page.addInitScript(() => Object.keys(localStorage).filter((k) => k.startsWith('pacto.draft:') && /"kind":"canvas"/.test(localStorage.getItem(k) ?? '')).forEach((k) => localStorage.removeItem(k))); });
 
   test('[UC-SERVICE-BUILD] happy: from the service page, Edit adds PostgreSQL, shows what the app receives and publishes in one review', async ({ page }) => {
     await open(page, `#/services/${SVC}`);
@@ -335,18 +335,19 @@ test.describe('UC-SERVICE-BUILD', () => {
 
   test('[UC-SERVICE-BUILD] happy: cold test 4 B5 a block dragged by its body onto the service connects them and goes back; the service stays under the pointer', async ({ page }) => {
     await open(page, BUILD); await ready(page);
-    await pal(page, 'redis');
-    await view(page).locator(`[data-cb-conn="${SVC} uses redis"]`).click();
+    // cache: an offering team payments may add (redis is infra-data's to grant, so it is not in Alice's Add list)
+    await pal(page, 'cache');
+    await view(page).locator(`[data-cb-conn="${SVC} uses cache"]`).click();
     await view(page).getByRole('button', { name: 'Remove connection' }).click();
-    await expect(view(page).locator(`[data-cb-conn="${SVC} uses redis"]`)).toHaveCount(0);
-    const r0 = (await named(page, 'redis').locator('use').boundingBox())!;
+    await expect(view(page).locator(`[data-cb-conn="${SVC} uses cache"]`)).toHaveCount(0);
+    const r0 = (await named(page, 'cache').locator('use').boundingBox())!;
     await page.mouse.move(r0.x + r0.width / 2, r0.y + r0.height / 2); await page.mouse.down();
     // aim at the service where it is drawn at each step, as a person does: it must not move out of the way
     for (let i = 0; i < 4; i++) { const s = (await named(page, SVC).locator('use').boundingBox())!; await page.mouse.move(s.x + s.width / 2, s.y + s.height / 2, { steps: 5 }); }
     await page.mouse.up();
-    await expect(view(page).locator('[data-cb-msg]')).toContainText(`${SVC} uses redis`);
+    await expect(view(page).locator('[data-cb-msg]')).toContainText(`${SVC} uses cache`);
     await view(page).locator('.cb-side').getByText('Your changes').click();
-    await expect(view(page).locator(`[data-cb-conn="${SVC} uses redis"]`), 'connected by the drop').toHaveCount(1);
+    await expect(view(page).locator(`[data-cb-conn="${SVC} uses cache"]`), 'connected by the drop').toHaveCount(1);
     expect(await geometry(page), 'the dropped block went back off the service: a clean drawing').toEqual([]);
   });
 
@@ -505,10 +506,10 @@ test.describe('UC-SERVICE-BUILD', () => {
     // (kit/doors doorTitle, 1a4e74ebaf); alice is on two teams, so a new service is named for no team (/api/me owner, 0a22349c59)
     await expect(view(page).locator('h1')).toHaveText('New service new-service');
     await view(page).locator('[data-cb-remove]').click();
-    const side = view(page).locator('.cb-side');
     await expect(view(page).locator('[data-cb-msg]')).toContainText('new-service was deleted.');
-    await expect(side.getByRole('heading', { name: 'Which service?' }), 'the next step: pick a service or start one').toBeVisible();
-    await expect(side.locator('[data-cb-start="scratch"]')).toBeVisible();
+    // R8-21: the New service door's next step is to start one again (data-cb-pickh, startFirst), changing one that runs below it
+    await expect(view(page).locator('[data-cb-pickh]'), 'the next step: start a new service or pick one').toHaveText('Start a new service');
+    await expect(view(page).locator('[data-cb-start="scratch"]')).toBeVisible();
     await expect(view(page).locator('h1')).toHaveText('New service');
     await expect(view(page).getByText(/Reading new-service/)).toHaveCount(0);
   });
@@ -690,7 +691,13 @@ test.describe('UC-SERVICE-BUILD', () => {
     await host.fill(''); await host.press('Tab');
     await expect(view(page).locator('[data-cb-missing]'), 'the empty required fields are named').toContainText(/host/);
     await expect(view(page).locator('.cb-side fieldset.ci-envv'), 'the form shows them').toContainText(/Host/);
-    await expect(view(page).locator('[data-cb-preview]'), 'Preview cannot work yet and says why').toBeDisabled();
+    // kit/validation pristine: a value not given yet never disables Try; pressing it starts nothing and says it as the alert
+    // the hint and the press's alert stand beside Review and Try (kit/ChangeFlow pending), whatever block is selected
+    await expect(view(page).locator('[role=status][data-pending] li').filter({ hasText: /host/i }).first(), 'the plan says it as a hint first').toBeVisible({ timeout: 20_000 });
+    await expect(view(page).locator('[data-cb-preview]'), 'a value not given yet never disables Try').toBeEnabled();
+    await view(page).locator('[data-cb-preview]').click();
+    await expect(view(page).locator('[data-cb-preview-status]'), 'Try starts no temporary environment').toHaveCount(0);
+    await expect(view(page).locator('[data-cf-pending-alert] li').filter({ hasText: /host/i }).first(), 'the press says it as the alert beside Try').toBeVisible();
     // R15-fields: the stop is the plan's refusal at the field, said where the field is (the panel), never a check of the builder's
     await expect(view(page).locator('.cb-side [role=alert][data-code="ParameterRequired"], .cb-side .ferr').first(), 'the plan names the empty field').toContainText(/host/i, { timeout: 20_000 });
     await expect(view(page).locator('.cb-root'), 'no raw code').not.toContainText('ValuesMissing');
@@ -869,8 +876,8 @@ test.describe('UC-SERVICE-BUILD', () => {
     await expect(view(page).locator('[data-cb-pal="off:postgresql"]')).toBeVisible();
     await expect(view(page).locator('[data-cb-nomatch]')).toHaveCount(0);
     await pq.fill('nothing-like-it');
-    await expect(view(page).locator('[data-cb-nomatch]')).toContainText('Nothing matches');
-    await view(page).locator('[data-cb-clearq]').click();
+    await expect(view(page).locator('[data-cb-nomatch]')).toContainText('No block or service matches');
+    await view(page).locator('[data-cb-nomatch] [data-nomatch-act]').click();
     await expect(pq).toHaveValue('');
     await expect(view(page).locator('[data-cb-pal="off:postgresql"]').or(view(page).locator('summary', { hasText: 'Data' })).first()).toBeVisible();
   });
@@ -1029,20 +1036,26 @@ test.describe('UC-SERVICE-BUILD', () => {
     }
   });
 
-  test('[UC-SERVICE-BUILD] edge: cold test 3 M16 M17 a block that gives no Secret says so in plain words, its connection is marked, and a block with no settings says so', async ({ page }) => {
+  test('[UC-SERVICE-BUILD] edge: cold test 3 M16 M17 a block that gives no Secret says so in plain words and its connection is marked, and a block with no settings says so', async ({ page }) => {
+    // objectstore is the consumable offering that hands the app nothing (cache now passes its Secret's keys); status-page
+    // is the one whose provider fixes every value (an empty closed schema, examples/demo demoDeclaredStatusPage): M17
     await open(page, BUILD); await ready(page);
     // C11: dropped on the service, it is added and connected once, said next to it
-    await view(page).locator('[data-cb-pq]').fill('redis');
-    await view(page).locator('[data-cb-pal="off:redis"]').dragTo(named(page, SVC).locator('use'));
-    await expect(page.locator('#toast')).toContainText(`Connected: ${SVC} uses redis`);
+    await view(page).locator('[data-cb-pq]').fill('objectstore');
+    await view(page).locator('[data-cb-pal="off:objectstore"]').dragTo(named(page, SVC).locator('use'));
+    await expect(page.locator('#toast')).toContainText(`Connected: ${SVC} uses objectstore`);
     await expect(view(page).locator('[data-cb-msg]')).not.toContainText('connected already');
-    await view(page).locator(`[data-cb-conn="${SVC} uses redis"]`).click();
+    await view(page).locator(`[data-cb-conn="${SVC} uses objectstore"]`).click();
     await expect(view(page).locator('[data-cb-conn-none]')).toContainText('passes nothing to the app');
     await expect(view(page).locator('[data-cb-conn-none]')).not.toContainText('producers.yaml');
     await expect(room(page).locator('.iso-e.sel[data-key]'), 'the selected connection is marked').toHaveCount(1);
-    await view(page).locator('[data-cb-back]').click();
-    await named(page, 'redis').locator('use').click();
+    // M17: a block of an offering with nothing to set says so in its panel, never an empty form
+    await view(page).locator('[data-cb-pq]').fill('status-page');
+    await view(page).locator('[data-cb-pal="off:status-page"]').click();
+    await view(page).locator('[data-cb-pq]').fill('');
+    await room(page).locator('.iso-n[data-name="status-page"]').last().click();
     await expect(view(page).locator('[data-cb-nosettings]')).toContainText('This block has no settings');
+    await expect(view(page).locator('.cb-side [data-schemaform]'), 'no empty form').toHaveCount(0);
   });
 
   for (const theme of ['dark', 'light'] as const) for (const [w, h] of [[1280, 720], [1440, 900], [1920, 1080]] as const) {

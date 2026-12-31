@@ -162,3 +162,21 @@ describe('workloadOfKey', async () => {
     expect(workloadOfKey('elasticache-redis')).toBe('');
   });
 });
+
+// paths 2-146 (run 52873661216): the found-running list's door carried the label ("redis-master (stateful set in
+// cache-ns)"), which adoptedWorkload cannot read, so every pick planned an empty workload; a door carries the workload
+describe('foundAdopts', async () => {
+  const { foundAdopts, adoptedWorkload } = await import('./build.ts');
+  const found = [
+    { key: 'k8s:hub/cache-ns/StatefulSet/redis-master', label: 'redis-master (stateful set in cache-ns)' },
+    { key: 'k8s:hub%2Fobservability%2FDaemonSet%2Flog-shipper', label: 'log-shipper (daemon set in observability)' },
+    { key: 'external:elasticache-redis', label: 'elasticache-redis' },
+  ];
+  it('offers each workload Pacto found as the adopt its declare seed reads, never its label', () => {
+    const doors = foundAdopts(found);
+    expect(doors.map((d) => d.workload)).toEqual(['cache-ns/StatefulSet/redis-master', 'observability/DaemonSet/log-shipper']);
+    for (const d of doors) expect(adoptedWorkload(d.workload)).toBe(d.workload);
+    // integrity: the label the list draws is no adopt (the pre-fix door)
+    for (const d of doors) expect(adoptedWorkload(d.label)).toBe('');
+  });
+});

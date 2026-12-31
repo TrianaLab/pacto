@@ -44,6 +44,10 @@ export const RULES = [
   // a camelCase key or code (notFound, issuerURL, adapterChange) and a snake_case enum (not_affected) in prose have words
   // (kit/human.ts); a dotted settings path is a key, never copy
   ['camel-case', /(?<![\w./:@-])[a-z]{2,}[A-Z][A-Za-z]*(?![\w-])/],
+  // a refusal code in PascalCase that opens a clause ("Not possible: The conflict: ReasonRequired: reason: …"): the
+  // camel-case rule reads a lower-case start only, so a code the server put before its words is read here; a brand
+  // in camel case (GitHub: …) is a name
+  ['raw-code', /(?<![\w./:@-])(?!(?:GitHub|GitLab|JavaScript|TypeScript|PagerDuty|OpenTelemetry):)[A-Z][a-z0-9]+(?:[A-Z][a-z0-9]+)+:(?=\s|$)/],
   ['dotted-key', /(?<![\w/-])[a-z]+(?:\.[a-z][A-Za-z]*)*\.[a-z]+[A-Z][A-Za-z]*(?![\w-])/],
   ['snake-enum', /(?<![\w./:@-])[a-z]+_[a-z]+(?:_[a-z]+)*(?![\w./-])/],
   ['media-type-any', /(?<![\w-])application\/[a-z.+-]{3,}/i],
@@ -52,7 +56,7 @@ export const RULES = [
 ];
 export const HEAD_RULES = [['digest-title', /sha256:[0-9a-f]{40,}/], ['raw-title', /^[a-z-]+:[a-z0-9-]+/]];
 
-export const PROSE = new Set(['placeholder', 'enum', 'media-type', 'uuid', 'camel-case', 'dotted-key', 'snake-enum', 'go-duration', 'apiserver', 'media-type-any']);
+export const PROSE = new Set(['placeholder', 'enum', 'media-type', 'uuid', 'camel-case', 'raw-code', 'dotted-key', 'snake-enum', 'go-duration', 'apiserver', 'media-type-any']);
 // lint({ text, prose, heads }): the rules that fire and a short sample of each
 export function lint({ text = '', prose = text, heads = [] }) {
   const out = [];
@@ -69,10 +73,29 @@ export function hrefLint(href) {
   return '';
 }
 
+// hrefNames(href): the entity names an in-app link's address carries, the one rule every control key folds names by (the
+// crawler's labels and siblingGaps): the path segments of its hash route after the area, decoded, never a query key or
+// value. A ?tab=security or ?show=all is the page's state, not an entity, so a label reading "Show all" keeps its words.
+// Self-contained: crawl.mjs installs it in the page as window.__hrefNames.
+export function hrefNames(href) {
+  return href.replace(/^[^#]*#\//, '').split('?')[0].split('/').slice(1).map((s) => decodeURIComponent(s))
+    .filter((s) => s.length > 2 && !/^(services|offerings|golden-paths|owners|teams|people|clusters|domains|externals|targets|stages|delivery|sources|audit|settings|build|metrics|feed|changes|repositories|vulnerabilities|contract|create|step|tab|new|open|v)$/.test(s));
+}
+
+// controlName(x): the name a control is keyed by, in the order a browser names it: its aria-label, its <label>, then the
+// words it draws (a button, a link, a summary), a field's placeholder, and its title only when it draws no words. A title
+// is a description: keyed first, every chain block read "Digest sha256:…" once ChainOne gave each a digest tooltip
+// (crawl 2026-12-31: x-build-offer-history's published version row and its Chain blocks seemed gone). Self-contained:
+// crawl.mjs installs it in the page as window.__controlName.
+export function controlName(x) {
+  const field = /^(INPUT|SELECT|TEXTAREA)$/.test(x.tagName), text = field ? '' : (x.textContent || '').trim();
+  return (x.getAttribute('aria-label') || (x.labels && x.labels[0] && x.labels[0].textContent) || text || x.getAttribute('placeholder') || x.getAttribute('title') || x.getAttribute('name') || x.value || '').trim().replace(/\s+/g, ' ').slice(0, 60);
+}
+
 // siblingGaps(): a repeated card (an article, a .card or .tile among at least three siblings of its kind) that lacks a
 // control two or more of its siblings have (blind audit 2026-12-03, suite change 1, catalog-07). An inferred card is
-// muted and differs by design, so muted cards are left out. Runs in the page (page.evaluate), so it is self-contained.
-// A control's key is its label with the card's own names (its heading, heading words, link path segments) and digits as *.
+// muted and differs by design, so muted cards are left out. Runs in the page (page.evaluate) beside window.__hrefNames.
+// A control's key is its label with the card's own names (its heading, heading words, its links' hrefNames) and digits as *.
 // ponytail: cards only; a table row that lacks a row action is a design choice often enough to need its own allowlist
 export function siblingGaps() {
   const vis = (x) => x.checkVisibility?.({ visibilityProperty: true }) && x.getBoundingClientRect().width > 0 && !x.closest('[aria-hidden=true], [inert]');
@@ -90,7 +113,7 @@ export function siblingGaps() {
     if (cards.length < 3) continue;
     const name = (c) => (c.querySelector('h2, h3, h4, strong')?.textContent || '').trim().replace(/\s+/g, ' ');
     const keys = cards.map((c) => {
-      const words = new Set([...name(c).split(' '), ...[...c.querySelectorAll('a[href^="#/"]')].flatMap((a) => a.getAttribute('href').slice(2).split(/[/?&=]/))].filter((w) => w.length > 2));
+      const words = new Set([...name(c).split(' '), ...[...c.querySelectorAll('a[href^="#/"]')].flatMap((a) => window.__hrefNames(a.getAttribute('href')))].filter((w) => w.length > 2));
       const re = words.size ? new RegExp('(?<![\\w-])(' + [...words].sort((a, b) => b.length - a.length).map(esc).join('|') + ')(?![\\w-])', 'g') : null;
       return new Set([...c.querySelectorAll('button, a[href], [role=button], summary')].filter(vis).map((b) => { let l = (b.getAttribute('aria-label') || b.textContent || '').trim().replace(/\s+/g, ' '); const n = name(c); if (n.length > 2) l = l.split(n).join('*'); if (re) l = l.replace(re, '*'); return (b.tagName === 'A' ? 'link:' : 'button:') + l.replace(/\d[\d.,:%]*/g, '#').slice(0, 40); }).filter((k) => !/:[*#\s]*$/.test(k)));
     });
@@ -98,7 +121,10 @@ export function siblingGaps() {
     // contract changed over time?" beside "How to read it") folds that control to "* to read it", yet the card has it
     const raws = cards.map((c) => new Set([...c.querySelectorAll('button, a[href], [role=button], summary')].filter(vis).map((b) => (b.tagName === 'A' ? 'link:' : 'button:') + (b.getAttribute('aria-label') || b.textContent || '').trim().replace(/\s+/g, ' ').replace(/\d[\d.,:%]*/g, '#').slice(0, 40))));
     const count = new Map(); for (const s of keys) for (const k of s) count.set(k, (count.get(k) || 0) + 1);
-    for (const [k, n] of count) if (n >= 2 && n < cards.length) cards.forEach((c, i) => { if (!keys[i].has(k) && !raws[i].has(k)) out.push({ key: k, card: name(c).slice(0, 40) || '#' + i }); });
+    // a card has a folded control when one of its controls reads as the key with each * spelled: "* to read it" is the
+    // "How to read it" of a card whose heading has no How (crawl 2026-12-31: four Metrics figures read as lacking it)
+    const has = (i, k) => keys[i].has(k) || raws[i].has(k) || (k.includes('*') && [...raws[i]].some((r) => new RegExp('^' + k.split('*').map(esc).join('.+') + '$').test(r)));
+    for (const [k, n] of count) if (n >= 2 && n < cards.length) cards.forEach((c, i) => { if (!has(i, k)) out.push({ key: k, card: name(c).slice(0, 40) || '#' + i }); });
   }
   return out;
 }
@@ -110,10 +136,33 @@ if (import.meta.url === `file://${process.argv[1]}`) {
     ['1 services', 'plural'], ['payments· 3', 'dot-spacing'], ['Teams that call it: .', 'empty-list'], ['done.Back', 'sentence-space'], ['check check', 'repeated-word'], ['1 need a look', 'agreement'], ['replaces the data subscriptions reads in subscriptions so subscriptions sees it', 'repeated-name'],
     ['k8s:5b0c6c3e-7f1a-4c55-9d1e', 'uuid'], ['NON_BREAKING', 'enum'], ['unnamed environment', 'unnamed-env'], ['grafana.example/d/x', 'example-host'], ['in the form ^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$.', 'raw-pattern'],
     ['expires after 168h', 'go-duration'], ['every 1h0m0s', 'go-duration'], ['the apiserver refused it', 'apiserver'], ['then run pacto cluster list', 'cli-text'], ['or pacto ci', 'cli-text'],
-    ['it returned notFound here', 'camel-case'], ['set dashboard.auth.oidc.issuerURL', 'dotted-key'], ['review.Import an adapterChange owner', 'camel-case'], ['status not_affected', 'snake-enum'], ['Application/vnd.oci.image.manifest.v1+json', 'media-type-any']];
+    ['it returned notFound here', 'camel-case'], ['set dashboard.auth.oidc.issuerURL', 'dotted-key'], ['review.Import an adapterChange owner', 'camel-case'], ['status not_affected', 'snake-enum'], ['Not possible: The conflict: ReasonRequired: reason: say why', 'raw-code'], ['Application/vnd.oci.image.manifest.v1+json', 'media-type-any']];
   for (const [t, r] of cases) if (!hit(t, r)) throw new Error(`${r} misses "${t}"`);
-  for (const t of ['2 findings: INTERFACE_ABSENT', 'preview-4e4fb8b1 replaces preview-0a4e8632', '1 run failed.', '1 call \u2063 1 call', 'Backup · Backup bucket · Backup retention', 'backup, backup bucket, backup retention', '1 status', '2.1 services', 'payments · 3', 'e.g. a', 'v1.2.0', '1 of 3 targets', 'a null value deletes it', 'lowercase letters, numbers and dashes, up to 63 characters', 'preview-e0f134d1 keeps running', 'every 7 days', 'eBPF and gVisor', 'iPhone', 'Pacto checks it', 'pacto.yaml', 'a 24-hour clock', 'v1.2.0-rc1', 'the macro view']) { const r = lint({ text: t }); if (r.length) throw new Error(`false hit on "${t}": ${JSON.stringify(r)}`); }
+  for (const t of ['2 findings: INTERFACE_ABSENT', 'preview-4e4fb8b1 replaces preview-0a4e8632', '1 run failed.', '1 call \u2063 1 call', 'Backup · Backup bucket · Backup retention', 'backup, backup bucket, backup retention', '1 status', '2.1 services', 'payments · 3', 'e.g. a', 'v1.2.0', '1 of 3 targets', 'a null value deletes it', 'lowercase letters, numbers and dashes, up to 63 characters', 'preview-e0f134d1 keeps running', 'every 7 days', 'eBPF and gVisor', 'iPhone', 'Pacto checks it', 'pacto.yaml', 'a 24-hour clock', 'v1.2.0-rc1', 'the macro view', 'GitHub: connected', 'StatefulSet orders-db', 'PostgreSQL: 16']) { const r = lint({ text: t }); if (r.length) throw new Error(`false hit on "${t}": ${JSON.stringify(r)}`); }
   if (lint({ text: 'verify <file> · INTERFACE_ABSENT', prose: 'Run it' }).length || !lint({ text: 'a', prose: 'the change is NON_BREAKING' }).length) throw new Error('prose rules');
   if (hrefLint('#/golden-paths/%5Bobject%20Object%5D') !== 'href-broken' || hrefLint('./#/fleet/x') !== 'href-legacy' || hrefLint('#/services/a')) throw new Error('hrefLint');
+  // the class test of hrefNames: an entity name in the path is folded, a query key or value never is, nor the area
+  const hn = (h) => JSON.stringify(hrefNames(h));
+  if (hn('#/services/payments-service?tab=security&show=all') !== '["payments-service"]' || hn('#/externals/stripe/contract?open=all') !== '["stripe"]'
+    || hn('#/delivery?stage=prod') !== '[]' || hn('./index.html#/owners/sven.T') !== '["sven.T"]' || hn('#/repositories/github.com%2Facme%2Fx') !== '["github.com/acme/x"]') throw new Error('hrefNames');
+  // and nothing else in e2e-functional folds a link's address by splitting its query (one rule, not one per detector);
+  // goal-divergence.mjs keys no control: its names are what a flow's address hands its form, ?focus=service:x included
+  const fs = await import('fs'); const dir = new URL('.', import.meta.url).pathname;
+  for (const f of fs.readdirSync(dir).filter((n) => /\.(mjs|ts)$/.test(n) && n !== 'goal-divergence.mjs')) if (/split\(\/\[[^\]]*\?[^\]]*=[^\]]*\]\//.test(fs.readFileSync(dir + f, 'utf8'))) throw new Error(`${f} splits an address on its query: use hrefNames`);
+  // the class test of siblingGaps: a control a card's heading folds is the control its siblings spell out, and a control
+  // a card really lacks is still a gap
+  const { JSDOM } = await import('jsdom');
+  const fig = (h, ctl) => `<figure class="card"><h2>${h}</h2>${ctl}</figure>`;
+  const how = '<details><summary>How to read it</summary></details>';
+  const dom = new JSDOM(`<div id="app"><div>${fig('How many services break?', how + '<button>Open</button>')}${fig('How fast is it?', how + '<button>Open</button>')}${fig('Is the fleet easier to check?', how + '<button>Open</button>')}${fig('Which changes failed?', how)}</div></div>`);
+  dom.window.Element.prototype.checkVisibility = () => true;
+  dom.window.Element.prototype.getBoundingClientRect = () => ({ width: 10, height: 10 });
+  Object.assign(globalThis, { document: dom.window.document, window: Object.assign(dom.window, { __hrefNames: hrefNames }) });
+  const gaps = siblingGaps();
+  // the class test of controlName: a control's words come before its title, a field's label before its placeholder
+  const named = (h) => { const d = new JSDOM(h).window.document.body.firstElementChild; return controlName(d); };
+  if (named('<button title="Digest sha256:ab">payments@1.0.0 published</button>') !== 'payments@1.0.0 published' || named('<button title="Fit the drawing"></button>') !== 'Fit the drawing'
+    || named('<button aria-label="Close" title="x">✕</button>') !== 'Close' || named('<input placeholder="Search" title="t">') !== 'Search') throw new Error('controlName');
+  if (gaps.some((g) => /to read it/.test(g.key)) || !gaps.some((g) => g.key === 'button:Open' && g.card === 'Which changes failed?')) throw new Error(`siblingGaps: ${JSON.stringify(gaps)}`);
   console.log('copy-lint: self-check ok');
 }

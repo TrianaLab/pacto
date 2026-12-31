@@ -81,7 +81,7 @@ test.describe('UC-CHECK-CHANGE', () => {
     await expect(view(page).locator('.vdiff')).not.toContainText('introduced in');
     // Check another stays on the service: it moves to the From picker
     await view(page).locator('[data-chg-another]').click();
-    await expect(view(page).locator('[data-chg="from"]')).toBeFocused();
+    await expect(view(page).locator('[data-chg="from"] + .dd .dd-btn'), 'the From picker the person sees takes the focus').toBeFocused();
     expect(await page.evaluate(() => location.hash)).toMatch(/^#\/services\/shipping-rates\/changes/);
   });
 });

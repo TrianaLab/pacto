@@ -4,7 +4,9 @@
 # Usage: BASE=http://127.0.0.1:4611/index.html?live=0 SERVE=<dir> bash e2e-functional/run.sh   full suite (P=2 jobs at a time)
 #        FAST=1 ...                     same jobs, vqa matrix at 390 and 1440 only (iteration tier)
 #        ONLY="prod-vqa src-test" ...   just those jobs (a name also selects its shards: ONLY=open-states)
-#        JOB_SHARD=i/n ...              every n-th job from the i-th (1-based): the CI shards split the jobs between them
+#        JOB_SHARD=i/n ...              the i-th of n shards (1-based): jobs dealt by their recorded times (job-times), so no shard
+#                                       outruns its step
+#        DEAL=n ...                     print every job's shard of n and its recorded seconds (shard name seconds), run nothing
 #        SUMMARY_DIR=<ART>/ra.XXXX ...  re-print the summary of a finished (or interrupted) run without running anything
 # Environment (read by env.mjs in every job):
 #   BASE   the page under test with its query; its host and port must be SERVE's server (PW_SUITE_PORT, default 4611)
@@ -36,6 +38,7 @@ if [ -n "$SERVE" ]; then
 fi
 # the code-button fast fail runs once: in a full run, or in the first of the CI shards
 CB=; JS=${JOB_SHARD:-1/1}; [ -z "$ONLY" ] && [ "${JS%/*}" = 1 ] && CB=1
+[ -n "$DEAL" ] && CB=
 [ -n "$CB" ] && c=$(node code-btn.mjs | tail -1); [ -n "$CB" ] && { echo "code: $c"; case "$c" in *"ALL PASS"*) ;; *) echo "FAIL FAST: code-btn"; echo ALLDONE; exit 1;; esac; }
 J=()
 # t NAME CMD...: run a test, keep its full output for the summary, print its last line, pass its exit code through
@@ -93,20 +96,38 @@ J+=("ovm|echo '== ovm'; node ovm-test.mjs")
 J+=("taint|t taint node taint.mjs") # API strings never become markup
 J+=("csp-next|t csp-next node csp-next.mjs") # no Content-Security-Policy violation on any route
 J+=("bench|t bench node bench.mjs") # the 2D fleet map draws within its p95 budget (window.__perf.bench)
-i=0; ji=0; for j in "${J[@]}"; do n=${j%%|*}; cmd=${j#*|}
+# every job runs under one cap (JOB_TIMEOUT seconds, then KILL 30 s later), so a job that hangs fails by name and never
+# holds its lane until the step's own timeout (where every job queued behind it went unrun and unreported). The cap is the
+# one time budget: a job with a wall clock of its own (path-graph's part deadline) reads it from JOB_TIMEOUT and stops
+# before it, so a deadline above the cap can never kill a part that would have reported (ten paths parts, run 52817273358)
+export JOB_TIMEOUT=${JOB_TIMEOUT:-2400}; JOBCAP=; command -v timeout >/dev/null && JOBCAP="timeout -k 30 $JOB_TIMEOUT"
+# the shards are dealt by time, never by position: the longest job first, each to the shard with the least time so far,
+# from the seconds each job took on CI (job-times; one not recorded yet counts 120 s, a guess the next recorded run
+# replaces: detector artifacts upload on every run). Dealt every n-th job, one detectors shard drew 60 minutes of passing jobs and ran out of its step's 65 (run 52817273358)
+deal() { for j in "${J[@]}"; do printf '%s\n' "${j%%|*}"; done | awk -v of="$1" 'FNR==NR { if ($0 !~ /^#/ && NF == 2) t[$1] = $2; next }
+  { n[++N] = $1 } END { for (i = 1; i <= N; i++) { s[i] = (n[i] in t) ? t[n[i]] : 120; done[i] = 0 }
+    for (r = 1; r <= N; r++) { b = 0; for (i = 1; i <= N; i++) if (!done[i] && (!b || s[i] + 0 > s[b] + 0)) b = i; done[b] = 1
+      w = 1; for (k = 2; k <= of; k++) if (load[k] < load[w]) w = k; load[w] += s[b]; print w, n[b], s[b] } }' job-times -; }
+[ -n "$DEAL" ] && { deal "$DEAL"; exit 0; }
+MINE=; [ -n "$JOB_SHARD" ] && MINE=" $(deal "${JOB_SHARD#*/}" | awk -v me="${JOB_SHARD%/*}" '$1 == me { printf "%s ", $2 }')"
+i=0; for j in "${J[@]}"; do n=${j%%|*}; cmd=${j#*|}
   if [ -n "$ONLY" ]; then hit=; for w in $ONLY; do case "$n" in "$w"|"$w"-*|"$w"[a-z]*) hit=1;; esac; done; [ -z "$hit" ] && continue; fi
-  if [ -n "$JOB_SHARD" ]; then ji=$((ji+1)); [ $(( (ji - ${JOB_SHARD%/*}) % ${JOB_SHARD#*/} )) -ne 0 ] && continue; fi
+  [ -n "$JOB_SHARD" ] && case "$MINE" in *" $n "*) ;; *) continue;; esac
   printf -v k '%03d' $i
   cat > "$D/$k.$n.sh" <<EOF
 cd "$HERE"; unset P; export FULL=$D/$k.$n.full; s=\$(date +%s) # P is the runner's job count; a job's own page parallelism keeps its default
-t() { local name=\$1; shift; local o; o=\$("\$@" 2>&1); local rc=\$?; printf '%s\n' "\$o" > "\$FULL"; echo "\$name: \$(printf '%s\n' "\$o" | grep -v '^[[:space:]]*\$' | tail -1)"; return \$rc; }
+t() { local name=\$1; shift; local o; "\$@" > "\$FULL" 2>&1; local rc=\$?; o=\$(cat "\$FULL"); echo "\$name: \$(printf '%s\n' "\$o" | grep -v '^[[:space:]]*\$' | tail -1)"; return \$rc; }
 set -o pipefail; ( $cmd ) > $D/$k.$n.out 2>&1; rc=\$?
 [ \$rc -ne 0 ] && echo "FAIL job $n exited non-zero" >> $D/$k.$n.out
 echo "  [$n \$(( \$(date +%s)-s ))s]" >> $D/$k.$n.out; echo "$n \$(( \$(date +%s)-s )) \$rc" > $D/$k.$n.meta
 EOF
   i=$((i+1)); done
 # longest first (seconds from the last full run, kept in ART/run-times), so the slowest job never starts last
-for f in "$D"/*.sh; do n=$(basename "$f" .sh); n=${n#*.}; [ "$n" = bench ] && continue; echo "$(grep -m1 "^$n " "$ART/run-times" 2>/dev/null | cut -d' ' -f2 || echo 0) $f"; done | sort -rn | cut -d' ' -f2 | xargs -P "$P" -n1 bash
+for f in "$D"/*.sh; do n=$(basename "$f" .sh); n=${n#*.}; [ "$n" = bench ] && continue; echo "$(grep -m1 "^$n " "$ART/run-times" 2>/dev/null | cut -d' ' -f2 || echo 0) $f"; done | sort -rn | cut -d' ' -f2 | xargs -P "$P" -n1 $JOBCAP bash
+# a job the cap stopped wrote no .meta: it fails with the time it took and the last line it wrote (t writes FULL as it
+# goes), and the jobs queued behind it ran (a layout-cats part that hung held its lane for the step's 65 minutes)
+for f in "$D"/*.sh; do b=${f%.sh}; n=$(basename "$b"); n=${n#*.}; [ "$n" = bench ] || [ -e "$b.meta" ] || [ ! -e "$b.out" ] && continue
+  echo "FAIL job $n timed out after ${JOB_TIMEOUT}s: $(grep -v '^[[:space:]]*$' "$b.full" 2>/dev/null | tail -1)" >> "$b.out"; echo "$n $JOB_TIMEOUT 124" > "$b.meta"; done
 # the bench measures frame times: it runs last and alone, so no other job's browser shares the machine with it
 for f in "$D"/*.bench.sh; do [ -e "$f" ] && bash "$f"; done
 fi
@@ -120,7 +141,7 @@ for m in "$D"/*.meta; do read -r n s rc < "$m"; b=${m%.meta}; f=$b.full; [ -s "$
   printf '%-24s %6s  %-4s  %s\n' "$n" "$s" "$res" "$first"; done
 echo "total $(( $(date +%s)-T0 ))s, $nf failing job(s)$([ -n "$KEEP" ] && echo ' (re-printed; total is time since the run started)')"
 # keep every job's full output (ART/last) for the findings report
-[ -z "$ONLY" ] && { rm -rf "$ART/last"; mkdir -p "$ART/last"; for f in "$D"/*.full "$D"/*.out; do [ -e "$f" ] || continue; b=$(basename "$f"); cp "$f" "$ART/last/${b#*.}"; done; }
+[ -z "$ONLY" ] && { rm -rf "$ART/last"; mkdir -p "$ART/last"; for f in "$D"/*.full "$D"/*.out "$D"/*.meta; do [ -e "$f" ] || continue; b=$(basename "$f"); cp "$f" "$ART/last/${b#*.}"; done; } # .meta: the job times job-times is refreshed from
 [ -z "$KEEP" ] && rm -rf "$D"; echo ALLDONE; [ $nf -eq 0 ]
 }
 main "$@"; exit $?

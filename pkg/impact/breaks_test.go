@@ -171,7 +171,7 @@ func TestUnannouncedConsumerUnchanged(t *testing.T) {
 	}
 	// A change that is not BREAKING reads no break.
 	r := &Result{Classification: "NON_BREAKING", Consumers: []AffectedConsumer{{Service: "reports", Direct: true}}}
-	r.applyBreaks(nil, in, "ledger")
+	r.applyBreaks(nil, nil, in, "ledger")
 	if r.Consumers[0].Break != nil {
 		t.Fatal("a NON_BREAKING change read a break")
 	}
@@ -197,7 +197,7 @@ func TestExpiredBreakBoundary(t *testing.T) {
 func TestRangeAdmitsSkipsOtherServicesTargets(t *testing.T) {
 	snap := breakSnap(t, reportsRev{"1.6.0", "sha256:r16", "^3.0.0", true})
 	snap.Targets["other"] = &fleet.TargetRecord{Key: "other", ServiceKey: "ledger"}
-	if ok, why := rangeAdmits(snap, "reports", "ledger", "3.0.0"); !ok || why != "" {
+	if ok, why := rangeAdmits(snap, groupEdges(snap).between("reports", "ledger"), "reports", "3.0.0"); !ok || why != "" {
 		t.Fatalf("%v %q", ok, why)
 	}
 }

@@ -53,6 +53,6 @@
 {#snippet card(f: NonNullable<MFocus>)}<LmCard {X} F={f} {ongate} {ontok} />{/snippet}
 
 <MetroCore G={{ rungs: X.rungs, lads: X.ladders }} {F} mode="live" root="All environments" top={12} gapY={46} {estH}
-  stationCls={(r) => ` lm-n${r.source === 'inferred' ? ' inf' : ''}`} stationAttrs={(r) => ({ 'data-env': r.id, role: 'group', 'aria-labelledby': `lmn-${r.id}` })}
+  stationCls={(r) => ` lm-n${r.source === 'inferred' ? ' inf' : ''}`} stationAttrs={(r) => ({ 'data-env': r.id, 'aria-labelledby': `lmn-${r.id}` })}
   {station} {marker} {card} legendMeta={(l) => (X.toks.some((t) => t.lad === l.id) ? 'changes on it' : 'no change on it')}
   listMeta={(r) => `${factSaid(fact('delivery.envChanges', { ...shownSc(), object: r.id }))} · ${factSaid(fact('delivery.targets', { ...shownSc(), object: r.id }))}`} />

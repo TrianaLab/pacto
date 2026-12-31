@@ -29,7 +29,7 @@ export async function browser() {
   async function page({ live = false, w = 1440, h = 900, q = '' } = {}) {
     const c = await b.newContext({ viewport: { width: w, height: h } }); await memServe(c);
     await c.addInitScript('window.__vqaPending = [];'); await c.addInitScript(DET); await c.addInitScript(WRITES);
-    const p = await c.newPage(); p.setDefaultTimeout(8000); p.errs = []; p.on('pageerror', (e) => p.errs.push(e.message.split('\n')[0]));
+    const p = await c.newPage(); p.setDefaultTimeout(8000); p.errs = []; p.on('pageerror', (e) => p.errs.push(`${e.message.split('\n')[0]}${(e.stack ?? '').split('\n').filter((l) => /^\s*at /.test(l)).slice(0, 2).map((l) => ' ' + l.trim().replace(/https?:\/\/[^/]+\//, '')).join('')}`)); // the message and its first two frames, so a CI failure says where it threw
     // a control that opens a new tab (Open app, a docs link) acted: the tab is counted and closed
     p.popups = 0; c.on('page', (np) => { if (np !== p) { p.popups++; np.close().catch(() => {}); } });
     p.url0 = (hash) => `${ENV.PAGE}?${live ? '' : 'live=0&'}${q ? q + '&' : ''}n=${Math.random().toString(36).slice(2, 7)}${hash}`;
@@ -87,6 +87,25 @@ export function routes() {
 // a hash inside a wizard, drawer or builder flow (path-graph expands it; goal-divergence drives entries to it)
 export const FLOW = /^#\/(build\/new|build\/service|build\/path\?focus|sources\/connect|sources\/add-cluster|offerings\/[^/?]+\/create)|[?&](declare|accept|edit|connect)=1|[?&]step=/;
 export const shardOf = () => (process.env.SHARD || '0/1').split('/').map(Number);
+
+// path-graph's parts: parts(seeds, modes, n, route, heavy, heavySeeds) is the [flow, mode, seeds] pairs of each of n
+// parts. A pair is a flow (route(seed)) in one mode: its seeds walk in one part, so they share that mode's edges. The
+// pairs run mode by mode, so each part holds flows of every mode (walked flow-first with n a multiple of the four modes,
+// every part had one mode only, and the settled ones carried all the work). A heavy pair (heavy(flow, mode)) splits into
+// groups of heavySeeds seeds and walks alone in its part: a light pair beside it ran a builder part past its deadline;
+// the light pairs fill the parts no heavy pair holds, by seed count (the most seeds first, each to the least loaded
+// part), or every n-th pair when there are more heavy pairs than parts. Every (seed, mode) is in exactly one part
+// (paths-lib.test.mjs), the same one on every run for the same seeds.
+export function parts(seeds, modes, n, route, heavy, heavySeeds) {
+  const S = [...new Set(seeds)].sort(); const flows = [...new Set(S.map(route))].sort();
+  const chunks = (xs, k) => Array.from({ length: Math.ceil(xs.length / k) }, (_, i) => xs.slice(i * k, i * k + k));
+  const all = modes.flatMap((m) => flows.flatMap((f) => { const ss = S.filter((s) => route(s) === f); return (heavy(f, m) ? chunks(ss, heavySeeds) : [ss]).map((g) => [f, m, g]); }));
+  const H = all.filter(([f, m]) => heavy(f, m)), L = all.filter(([f, m]) => !heavy(f, m));
+  if (n <= H.length) return Array.from({ length: n }, (_, k) => [...H, ...L].filter((_, i) => i % n === k));
+  const out = [...H.map((p) => [p]), ...Array.from({ length: n - H.length }, () => [])]; const load = Array(n - H.length).fill(0);
+  L.map((p, i) => [p, i]).sort((x, y) => y[0][2].length - x[0][2].length || x[1] - y[1]).forEach(([p, i]) => { const k = load.indexOf(Math.min(...load)); load[k] += p[2].length; out[H.length + k].push([p, i]); });
+  return out.map((ps, k) => (k < H.length ? ps : ps.sort((x, y) => x[1] - y[1]).map(([p]) => p)));
+}
 
 // scanRoutes(cat): open every route (route map and extra routes) at 1440 in ?live=0 once its data settled, read the
 // findings of one owned category, open every fold and read again. Returns finding strings "<route id> <hash>: <el> <msg>".

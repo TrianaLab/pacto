@@ -6,8 +6,7 @@
 import type { Refusal } from '../data/errors.ts';
 
 export type PlanField = { path: string; label: string; hint: string };
-// the codes that say a value is missing at their path
-const MISSING = new Set(['ParameterRequired']);
+import { isPending } from './validation.ts';
 
 // fieldLabel: a path as a field's label, its last segment in words (adapterValues.region -> Region, roleArn -> Role arn)
 export function fieldLabel(path: string): string {
@@ -20,7 +19,7 @@ export function fieldLabel(path: string): string {
 export function planFields(refusals: readonly Refusal[], drawn: readonly string[], values: Readonly<Record<string, string>>): PlanField[] {
   const out: PlanField[] = [];
   const add = (path: string, hint: string) => { if (!drawn.includes(path) && !out.some((f) => f.path === path)) out.push({ path, label: fieldLabel(path), hint }); };
-  for (const r of refusals) if (MISSING.has(r.code) && r.path) add(r.path, r.message);
+  for (const r of refusals) if (isPending(r) && r.path) add(r.path, r.message);
   for (const p of Object.keys(values)) add(p, '');
   return out;
 }
@@ -29,7 +28,7 @@ export function planFields(refusals: readonly Refusal[], drawn: readonly string[
 export const filled = (values: Readonly<Record<string, string>>): Record<string, string> => Object.fromEntries(Object.entries(values).map(([k, v]) => [k, v.trim()]).filter(([, v]) => v));
 
 // shownElsewhere: the refusals a dialog still words itself, without the ones a plan field now carries
-export const unfielded = (refusals: readonly Refusal[], fields: readonly PlanField[]): Refusal[] => refusals.filter((r) => !(MISSING.has(r.code) && fields.some((f) => f.path === r.path)));
+export const unfielded = (refusals: readonly Refusal[], fields: readonly PlanField[]): Refusal[] => refusals.filter((r) => !(isPending(r) && fields.some((f) => f.path === r.path)));
 
 // refusalsOf: every refusal of one plan call, the thrown one first, each with its path
 export const refusalsOf = (plan: { refusals?: { code: string; message: string; path?: string; cli?: string }[] | null } | null, thrown: Refusal | null): Refusal[] =>

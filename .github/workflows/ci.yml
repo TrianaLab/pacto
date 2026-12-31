@@ -714,7 +714,7 @@ jobs:
         if: matrix.leg == 'paths'
         timeout-minutes: 75
         env:
-          PG_DEADLINE: '65' # what a part has not taken by then stays unvisited, and fails it
+          JOB_TIMEOUT: '4200' # run.sh's job cap, 70 minutes; a part stops itself 5 minutes inside it, and what it has not taken by then stays unvisited and fails it
           PG_WALKERS: '2' # pages that take one walk's edges from one queue
         run: make test-browser-functional FN_LEG=paths FN_SHARD=${{ matrix.shard }}/${{ matrix.of }}
       - name: Detector suite over the built WASM demo
@@ -725,7 +725,7 @@ jobs:
           P: '1' # one job at a time: each opens its own engines, and two at once on a two-core runner slowed reads past their waits
         run: make test-browser-functional FN_LEG=detectors FN_SHARD=${{ matrix.shard }}/${{ matrix.of }}
       - name: Upload crawl report and traces
-        if: failure() || matrix.leg == 'paths' # path-graph's paths.txt is its coverage record, kept when it passes too
+        if: failure() || matrix.leg == 'paths' || matrix.leg == 'detectors' # path-graph's paths.txt is its coverage record and a detector shard's .meta files its job times (run.sh job-times), kept when they pass too
         timeout-minutes: 5
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
@@ -776,8 +776,13 @@ jobs:
         if: matrix.leg == 'paths'
         timeout-minutes: 75
         env:
-          PG_DEADLINE: '65' # what a part has not taken by then stays unvisited, and fails it
+          JOB_TIMEOUT: '4200' # run.sh's job cap, 70 minutes; a part stops itself 5 minutes inside it, and what it has not taken by then stays unvisited
           PG_WALKERS: '2' # pages that take one walk's edges from one queue
+          # The parts that walk one family of flows in one mode share its edges: each edge has one owner among the parts
+          # that run (the matrix), which takes it first, and an edge a part left is the merge's to judge (the required
+          # aggregate runs paths-merge.mjs over every part's paths-edges record)
+          PG_MERGE: '1'
+          PG_PEERS: ${{ join(fromJSON(needs.changes.outputs.paths).*.shard, ',') }}
         run: make test-browser-functional FN_LEG=paths FN_SHARD=${{ matrix.shard }}/${{ matrix.of }}
       - name: Detector suite over the built WASM demo
         if: matrix.leg == 'detectors'
@@ -786,8 +791,19 @@ jobs:
           FAST: '1'
           P: '1' # one job at a time: each opens its own engines, and two at once on a two-core runner slowed reads past their waits
         run: make test-browser-functional FN_LEG=detectors FN_SHARD=${{ matrix.shard }}/${{ matrix.of }}
+      # Every edge this part registered and whether it took it, for the merge in the required aggregate.
+      - name: Upload path-graph edge record
+        if: always()
+        timeout-minutes: 5
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: paths-edges-${{ matrix.shard }}
+          path: pkg/dashboard/frontend/e2e-functional/.out/paths-edges-*.tsv
+          include-hidden-files: true # .out is a dot directory, which the action skips by default
+          if-no-files-found: ignore
+          retention-days: 7
       - name: Upload crawl report and traces
-        if: failure() || matrix.leg == 'paths' # path-graph's paths.txt is its coverage record, kept when it passes too
+        if: failure() || matrix.leg == 'paths' || matrix.leg == 'detectors' # path-graph's paths.txt is its coverage record and a detector shard's .meta files its job times (run.sh job-times), kept when they pass too
         timeout-minutes: 5
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
@@ -1486,7 +1502,27 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
+      # path-graph's coverage over every part that ran: an edge one part left at its deadline is covered when another part
+      # took it; the merge fails on any part with no record and on any edge no part took (on a pull request's sample, on
+      # one a part could not take; what the sampled parts only left at their deadline the merge queue's whole run judges).
+      - name: Check out path-graph's merge
+        if: needs.dashboard-functional-paths.result == 'success' || needs.dashboard-functional-paths.result == 'failure'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: pkg/dashboard/frontend/e2e-functional/paths-merge.mjs
+          sparse-checkout-cone-mode: false
+      - name: Download path-graph's edge records
+        if: needs.dashboard-functional-paths.result == 'success' || needs.dashboard-functional-paths.result == 'failure'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          pattern: paths-edges-*
+          path: paths-edges
+          merge-multiple: true
+      - name: Every edge of every flow, taken by some part
+        if: needs.dashboard-functional-paths.result == 'success' || needs.dashboard-functional-paths.result == 'failure'
+        run: node pkg/dashboard/frontend/e2e-functional/paths-merge.mjs paths-edges '${{ join(fromJSON(needs.changes.outputs.paths).*.shard, ',') }}'
       - name: Verify no required leg failed
+        if: always()
         run: |
           results='${{ join(needs.*.result, ' ') }}'
           echo "leg results: $results"

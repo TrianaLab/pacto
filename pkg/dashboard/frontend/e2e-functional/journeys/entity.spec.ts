@@ -73,9 +73,10 @@ test.describe('UC-SERVICE-LIFECYCLE', () => {
 test.describe('UC-SERVICE-LIFECYCLE one path', () => {
   // one path per action (cold test 5 f): retire, deprecate and remove live in the service page's More, never on its contract page
   test('[UC-SERVICE-LIFECYCLE] edge: the contract page offers no retire or deprecate, the service page holds them', async ({ page }) => {
-    await open(page, '#/services/stripe-api/contract');
+    // stripe-api is the external system Stripe since W0: payments-service is a service alice's team retires
+    await open(page, '#/services/payments-service/contract');
     await expect(view(page).locator('[data-del], button.ph-del'), 'no second path on the contract page').toHaveCount(0);
-    await open(page, '#/services/stripe-api');
+    await open(page, '#/services/payments-service');
     await view(page).locator('.ph-more > button').click();
     await expect(page.locator('[data-del^="retire:"]').filter({ visible: true }), 'the service page holds the retire').toHaveCount(1);
   });
@@ -101,14 +102,14 @@ test.describe('UC-SERVICE-LIFECYCLE one path', () => {
 
 test.describe('UC-ASK-OWNER', () => {
   test('[UC-ASK-OWNER] happy: a problem offers explain cause and a prompt to fix everything', async ({ page }) => {
-    // the team page keeps its services and their problem marks under More details (#600 M16 phase 11)
-    await open(page, `#/owners/payments?more=1`);
-    await expect(view(page).locator('#o-more')).toHaveAttribute('open', '');
-    await view(page).locator('#o-more').getByRole('link', { name: 'Why?', exact: true }).first().click();
+    // the team page shows every service it owns, never under More details (R6-40); a service card's problem glyph sits
+    // beside its link, so it is the explain-cause mark that opens the cause (marks.inlink.arch.test.ts)
+    await open(page, '#/teams/payments');
+    await view(page).locator('.scard [role=button][aria-label$="explain cause"]').first().click();
     await expect(dialog(page).or(view(page).locator('.drill, [data-drill]')).first()).toBeVisible();
   });
   test('[UC-ASK-OWNER] edge: the team page gives one real contact route, label and value apart, never a dead button (#600 M16)', async ({ page }) => {
-    await open(page, `#/owners/payments`);
+    await open(page, '#/teams/payments');
     const c = view(page).locator('.tc-contact');
     await expect(c).toBeVisible({ timeout: 3000 });
     await expect(c).toHaveText(/^(Chat|Email|On-call|Docs|Contact): \S/);
@@ -141,12 +142,11 @@ test.describe('UC-SERVICE', () => {
     expect(rail.x + rail.width <= draw.x + 1, 'the rail sits beside the drawing on a wide screen').toBe(true);
     await page.setViewportSize({ width: 1024, height: 800 });
     await expect.poll(async () => { const r = (await view(page).locator('#todo-rail').boundingBox())!, d = (await view(page).locator('.todo-draw').boundingBox())!; return r.y + r.height <= d.y + 1; }, { message: 'the rail sits above the drawing on a narrow screen' }).toBe(true);
-    // All findings, under More details (read closed: the fold keeps its rows in the page), never repeats an item the rail shows
+    // All findings, under More details (read closed: the fold keeps its rows in the page), is the served findings.open answer
+    // its heading counts (RC12: a list under a figure is that figure's rows), so the rail's Fix is one of its rows
     const shown = await view(page).locator('#todo-rail .mq-i').count();
-    const inRail = (await view(page).locator('#todo-rail #mq-fix ~ ol a.mq-main').evaluateAll((as) => as.map((a) => new URLSearchParams((a.getAttribute('href') ?? '').split('?')[1] ?? '').get('drill')))).filter(Boolean);
-    const inAll = await view(page).locator('#s-more .needs [data-drill]').evaluateAll((es) => es.map((e) => (e as HTMLElement).dataset.drill));
     expect(shown).toBeGreaterThan(0);
-    for (const pk of inRail) expect(inAll, `All findings never repeats ${pk}, a Fix of the rail`).not.toContain(pk);
+    await expect(view(page).locator('#s-more .needs [data-drill]').first(), 'All findings lists the open findings').toBeAttached();
   });
   test('[UC-SERVICE] edge: a declared service draws its neighbourhood in isometric, with zoom, fit and the Legend', async ({ page }) => {
     await open(page, '#/services/orders-service');
@@ -211,9 +211,11 @@ test.describe('UC-SERVICE', () => {
     await expect(view(page).locator('#s-by-h')).toContainText(/Is called by \d+/);
     const tab = (n: string) => view(page).locator('nav.tabs a', { hasText: n });
     await tab('History').click();
-    await expect(view(page)).toContainText(/Audit log .*about/);
+    // the History tab's quiet Audit log section counts nothing: its events are counted in the Audit log (one figure, one place)
+    await expect(view(page).getByRole('region', { name: /^Audit log/ }).getByRole('link', { name: 'Open in Audit log' })).toBeVisible();
     await tab('Cost').click();
-    await expect(view(page)).toContainText(/Cost last \d+ days/);
+    // the cost is counted at its home, Metrics (one figure, one place): the tab leads there
+    await expect(view(page).getByRole('link', { name: `See what ${SVC} costs in Metrics` })).toBeVisible();
   });
   // #600 M16 phase 7: the service page answers 'Is it OK?' above the fold, its drawing carries no fleet list, and a
   // dependency error turns Dependencies red
@@ -245,15 +247,17 @@ test.describe('UC-SERVICE', () => {
     await open(page, `#/services/${SVC}`);
     await view(page).locator('.ph-actions button[aria-label="More actions"]').click();
     await menuItem(page, 'Change owner').click();
-    await expect(dialog(page)).toContainText(`Change owner ${SVC}`);
+    // the one Edit of the owner card: owner, summary, domain and contact routes (OwnerEdit)
+    await expect(dialog(page)).toContainText(new RegExp(`^Change owner\\b.* ${SVC}`));
   });
   test('[UC-SERVICE] edge: the impact verdict is never Clear with an incompatible caller, and counts callers for real', async ({ page }) => {
     await open(page, `#/services/${SVC}/changes?compare=2.1.2..2.1.3`);
     const gate = view(page).locator('.gate');
     await expect(gate).toBeVisible();
-    const inc = +((await view(page).locator('.vlane.vl-err .vh b').textContent()) ?? '0');
+    // a lane counts nothing (one figure, one place): its incompatible callers are the chips it draws
+    const inc = await view(page).locator('.vlane.vl-err .chips a').count();
     if (inc) await expect(gate.locator('.stamp')).not.toHaveText('Clear');
-    await expect(gate.locator('b')).toContainText(/of \d+ callers? (is|are) incompatible/);
+    if (inc) await expect(gate.locator('b')).toContainText(/callers? (is|are) incompatible/);
   });
   test('[UC-SERVICE] happy: from a service page each of its Stage pages opens by a click on its ladder', async ({ page }) => {
     test.setTimeout(240_000); // it opens a page per Stage, each a full engine boot that runs past 15 s on a busy hosted runner
@@ -305,6 +309,9 @@ test.describe('UC-CONTRACT', () => {
     await expect.poll(() => page.evaluate(() => decodeURIComponent(location.hash))).toBe('#/services/shipping-rates/changes?compare=1.1.0..2.0.0');
     await expect(view(page), 'compare=a..b draws what changed').toContainText(/What changed from 1\.1\.0 to 2\.0\.0/, { timeout: 5000 });
     await expect(view(page).locator('[data-chg-another]'), 'Check another stays on the service').toHaveCount(1);
+    // shipping-rates 2.0.0 keeps every operation; payments-api 4.0.0 removes /v1/charges (examples/demo/bundles)
+    await open(page, '#/services/payments-api/changes?compare=3.0.0..4.0.0');
+    await expect(view(page).locator('.dchip.del').first(), 'a removed operation is tagged removed in its revision').toBeVisible();
     await expect(view(page).locator('.dchip.del').first(), 'a removed operation is tagged removed in its revision').not.toContainText('introduced in');
     // the revision's Audit log draws the chain of its published bundle: a block opens the Audit log listing exactly that event
     await open(page, '#/services/payments-reconciler/contract');
@@ -335,9 +342,14 @@ test.describe('UC-CONTRACT isometric', () => {
   // a contract with a dependency's details open stands in isometric as the contract page does (#600 M15e, the 3D copy):
   // its zoom, Fit and Legend; the completeness list's sections stay the folds under it
   test('[UC-CONTRACT] edge: a contract with a dependency open stands in isometric, with zoom, fit and the Legend', async ({ page }) => {
-    await open(page, '#/services/payments-reconciler/contract?dep=payments-ledger');
+    await open(page, '#/services/payments-reconciler/contract?dep=payments-service');
     const st = view(page).locator('.iso-stage').first();
     await expect(st, 'the contract stands in isometric').toBeVisible();
+    // the dependency opens in a modal drawer: the page behind is out of reach until its ✕ closes it
+    const drawer = page.getByRole('dialog', { name: 'Dependency payments-service' });
+    await expect(drawer, 'the dependency is open').toBeVisible();
+    await drawer.getByRole('link', { name: 'Close' }).click();
+    await expect(drawer).toHaveCount(0);
     const svg = st.locator('svg.iso-svg .vp');
     const t0 = await svg.getAttribute('transform');
     await st.getByRole('button', { name: 'Zoom in' }).click();
@@ -370,13 +382,14 @@ test.describe('UC-CONTRACT sections', () => {
     test(`[UC-CONTRACT] happy: ${hash} folds every section under its summary`, async ({ page }) => {
       await open(page, hash);
       const sum = (t: string) => view(page).locator('details.fold > summary').filter({ hasText: t }).first();
-      await expect(sum('Configuration and policies')).toContainText(/\d+ blocks? · \d+ keys? · \d+ secret refs? · \d+ polic(y|ies)/);
-      await expect(sum('Validation and checks')).toContainText(/(valid|invalid) · \d+ checks? · \d+ findings?/);
+      // one figure, one place (W1 batch 6): a fold's summary says what it holds; the counts live in the fold, at their home
+      await expect(sum('Configuration and policies')).toContainText('its configurations, keys, secrets and policies');
+      await expect(sum('Validation and checks')).toContainText(/^Validation and checks(valid|invalid)$/);
       await expect(sum('Workload, state and capabilities')).toContainText(/ declared · .+ observed · state /);
-      await expect(sum('What Pacto cannot see')).toContainText(/\d+ limitations?/);
+      await expect(sum('What Pacto cannot see')).toBeAttached();
       await expect(sum('Provenance, signature and SBOM')).toContainText(/^Provenance, signature and SBOM(verified|unverified|unsigned|unknown) · /);
-      await expect(sum('Accepted ranges and breaks')).toContainText(/\d+ ranges? · \d+ breaks?/);
-      await expect(sum('Field provenance')).toContainText(/\d+ fields? · \d+ declared|unknown for this revision/);
+      await expect(sum('Accepted ranges and breaks')).toBeAttached();
+      await expect(sum('Field provenance')).toContainText(/declared · accepted · attested · inferred|unknown for this revision/);
       await expect(sum('Readiness')).toContainText(/score \d+ of min \d+|not declared/);
       await sum('Workload, state and capabilities').click();
       await expect(view(page).locator('#c-runtime')).toContainText(/workload[\s\S]*declared[\s\S]*state/);
@@ -391,12 +404,13 @@ test.describe('UC-CONTRACT sections', () => {
 test.describe('UC-EXTERNAL', () => {
   test('[UC-EXTERNAL] happy: an external shows who depends on it and who a change reaches', async ({ page }) => {
     await open(page, '#/externals/stripe');
-    await expect(view(page)).toContainText(/Who depends on stripe\b/i); // the page names it by its label, Stripe (catalog-28)
+    await expect(title(page)).toContainText('Stripe'); // the page names it by its label, Stripe (catalog-28)
+    await expect(view(page)).toContainText('Who depends on it, and how does Pacto see it?'); // its prose never names its own object (W1)
     // an external page has no operate or retire actions and says what Pacto cannot check (#600 M16 phase 7)
     await expect(view(page).locator('.ph-verdict')).toContainText("Pacto can't check this yet");
     await expect(view(page).locator('[data-op], [data-del]')).toHaveCount(0);
     await open(page, '#/externals/stripe/changes');
-    await expect(view(page)).toContainText(/Who does a change to stripe reach\?/i);
+    await expect(view(page)).toContainText('Who does a change to it reach?');
   });
   test('[UC-EXTERNAL] edge: Take ownership of an unowned external opens Declare with an owner you choose and the plan (M15l)', async ({ page }) => {
     await open(page, '#/');
@@ -417,23 +431,24 @@ test.describe('UC-EXTERNAL', () => {
 
 test.describe('UC-OWNERS', () => {
   test('[UC-OWNERS] happy: a team, a person and a domain each show what they own', async ({ page }) => {
-    await open(page, '#/owners/payments'); await expect(view(page)).toContainText('Every service it owns');
-    await open(page, '#/people/james.wilson'); await expect(view(page)).toContainText('Which teams does');
-    await open(page, '#/domains/payments'); await expect(view(page)).toContainText('Which domains does payments serve');
+    await open(page, '#/teams/payments'); await expect(view(page)).toContainText('Every service it owns');
+    await open(page, '#/people/james.wilson'); await expect(view(page)).toContainText('Which teams do they belong to?'); // R17-20: asks only what it answers
+    await open(page, '#/domains/payments'); await expect(view(page)).toContainText('Which domains does it serve and rely on?'); // a page's prose never names its own object (W1)
     // its latest changes: the quiet Audit log section about the domain's services, newest first (feedback 5)
     await expect(view(page).getByRole('region', { name: /^Audit log/ }).getByRole('listitem').first(), 'the domain lists its latest changes').toBeVisible();
   });
   test('[UC-OWNERS] edge: unknown team, person and domain are said so; the owned services page', async ({ page }) => {
-    await unknownEntity(page, '#/owners/no-such-team-e2e');
+    await unknownEntity(page, '#/teams/no-such-team-e2e');
     await unknownEntity(page, '#/people/no-such-person-e2e');
     await unknownEntity(page, '#/domains/no-such-domain-e2e');
     // a team with more services than one page holds pages them (Previous page, Next page)
-    await open(page, '#/owners/payments'); await pagesIfLong(page);
+    // at its own address: the old #/owners/ one opens it with a moved notice, which the next page leaves (R4-17)
+    await open(page, '#/teams/payments'); await pagesIfLong(page);
   });
   test('[UC-OWNERS] happy: the team\'s Offerings it uses summary names each offering its services use, with a link to each', async ({ page }) => {
     // the summary names each offering as "<offering> <n>", from the demo's
     const fold = view(page).locator('details.fold:not(#o-more)', { has: page.locator('summary', { hasText: 'Offerings it uses' }) }).first();
-    await open(page, '#/owners/payments');
+    await open(page, '#/teams/payments');
     const chips = (await fold.locator('.chipl').allTextContents()).map((t) => t.replace(/ · (\d+) services?$/, ' $1').trim());
     expect(chips.length, 'the demo payments team uses at least one offering').toBeGreaterThan(0);
     await expect(fold.locator('summary')).toContainText(chips.join(' · '));
@@ -499,6 +514,8 @@ test.describe('UC-SECURITY-LENS', () => {
     expect(r.y, 'the rail starts beside the model, not under it').toBeLessThan(m.y + m.height);
     const plan = (await acts.getByRole('link', { name: 'Plan the upgrade' }).boundingBox())!;
     expect(plan.y, 'the actions sit beside the model, never below it').toBeLessThan(m.y + m.height);
+    // Fit is drawn once the model leaves its frame (kit IsoStage): zoomed in, it shows, and its label keeps one line
+    await view(page).locator('.todo-draw [aria-label="Zoom in"]').click();
     const fit = view(page).locator('.todo-draw .iso-fit');
     expect(await fit.evaluate((b) => { const g = document.createRange(); g.selectNodeContents(b); return new Set([...g.getClientRects()].map((x) => Math.round(x.top))).size; }), 'the model\'s fit button keeps its label on one line').toBe(1);
   });

@@ -24,10 +24,15 @@ describe('R13-31: every form says its one result, after input, beside its field 
     const v = validation(rules({ temp: '1' }));
     form(el, v);
     expect(el.querySelectorAll('[aria-invalid="true"]'), 'no error before input').toHaveLength(0);
-    expect(el.querySelector('button')!.disabled).toBe(!v.ok);
+    // the pristine rule: a required value not given yet never holds the action; it is a hint until the press
+    expect(el.querySelector('button')!.disabled, 'a required value not given yet never disables the submit').toBe(false);
     if (!v.ok) {
-      expect(el.querySelector('[data-form-why]')?.textContent, 'the disabled reason is the first validation error').toBe(v.reasons[0].why);
-      el.dispatchEvent(new Event('submit', { cancelable: true }));
+      const why = el.querySelector<HTMLElement>('[data-form-why]')!;
+      expect(why.textContent, 'the hint is the first validation error').toBe(v.reasons[0].why);
+      expect([why.getAttribute('role'), 'pending' in why.dataset], 'a hint before the press').toEqual(['status', true]);
+      const ev = new Event('submit', { cancelable: true }); el.dispatchEvent(ev);
+      expect(ev.defaultPrevented, 'the press starts nothing').toBe(true);
+      expect([why.getAttribute('role'), 'pending' in why.dataset], 'the press says it as the alert').toEqual(['alert', false]);
       expect(scrolled, 'the first refused field comes into view').toHaveBeenCalled();
       expect(el.querySelector(`[data-field="${v.reasons[0].field}"]`)!.getAttribute('aria-invalid')).toBe('true');
     }

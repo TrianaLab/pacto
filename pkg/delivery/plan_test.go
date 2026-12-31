@@ -183,7 +183,7 @@ func TestPlanBreakingChangeUnderAMinorBump(t *testing.T) {
 	in.Snapshot, in.Stage.Gates.Impact.DeclaredConsumersOnly = snap, true
 	p := autonomousPlan(in)
 	if v := verdict(t, p, GateImpact); v.Result != Unknown || p.Floor.Decision != AcceptUnknown || ClearedBreaking(&p) ||
-		!strings.Contains(v.Message, "1.9.0 is BREAKING but not a major bump over 1.8.0") {
+		!strings.Contains(v.Message, "1.9.0 is breaking but not a major bump over 1.8.0") {
 		t.Fatalf("a breaking change under a minor bump must not ship as cleared: %+v", p)
 	}
 }

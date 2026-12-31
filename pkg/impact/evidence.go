@@ -48,9 +48,9 @@ func staleAt(snap *fleet.FleetSnapshot, at *time.Time) bool {
 // targets it runs on, the observed calls to changed and the findings on its
 // targets that it cannot reach changed. stale reports that any of them is
 // older than the window, which makes the consumer's confidence unknown.
-func consumerEvidence(snap *fleet.FleetSnapshot, key, changed fleet.ServiceKey, observed []resolvedObservedEdge) (out []Evidence, stale bool) {
+func consumerEvidence(snap *fleet.FleetSnapshot, edges *analysisEdges, key, changed fleet.ServiceKey, observed []resolvedObservedEdge) (out []Evidence, stale bool) {
 	if s := snap.Services[key]; s != nil {
-		deps := declaredDependencyNames(snap, key, changed)
+		deps := declaredDependencyNames(edges.between(key, changed))
 		for _, tk := range s.Targets {
 			out = append(out, targetEvidence(snap, snap.Targets[tk], tk, deps)...)
 		}
@@ -66,12 +66,49 @@ func consumerEvidence(snap *fleet.FleetSnapshot, key, changed fleet.ServiceKey, 
 	return boundEvidence(out), stale
 }
 
-// declaredDependencyNames are the names under which the consumer's declared
-// dependencies reach changed, as an unreachable finding names them.
-func declaredDependencyNames(snap *fleet.FleetSnapshot, consumer, changed fleet.ServiceKey) map[string]bool {
-	out := map[string]bool{}
+// analysisEdges is the snapshot's relationships grouped once per analysis:
+// by the service they reach and then the service they leave, and by the
+// external system they reach. Every per-consumer step reads its own group, so
+// no loop over consumers, revisions or sources scans the whole relationship
+// list (O(V·E) at fleet scale; TestNoLoopScansTheSnapshotsRelationships).
+type analysisEdges struct {
+	into     map[fleet.ServiceKey]map[fleet.ServiceKey][]fleet.Relationship
+	external map[fleet.ExternalKey]map[fleet.ServiceKey][]fleet.Relationship
+}
+
+// groupEdges is the one scan of an analysis over snap's relationships.
+// ponytail: indexes every relationship, not only the subject's; narrow it to
+// the analysis' subjects if the copy ever shows in a profile.
+func groupEdges(snap *fleet.FleetSnapshot) *analysisEdges {
+	e := &analysisEdges{into: map[fleet.ServiceKey]map[fleet.ServiceKey][]fleet.Relationship{},
+		external: map[fleet.ExternalKey]map[fleet.ServiceKey][]fleet.Relationship{}}
 	for _, r := range snap.Relationships {
-		if r.Type == fleet.RelationshipDependency && r.Provenance == fleet.ProvenanceDeclared && r.FromService == consumer && r.ToService == changed {
+		if e.into[r.ToService] == nil {
+			e.into[r.ToService] = map[fleet.ServiceKey][]fleet.Relationship{}
+		}
+		e.into[r.ToService][r.FromService] = append(e.into[r.ToService][r.FromService], r)
+		if r.ToExternal != "" {
+			if e.external[r.ToExternal] == nil {
+				e.external[r.ToExternal] = map[fleet.ServiceKey][]fleet.Relationship{}
+			}
+			e.external[r.ToExternal][r.FromService] = append(e.external[r.ToExternal][r.FromService], r)
+		}
+	}
+	return e
+}
+
+// between is consumer's relationships to provider, in snapshot order.
+func (e *analysisEdges) between(consumer, provider fleet.ServiceKey) []fleet.Relationship {
+	return e.into[provider][consumer]
+}
+
+// declaredDependencyNames are the names under which the consumer's declared
+// dependencies in rels (its relationships to changed) reach changed, as an
+// unreachable finding names them.
+func declaredDependencyNames(rels []fleet.Relationship) map[string]bool {
+	out := map[string]bool{}
+	for _, r := range rels {
+		if r.Type == fleet.RelationshipDependency && r.Provenance == fleet.ProvenanceDeclared {
 			out[r.To] = true
 		}
 	}

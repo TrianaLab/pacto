@@ -112,6 +112,7 @@ func TestDemoWritesReadBack(t *testing.T) {
 		{"block-publish-set", readbackPublishSet},
 		{"block-draft-ask-withdraw", readbackDraft},
 		{"block-publish-exception", readbackException},
+		{"block-publish-retire", readbackRetire},
 	} {
 		t.Run(step.name, func(t *testing.T) { step.run(readback{t: t, h: h}) })
 	}
@@ -168,6 +169,38 @@ func readbackPublish(r readback) {
 		if !slices.ContainsFunc(l.Entities, func(e struct{ Label string }) bool { return e.Label == "queue" }) {
 			r.t.Errorf("published %s: the fleet's offerings (Offerings, the catalog, its page) do not list it", pub.Ref)
 		}
+	}
+}
+
+// readbackRetire: retiring a service's only version reads back as the client's untilGone reads it (write.ts): the service's
+// page no longer serves that published revision (crawl 2026-12-31: Retire version 2.0.0 > Publish ended "Pacto sent
+// payments-reconciler 2.0.0, but does not read it back yet").
+func readbackRetire(r readback) {
+	in := dashboard.BlockChangeInput{Kind: "service", Name: "payments-reconciler", Action: "retire", Version: "2.0.0"}
+	var p dashboard.BlockPlan
+	r.send("/api/block/plan", in, &p)
+	var pub dashboard.BlockPublished
+	r.send("/api/block/publish", dashboard.BlockPublishInput{BlockChangeInput: in, IntentDigest: p.IntentDigest}, &pub)
+	if pub.Draft {
+		r.t.Fatalf("alice's retire was kept as a draft: %+v", pub)
+	}
+	req := httptest.NewRequest(http.MethodGet, "/api/fleet/entities/service?key=payments-reconciler", nil)
+	rec := httptest.NewRecorder()
+	r.h.ServeHTTP(rec, req)
+	if rec.Code == http.StatusNotFound {
+		return
+	}
+	if rec.Code != http.StatusOK {
+		r.t.Fatalf("the service's page read: %d %s", rec.Code, rec.Body)
+	}
+	var d struct {
+		Service *struct {
+			PublishedRevision *struct{ Key, Label string } `json:"publishedRevision"`
+		} `json:"service"`
+	}
+	_ = json.Unmarshal(rec.Body.Bytes(), &d)
+	if d.Service != nil && d.Service.PublishedRevision != nil && (strings.HasSuffix(d.Service.PublishedRevision.Label, "2.0.0") || strings.Contains(d.Service.PublishedRevision.Key, "@2.0.0")) {
+		r.t.Errorf("retired payments-reconciler 2.0.0: its page still serves it as published (%d %+v)", rec.Code, *d.Service.PublishedRevision)
 	}
 }
 

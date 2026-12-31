@@ -1490,7 +1490,7 @@ func bumpRefusal(res *impact.Result) string {
 	need := diff.RequiredBump(cls, res.OldVersion)
 	if err := diff.CheckBump(res.OldVersion, res.NewVersion, need); err != nil {
 		return fmt.Sprintf("%s is %s but not a %s bump over %s, so consumer ranges cannot judge it (%v)",
-			res.NewVersion, res.Classification, need, res.OldVersion, err)
+			res.NewVersion, strings.ToLower(classWords(res.Classification)), need, res.OldVersion, err)
 	}
 	return ""
 }

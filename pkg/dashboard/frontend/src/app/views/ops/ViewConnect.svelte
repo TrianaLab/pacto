@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { afterPress } from '../../../lib/afterPress.ts';
   import { readPending, pendingNames } from '../../data/builder/drafts.ts';
   import { possessive } from '../../kit/words.ts';
   import { docsAt } from '../../kit/docs.ts';
@@ -33,7 +34,7 @@
   import { frame } from '../../data/frame.svelte.ts';
   import type { Route } from '../../router.ts';
   import SrcSetup from './SrcSetup.svelte';
-  import { validation, form } from '../../kit/validation.ts';
+  import { validation, form, isPending } from '../../kit/validation.ts';
   import { FieldCheck, CHECKING } from '../../kit/fieldCheck.svelte.ts';
   import { draftSaid, DRAFT_HREF, SOURCE_MCP } from '../../kit/vocab.ts';
   import { andList } from '../../kit/kit.ts';
@@ -54,7 +55,8 @@
   const k = $derived(KINDS.find((x) => x.id === p.get('kind')));
   const doc = $derived(k ? SRC_DOC[k.id] : null);
   const done = $derived(p.get('step') === 'done' && !!k);
-  // a step opens only once the steps before it pass (path coverage, root cause 2): Review and publish with a choice that
+  // a step opens only once the steps before it pass (path coverage, root cause 2; the check runs from step 1, so a link that
+  // carries its values, ?ep=, holds the Review pill there too): Review and publish with a choice that
   // does not pass stays on Choices, where the field says what to fix beside the disabled primary
   const asked = $derived(done ? 4 : !k ? 1 : Math.max(1, Math.min(3, +(p.get('step') || 1) || 1)));
   const ep = $derived(p.get('ep') ?? '');
@@ -104,7 +106,7 @@
   // the applier overlaps), run as the person types (kit/fieldCheck.svelte.ts); each refusal shows at the field its path
   // names (srcField). The plan also gives the document's intent digest, which the Code view names.
   let choiceDigest = $state('');
-  const fc = new FieldCheck(() => { if (asked < 2 || asked > 3 || !k || !doc) return null; const c = { ...change(), ...(doc.scope === 'ns' ? { scopes: { clusters: members, namespaces: nss } } : {}) }; const read = (r: { intentDigest?: string; scopes?: { held?: { cluster: string; namespace: string; by: string; type: string }[] | null; free?: { cluster: string; namespace: string } } }) => { choiceDigest = r.intentDigest ?? ''; scopes = r.scopes ? { held: r.scopes.held ?? [], free: r.scopes.free } : null; };
+  const fc = new FieldCheck(() => { if (asked > 3 || !k || !doc) return null; const c = { ...change(), ...(doc.scope === 'ns' ? { scopes: { clusters: members, namespaces: nss } } : {}) }; const read = (r: { intentDigest?: string; scopes?: { held?: { cluster: string; namespace: string; by: string; type: string }[] | null; free?: { cluster: string; namespace: string } } }) => { choiceDigest = r.intentDigest ?? ''; scopes = r.scopes ? { held: r.scopes.held ?? [], free: r.scopes.free } : null; };
     // R16-08 (RC05): a plan refused for the scope shown still answers the free scope, so the form moves to it
     return () => planChange(c).then((r) => { read(r); return r.refusals ?? []; }, (e) => { if (e instanceof ApiError && e.blockPlan) read(e.blockPlan as never); throw e; }); }, (path) => (doc ? srcField(doc, path) : ''));
   const OK = validation([]);
@@ -122,7 +124,7 @@
   // as the next step, never as an error, until they change the scope
   const noFree = $derived(!!scopes && !scopes.free);
   const fullScope = $derived(!!bad && bad.field === 'scl' && noFree && !left.scl && !left.sns);
-  const stop = $derived(!bad ? '' : bad.msg === CHECKING ? CHECKING : fullScope ? `Every namespace Pacto reads on ${scl} has an applier already: pick another cluster, or edit ${holder?.by ?? 'the one that holds it'} to share it.` : bad.code === 'ParameterRequired' && !left[bad.field] ? `Fill in the ${labelOf(bad.field)} to continue.` : `Fix this before you continue: ${bad.msg}`);
+  const stop = $derived(!bad ? '' : bad.msg === CHECKING ? CHECKING : fullScope ? `Every namespace Pacto reads on ${scl} has an applier already: pick another cluster, or edit ${holder?.by ?? 'the one that holds it'} to share it.` : isPending(bad) && !left[bad.field] ? `Fill in the ${labelOf(bad.field)} to continue.` : `Fix this before you continue: ${bad.msg}`);
   // checking: the source check has not answered yet. A re-check keeps its last answer drawn (R17-11, RC106): the Review
   // drawer and its sign-in stay open while it runs, and a refusal it lands moves the step back as it did
   const checking = $derived(!fc.answered);
@@ -131,7 +133,7 @@
   // the endpoint's own error shows once something is typed there; an empty endpoint (a cloud prefix alone too) is told
   // by the step's Fix this line
   // a field's refusal as the field shows it: a wrong value as it is typed, a missing one once the person left the field
-  const atField = (f: string) => (left[f] || fc.at(f)[0]?.code !== 'ParameterRequired' ? fc.of(f) : '');
+  const atField = (f: string) => (left[f] || !isPending(fc.at(f)[0] ?? {}) ? fc.of(f) : '');
   // the document carries the scope the form shows (the free default included), so the command, the code and the review
   // name what is on screen
   const values = $derived.by(() => { if (!k) return {}; const q = new URLSearchParams(p); if (!q.get('scl') && scl) q.set('scl', scl); if (doc?.scope === 'ns' && !q.get('sns')) q.set('sns', sns); return sourceDoc(k.id, q, members[0] || ''); });
@@ -216,7 +218,7 @@
 
 <Crumb parts={[['Data sources', '#/sources'], [p.get('edit') ? `Edit ${name}` : 'Connect a data source']]} /><PageHeader title={p.get('edit') && k ? `Edit ${name}` : `Connect ${k ? k.t : 'a data source'}`} focusable {code} purpose="A system Pacto reads, never writes, to see what runs and who owns it." />
 <!-- a step's number is the list's own (a CSS counter), never a figure drawn in the text -->
-<ol class="pipe" aria-label="Steps">{#each STEPS as l, i (l)}<li class={i + 1 < step ? 'done' : i + 1 === step ? 'cur' : ''}>{#if i + 1 > step && (!k || bad)}<span aria-disabled="true" title={!k ? 'Pick a kind first' : stop}><span class="pn" aria-hidden="true"></span>{l}</span>{:else}<a href={wq(pathOf(), { step: i + 1 })} data-keeps-input aria-current={i + 1 === step ? 'step' : undefined}><span class="pn" aria-hidden="true">{i + 1 < step ? '✓' : ''}</span>{l}</a>{/if}</li>{/each}</ol>
+<ol class="pipe" aria-label="Steps">{#each STEPS as l, i (l)}<li class={i + 1 < step ? 'done' : i + 1 === step ? 'cur' : ''}>{#if i + 1 > step && (!k || (bad && i + 1 > 2))}<span aria-disabled="true" title={!k ? 'Pick a kind first' : stop}><span class="pn" aria-hidden="true"></span>{l}</span>{:else}<a href={wq(pathOf(), { step: i + 1 })} data-keeps-input aria-current={i + 1 === step ? 'step' : undefined}><span class="pn" aria-hidden="true">{i + 1 < step ? '✓' : ''}</span>{l}</a>{/if}</li>{/each}</ol>
 {#if done && k}
   {@const to = p.get('to')}{@const ref = p.get('ref') || ''}{@const at = scopeOf(values)}
   <section class="peak" role="status" data-cf-result={to ? 'Proposed' : p.get('draft') ? 'Needs a second signature' : 'Published'}><h2><span class="g g-ok" aria-hidden="true">✓</span> {to ? `Source ${name} waits in team ${possessive(to)} Review` : p.get('draft') ? `Source ${name} waits for a person to accept it` : `Source ${name} is connected`}</h2>
@@ -227,7 +229,7 @@
 {:else if step === 2 && doc}
   <p class="more schema-src"><Term k="schema" /> from the {doc.type} source block schema · read from Pacto{frame.version ? ` ${frame.version}` : ''} · <a href={docsAt('contract-reference/index.md', 'data-sources-are-source-blocks')} target="_blank" rel="noopener">Reference</a></p>
   <!-- svelte-ignore a11y_no_static_element_interactions -->
-  <div class="form scr" use:form={v ?? OK} onchange={(e) => setF(e.target)} oninput={(e) => { const el = e.target as HTMLInputElement; if (el?.dataset?.f) live = { ...live, [el.dataset.f]: el.value }; }} onkeydown={key} onfocusout={(e) => { const f = (e.target as HTMLElement)?.dataset?.f; if (f && !left[f]) left = { ...left, [f]: true }; }}>
+  <div class="form scr" use:form={v ?? OK} onchange={(e) => setF(e.target)} oninput={(e) => { const el = e.target as HTMLInputElement; if (el?.dataset?.f) live = { ...live, [el.dataset.f]: el.value }; }} onkeydown={key} onfocusout={(e) => { const f = (e.target as HTMLElement)?.dataset?.f; if (f) afterPress(() => { if (!left[f]) left = { ...left, [f]: true }; }); }}>
     <!-- R6-27 (RC37): the connection is named here, proposed free of every name a connected source holds -->
     <label class="fld"><span>Name <b class="req" aria-hidden="true">*</b></span><input data-f="name" data-field="name" value={name} readonly={!!p.get('edit')} spellcheck="false" autocomplete="off" aria-describedby="src-name-e"><small>How Data sources and the Audit log name this connection.</small><p class="ferr" id="src-name-e" hidden={!v?.of('name')} data-code={codeOf('name')}>{v?.of('name')}</p></label>
     {#if doc.ep}<label class="fld"><span>{srcLabel(doc.type, doc.ep === 'account' ? 'account' : doc.ep)} <b class="req" aria-hidden="true">*</b></span><input data-f="ep" value={ep} placeholder={doc.ep === 'ref' ? 'ghcr.io/<org>' : doc.ep === 'account' ? 'aws:<account>' : 'https://…'} spellcheck="false" autocomplete="off" aria-describedby="src-ep-e" aria-invalid={v?.invalid('ep', !!atField('ep'))}><small data-src-allowed>Where Pacto reads it from.{#if doc.ep !== 'account'}{' '}Pacto connects only to hosts on this installation's allowed hosts list{#if allowed?.length}: <span class="mono" data-src-hosts>{allowed.join(', ')}</span>{:else if allowed}, which is empty: a person on team platform adds a host in <a href="#/settings?q=allowed%20hosts">Settings</a>{:else if allowed === null}: <a href="#/settings?q=allowed%20hosts">see the list in Settings</a>{/if}.{/if}</small><p class="ferr" id="src-ep-e" hidden={!atField('ep')} data-code={atField('ep') ? codeOf('ep') : undefined}>{atField('ep')}</p></label>{/if}

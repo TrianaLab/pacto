@@ -47,9 +47,11 @@ export function unlabelledFields(src: string): string[] {
   const s = strip(src, /<!--[\s\S]*?-->/g);
   const fors = new Set([...s.matchAll(/\bfor="([^"{]+)"/g)].map((m) => m[1]));
   const out: string[] = [];
-  for (const m of s.matchAll(/<(input|select|textarea)\b((?:[^>{]|\{[^}]*\})*)>/g)) {
+  // a widget role is a field too (vqa-detect.js no-name reads its name from aria-label, aria-labelledby, a label or a title,
+  // never from its words): a role="radio" card named only by its contents is no name there
+  for (const m of s.matchAll(/<(input|select|textarea|\w+(?=(?:[^>{]|\{[^}]*\})*\brole="(?:radio|checkbox|switch|combobox|listbox|slider)"))\b((?:[^>{]|\{[^}]*\})*)>/g)) {
     const [, tag, attrs] = m;
-    if (/type="(?:hidden|submit|button|reset)"/.test(attrs) || /aria-label(ledby)?=|\btitle=|\{\.\.\./.test(attrs)) continue;
+    if ((tag === 'input' && /type="(?:hidden|submit|button|reset)"/.test(attrs)) || /aria-label(ledby)?=|\btitle=|\{\.\.\./.test(attrs)) continue;
     const id = attrs.match(/\bid="([^"{]+)"/)?.[1];
     if (id && fors.has(id)) continue;
     const before = s.slice(0, m.index);
@@ -61,6 +63,8 @@ export function unlabelledFields(src: string): string[] {
 
 it('the field lint itself: a bare field fails, a labelled one passes', () => {
   expect(unlabelledFields('<input placeholder="Search">')).toHaveLength(1);
+  expect(unlabelledFields('<button type="button" role="radio" aria-checked={on}><b>Yes</b></button>')).toHaveLength(1);
+  expect(unlabelledFields('<button type="button" role="radio" aria-labelledby="t"><b id="t">Yes</b></button>')).toEqual([]);
   expect(unlabelledFields('<label>Name <input></label><label for="q">Q</label><input id="q"><input aria-label="x"><input type="hidden">')).toEqual([]);
 });
 

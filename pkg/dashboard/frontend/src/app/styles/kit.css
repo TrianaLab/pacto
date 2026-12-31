@@ -140,7 +140,7 @@ html:has(.drawer) { overflow: hidden; } .drawer .body { flex: 1 1 auto; min-bloc
 .cf-version { color: var(--c-text); font-size: var(--text-sm); } /* R18-49: the version explanation reads at body contrast */
 .drawer footer { margin-top: auto; display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); padding: var(--sp-3) var(--sp-4); border-top: 1px solid var(--c-border); }
 .drawer footer > .code-btn { margin-inline-end: auto; } .drawer footer > .danger:last-child { margin-inline-start: auto; } /* Code on the left, the destructive action on the right */
-.drawer .body > .actions:last-child { position: sticky; inset-block-end: calc(-1 * var(--sp-4)); padding-block: var(--sp-3); background: var(--c-surface); border-top: 1px solid var(--c-border); } /* cold test 5 C18: a drawer's actions stay at its bottom, in view */
+.drawer .body > .actions:last-child, .drawer .body .actions:has(> .btn.primary) { position: sticky; inset-block-end: calc(-1 * var(--sp-4)); padding-block: var(--sp-3); background: var(--c-surface); border-top: 1px solid var(--c-border); } /* cold test 5 C18: a drawer's actions stay at its bottom, in view; so does any row holding its primary, however deep a form draws it (the VEX download sat 277px under a phone's fold, dialog-fold) */
 /* Figures (schematic) */
 .fig { display: block; inline-size: 100%; block-size: auto; }
 .fig text { font-family: var(--font-svg); }
@@ -374,7 +374,7 @@ dl.kv { grid-template-columns: fit-content(55%) minmax(0, 1fr); }
 .set-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 24rem); gap: var(--sp-2) 20px; align-items: start; padding: 12px 0; border-top: 1px solid var(--c-border); }
 .set-row:first-child { border-top: 0; } .set-row[hidden] { display: none; }
 .set-row.changed { box-shadow: var(--shadow-inset-3px-0-0-var-c-accent); padding-inline-start: 12px; } .set-help { display: block; font-size: var(--text-sm); color: var(--c-text-2); } .set-meta { display: block; font-size: var(--text-xs); color: var(--c-text-3); overflow-wrap: anywhere; }
-.set-c { display: flex; flex-direction: column; align-items: flex-start; gap: var(--sp-2); min-width: 0; } .set-c small { font-size: var(--text-xs); color: var(--c-text-3); }
+.set-c { display: flex; flex-direction: column; align-items: flex-start; gap: var(--sp-3); min-width: 0; } .set-c small { font-size: var(--text-xs); color: var(--c-text-3); }
 .set-c input[type=text] { inline-size: 100%; } .set-num { display: inline-flex; align-items: center; gap: 8px; color: var(--c-text-2); font-size: var(--text-sm); }
 .set-multi { display: flex; flex-wrap: wrap; gap: var(--sp-2) 14px; } .set-chipbox { display: flex; flex-direction: column; gap: var(--sp-3); inline-size: 100%; } /* 12px after its add field, as every form control keeps */
 .set-ro { font-weight: var(--weight-semibold); overflow-wrap: anywhere; } .set-pend { border-color: var(--c-accent-border); }

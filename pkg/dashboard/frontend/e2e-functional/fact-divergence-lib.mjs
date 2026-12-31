@@ -199,12 +199,12 @@ export const COLLECT = () => {
   const once = [...document.querySelectorAll('[role=dialog][aria-modal=true], dialog[open]')].find(vis) ?? root;
   const seenT = new Map(); const seenA = new Map(); const repeats = [];
   for (const x of once.querySelectorAll('p, .callout, [role=status], [role=note], small, [data-act-why]')) {
-    if (!vis(x) || x.closest('li, tr, [role=row], code, pre, .cm-editor, nav, #side') || x.querySelector('p, .callout')) continue;
+    if (!vis(x) || x.closest('li, [role=listitem], tr, [role=row], code, pre, .cm-editor, nav, #side') || x.querySelector('p, .callout')) continue;
     // its first sentence: the same fact said with another tail is still said twice
     const t = T(x); const k = t.split(/(?<=[.:;])\s/)[0].toLowerCase(); if (k.length < 30) continue; if (seenT.has(k)) { if (seenT.get(k) === 1) repeats.push({ kind: 'fact', text: t.slice(0, 120), where: head(x) }); seenT.set(k, 2); } else seenT.set(k, 1);
   }
   for (const b of once.querySelectorAll('a[href].btn, button.btn, a.btn')) {
-    if (!vis(b) || b.closest('li, tr, [role=row], nav, #side, .pager')) continue;
+    if (!vis(b) || b.closest('li, [role=listitem], tr, [role=row], nav, #side, .pager')) continue;
     const k = ((b.getAttribute('aria-label') || T(b)) + '|' + (b.getAttribute('href') || b.dataset.mayAsk || '')).toLowerCase(); if (!T(b)) continue;
     if (seenA.has(k)) { if (seenA.get(k) === 1) repeats.push({ kind: 'action', text: (b.getAttribute('aria-label') || T(b)).slice(0, 80), where: head(b) }); seenA.set(k, 2); } else seenA.set(k, 1);
   }
@@ -350,12 +350,18 @@ const mayRow = (r) => { const q = new URLSearchParams(String(r ?? '')); return {
 
 // judge(pages, ctx): every violation of the six rules over one fixture and persona's pages ([{route, obs, served}]).
 // ctx: { failed: the fixture fails reads, empty: the fixture is the empty organization, viewOnly: the persona may change nothing }
+// WORDED (rule 8, maintainer 2026-12-31): a figure its own sentence or heading words as one population reads that
+// population's one key: "Who follows it" drew the services with a Stage on the ladder's environments (ladders.services)
+// while LadderInUse named the services its rules place on it, two "followers" figures for one ladder
+export const WORDED = [[/\bfollow(s|ers?)?\b/i, 'ladders.followers']];
+export const wordedKey = (f) => WORDED.find(([re]) => re.test(f.sent || '') || re.test(f.where || ''))?.[1] ?? null;
 export function judge(pages, ctx = {}) {
   const V = []; const add = (a, route, key, seen, where) => V.push({ a, route, key, seen, where });
   const byFact = new Map(); const byEnt = new Map();
   for (const { route, obs, served } of pages) {
     // 1 (and 5 for the To do): one number per fact and scope, and the served one
     for (const f of obs.figs) {
+      { const w = wordedKey(f); if (w && f.key !== w) add(8, route, f.key, `is worded as ${w}'s population ("${(f.sent || f.where || '').slice(0, 60)}") but draws ${f.key}`, `${f.comp} "${f.where}"`); }
       const h = f.at ? served[f.key + '|' + norm(f.at)] : null;
       if (f.n != null) { const k = f.key + ' ' + scopeOf(f, route); (byFact.get(k) || byFact.set(k, []).get(k)).push({ n: f.n, route, comp: f.comp, where: f.where, held: !!h?.known && h.total === f.n }); }
       if (f.n != null && f.val !== '' && Number(f.val) !== f.n && !MEASURE.test(f.text)) add(f.key.startsWith('todo.') ? 5 : 1, route, f.key, `draws ${f.n}, its own fact value ${f.val}`, `${f.comp} "${f.where}"`);

@@ -173,16 +173,25 @@ func (s *Server) factLadder(ctx context.Context) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	// the confirmation is the ladder owner's decision (kindOwners: team platform): listed only for a person the one rule
-	// lets decide it, so a row never offers what its Confirm then refuses
-	who := s.factCaller(ctx)
-	if who == nil || !facts.MayOf(*who, kindOwners()[string(block.KindLadder)], "decide").Allowed {
-		return "", nil
-	}
-	if l := inboxLadder(ctx, api, caller, &Listing{}); l != nil && l.CanConfirm && len(l.Proposal) > 0 && l.Unread == "" {
+	// listed by the one rule its Confirm is offered and taken by (ladderFor), so a row never offers what its Confirm then
+	// refuses, nor hides one the delivery page offers
+	if l := s.ladderFor(ctx, api, caller, &Listing{}); l != nil && l.CanConfirm && len(l.Proposal) > 0 && l.Unread == "" {
 		return l.ProposalDigest, nil
 	}
 	return "", nil
+}
+
+// ladderFor is the open installation ladder proposal as the caller reads it, with the one rule its confirmation is offered
+// and taken by: a person the apiserver allows to approve environmentladders (inboxLadder) whom the ladder's owner rule
+// (kindOwners: team platform) lets decide it. The inbox, the To do's row and the Confirm write all read it, so none of
+// them offers what another refuses (crawl 2026-12-31: the row was the owner's and the inbox's Confirm the apiserver's).
+func (s *Server) ladderFor(ctx context.Context, api DeliveryAPI, caller delivery.Caller, l *Listing) *InboxLadder {
+	out := inboxLadder(ctx, api, caller, l)
+	if out != nil && out.CanConfirm {
+		who := s.factCaller(ctx)
+		out.CanConfirm = who != nil && facts.MayOf(*who, kindOwners()[string(block.KindLadder)], "decide").Allowed
+	}
+	return out
 }
 
 // factStageChanges is one Stage's changes, read by the route the Stage page reads (GET /api/delivery/history).

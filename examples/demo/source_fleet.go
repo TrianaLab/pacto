@@ -5,6 +5,7 @@ import (
 	_ "embed"
 	"encoding/json"
 	"maps"
+	"slices"
 	"strconv"
 	"time"
 
@@ -145,8 +146,23 @@ func demoInstallationConfig(cluster string) (func(context.Context) (*fleet.Insta
 // claims are the revisions a visitor claimed external systems with in this
 // tab (source_declare.go): they join the default registry, never published.
 func buildDemoFleet(src, partnersSrc *EmbedSource, claims ...fleet.RawRevision) (*fleet.FleetSnapshot, map[string]*contract.Bundle, error) {
-	return buildDemoFleetWith(src, partnersSrc, nil, nil, nil, claims...)
+	return buildDemoFleetWith(src, partnersSrc, nil, nil, nil, nil, claims...)
 }
+
+// withoutRetired drops from rs every revision a person retired in this tab (retired, by retiredKey): a version the
+// fleet's registries hold from the start is gone from every page once retired, as one the tab published is.
+func withoutRetired(rs []fleet.RawRevision, retired map[string]bool) []fleet.RawRevision {
+	if len(retired) == 0 {
+		return rs
+	}
+	return slices.DeleteFunc(rs, func(r fleet.RawRevision) bool {
+		c := r.Bundle.Contract
+		return c != nil && retired[retiredKey(c.Service.Name, c.Service.Version)]
+	})
+}
+
+// retiredKey is a retired version's key: its service and version.
+func retiredKey(service, version string) string { return service + "@" + version }
 
 // buildDemoFleetWith is buildDemoFleet with what providers reported in the
 // tab since it loaded (ready): the resources a person's request created.
@@ -158,7 +174,7 @@ func addRevisions(col *fleet.Collection, byRef map[string]*contract.Bundle, rs .
 	}
 }
 
-func buildDemoFleetWith(src, partnersSrc *EmbedSource, ready []fleet.RawProvisioning, runs map[string]string, excepted []tabException, claims ...fleet.RawRevision) (*fleet.FleetSnapshot, map[string]*contract.Bundle, error) {
+func buildDemoFleetWith(src, partnersSrc *EmbedSource, ready []fleet.RawProvisioning, runs map[string]string, excepted []tabException, retired map[string]bool, claims ...fleet.RawRevision) (*fleet.FleetSnapshot, map[string]*contract.Bundle, error) {
 	col := &fleet.Collection{}
 	byRef := map[string]*contract.Bundle{}
 	revisions := func(s *EmbedSource, registry string) []fleet.RawRevision {
@@ -195,6 +211,10 @@ func buildDemoFleetWith(src, partnersSrc *EmbedSource, ready []fleet.RawProvisio
 	objectstore, objectstoreBundle := demoDeclaredObjectstore()
 	col.Revisions = append(col.Revisions, objectstore)
 	byRef[objectstore.ResolvedRef] = objectstoreBundle
+	// status-page 1.0.0, whose provider fixes every value: a block of it has no settings.
+	statusPage, statusPageBundle := demoDeclaredStatusPage()
+	col.Revisions = append(col.Revisions, statusPage)
+	byRef[statusPage.ResolvedRef] = statusPageBundle
 	// ledger-export was published by hand: its repository has no CI connected.
 	gap := demoAdoptionGap(demoNow())
 	col.Revisions = append(col.Revisions, gap)
@@ -208,11 +228,13 @@ func buildDemoFleetWith(src, partnersSrc *EmbedSource, ready []fleet.RawProvisio
 	addRevisions(col, byRef, envRevs...)
 	vcluster, preview := envRevs[0], envRevs[2]
 	addRevisions(col, byRef, claims...)
+	col.Revisions = withoutRetired(col.Revisions, retired)
 	// The organization's registry: the teams around the narrative (source_org.go).
 	orgRevs, orgRefs, err := orgRevisions(demoDigest(src, "http-service", "1.0.0"))
 	if err != nil {
 		return nil, nil, err
 	}
+	orgRevs = withoutRetired(orgRevs, retired)
 	maps.Copy(byRef, orgRefs)
 	withTabExceptions(orgRevs, excepted)
 	orgSource := fleet.NewMemorySource("teams-registry", "oci", &fleet.Collection{Revisions: orgRevs})

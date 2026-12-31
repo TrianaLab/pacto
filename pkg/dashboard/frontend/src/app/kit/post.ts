@@ -9,6 +9,7 @@ import { withQ, pathOf } from './kit.ts';
 import { humanText, human } from './human.ts';
 import { rawFormIn } from './rawforms.ts';
 import { settingSaid } from '../data/refusal.ts';
+import { afterPress } from '../../lib/afterPress.ts';
 
 // Any text the CSS cuts with an ellipsis gets its full text as a title, at whatever width it renders (one rule for every list, card and table)
 let ELLIPSIS_SEL: string | null = null;
@@ -52,6 +53,9 @@ export function enhanceSelects(root: ParentNode = document) {
     const lby = sel.getAttribute('aria-labelledby');
     if (lby) { cb.setAttribute('aria-labelledby', lby); lb.setAttribute('aria-labelledby', lby); } else { cb.setAttribute('aria-label', name || 'Choose'); lb.setAttribute('aria-label', name || 'Choose'); }
     sel.after(wrap); sel.classList.add('dd-native'); sel.tabIndex = -1; sel.setAttribute('aria-hidden', 'true');
+    // the select is hidden now, so focusing it focuses its combobox: every caller's sel.focus() (a "pick another" button, a
+    // deep link to the field) reaches the control the person sees, and a select focused before it was drawn over hands on
+    sel.focus = (o?: FocusOptions) => cb.focus(o); if (document.activeElement === sel) cb.focus();
     let act = -1, typed = '', typedT: ReturnType<typeof setTimeout> | undefined;
     const opts = () => [...sel.options];
     // cold test 12 B2: the trigger renders from the selected option, always: a value set in code, options the page replaces
@@ -82,7 +86,7 @@ export function enhanceSelects(root: ParentNode = document) {
     lb.addEventListener('mousedown', (e) => e.preventDefault()); // keep focus on the combobox
     lb.addEventListener('click', (e) => { const o = at(e); if (o) choose([...lb.children].indexOf(o)); });
     lb.addEventListener('mousemove', (e) => { const o = at(e); if (o) { act = [...lb.children].indexOf(o); mark(); } });
-    cb.addEventListener('blur', () => { if (!lb.hidden) close(false); });
+    cb.addEventListener('blur', () => afterPress(() => { if (!lb.hidden) close(false); }));
     cb.addEventListener('keydown', (e) => {
       const n = sel.options.length, isOpen = !lb.hidden; const k = e.key; let done = true;
       if (!isOpen) { if (k === 'ArrowDown' || k === 'ArrowUp' || k === 'Enter' || k === ' ') open(); else if (k === 'Home') { open(); act = 0; mark(); } else if (k === 'End') { open(); act = n - 1; mark(); } else if (k.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey) { open(); typeAhead(k); } else done = false; }
@@ -116,7 +120,7 @@ export function enhanceDatalists(root: ParentNode = document) {
     const choose = (i: number) => { const o = shown[i]; if (!o) return; close(); inp.value = o.v; inp.dispatchEvent(new Event('input', { bubbles: true })); inp.dispatchEvent(new Event('change', { bubbles: true })); };
     inp.addEventListener('focus', () => open(false)); inp.addEventListener('click', () => lb.hidden && open(false));
     inp.addEventListener('input', (e) => { if (e.isTrusted) open(true); });
-    inp.addEventListener('blur', () => close());
+    inp.addEventListener('blur', () => afterPress(() => close()));
     lb.addEventListener('mousedown', (e) => e.preventDefault()); lb.addEventListener('click', (e) => { const o = (e.target as Element).closest('.dd-o'); if (o) choose([...lb.children].indexOf(o)); });
     inp.addEventListener('keydown', (e) => { const k = e.key, n = shown.length, isOpen = !lb.hidden; let done = true;
       if (k === 'ArrowDown') { if (!isOpen) open(false); else { act = Math.min(n - 1, act + 1); mark(); } } else if (k === 'ArrowUp' && isOpen) { act = Math.max(0, act - 1); mark(); }
@@ -142,12 +146,17 @@ export function markProblems(root: ParentNode = document) {
   // a model's state badge draws a few pixels wide at the drawing's scale: under a finger it is no touch target (24 px), so
   // on a coarse pointer the model itself and the list beside the drawing open the cause instead (#600 M15r)
   const finger = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
-  for (const el of root.querySelectorAll<HTMLElement>(finger ? '[data-drill], .fn-gp, .pill, .g-err, .g-warn, .g-unknown' : '[data-drill], .fn-gp, .pill, .g-err, .g-warn, .g-unknown, .iso-n .bdg')) {
+  // a mark an earlier pass drew is read again even when its component redrew it out of these selectors (its glyph turned
+  // ok, its data-drill gone), so a mark that no longer opens a cause loses its role and label
+  const drawn = ', .pmark, [aria-label$="explain cause"]';
+  for (const el of root.querySelectorAll<HTMLElement>((finger ? '[data-drill], .fn-gp, .pill, .g-err, .g-warn, .g-unknown' : '[data-drill], .fn-gp, .pill, .g-err, .g-warn, .g-unknown, .iso-n .bdg') + drawn)) {
     if (el.closest('.drill-head, .howto, .keys, .legend2, #gloss-tip')) continue; if (el.closest('a, button, summary')) { el.classList.add('pmark-in'); continue; }
-    if (!el.dataset.drill && !el.classList.contains('fn-gp') && !el.classList.contains('pill') && !el.closest('[data-ent]') && !isoProblem(el)) continue;
     // a glyph with no cause to open stays a plain glyph: a mark that opens nothing is a dead control. A mark that is its own
-    // button (a drill's finding, which zooms to its cause) opens something.
-    if (!problemFor(el) && !el.hasAttribute('data-zoom')) { if (el.classList.contains('pmark')) { el.classList.remove('pmark'); el.removeAttribute('role'); el.removeAttribute('tabindex'); el.removeAttribute('aria-label'); } continue; }
+    // button (a drill's finding, which zooms to its cause) opens something. A mark drawn on an earlier pass is known by
+    // the label it wrote, never by its pmark class alone: a component that redraws its class (a card whose state turned
+    // ok) drops pmark and leaves the role and label, a dead "explain cause" button (UC-EXPLAIN-CAUSE owner)
+    const candidate = !!el.dataset.drill || el.classList.contains('fn-gp') || el.classList.contains('pill') || !!el.closest('[data-ent]') || !!isoProblem(el);
+    if (!candidate || (!problemFor(el) && !el.hasAttribute('data-zoom'))) { if (el.classList.contains('pmark') || /(^| )explain cause$/.test(el.getAttribute('aria-label') ?? '')) { el.classList.remove('pmark'); el.removeAttribute('role'); el.removeAttribute('tabindex'); el.removeAttribute('aria-label'); } continue; }
     el.removeAttribute('aria-hidden'); if (!el.hasAttribute('tabindex')) el.setAttribute('tabindex', '0'); el.setAttribute('role', 'button'); el.classList.add('pmark');
     const vis = (el.textContent || '').trim(); const why = el.dataset.reason || (el.closest<HTMLElement>('[data-ent]')?.dataset.ent || isoEnt(el) || '').split(':').slice(1).join(':');
     el.setAttribute('aria-label', `${vis} ${why ? why + ': ' : ''}explain cause`.trim());
@@ -212,7 +221,9 @@ export function installPost() {
   // a select is themed in the mutation's own microtask, so no reader (a person's click, an agent's script) ever meets the
   // native one that is about to hide; the rest waits for the next frame
   const mo = new MutationObserver(() => { enhanceSelects(); if (!queued) queued = requestAnimationFrame(run); });
-  mo.observe(document.body, { childList: true, subtree: true });
+  // a mark's cause is its data-drill or the entity it sits on: a component that redraws either in place (a card whose
+  // state turned ok drops its data-drill) moves no node, so the observer reads those attributes too
+  mo.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['data-drill', 'data-ent'] });
   // a text a component rewrote in place reads in words too (its own write changes nothing the second time)
   const mt = new MutationObserver((rs) => { for (const r of rs) humanizeText(r.target); });
   mt.observe(document.body, { characterData: true, subtree: true });
@@ -248,8 +259,6 @@ export function focusField(find: () => HTMLElement | null | undefined, max = 30)
       for (let d = el.closest('details'); d; d = d.parentElement?.closest('details') ?? null) d.open = true;
       const t = el.matches('.dd-native') ? el.nextElementSibling?.querySelector<HTMLElement>('.dd-btn') ?? el : el;
       t.scrollIntoView?.({ block: 'center' }); t.focus();
-      // a select the dropdown enhancer draws over only after this (.dd-native, its combobox beside it) hands the focus on
-      if (t === el && el.tagName === 'SELECT') for (let k = 1; k <= 10; k++) setTimeout(() => { const b = el.matches('.dd-native') ? el.nextElementSibling?.querySelector<HTMLElement>('.dd-btn') : null; if (b && (document.activeElement === el || document.activeElement === document.body)) b.focus(); }, k * 100);
       done(t);
     };
     go();

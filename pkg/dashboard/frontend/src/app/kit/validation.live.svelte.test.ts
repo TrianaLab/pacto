@@ -8,6 +8,7 @@ import { join, relative } from 'node:path';
 import { mount, unmount, flushSync, createRawSnippet } from 'svelte';
 import { form, validation, CHECKING } from './validation.ts';
 import Act from './Act.svelte';
+import { openTags } from '../arch.testkit.ts';
 
 const APP = join(__dirname, '..');
 const files = (d: string): string[] => readdirSync(d).flatMap((n) => { const p = join(d, n); return statSync(p).isDirectory() ? files(p) : n.endsWith('.svelte') ? [p] : []; });
@@ -19,11 +20,18 @@ describe('P5: every validated form reads the live input', () => {
   it.each(forms.map((f) => relative(APP, f)))('%s: no text field feeds the result through a change event alone', (rel) => {
     const src = readFileSync(join(APP, rel), 'utf8');
     // every text-like <input>/<textarea> inside the file: bound, read as typed, or explicitly not part of the result
-    const bad = [...src.matchAll(/<(input|textarea)\b[^>]*>/g)].map((m) => m[0])
+    const bad = openTags(src, 'input|textarea')
       .filter((t) => !/type="(checkbox|radio|hidden|file|submit|button)"/.test(t))
       // a data-f field is read by its form's container on every input event (ViewConnect: oninput on the form)
       .filter((t) => !/bind:value|oninput|\bdisabled\b|readonly/.test(t) && !(/data-f=/.test(t) && /oninput=\{\(e\) => \{ const el = e\.target/.test(src)));
     expect(bad, 'read the field as it is typed (bind:value or oninput)').toEqual([]);
+  });
+
+  it('integrity: a field whose handler holds => before its bind:value is read whole', () => {
+    const t = openTags(`<textarea data-field="reason" onblur={() => afterPress(() => (left = true))} bind:value={why}></textarea><input value="a>b" oninput={(e) => { x = e.currentTarget.value; }} />`, 'input|textarea');
+    expect(t).toHaveLength(2);
+    expect(t[0]).toMatch(/bind:value=\{why\}>$/);
+    expect(t[1]).toMatch(/oninput/);
   });
 
   it('a message shows once, at its field: the action points at it instead of repeating it', () => {

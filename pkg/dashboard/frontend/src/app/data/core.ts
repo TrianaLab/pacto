@@ -20,8 +20,18 @@ const asking = new Set<Promise<unknown>>();
 { const g = globalThis as { __pactoFactsHooks?: Set<{ busy: () => boolean; answers: () => unknown[]; said: () => unknown[] }>; __pactoFactsBusy?: () => boolean };
   (g.__pactoFactsHooks ??= new Set()).add({ busy: () => asking.size > 0, answers: () => [], said: () => [] });
   g.__pactoFactsBusy ??= () => [...g.__pactoFactsHooks!].some((h) => h.busy()); }
-const clear = (hard = false, moved = false) => {
-  if (moved) { for (const [k, p] of cache) if (!asking.has(p)) cache.delete(k); } else cache.clear();
+// loading: a module the first load leaves out (kit/post, the attention model; dialogs.lazy.arch.test.ts) holds the same
+// busy signal until it lands, so no reader takes the page as settled before its post-processors or its badge have run
+export const loading = <T>(p: Promise<T>): Promise<T> => { asking.add(p); const done = () => { asking.delete(p); }; p.then(done, done); return p; };
+// stale: the reads a move found on their way. Their answer predates the move, so once the last of them lands it leaves the
+// cache and the move is replayed (onRelanded): a host that moves no more after it (a promoter waiting for a person) would
+// otherwise leave the page on the older answer while the facts beside it read the newer one (a decision To decide lists
+// that no read dresses). A replay marks nothing stale, so it never replays itself.
+const stale = new Set<Promise<unknown>>();
+let relanded = () => {};
+export const onRelanded = (f: () => void) => { relanded = f; };
+const clear = (hard = false, moved = false, replay = false) => {
+  if (moved) { for (const [k, p] of cache) if (!asking.has(p)) cache.delete(k); else if (!replay) stale.add(p); } else { cache.clear(); stale.clear(); }
   for (const f of cleared) f(hard, moved);
 };
 
@@ -32,7 +42,7 @@ export function cached<T>(key: string, ask: () => Promise<T>): Promise<T> {
     const asked = (p = ask());
     cache.set(key, asked);
     asking.add(asked);
-    const answered = () => { asking.delete(asked); };
+    const answered = () => { asking.delete(asked); if (stale.delete(asked)) { if (cache.get(key) === asked) cache.delete(key); if (!stale.size) relanded(); } };
     asked.then(answered, answered);
     asked.catch(() => cache.get(key) === asked && cache.delete(key));
   }
@@ -79,8 +89,9 @@ export function forget(): void {
 }
 
 // forgetMoved empties what has answered after a move the host made (moved above): a read still being answered is kept.
-export function forgetMoved(): void {
-  clear(false, true);
+// replay: the move replayed once the reads it found on their way landed (stale above)
+export function forgetMoved(replay = false): void {
+  clear(false, true, replay);
 }
 
 export const resetCore = () => {

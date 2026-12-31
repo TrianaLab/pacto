@@ -7,7 +7,7 @@
   import { whyText } from '../data/errors.ts';
   import Waiting from './Waiting.svelte';
   import Act from './Act.svelte';
-  import { localStamp } from './kit.ts';
+  import { localStamp, localTime } from './kit.ts';
 
   // since: when the environment started (RFC 3339), '' when unknown: lines stamped before it are left out (cold test 15 C11)
   let { ns, svc, since = '' }: { ns: string; svc: string; since?: string } = $props();
@@ -15,10 +15,13 @@
   let why = $state('');
   let busy = $state(false);
   let seq = 0;
+  // each read is numbered and timed, so Read again says it read even when the pods wrote nothing new since (path graph:
+  // a read that came back the same changed nothing on the page)
+  let reads = $state(0), readAt = $state('');
   async function read() {
     const n = ++seq;
     busy = true;
-    try { const x = await readLogs(ns, svc); if (n === seq) { r = x; why = ''; } } catch (e) { if (n === seq) why = whyText(e); } finally { if (n === seq) busy = false; }
+    try { const x = await readLogs(ns, svc); if (n === seq) { r = x; why = ''; } } catch (e) { if (n === seq) why = whyText(e); } finally { if (n === seq) { busy = false; reads++; readAt = localTime(Date.now()); } }
   }
   $effect(() => { void ns; void svc; untrack(() => void read()); });
   const unread = $derived(why || r?.why || '');
@@ -45,7 +48,7 @@
 </script>
 
 <section class="logv" data-logs={svc} aria-label="Logs of {svc} in {ns}">
-  <p class="more" title="namespace {ns}">The newest lines {svc} writes, on your clock. <Act action="local" class="btn sm" data-logs-again {busy} onclick={() => void read()}>{busy ? 'Reading…' : 'Read again'}</Act></p>
+  <p class="more" title="namespace {ns}">The newest lines {svc} writes, on your clock. <Act action="local" class="btn sm" data-logs-again {busy} onclick={() => void read()}>{busy ? 'Reading…' : 'Read again'}</Act>{#if reads > 1}<span role="status" data-logs-read> Read {reads} times, the last at {readAt}.</span>{/if}</p>
   {#if unread}<p class="more" data-logs-why>Pacto could not read its logs: {unread}</p>
   {:else if r && !r.pods?.length}<p class="more" data-logs-none>No pod of {svc} runs here yet, so it has written nothing.</p>
   {:else if r}{#each r.pods ?? [] as p (p.pod)}{@const k = kept(p.lines ?? [])}{@const lines = k.lines}<p class="more">Pod {p.pod}{p.why ? `: Pacto could not read it, ${p.why}` : lines.length ? '' : k.dropped ? ': nothing written since the environment started' : ': nothing written yet'}{k.dropped ? `. ${k.dropped === 1 ? 'One line' : `${k.dropped} lines`} from before the environment started ${k.dropped === 1 ? 'is' : 'are'} left out` : ''}</p>{#if lines.length}<pre class="code logv-pre" data-logs-pod={p.pod} title={lines.join('\n')}>{lines.map(localLine).join('\n')}</pre>{/if}{/each}

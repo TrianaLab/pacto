@@ -26,8 +26,16 @@ export function trackParams() {
     (P as unknown as Record<string, unknown>)[m] = function (this: URLSearchParams, k: string, ...a: unknown[]) { read.add(k); return f.call(this, k, ...a); };
   }
 }
-// newRead: every read of a page re-reads its values (refused ones are judged again); a new page also starts its own record
-export function newRead(page: boolean) { refused.clear(); if (page) read.clear(); }
+// newRead: every read of a page re-reads its values (refused ones are judged again); a new page also starts its own record.
+// The refusals belong to the address the read was for: a read of another address of the same page (a link from
+// focus=env:nosuch to focus=env:prod, a soft return to a seed) tells the notice they are gone (onRefused) as it starts,
+// so the notice never names another address's refusal; a re-read of the same address (a live tick) keeps them drawn
+// until it judges them again
+let readAt: string | null = null;
+export function newRead(page: boolean) {
+  refused.clear(); if (page) read.clear();
+  const h = globalThis.location?.hash ?? ''; if (h !== readAt) { readAt = h; for (const f of onRefusal) f(); }
+}
 // refuseParam: a page read a parameter whose value it cannot use (?metric=bogus, ?focus=env:nope) and says so through the
 // one notice (RenderView) instead of falling back silently; why names what it did instead
 const refused = new Map<string, string>();
@@ -36,7 +44,9 @@ const refused = new Map<string, string>();
 const onRefusal = new Set<() => void>();
 export const onRefused = (f: () => void) => { onRefusal.add(f); return () => { onRefusal.delete(f); }; };
 export function refuseParam(name: string, why: string) { if (refused.get(name) === why) return; refused.set(name, why); for (const f of onRefusal) f(); }
-export const refusedParams = (): [string, string][] => [...refused];
+// what the notice says is what the address asks: a value refused on an address the person has since left (its "Open the page
+// without it" link drops the key, and the page keeps its read) is never said again with an empty value (R4-17)
+export const refusedParams = (hash = location.hash): [string, string][] => { const q = new URLSearchParams(hash.split('?')[1] ?? ''); return [...refused].filter(([k]) => q.has(k)); };
 // unknownParams: the names in the hash's query nothing has read, in the order the address writes them
 // (a ?as= the host refused as an identity is reported like any page key: boot.js sets __pactoAsIgnored)
 export function unknownParams(hash: string, asIgnored = !!(globalThis as { __pactoAsIgnored?: string }).__pactoAsIgnored): string[] {
@@ -121,11 +131,16 @@ export const seg = (v: string): string => encodeURIComponent(once(String(v)));
 // platform map does not hold is said through the one notice, never a panel titled with the bogus name over the real
 // environments (#/delivery?focus=env:nosuch). Its words, when it names nothing; '' when it names one or the map is unread
 // (a read that failed is no answer).
+// mFocus: the one parse of a Delivery map or Path to production ?focus= (the page and the address check alike): env:<id>
+// or ladder:<id>, one level deeper after a slash; the zoom inside an environment is /gate:…, and an environment's own name
+// may hold a slash (edge-cluster/staging)
+export type MFocus = { raw: string; a: string; b?: string; env: string | null; ladder: string | null; gate: string | null } | null;
+export const mFocus = (f: string): MFocus => { if (!f) return null; const i = f.indexOf('/gate:'); const a = i < 0 ? f : f.slice(0, i), b = i < 0 ? undefined : f.slice(i + 1); return { raw: f, a, b, env: a.startsWith('env:') ? a.slice(4) : null, ladder: a.startsWith('ladder:') ? a.slice(7) : null, gate: b?.startsWith('gate:') ? b.slice(5) : null }; };
 export type MapNames = () => Promise<{ rungs: readonly { id: string; name: string }[]; ladders: readonly { id: string; name: string }[] } | null>;
 export async function unknownFocus(path: string, q: URLSearchParams, names: MapNames): Promise<string> {
   const { FOCUS_TOKENS } = await import('../router.ts');
-  const v = FOCUS_TOKENS[path.replace(/\/$/, '')] ? q.get('focus') ?? '' : '', [kind, name] = [v.slice(0, v.indexOf(':')), v.slice(v.indexOf(':') + 1)];
-  if (kind !== 'env' && kind !== 'ladder') return '';
+  const F = mFocus(FOCUS_TOKENS[path.replace(/\/$/, '')] ? q.get('focus') ?? '' : ''), kind = F?.env != null ? 'env' : F?.ladder != null ? 'ladder' : '', name = F?.env ?? F?.ladder ?? '';
+  if (!kind) return '';
   const m = await names().catch(() => null);
   const held = m && (kind === 'env' ? m.rungs : m.ladders).some((x) => x.id === name || x.name === name);
   return !m || held ? '' : `it names no ${kind === 'env' ? 'environment' : 'ladder'} called ${name}, so the page shows every one`;

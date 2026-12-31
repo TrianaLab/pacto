@@ -32,3 +32,24 @@ describe('the add intent reaches a new service (R18-10)', () => {
     expect(`${said} ${drawn}`, 'the add intent was dropped').toMatch(/cache/);
   });
 });
+
+// path graph (run 52754829273): Move to… on a block that can stand on no other surface said so through say(), into a status
+// line the gone temporary environment's notice had replaced, so the press did nothing visible. The line stands whatever
+// notice stands above it
+describe('the status line is drawn beside a refusal of the temporary environment', () => {
+  it('a builder opened on a temporary environment Pacto cannot read still draws the line say() writes to', async () => {
+    for (const k of Object.keys(api) as (keyof typeof api)[]) if (typeof api[k] === 'function') (vi.spyOn(api, k as never) as unknown as { mockRejectedValue: (e: Error) => void }).mockRejectedValue(new Error('not read here'));
+    vi.spyOn(api, 'deliveryEnvironments').mockResolvedValue({ environments: [], environmentTiers: {} } as never);
+    vi.spyOn(api, 'blockList').mockImplementation((async (q: { kind?: string }) => ({ blocks: q.kind === 'ladder' ? [{ kind: 'ladder', name: 'platform-map', values: { environments: [{ name: 'test' }] } }] : [] })) as never);
+    vi.spyOn(api, 'fieldCheck').mockResolvedValue({ refusals: [] } as never);
+    const at = '#/build/service?add=cache&from=offerings&preview=preview-gone';
+    location.hash = at;
+    const host = document.body.appendChild(document.createElement('div'));
+    apps.push(mount(ServiceBuilder, { target: host, props: { route: route(at) as unknown as Route } }));
+    await settle();
+    document.querySelector<HTMLButtonElement>('[data-cb-start="scratch"]')?.click();
+    await settle();
+    expect(document.querySelector('[data-cb-pverr]'), 'the temporary environment is refused').not.toBeNull();
+    expect(document.querySelector('[data-cb-msg]'), 'the status line stands beside it').not.toBeNull();
+  });
+});

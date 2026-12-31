@@ -34,7 +34,7 @@
   import { circleAt } from '../../lib/fleetMap/hit';
   import { groupCount, type MapGroup } from '../../lib/fleetMap/lens';
   import { nodeEmphasis } from '../../lib/fleetMap/modes';
-  import { LENS_SHOW, SCOPE, showCur, homeHref, lensHref, LENSES, LENS_LEVEL, lensOf } from '../kit/scope.ts';
+  import { LENS_SHOW, SCOPE, showCur, homeHref, lensHref, LENSES, LENS_LEVEL, lensOf, fitLevel } from '../kit/scope.ts';
   import { fmt, plural, q, withQ, pathOf, navTo, complianceTone, detailHref, domainName, capture } from '../kit/kit.ts';
   import { attentionCategoryLabel } from '../../lib/entityLabels';
   import type { GapKind, Mode } from '../../lib/fleetMap/modes';
@@ -267,7 +267,7 @@
     return { minX: Math.min(...gs.map((g) => g.x - g.r)), minY: Math.min(...gs.map((g) => g.y - g.r)), maxX: Math.max(...gs.map((g) => g.x + g.r)), maxY: Math.max(...gs.map((g) => g.y + g.r)) };
   }
   // a new grouping or scope opens at the level the reader is on (R11-19), centred on what is drawn
-  function regroup() { const b = drawnBounds(); if (!b) return fit(); cam.go(levelView(vp, b, lv, fitk)); request(); }
+  function regroup() { const b = drawnBounds(); if (!b) return fit(); cam.go(levelView(vp, b, fitLevel(lv, lensOf(p))!, fitk)); request(); }
   // Fit and the Whole fleet crumb (whole) land on the Groups level where the fit of what is drawn would land closer
   function fit(whole = false) { keepCam(mapKey(), null); const b = drawnBounds(); if (b) cam.go(whole && level(gapOf(fitK(b, vp))) > 0 ? viewFor(vp, (b.minX + b.maxX) / 2, (b.minY + b.maxY) / 2, kForGap(L1 * 0.6)) : fitView(b, vp)); request(); }
   // the buttons and keys glide; the wheel jumps (an animated move restarted by every wheel event kept a sliver of each step)
@@ -335,12 +335,12 @@
   const scopeKey = $derived(`${scope.scope ?? ''}:${scope.teams ?? ''}`);
   let rev = $state(0);
   $effect(() => {
-    const k = `${groupBy}|${scopeKey}`;
-    void store.load(groupBy, '', untrack(() => scope)).then(() => {
+    const k = `${groupBy}|${scopeKey}`, st = store;
+    void st.load(groupBy, '', untrack(() => scope)).then(() => {
       rev++;
       resize();
       // the first fit jumps: a glide from the default view crossed the Services level and read node pages the fitted Groups level never draws
-      if (fitted !== k) { if (!fitted && store.answer?.bounds) { cam.set(firstView(keptCam(mapKey(), camView()), keptLevel(), drawnBounds() ?? store.answer.bounds, store.answer.bounds, vp, fitk)); request(); } else regroup(); fitted = k; } else request();
+      if (fitted !== k) { if (!fitted && st.answer?.bounds) { cam.set(firstView(keptCam(mapKey(), camView()), fitLevel(keptLevel(), lensOf(p)), drawnBounds() ?? st.answer.bounds, st.answer.bounds, vp, fitk)); request(); } else regroup(); fitted = k; } else request();
       flyToPick();
     });
   });

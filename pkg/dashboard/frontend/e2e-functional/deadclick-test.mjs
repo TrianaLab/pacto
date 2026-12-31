@@ -4,7 +4,7 @@ import * as ENV from './env.mjs';
 const { memServe } = await import('./serve-mem.mjs'); // the page from memory: one read per job, no single-threaded server in the loop
 import { chromium } from 'playwright';
 const U = process.env.U || `${ENV.PAGE}?live=0`;
-const T0 = Date.now(), BUDGET = +(process.env.BUDGET || 600000), MAXR = +(process.env.MAXR || 240); /* a fixed route count keeps coverage the same however loaded the machine is; the time budget is only a safety stop */
+const T0 = Date.now(), BUDGET = Math.min(+(process.env.BUDGET || 600000), ((+process.env.JOB_TIMEOUT || 2400) - 300) * 1000), MAXR = +(process.env.MAXR || 240); /* a fixed route count keeps coverage the same however loaded the machine is; the time budget is only a safety stop */
 const b = await chromium.launch(); const W = +process.env.P || 6; const pages = await Promise.all(Array.from({ length: W }, async () => { const c = await b.newContext({ viewport: { width: 1440, height: 900 } }); await memServe(c); return c.newPage(); }));
 const seen = new Set(), tried = new Set(), queue = ['#/', '#/sources', '#/sources/connect?step=1', '#/offerings', '#/build', '#/build/new?step=1', '#/build/new?from=scratch&step=1', '#/services/invoices'], bad = []; let clicks = 0;
 // breadth-first, one level at a time: the level's routes run in parallel (W pages), each against the tried set from before the level,

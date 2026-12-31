@@ -10,10 +10,11 @@ test('[UC-SEARCH] edge: a request for a service that does not exist is the share
   await expect(page.locator('main a', { hasText: 'Your requests' }).first()).toBeVisible();
 });
 
-test('[UC-SEARCH] happy: the old autonomy address lands on Delivery, which says who approves', async ({ page }) => {
+// R8-09 (RC52): what each agent may do is changed in Settings > Agents, so the old autonomy tab's address lands there
+test('[UC-SEARCH] happy: the old autonomy address lands on Settings > Agents, where what each agent may do is changed', async ({ page }) => {
   await page.goto('?live=0#/delivery/autonomy');
   await settled(page);
-  await expect(page).toHaveURL(/#\/delivery(\?|$)/);
+  await expect(page).toHaveURL(/#\/settings\/agents(\?|$)/);
   await expect(page.locator('[data-moved-from]')).toBeVisible();
 });
 

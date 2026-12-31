@@ -101,6 +101,10 @@
   const farAt = () => (few ? 0.2 : 0.5);
   const apply = () => { const { s } = unit(); lod = s * k < farAt() ? 'lod-far' : s * k >= 1.1 ? 'lod-near' : ''; keepCam(ck(), k === 1 && !tx && !ty ? null : { k, tx, ty }); };
   const fit = () => { k = 1; tx = 0; ty = 0; apply(); };
+  // a view already at its frame has nothing to fit: Fit is drawn once the reader zooms or pans away from it, last in the
+  // zoom group so nothing else moves (crawl 2026-12-31: Fit on a ladder's drawing did nothing); the edit mode's Fit also
+  // reframes the scene to the models placed since, so it is always offered
+  const atFrame = $derived(!edit && k === 1 && !tx && !ty);
   // cold test 13 M1 (round 12 fit at the zoom floor): a scene that cannot show whole at the edit floor keeps the model a
   // person just placed or selected in view, with its label, never off the edge of the stage
   const keepFocus = () => requestAnimationFrame(() => { const f = sc.focus, g = f && svgEl ? svgEl.querySelector(`.iso-n[data-key="${CSS.escape(f)}"]`) : null; if (g) panTo(g); });
@@ -130,7 +134,7 @@
   // round the drawing, so the stage shrinking under a result row keeps the scale (resized)
   let gen0: number | undefined;
   $effect(() => {
-    const v = L.vb, settled = edit && framed && !sc.fresh, g = sc.gen;
+    const v = L.vb, ed = edit, settled = ed && framed && !sc.fresh, g = sc.gen;
     if (edit && settled && g !== gen0 && gen0 !== undefined && svgEl) { gen0 = g; const sr = svgEl.getBoundingClientRect(); untrack(() => { touched = false; tip = null; vb = editCamera(sr.width, Math.max(1, sr.height), v, scale); /* R18-44/65: the drawing (svgEl) already starts below the stage's controls and ends above its foot, so it is framed on its own box: subtracting the controls again centred the scene low and cut the block just placed at the bottom */ fit(); scale = scaleOf(vb); keepFocus(); /* the block just placed is always brought into view (panTo leaves one already in view alone) */ }); return; }
     gen0 = g;
     if (touched || (settled && fits(untrack(() => vb), v))) return;
@@ -145,7 +149,7 @@
         if (s0 > 1.1) { const w = sr.width / 1.1, h = sr.height / 1.1; vb = [v[0] + v[2] / 2 - w / 2, v[1] + v[3] / 2 - h / 2, w, h]; }
         // framed, then the camera the reader left on this page, if any (a reload, or a live refresh of the same scene)
         const c = keptCam(ck()); fit(); if (c) { ({ k, tx, ty } = c); apply(); }
-        if (edit) scale = scaleOf(vb);
+        if (ed) scale = scaleOf(vb);
         relabel();
         requestAnimationFrame(() => clearZoom());
       });
@@ -308,8 +312,8 @@
     return () => ac.abort();
   });
   // the entity a model draws and its problem's drill, for its badge's mark (kit/post.ts markProblems); no attribute, so the
-  // markup stays the copy's
-  const ent = (el: Element, n: INode) => { if (n.ent || n.pk) isoEnts.set(el, { ent: n.ent ?? '', pk: n.pk }); };
+  // markup stays the copy's. A drill read after the first draw (a cluster's worst service) reaches the badge through update
+  const ent = (el: Element, n: INode) => { const set = (x: INode) => { if (x.ent || x.pk) isoEnts.set(el, { ent: x.ent ?? '', pk: x.pk }); else isoEnts.delete(el); }; set(n); return { update: set }; };
   // a connection being drawn from a model's port, and the ground point under the pointer
   let link = $state<{ n: INode; x: number; y: number; at: [number, number] } | null>(null);
   let over = $state<number | null>(null);
@@ -354,7 +358,7 @@
     </g>
   </svg></div>
   <div class="iso-ui tl" bind:this={tlEl}>{#if crumb}<span class="iso-crumb"><button type="button" data-iso-up>{up}</button> › {crumb}</span>{/if}{#if level != null}<span class="seg iso-lv" role="group" aria-label="Level of detail">{#each LVN as l, i (l)}<button type="button" data-iso-lv={i} aria-current={i === level ? 'step' : undefined}>{l}</button>{/each}</span>{/if}{#if sc.far || far}<button type="button" class="btn sm" data-iso-far aria-pressed={far}>{far ? 'Show one hop' : 'Show one more hop'}</button>{/if}<button type="button" class="btn sm" data-iso-leg aria-expanded={leg} bind:this={legBtn}>Legend</button>{@render tools?.()}</div>
-  <div class="zoom iso-ui br" role="group" aria-label="Zoom"><button type="button" data-z="1.25" aria-label="Zoom in">+</button><button type="button" data-z="0.8" aria-label="Zoom out">&minus;</button><button type="button" data-z="0" aria-label="Fit" class="iso-fit">fit</button></div>
+  <div class="zoom iso-ui br" role="group" aria-label="Zoom"><button type="button" data-z="1.25" aria-label="Zoom in">+</button><button type="button" data-z="0.8" aria-label="Zoom out">&minus;</button>{#if !atFrame}<button type="button" data-z="0" aria-label="Fit" class="iso-fit">fit</button>{/if}</div>
   <!-- text diet (2026-12-29): the caption that says what the drawing shows and how to move it is read in the Legend and by
        a screen reader, never drawn under the drawing by default -->
   <p class="iso-note visually-hidden" bind:this={noteEl}>{sc.note || ''}</p>

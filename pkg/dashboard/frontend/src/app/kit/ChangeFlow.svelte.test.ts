@@ -17,7 +17,7 @@ afterEach(() => { apps.splice(0).forEach((a) => unmount(a)); document.body.inner
 // a macrotask too: a publish loads the fresh sign-in (data/freshSignIn.ts) lazily first
 const settle = async () => { await new Promise((ok) => setTimeout(ok)); for (let i = 0; i < 5; i++) { await tick(); await Promise.resolve(); } flushSync(); };
 const edit = createRawSnippet(() => ({ render: () => '<p class="the-form">form</p>' }));
-function put(o: { sentences: { text: string; remove?: () => void }[]; drawer?: boolean; version?: string; ver?: string; from?: import("./ChangeFlow.svelte").From; checks?: import("./ChangeFlow.svelte").Check[]; then?: import("./readiness.ts").Step[]; blocked?: string; notes?: string[]; after?: { text: string; href: string; act: string } | null; gateways?: { name: string; owner: string }[]; holds?: string; keep?: string }) {
+function put(o: { sentences: { text: string; remove?: () => void }[]; drawer?: boolean; version?: string; ver?: string; from?: import("./ChangeFlow.svelte").From; checks?: import("./ChangeFlow.svelte").Check[]; then?: import("./readiness.ts").Step[]; blocked?: string; notes?: string[]; after?: { text: string; href: string; act: string } | null; gateways?: { name: string; owner: string }[]; holds?: string; keep?: string; what?: string }) {
   const flow = createBlockFlow(() => [{ kind: 'service', name: 'pay', edit: { 'service.owner.team': 'billing' } }]);
   const d = document.createElement('div'); document.body.append(d);
   apps.push(mount(ChangeFlow, { target: d, props: { flow, kind: 'service', name: 'pay', home: '#/services/pay', edit, ...o } }));
@@ -48,11 +48,51 @@ describe('the change flow words', () => {
 });
 
 describe('ChangeFlow', () => {
+  // r6 B4: Review pressed while the page's changes hold (a read still on its way) opened nothing: the press answers in the
+  // review with the hold's line, and the review plans once the hold lifts
+  it('a Review pressed while the changes hold opens the review and says what it waits for', async () => {
+    let held = true;
+    const plan = vi.spyOn(api, 'blockPlan').mockResolvedValue({ intentDigest: 'sha256:1', refusals: [] } as never);
+    const flow = createBlockFlow(() => (held ? { hold: 'reading', why: 'Pacto is reading what postgresql brings to the service' } : [{ kind: 'service', name: 'pay' }]));
+    const d = document.createElement('div'); document.body.append(d);
+    apps.push(mount(ChangeFlow, { target: d, props: { flow, kind: 'service', name: 'pay', home: '#/services/pay', edit, sentences: [{ text: 'Add postgresql' }], drawer: true } }));
+    flushSync();
+    document.querySelector<HTMLElement>('[data-cf-review]')!.click(); await settle();
+    expect(document.querySelector('[data-cf-drawer]'), 'the press opened the review').not.toBeNull();
+    expect(document.querySelector('[data-cf-drawer] [data-cf-checking]')?.textContent).toContain('Pacto is reading what postgresql brings');
+    expect(plan).not.toHaveBeenCalled();
+    held = false; await flow.preview(); await settle();
+    expect(plan).toHaveBeenCalledOnce();
+    expect(document.querySelector('[data-cf-drawer] [data-cf-checking]'), 'planned once the hold lifts').toBeNull();
+  });
   it('says Nothing to publish when the draft holds no change', () => {
     const { q } = put({ sentences: [] });
     expect(q<HTMLButtonElement>('[data-cf-review]')!.disabled).toBe(true);
     expect(q('[data-cf-review]')!.textContent).toBe('Nothing to publish');
     expect(q('.the-form')).not.toBeNull();
+  });
+  // one control per action per view: two empty flows on one page (a producer's install and its identity binding) each name
+  // what they review, so neither reads as the other's twin
+  // a kind then a name equal to it reads once ("Nothing to publish: adapter adapter", an import named after its kind): every
+  // review label names what it reviews through whatSaid, and no label of any flow holds a doubled word
+  it('never says a word twice in a row in a review label', async () => {
+    const { whatSaid, publishLabel } = await import('../data/changeFlow.ts');
+    const doubled = (t: string) => /(^|\s)([\p{L}\p{N}][\p{L}\p{N}._-]*)\s\2(?=\s|$)/u.test(t);
+    for (const kind of ['adapter', 'interface', 'offering', 'producer', 'source']) for (const name of [kind, `${kind}-2`, 'pg', '']) {
+      const w = `${kind} ${name}`; expect(doubled(whatSaid(w)), w).toBe(false); expect(doubled(publishLabel('Publish', { n: 1, what: w })), w).toBe(false);
+      if (name !== kind) expect(whatSaid(w), 'a distinct name stays').toBe(w.trim());
+    }
+    const a = put({ sentences: [], what: 'adapter adapter' });
+    expect(a.q('[data-cf-review]')!.getAttribute('aria-label')).toBe('Nothing to publish: adapter');
+    const src = (await import('node:fs')).readFileSync((await import('node:path')).join(__dirname, 'ChangeFlow.svelte'), 'utf8');
+    expect(src.match(/\$\{what\}|\{what\}/g) ?? [], 'what reaches a label only through whatSaid or publishLabel').toEqual([]);
+  });
+  it('names what an empty flow reviews, so two flows on one view draw two different controls', () => {
+    const a = put({ sentences: [], what: 'the install of the producer' }), b = put({ sentences: [], what: 'the identity binding on hub' });
+    const name = (x: typeof a) => x.q('[data-cf-review]')!.getAttribute('aria-label');
+    expect(name(a)).toBe('Nothing to publish: the install of the producer');
+    expect(name(a)).not.toBe(name(b));
+    expect(a.q('[data-cf-review]')!.textContent, 'the words on it stay').toBe('Nothing to publish');
   });
 
   it('reviews the change in plain sentences, each removable, with what it reaches and who publishes', async () => {

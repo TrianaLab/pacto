@@ -8,8 +8,12 @@
   import { route, DRILL, movedTo, pathOf, noteVisit } from './router.ts';
   import Chunk from './kit/Chunk.svelte';
   import { frame, sharedMode } from './data/frame.svelte.ts';
-  import { badge, refreshAttention, att } from './data/attention.svelte.ts';
+  // the attention model loads beside the first load (TestFirstLoadBudget): the badge waits for it, as it waits for its read
+  let A = $state<typeof import('./data/attention.svelte.ts')>();
+  // its first read is part of the load: the busy signal holds until the badge's model has answered once
+  void loading(import('./data/attention.svelte.ts').then((m) => { A = m; return gated ? undefined : m.refreshAttention(); }));
   import { fact } from './data/fact.svelte.ts';
+  import { loading } from './data/core.ts';
   import { live } from '../lib/live.svelte.ts';
   // the sign-in screen draws only on a shared dashboard before sign-in: its chunk stays out of the first load's budget
   const SIGN_IN = () => import('./SignIn.svelte');
@@ -22,7 +26,7 @@
   // R14-27 (RC52): the query each page was left with, for the crumbs that lead back to it
   $effect(() => { if (res.kind === 'area') noteVisit(nav.hash); });
   // the one attention count: read again on every live tick and every address (Showing rides in it)
-  $effect(() => { void live.tick; void nav.hash; if (!gated) void refreshAttention(); });
+  $effect(() => { void live.tick; void nav.hash; if (!gated && A) void A.refreshAttention(); });
   // an old address says where it went (W29 W30, RC24): the notice stays on the page it landed on, until the address changes
   let moved = $state<{ from: string; to: string } | null>(null);
   const norm = (h: string) => { const q = new URLSearchParams(h.split('?')[1] ?? ''); q.sort(); return pathOf(h) + '?' + q; };
@@ -45,7 +49,7 @@
 
 {#snippet movedNote()}{#if moved}<p class="callout info" role="note" data-moved-from={moved.from}>The address <span class="mono">{moved.from}</span> is an old one, so Pacto opened the page that answers it now. <button type="button" class="linkb" onclick={() => (moved = null)}>Got it</button></p>{/if}{/snippet}
 {#if gated}<Chunk load={SIGN_IN}>{#snippet children(S)}<S.default />{/snippet}</Chunk>{:else}
-<Frame version={frame.version} user={frame.user} level={frame.level} attention={frame.unreachable || ownTodo?.state !== 'known' || badge()?.viewOnly ? null : ownTodo} attLabel={badge()?.label ?? ''} attChange={att.change} sources={frame.sources} {overview}>
+<Frame version={frame.version} user={frame.user} level={frame.level} attention={frame.unreachable || ownTodo?.state !== 'known' || !A || A.badge()?.viewOnly ? null : ownTodo} attLabel={A?.badge()?.label ?? ''} attChange={A?.att.change ?? ''} sources={frame.sources} {overview}>
   {#snippet home()}{#if overview}{@render movedNote()}<RenderView {res} />{/if}{/snippet}
   {#snippet children()}{#if !overview}{@render movedNote()}<RenderView {res} />{#if drill}<Chunk load={DRILL}>{#snippet children(D)}<D.default />{/snippet}</Chunk>{/if}{/if}{/snippet}
 </Frame>

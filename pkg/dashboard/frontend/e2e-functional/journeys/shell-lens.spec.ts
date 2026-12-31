@@ -48,5 +48,6 @@ test('[UC-SECURITY-LENS] edge: the banner names its scope and back to your team 
   await page.locator('[data-scope-exit]').click();
   await settled(page);
   await expect(page.locator('#modebar[data-lens="security"]')).toContainText('(your team)');
-  await expect(page.locator('#live')).toContainText('Services level');
+  // the lens draws its red carriers: the Services level or deeper (kit/scope.ts fitLevel), never Groups
+  await expect(page.locator('#live')).toContainText(/^(Services|Names|Details) level/);
 });

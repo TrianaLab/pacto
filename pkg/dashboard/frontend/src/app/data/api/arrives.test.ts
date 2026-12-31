@@ -29,6 +29,7 @@ vi.mock('../../../lib/api.ts', async (importOriginal) => ({ ...(await importOrig
 import { setValuesOf, setShow, setYaml, valueAt, diffOf, versionOf, fieldMap, restOf, SETI, SETG, type SetDecl } from './settings.ts';
 import SCHEMA from '../../../../../../block/schema/settings.schema.json' with { type: 'json' };
 const SETG_N = SETG.length;
+import { ladderAt, edDeleteLadder } from './arrives.ts';
 import { onSteps, cfGoalHref, ladderChange, STARTER, cfStarters, runsOf, edFrom, edDiff, edGraph, stepOf, goalOf, mapOf, mapYaml, mapDoc, availOf, rulesOf, gateBlocksOf, followsWords, selMatch, cfFound, cfPickKey, cfAcceptHref, cfChartPick, releasesOf, cfNew, cfIfaces, cfChange, cfYaml, cfTabs, cfStepOf, cfOwnPick, starterNote, edRenameEnv, edRunsOn, edPlacements, type EdDraft, edRetireEnv, edDeleteEnv, edAddEnv, reposOf, splitOfferings, repoPath, repoRows, planWord, callerWord, badgeLine, type PlatformMap, edDropGate, gateEdit, edLoad, edSave, edAsked, edPending, edAskedDraft, edRebase, cfSave } from './arrives.ts';
 import { ApiError } from '../../../lib/api.ts';
 import BLOCK_STARTS from '../../../lib/generated/block-starts.json' with { type: 'json' };
@@ -56,7 +57,7 @@ const ENV = {
 
 describe('the arrives-with routes (M10)', () => {
   // the unsaved changes bar every Build page draws reads the joined clusters: unread by default, a test answers its own
-  beforeEach(() => { resetCore(); for (const f of Object.values(api)) f.mockReset(); /* a reset list read answers an empty list, never undefined (no server answers that): a catalog read a test left on its way lands after the next reset (ci-dashboard: wholeList read .entities of undefined) */ api.fleetEntities.mockResolvedValue({ entities: [], count: 0, total: 0 }); api.fleetClusters.mockRejectedValue(new ApiError(503, 'unread', 'NoRegistry')); api.blockList.mockRejectedValue(new ApiError(503, 'unread', 'NoRegistry')); api.audit.mockRejectedValue(new ApiError(503, 'unread', 'NoRegistry')); api.fieldRules.mockResolvedValue(RULES); document.body.innerHTML = ''; });
+  beforeEach(() => { resetCore(); for (const f of Object.values(api)) f.mockReset(); /* a reset list read answers an empty list, never undefined (no server answers that): a catalog read a test left on its way lands after the next reset (ci-dashboard: wholeList read .entities of undefined) */ api.fleetEntities.mockResolvedValue({ entities: [], count: 0, total: 0 }); api.fleetClusters.mockRejectedValue(new ApiError(503, 'unread', 'NoRegistry')); api.blockList.mockRejectedValue(new ApiError(503, 'unread', 'NoRegistry')); api.audit.mockRejectedValue(new ApiError(503, 'unread', 'NoRegistry')); api.blockPlan.mockRejectedValue(new ApiError(503, 'unread', 'NoRegistry')); api.fieldRules.mockResolvedValue(RULES); document.body.innerHTML = ''; });
 
   it('reads the platform map from the ladders of the environments read and the catalog', async () => {
     api.deliveryEnvironments.mockResolvedValue({ ...ENV, ...meta });
@@ -967,7 +968,7 @@ describe('the arrives-with routes (M10)', () => {
     flushSync();
     expect(document.body.querySelector('[data-bk-import="adapter"] [data-icopen="adapter"]')).not.toBeNull();
     expect(document.body.querySelector('[data-bk-import="catalog"] [data-catopen]')).not.toBeNull();
-    expect(document.body.querySelector('[data-bk-import="producer"] a')?.getAttribute('href')).toBe('#/sources?focus=src:crossplane&install=1');
+    expect(document.body.querySelector('[data-bk-import="producer"] a')?.getAttribute('href')).toBe('#/build/catalog?open=producers&install=1');
     expect([...document.body.querySelectorAll('[data-bk-ref-kind]')].map((x) => x.getAttribute('data-bk-ref-kind'))).toEqual(['interface', 'adapter', 'producer', 'catalog']);
     // cold test 11 C24: Interfaces and adapters lists each interface with what builds it and what uses it
     expect(document.body.querySelector('[data-bk-iface="queue"]')?.textContent).toContain('no adapter builds it yet · used by no offering yet');
@@ -1064,7 +1065,7 @@ describe('the arrives-with routes (M10)', () => {
     // the platform map plan of the draft: LadderInUse at the ladder services follow, the server's (internal/app laddersUsed)
     api.blockPlan.mockImplementation(async (c: { values?: { ladders?: { name: string }[] } }) => {
       if (c.values?.ladders?.some((l) => l.name === 'web')) return { kind: 'ladder', declarations: 'x', intentDigest: 'sha256:p', refusals: [] };
-      return { kind: 'ladder', declarations: 'x', intentDigest: 'sha256:p', refusals: [{ code: 'LadderInUse', path: 'ladders.web', message: 'ladder web is followed by 2 services: assign them another ladder first' }] };
+      return { kind: 'ladder', declarations: 'x', intentDigest: 'sha256:p', refusals: [{ code: 'LadderInUse', path: 'ladders.web', message: 'ladder web: orders and billing would lose their binding to it; bind them to another ladder first' }] };
     });
     api.fleetClusters.mockResolvedValue({ hub: { name: 'hub', uid: 'h' }, clusters: [], ...meta });
     api.blockList.mockRejectedValue(new ApiError(503, 'no registry', 'NoRegistry'));
@@ -1164,6 +1165,13 @@ describe('the platform map draft store (W02, RC46)', () => {
     expect(edLoad(m).envs.map((e) => e.id)).not.toContain('new-1');
   });
 
+  it('a ladder the draft deletes is still found for its panel, from the published map (ladderAt)', () => {
+    const m = base(); const d = edLoad(m); const id = d.ladders[0].id;
+    edDeleteLadder(d, id);
+    expect(edGraph(m, d).ladders.some((l) => l.id === id)).toBe(false);
+    expect(ladderAt(edGraph(m, d), m, id)?.id).toBe(id);
+    expect(ladderAt(edGraph(m, d), m, 'no-such')).toBeNull();
+  });
   it('re-bases every edit onto a map published again since', () => {
     const m = base();
     const d = edLoad(m); insert(d, 'new-1', 'test'); d.envs = d.envs.filter((e) => e.id !== 'dev'); d.ladders[0].path = d.ladders[0].path.filter((p) => p !== 'dev'); edSave(d);

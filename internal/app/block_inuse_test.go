@@ -339,3 +339,13 @@ func TestBlockSignedHeadReadsTheVerifiedRevision(t *testing.T) {
 		t.Fatalf("an unread view = %q %v", d, judged)
 	}
 }
+
+// TestLadderUsesOfAFleetReadInPart: who follows a ladder over a fleet read
+// in part is the error, never the followers read.
+func TestLadderUsesOfAFleetReadInPart(t *testing.T) {
+	ctx := WithBlockCaller(t.Context(), BlockCaller{Map: &block.PlatformMap{Ladders: []block.MapLadder{{Name: "data"}}},
+		Declare: DeclareRequest{Fleet: &fleet.FleetSnapshot{Completeness: fleet.CompletenessPartial}}})
+	if _, err := NewService(nil, nil).blockUses(ctx, block.KindLadder, block.Ref{Repo: "reg.io/acme/data"}); err == nil || !strings.Contains(err.Error(), "read in part") {
+		t.Fatal(err)
+	}
+}

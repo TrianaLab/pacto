@@ -26,7 +26,7 @@ export const readEntities = (...a: Parameters<typeof api.fleetEntities>) => api.
 
 export { type BlockChangeBody, type BlockPlan, type BlockPreview } from '../../../lib/api.ts';
 export { byEnvOrder, type Gate, type ClusterLabels } from '../api/delivery.ts';
-export { edAvail, edDiff, edLoad, edSave, availIn, mapYaml, ladderChange, cfAcceptHref, cfGoalHref, edGraph, edCode, edSaveCode, edKey, cfHref, STARTER, STARTER_SRC, STARTER_LABEL, fromStarter, readMap, edFrom, edPending, edAsked, mapChanges, readClusterNames, readClusterLabels, readEnvOfferings, selMatch, slugName, OCIOPS, type EdDraft, type PlatformMap } from '../api/arrives.ts';
+export { edAvail, edDiff, edLoad, edSave, availIn, mapYaml, ladderChange, cfAcceptHref, cfGoalHref, edGraph, edCode, edSaveCode, edKey, cfHref, STARTER, STARTER_SRC, STARTER_LABEL, fromStarter, readMap, edFrom, edPending, edAsked, mapChanges, mapRefusals, readClusterNames, readClusterLabels, readEnvOfferings, selMatch, slugName, OCIOPS, type EdDraft, type PlatformMap } from '../api/arrives.ts';
 export { myServices, catalogWithFacts, offeringFacts, withFacts, offeringOwner, catalog, movesSaid, inputSchemaOf, slotsOf, withEntries, usersOf, configsOf, checkValues, requestResultHref, requestEdit, type Catalog, type Off, type OfferingPage, type Gp, type Tune } from '../api/offerings.ts';
 export { readCanonical, adapterChoices, bindingEdit, bindingValues, platformFields, providedBy, scopeWords, choiceWord, confWords, type CanonicalPage, type Iface, type AdapterChoice, type Binding, type Implementation } from '../api/canonical.ts';
 export { knownAccounts, type KnownAccount } from '../api/identity.ts';
@@ -34,7 +34,7 @@ export { shareable, catalogLabel } from '../api/settings.ts';
 export { readTeams } from '../api/fleet.ts';
 export { loadIso, serviceNames, teamDomain, type ServiceModel, type ServiceNames } from '../api/entity.ts';
 export { boxesOf, prereqsFor, portsOf, boxHref, gatewayFacts, declaredOf, storesOf, runPlate, carriedBetween, carriesLine, restoreAllows, addBackupHref, type Store, type BoxRun } from '../api/databox.ts';
-export { gpExpansion, declareSeed, workloadOfKey, type DeclareSeed } from '../api/build.ts';
+export { gpExpansion, declareSeed, workloadOfKey, foundAdopts, type DeclareSeed, type FoundAdopt } from '../api/build.ts';
 // R9-10 (RC46): a create flow's draft is keyed to the source it builds from
 export { cfRepick, cfSource, cfSteps, cfFoundWhere, runStripSaid } from '../api/arrives.ts';
 export { writtenMapSaid } from '../flows/mapPatch.ts';

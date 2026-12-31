@@ -77,7 +77,7 @@ export type AttItem = {
 // empty: the scope holds no service (a team nobody is called, or one with nothing yet, V09): every surface draws the shared
 // empty state with Show your team, never another scope's to-dos
 export type Known = { decide: boolean; fix: boolean; review: boolean };
-export type Attention = { label: string; items: AttItem[]; decide: AttItem[]; fix: AttItem[]; review: AttItem[]; known: Known; pending?: AttItem[]; empty?: boolean; viewOnly?: boolean };
+export type Attention = { label: string; items: AttItem[]; decide: AttItem[]; fix: AttItem[]; review: AttItem[]; known: Known; pending?: AttItem[]; empty?: boolean; orgEmpty?: boolean; viewOnly?: boolean };
 
 // knownOf: which reads of an input answered, each answered when the input does not say (a test's input, a scope with no read),
 // a part whose served rows are unread never answered
@@ -130,6 +130,9 @@ export type AttInput = {
   decideRows?: readonly FactRow[] | null;
   // the scope holds no service (V09): nothing is listed or counted for it
   empty?: boolean;
+  // orgEmpty: the whole installation holds no service yet (the served services fact over every team reads 0): Home draws
+  // the organization's empty state with its first step, never a team's to-dos (crawl 2026-12-31: ?state=empty drew none)
+  orgEmpty?: boolean;
 };
 const PROMOTE = 'delivery.pacto.trianalab.io/promote';
 // cold test 17 C4: what a replaced decision says, the one line the To decide list and every Home item read: the newer
@@ -218,7 +221,7 @@ const FOUND_WHY = 'A contract says who owns it and what it calls, so Pacto can c
 export function attentionOf(i: AttInput): Attention | null {
   if (i.agent) return null;
   const known = knownOf(i);
-  if (i.empty) return { label: i.label, items: [], decide: [], fix: [], review: [], known, pending: [], empty: true };
+  if (i.empty || i.orgEmpty) return { label: i.label, items: [], decide: [], fix: [], review: [], known, pending: [], empty: true, ...(i.orgEmpty ? { orgEmpty: true } : {}) };
   const acted = i.acted ?? new Set<string>();
   const sending = i.sending ?? {};
   const dress = dressingsOf(i);
@@ -421,7 +424,7 @@ export async function readInput(sq: Sq, label: string, service?: string): Promis
   const factScope = service ? { service } : factScopeOf(sq);
   // RC02: each part's served rows are what the model lists (membership), read whole up to the attention list's own limit
   const part = (key: string) => soft(factNow(key, { ...factScope, rows: TODO_READ })).then((f) => (f?.state === 'known' ? f.rows : null));
-  const [caller, att, raw, drafts, gap, held, dec, viewOnly, rev, sDecide, sFix] = await Promise.all([
+  const [caller, att, raw, drafts, gap, held, dec, viewOnly, rev, sDecide, sFix, every] = await Promise.all([
     readCaller(),
     soft(service ? cached(`attention:svc:${service}`, () => api.fleetAttention({ service, limit: TODO_READ })) : cached(`attention:${sk}`, () => api.fleetAttention({ ...sq, limit: TODO_READ }))),
     soft(readRaw(sq)),
@@ -440,6 +443,8 @@ export async function readInput(sq: Sq, label: string, service?: string): Promis
     part('todo.review'),
     part('todo.decide'),
     viewOnlyNow().then((v) => part(fixKey(v))),
+    // the installation's services over every team (the served services fact): none at all is the organization's empty state
+    service ? null : soft(factNow('services', EVERY_TEAM)),
   ]);
   // the Review's previews, only when Pacto tells it: one it cannot tell stays unknown (its served figure reads unknown and
   // Review says so), never no preview
@@ -452,6 +457,7 @@ export async function readInput(sq: Sq, label: string, service?: string): Promis
     services: att?.services ?? null,
     waits: waitsOf(raw?.blocked ?? []),
     empty: !!held && !held.total,
+    orgEmpty: every?.state === 'known' && !every.total,
     decisions: dp.decisions,
     drafts: draftsOf(drafts, draftHref),
     extra: raw?.inbox?.ladder?.canConfirm && raw.inbox.ladder.proposal?.length && !raw.inbox.ladder.unread

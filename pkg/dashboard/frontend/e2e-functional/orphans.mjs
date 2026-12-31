@@ -10,7 +10,7 @@ import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import * as yaml from 'js-yaml';
-import { leaveGuard } from './serve-mem.mjs';
+import { jobContext } from './serve-mem.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const { chromium } = await import(path.join(HERE, '..', 'node_modules', 'playwright', 'index.mjs'));
@@ -28,7 +28,7 @@ export const areaOf = (hash) => {
 const shapeOf = (hash) => { const seg = hash.replace(/^#/, '').split('?')[0].split('/').filter(Boolean); return `${areaOf(hash)}|${seg.length}|${seg[2] ?? ''}`; };
 
 const b = await chromium.launch();
-const ctx = await b.newContext({ viewport: { width: 1440, height: 900 } }); leaveGuard(ctx);
+const ctx = await b.newContext({ viewport: { width: 1440, height: 900 } }); jobContext(ctx);
 await ctx.route(/^https?:\/\/(?!127\.0\.0\.1|localhost)/, (rt) => rt.abort()).catch(() => {});
 const p = await ctx.newPage();
 const drawn = () => p.waitForFunction(() => { const a = document.querySelector('#app'), v = document.querySelector('main .view.on') || a; return !!v && a?.getAttribute('aria-busy') !== 'true' && !!v.querySelector('h1, h2, .empty') && (typeof window.__pactoServe === 'function' || typeof window.__pactoReady === 'undefined'); }, null, { timeout: 60000 });
@@ -41,8 +41,9 @@ let opened = 0;
 while (queue.length && opened < MAX && [...want].some((v) => !reached.has(v))) {
   const h = queue.shift();
   try { await p.evaluate((x) => { location.hash = x; }, h.slice(1)); await p.waitForTimeout(150); await drawn();
-    // a section that reads on its own (a service's Data) draws its links once its read ends
-    await p.waitForFunction(() => ![...document.querySelectorAll('main .view.on [role=status]')].some((e) => /^Reading /.test(e.textContent.trim())), null, { timeout: 3000 }).catch(() => {}); } catch { continue; }
+    // a section that reads on its own (a service's Data) draws its links once its read ends: every loading line is
+    // kit/Waiting's [data-waiting] (its text opens with a spinner glyph, so a match on its first word never waited)
+    await p.waitForFunction(() => !document.querySelector('main .view.on [data-waiting]'), null, { timeout: 3000 }).catch(() => {}); } catch { continue; }
   opened++;
   const links = await p.evaluate(() => [...new Set([...document.querySelectorAll('a[href^="#/"]')].map((a) => a.getAttribute('href')))]);
   for (const l of links) {

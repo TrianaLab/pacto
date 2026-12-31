@@ -52,7 +52,8 @@ test.describe('cold test round 12, drafts, permissions and decisions', () => {
     // one draft, titled by what it changes and credited to Alice; she may not approve it herself, and the page says why
     const rows = view(page).locator('.pend-drafts [data-draft]');
     await expect(rows).toHaveCount(1, { timeout: 20_000 });
-    await expect(rows.first()).toContainText('Change adapters and allowed accounts of offering postgresql');
+    // on the offering's own page the draft names it as this offering (data/draftWords: no sentence restates the heading)
+    await expect(rows.first()).toContainText('Change adapters and allowed accounts of this offering');
     // the signed-in person by their name (one user formatter), on the row's one line's title (W1 batch 4: rows say one line)
     await expect(rows.first().locator('span.s[title]').first()).toHaveAttribute('title', /^Proposed by Alice \(you\), not published yet/);
     await expect(rows.first()).not.toContainText('agent');
