@@ -1,4 +1,4 @@
-import { test, expect, type Page } from '@playwright/test';
+import { test, expect, type Page } from './fatal';
 import { appReady, loaded } from './page';
 
 // R8-06 (RC46) regression journey on the WASM demo: the one draft store. An unfinished new service is offered back when a

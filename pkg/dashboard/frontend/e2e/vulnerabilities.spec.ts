@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect } from './fatal';
 import { openPort, view, api, noErrors, CVE, CVE2 } from './vulnPort';
 
 // The advisory page (515-S15 P10, #600 M10c): who an advisory affects, where it runs, the actions and an honest

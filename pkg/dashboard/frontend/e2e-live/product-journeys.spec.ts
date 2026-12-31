@@ -1,4 +1,4 @@
-import { test, expect, type Page, type Locator } from '@playwright/test';
+import { test, expect, type Page, type Locator } from '../e2e/fatal';
 import { fixture, entityUrl, surfaceProvides, CAPABILITY_OPERATIONAL_TARGET } from './fixture';
 
 // LIVE PRODUCT ACCEPTANCE in a real browser, against the redesigned dashboard (#600).

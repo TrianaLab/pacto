@@ -5,7 +5,7 @@ import { toneOf, wordOf } from './states.ts';
 import { detailHref } from '../kit/kit.ts';
 import type { Fact, FactKnown, FactRow } from './fact.svelte.ts';
 import type { components } from '../../lib/generated/schema';
-import type { RuleWords } from './api/delivery.ts';
+import type { RuleWords, Target } from './api/delivery.ts';
 import type { Tri } from './verdict.ts';
 import type { Resolved } from './status.ts';
 import type { PreviewTodo } from './previewTodo.ts';
@@ -224,3 +224,17 @@ export const callersOf = (f: Fact | null | undefined): Caller[] | null => (f?.st
 // agentAutonomyOfRow: one agents.autonomy row (pkg/facts agentsAutonomy: "<agent>\t<environment>\t<level>", the environment
 // and level empty for an agent with no Stage yet)
 export const agentAutonomyOfRow = (r: FactRow): { agent: string; env: string; level: string } => { const [agent = '', env = '', level = ''] = rowText(r).split('\t'); return { agent, env, level }; };
+
+// placesOf (dlv-large, one figure one place): an environment's places as every drawing of them counts them, the one
+// population of the served delivery.targets fact. One place per row of the fact, marked by the state of the target read
+// that stands for it (Target.at), unknown where none does; the rows past the fact's page are places too, unread. So a
+// station's figure, its dots and the state words over them count one population (views/delivery/EnvDots), never the fact beside the
+// target read. null until the fact is known.
+export function placesOf(f: Fact, ts: readonly Target[]): Target[] | null {
+  if (f.state !== 'known') return null;
+  const by = new Map(ts.flatMap((t) => (t.at ?? []).map((a) => [a, t] as const)));
+  const unread = (name: string): Target => ({ name, group: 'not read', st: 'unknown', why: wordOf('target.state', 'unknown') });
+  const out = f.rows.map((r) => { const k = rowText(r); const t = by.get(k); return t ? { ...t, name: k, at: [k] } : unread(k); });
+  for (let i = out.length; i < f.total; i++) out.push(unread(`place ${i + 1}`));
+  return out;
+}

@@ -1,4 +1,4 @@
-import { test, expect, type Page } from '@playwright/test';
+import { test, expect, type Page } from './fatal';
 import { appReady, loaded } from './page';
 import { overlapCheck } from './iso-overlap';
 

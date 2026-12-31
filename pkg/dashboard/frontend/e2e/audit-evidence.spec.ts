@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect } from './fatal';
 import { openPort, view, noErrors } from './vulnPort';
 
 // The Audit log's evidence words (515-S15 P10, #600 M10c): the SBOM, scan and VEX statement the demo's CI identity

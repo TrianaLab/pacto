@@ -154,7 +154,7 @@ describe('the Delivery data layer', () => {
     expect(reachOf('s', ['dev', 'staging'], [r('dev', 'observe')], new Map([['n/dev', { level: 'auto-nonbreaking', stops: [] }]]))).toEqual({ reach: -1, step: { id: 'raise:n/dev:auto-nonbreaking', label: 'Ask to promote into dev automatically' } });
     expect(reachOf('s', ['dev', 'staging'], [r('dev', 'observe')], new Map())).toEqual({ reach: -1, step: null });
     // a proposal's blockers come before any step: while one stands there is nothing to ask for
-    expect(reachOf('s', ['dev', 'staging'], [r('dev', 'observe')], new Map([['n/dev', { level: 'advise', stops: ['s has no contract'] }]]))).toEqual({ reach: -1, step: null, stops: ['s has no contract'] });
+    expect(reachOf('s', ['dev', 'staging'], [r('dev', 'observe')], new Map([['n/dev', { level: 'advise', stops: [{ key: 'missing-contract\u0000s', text: 's has no contract' }] }]]))).toEqual({ reach: -1, step: null, stops: [{ key: 'missing-contract\u0000s', text: 's has no contract' }] });
   });
 
   it('reads every Stage\'s autonomy in pages within the read\'s cap of 200, and carries each proposal\'s blockers to the chip', async () => {

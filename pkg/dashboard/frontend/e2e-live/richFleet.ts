@@ -1,4 +1,4 @@
-import { test, expect, type Page } from '@playwright/test';
+import { test, expect, type Page } from '../e2e/fatal';
 
 // The rich demo fleet's key counts (#600 M11b), shared by the browser check of
 // each runtime: e2e-live/rich-fleet.spec.ts (Compose and Kubernetes) and

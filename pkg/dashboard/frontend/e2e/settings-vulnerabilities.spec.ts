@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect } from './fatal';
 import { openPort, view, noErrors } from './vulnPort';
 
 // Settings' Vulnerabilities section (515-S15 P10, #600 M10c): read-only, each environment whose Stages declare

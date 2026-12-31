@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect } from '../e2e/fatal';
 import { readFileSync } from 'node:fs';
 
 // The UI goldens (redesign spec 6.5): every state of states.json in light and dark at 1440, compared with the golden in

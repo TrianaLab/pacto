@@ -48,11 +48,13 @@ for (const [w, h] of ENV.REAL ? [[1440, 900], [390, 844]] : []) {
   // every marker sits on a step the read has and every gated step draws one (a step with no gate and no waiting change draws none)
   ok(w < 700 || [...drawn].every((e) => segs.has(e)) && [...gated].every((e) => drawn.has(e)) && await p.locator('#lm-host .mt-leg .mt-lb').count() === M.ladders.length && M.ladders.filter((l) => l.path[1] === 'integration').length === 3, `${w} ${segs.size} connections over ${M.ladders.length} ladders (Globex's three branch at integration and merge into prod)`);
   ok(await noX(p), `${w} no horizontal scroll anywhere`);
-  const R = M.rungs.find((r) => r.id === 'prod'); const prod = p.locator('#lm-host [data-env="prod"]'); const n = (st) => R.envs.filter((e) => e.st === st).length;
+  const R = M.rungs.find((r) => r.id === 'prod'); const prod = p.locator('#lm-host [data-env="prod"]');
   if (w > 700) { const lab = await prod.locator('.lm-dots').getAttribute('aria-label');
-    // the targets are counted once, by their fact; each state the read has is named in words, never counted again (envSummary)
-    ok(new RegExp(`^${R.envs.length} targets?: `).test(lab) && ['current', 'held', 'unknown'].every((st) => !n(st) || lab.includes(st)), `${w} prod dots summarise the read: ${lab}`);
-    ok(await prod.locator('.lmd').count() === R.envs.length && await prod.locator('.lmd-held').count() === n('held') && await prod.locator('.lmd-unknown').count() === n('unknown'), `${w} one dot per target, held and unknown marked (${R.envs.length}, ${n('held')} held, ${n('unknown')} unknown)`);
+    // one population (data/factRows.ts placesOf): the station's figure, the label's figure and the dots count the served
+    // delivery.targets places, and the state words name their states, never counted again (envSummary; EnvDots.test.ts)
+    const fig = Number(/\d+/.exec(await prod.locator('.lm-nc').textContent())?.[0]);
+    ok(new RegExp(`^${fig} targets?(: |$)`).test(lab), `${w} prod dots summarise the station's places (${fig}): ${lab}`);
+    ok(await prod.locator('.lmd').count() === fig, `${w} one dot per place the station counts (${fig})`);
     const lead = M.toks.find((t) => t.k === M.rungs.indexOf(R) && t.at === 'n' && t.prog && t.prog.total === R.envs.length); ok(await prod.locator('.lmd-got').count() === (lead ? lead.prog.done : 0), `${w} rollout progress: ${lead ? lead.prog.done : 0} dots filled`);
     const gates = await p.locator('#lm-host .lm-port[data-edge="prod-canary>prod"]:not(.mt-sfold)').first().locator('.lm-g').allTextContents(); const lg = M.ladders.find((l) => l.gates['prod-canary>prod']).gates['prod-canary>prod'].map((g) => g.label);
     ok(gates.length > 0 && gates.join() === lg.join(), `${w} gates on the arrow into prod, as read: ${gates}`); }

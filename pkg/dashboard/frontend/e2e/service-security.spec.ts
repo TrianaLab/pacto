@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect } from './fatal';
 import { openPort, view, noErrors } from './vulnPort';
 
 // The service page's Security section (515-S15 P10, #600 M10c): open vulnerabilities by severity from the signed
