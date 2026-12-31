@@ -615,7 +615,7 @@
   name: registry
   glossary: registry
   dashboard: [Registry]
-  cli: [login, logout]
+  cli: [login, logout, sandbox]
 
 - id: mcp
   concept: How an agent calls Pacto
