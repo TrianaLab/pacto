@@ -114,7 +114,7 @@ body.fs .graph { block-size: max(320px, calc(100dvh - 262px)); }
 .flow { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 0; row-gap: var(--sp-3); }
 .flow.svc-lad-flat { gap: var(--sp-3); }
 /* the ladders a service follows stand on its environments heading's line, so the To do beside the drawing stays above the fold at 1280x800 (UC-SERVICE) */
-.svc-lad > #s-lad { display: inline-block; margin-inline-end: var(--sp-3); } .svc-lad > .svc-lads, .svc-lads > div { display: inline; }
+.sec.svc-lad { flex-flow: row wrap; align-items: baseline; } .svc-lad > :not(#s-lad, .svc-lads) { flex-basis: 100%; } .svc-lads > div { display: inline; }
 .flow .arrow { align-self: center; flex: 0 0 34px; block-size: 2px; background: var(--c-text-3); position: relative; margin: 0 2px; }
 .impl-d > summary { cursor: pointer; list-style: none; } .impl-d > summary::-webkit-details-marker { display: none; } .impl-d > summary:hover .stn, .impl-d[open] > summary .stn { border-color: var(--c-accent); } .impl-kv { margin-top: var(--sp-2); }
 .flow .arrow::after { content: ''; position: absolute; right: -1px; top: -4px; border: 5px solid transparent; border-left: 7px solid var(--c-text-3); border-right: 0; }
