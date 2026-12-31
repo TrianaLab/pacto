@@ -496,7 +496,8 @@ func (s *Service) revisionDraft(ctx context.Context, c block.Change) (revisionDr
 // ExecuteNeedsStdio), and every registry reference with no scheme, as
 // pacto_block_list answers it, given oci:// (r11 C25): a bare name is never
 // read as a folder. A name registry does not publish, or no registry, is
-// refused with the listing that names the offerings.
+// refused with the listing that names the offerings. A composed offering
+// it adds is then claimed part by part (claimParts, D3).
 func (s *Service) offeringNames(ctx context.Context, registry string, set map[string]any) (map[string]any, error) {
 	for _, list := range []struct{ key, inner string }{{"add_configuration_refs", ""}, {"add_environments", "offering"}} {
 		refs, _ := set[list.key].([]any)
@@ -535,7 +536,7 @@ func (s *Service) offeringNames(ctx context.Context, registry string, set map[st
 			set[list.key] = out
 		}
 	}
-	return set, nil
+	return s.claimParts(ctx, set)
 }
 
 // offeringRef is ref, an offering reference an edit adds at the input path

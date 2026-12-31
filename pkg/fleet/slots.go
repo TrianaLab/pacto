@@ -439,7 +439,7 @@ func servicePartsOf(snap *FleetSnapshot, rev *ContractRevision) *partsFold {
 			}
 		}
 	}
-	idx := block.PartsOf(needs)
+	idx := block.PartsOf(needs, rev.Contract.Configurations)
 	if len(idx.Head) > 0 {
 		out.Head = idx.Head
 	}

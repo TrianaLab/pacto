@@ -3,6 +3,8 @@ package block
 import (
 	"maps"
 	"slices"
+
+	"github.com/trianalab/pacto/v5/pkg/contract"
 )
 
 // PartIndex says which configurations of a service are parts and of which
@@ -15,7 +17,11 @@ type PartIndex struct {
 }
 
 // PartsOf derives the parts and heads of a service from needs, which maps
-// each configuration to the sibling configurations its needs name. A
+// each configuration to the sibling configurations its needs name, and
+// from cfgs, its configurations: each part of a composed offering's claim
+// (partOf, D3) folds under the claim, a head that is only a name. Every
+// reader of a service's parts calls it with both, so a claim reads the
+// same on every surface. A
 // configuration that only configurations it reaches back need (none, or the
 // rest of its need cycle) is a head, so the members of a cycle nothing
 // outside it needs are all heads. Every other configuration is a part of
@@ -24,7 +30,8 @@ type PartIndex struct {
 //
 // ponytail: reachability by one walk per configuration, O(n^2) edges read;
 // a service holds at most MaxProvisionChanges claims, so Tarjan buys nothing.
-func PartsOf(needs map[string][]string) PartIndex {
+func PartsOf(needs map[string][]string, cfgs []contract.Configuration) PartIndex {
+	needs = claimNeeds(needs, cfgs)
 	nodes := map[string]bool{}
 	for from, tos := range needs {
 		nodes[from] = true
@@ -83,4 +90,19 @@ func reachable(needs map[string][]string, n string) map[string]bool {
 		}
 	}
 	return seen
+}
+
+// claimNeeds is needs with an edge from each claim of cfgs to each of its
+// parts (partOf).
+func claimNeeds(needs map[string][]string, cfgs []contract.Configuration) map[string][]string {
+	out := maps.Clone(needs)
+	if out == nil {
+		out = map[string][]string{}
+	}
+	for _, c := range cfgs {
+		if c.PartOf != "" && c.PartOf != c.Name {
+			out[c.PartOf] = append(slices.Clone(out[c.PartOf]), c.Name)
+		}
+	}
+	return out
 }

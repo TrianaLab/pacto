@@ -1082,8 +1082,13 @@ func draftsOffering(c Change) bool {
 // any depth, inside creates. An offering naming no producer and hosting
 // none is OfferingWithoutProducer. An implementing offering binds adapters
 // instead: an adapter per class in every environment, each pinned, read
-// and judged with its platform values (adaptersOf).
+// and judged with its platform values (adaptersOf). A composed offering
+// (D3) is produced by its parts, each checked where it was published, so
+// it names no producer of its own.
 func (k *Kernel) producersOf(ctx context.Context, p *Plan) []refusal.Refusal {
+	if len(declaredContract(*p).Service.Parts) > 0 {
+		return nil
+	}
 	b, err := producer.ParseBinding(p.Files[ProducersFile])
 	if err != nil {
 		return []refusal.Refusal{*refusal.New(refusal.ContractInvalid, ProducersFile, "the producers file does not parse").WithCause(err)}

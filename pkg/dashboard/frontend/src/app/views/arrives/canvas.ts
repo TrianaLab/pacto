@@ -1313,42 +1313,6 @@ export function standingPick(ids: Iterable<string>, skip: ReadonlySet<string>, t
   return null;
 }
 
-// Combine blocks (maintainer, 2026-12-17): the offerings a person selected on a service, as the inputs of one new
-// workload-less service teams can request: each selected block's configuration as drawn (its catalog consume entry with
-// the values set on it, its defaults, and the env it maps), the dependencies it requests, each attachment between two
-// selected blocks and, when a block sends through a gateway, the environments the service runs in (envs) with each host
-// the person typed for one. The server plans them as ONE change (a blank start with this edit): it gives each such block
-// the new service's address in each environment (fleet GatewayAddresses) and its plan says what the new service holds
-// and what uses what (plan.says): nothing here names a relation or an address. Anything selected that is no offering is
-// left out.
-export const COMBINE_KEY = 'pacto-combine';
-export type Combine = { from: string; name: string; owner: string; domain: string; blocks: string[]; edit: Record<string, unknown> };
-export function combineOf(c: Canvas, ids: readonly string[], offs: readonly Off[], envs: readonly string[] = []): Pick<Combine, 'blocks' | 'edit'> {
-  const picked = c.nodes.filter((n) => ids.includes(n.id) && n.kind === 'offering');
-  const edit: Record<string, unknown[]> = {};
-  const push = (k: string, v: unknown) => (edit[k] ??= []).push(v);
-  for (const n of picked) {
-    const o = offs.find((x) => x.n === n.offering), vals = (n.values ?? {}) as Record<string, string>;
-    const env = Object.fromEntries(Object.entries(c.edges.find((e) => e.kind === 'claim' && e.to === n.id)?.env ?? {}).filter(([, v]) => v));
-    if (o) for (const d of (requestEdit(o, vals).add_dependencies as unknown[]) ?? []) push('add_dependencies', d);
-    for (const cfg of configsOf(o, n.offering || n.name, vals)) push('add_configuration_refs', { ...cfg, name: n.name, ...(Object.keys(env).length ? { env } : {}) });
-  }
-  for (const e of c.edges) if (e.kind === 'attach' && picked.some((n) => n.id === e.from) && picked.some((n) => n.id === e.to)) push('attach', { attachable: node(c, e.from)!.name, target: node(c, e.to)!.name });
-  const routed = picked.filter((n) => n.values?.gateway);
-  if (routed.length) for (const env of envs) {
-    push('add_environments', { name: env, file: `environments/${env}.yaml` });
-    for (const n of routed) if (n.hosts?.[env]) push('set_environment_values', { environment: env, configuration: n.name, values: { host: n.hosts[env] } });
-  }
-  return { blocks: picked.map((n) => titled(n.name, n.offering)), edit };
-}
-// the selection kept for the combine flow in this tab (null when none, or one that does not read)
-export function readCombined(): Combine | null {
-  try { const x = JSON.parse(sessionStorage.getItem(COMBINE_KEY) ?? 'null'); return x?.edit && Array.isArray(x.blocks) ? x : null; } catch { return null; }
-}
-export function keepCombined(x: Combine) {
-  try { sessionStorage.setItem(COMBINE_KEY, JSON.stringify(x)); } catch { /* storage off: the flow says how to select again */ }
-}
-
 // audit r3 W13: what Plan the upgrade asks of the service the builder opens on, in one sentence every door says the same
 export const upgradeSaid = (svc: string, pkg: string, ver?: string, cve?: string | null) =>
   `Plan the upgrade of ${pkg}: bump ${pkg}${ver ? ` to ${ver}` : ''} in ${svc} and rebuild${cve ? `, which fixes ${cve}` : ''}; the next version you publish here carries it through the same gates.`;

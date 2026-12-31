@@ -50,7 +50,8 @@ export const DOOR_ONCE = new Set(['add', 'gp', 'adopt', 'declare', 'name', 'thro
 // stays until a block is placed from it), then the builder takes them off the address, so the trail never names a purpose
 // that is gone
 // R10-08: draft names the new service a door started; it stays until that draft is published or discarded, then goes
-export const DOOR_UNTIL_DONE = new Set(['find', 'draft']);
+// #706 W3 P4: combine is the Combine mode; it stays through reloads until the person cancels it
+export const DOOR_UNTIL_DONE = new Set(['find', 'draft', 'combine']);
 // doorSaid (R5-27, RC25): what the builder is doing, from the door's intent alone, the last part of its trail. scope: the
 // service it edits ('' before one is picked); inPlace: the trail already names that service (an edit on its page)
 // R6-24 (RC25): the New service door's own words, the sidebar entry's: the plain door's title and the last part of its trail

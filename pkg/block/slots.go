@@ -75,7 +75,7 @@ func (k *Kernel) planSlots(ctx context.Context, p *Plan) {
 		return
 	}
 	c := declaredContract(*p)
-	for part, head := range PartsOf(k.needsOf(ctx, c)).Head {
+	for part, head := range PartsOf(k.needsOf(ctx, c), c.Configurations).Head {
 		if p.Parts == nil {
 			p.Parts = map[string][]string{}
 		}

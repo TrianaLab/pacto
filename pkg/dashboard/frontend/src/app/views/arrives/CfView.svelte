@@ -40,7 +40,7 @@
   import CfStepper from './CfStepper.svelte';
   import CfOther, { type CfOtherRail } from './CfOther.svelte';
   import KdHist from '../offerings/KdHist.svelte';
-  import Combined from './Combined.svelte';
+  import CombineResult from './CombineResult.svelte';
   import AvailEdit from './AvailEdit.svelte';
   import OverlayChoices from './OverlayChoices.svelte';
   import { overlayAt } from '../../data/builder/overlay.ts';
@@ -54,7 +54,7 @@
   let { goal, step, use = '', cat = null, releases = null, teams = null, map = null, registry = '' }: Props = $props();
   const [k, label, what, kind] = $derived(goal);
   const builds = $derived(CF_KINDS.includes(k));
-  // From blocks you combined (?tab=combined): the selection the service builder kept becomes one block (Combined.svelte)
+  // From blocks you combined (?tab=combined): the selection the service builder kept becomes one composed offering (CombineResult.svelte)
   const combined = $derived(builds && q().get('tab') === 'combined');
   // R9-25 (RC67): the steps' names, from what each collects for this kind
   const STEPS = $derived(cfSteps(k));
@@ -358,7 +358,7 @@
 <!-- R5-04 (RC50): once published, the result is ChangeFlow's (step4 below), named from the planned change -->
 {#if published}<h2 id="cf-h" tabindex="-1">Result</h2>{/if}
 {#if combined}
-  <Combined />
+  <CombineResult />
 {:else if !published}
   <CfStepper goal={k} step={at} />
   {#if backed || gated}<p class="callout info cf-gatenote" role="status">{k === 'offer' ? 'Pick what to offer first: the choices, where it is available and the review follow from it.' : 'Pick a template first: the choices and the review follow from it.'}</p>{/if}

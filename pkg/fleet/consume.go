@@ -42,7 +42,7 @@ func consumeSnippet(snap *FleetSnapshot, provider *ServiceRecord, newest *Contra
 	sn := &ConsumeSnippet{
 		Ref:           contract.OCIScheme + repo,
 		Dependency:    c.Workload != "" || len(c.Interfaces) > 0,
-		Configuration: slices.ContainsFunc(c.Configurations, func(cfg contract.Configuration) bool { return cfg.Required }),
+		Configuration: slices.ContainsFunc(c.Configurations, func(cfg contract.Configuration) bool { return cfg.Required }) || len(c.Service.Parts) > 0,
 	}
 	sn.Policy = !sn.Dependency && !sn.Configuration && (len(c.Policies) > 0 || newest.fixedPolicy)
 	if !sn.Dependency && !sn.Configuration && !sn.Policy {
@@ -154,6 +154,10 @@ func configurationRefs(snap *FleetSnapshot, provider *ServiceRecord, rev *Contra
 		if cfg.Required {
 			required = append(required, cfg)
 		}
+	}
+	if len(rev.Contract.Service.Parts) > 0 && len(required) == 0 {
+		// a composed offering (D3) is consumed as one claim the service plan expands into its parts
+		return []ConsumeConfiguration{{Name: provider.Name, Ref: ref, Required: true}}, []string{""}, [][]schemax.Slot{nil}
 	}
 	entries := make([]ConsumeConfiguration, len(required))
 	skeletons := make([]string, len(required))

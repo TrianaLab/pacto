@@ -3871,6 +3871,7 @@ export interface components {
                 [key: string]: string;
             };
             name: string;
+            partOf?: string;
             ref?: string;
             required: boolean;
             schema?: string;
@@ -4101,6 +4102,14 @@ export interface components {
             type: string;
             value: string;
         };
+        "Contract.Part": {
+            name: string;
+            open?: string[] | null;
+            ref: string;
+            values?: {
+                [key: string]: unknown;
+            };
+        };
         "Contract.Persistence": {
             durability: string;
             scope: string;
@@ -4181,6 +4190,7 @@ export interface components {
             offering?: string;
             origin?: components["schemas"]["Contract.Origin"];
             owner?: components["schemas"]["Contract.Owner"];
+            parts?: components["schemas"]["Contract.Part"][] | null;
             summary?: string;
             template?: components["schemas"]["Contract.Template"];
             version: string;
@@ -7556,6 +7566,7 @@ export interface components {
             };
             missingValues?: string[] | null;
             name: string;
+            partOf?: string;
             ref?: string;
             required: boolean;
             schema?: string;

@@ -35,6 +35,7 @@ func ValidateCrossField(c *contract.Contract, bundleFS fs.FS) ValidationResult {
 	validateInterfaceLifecycle(c, &result)
 	validateServiceLifecycle(c, &result)
 	validateTemplate(c, &result)
+	validateParts(c, &result)
 	validateOrigin(c, &result)
 	validateServiceExternal(c, &result)
 	validateNamesUnique(c, contract.ReferenceKindConfig, &result)

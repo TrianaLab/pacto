@@ -182,7 +182,7 @@ var relations = []Relation{
 		Guard: "pkg/dashboard.TestEveryPlanFieldReachesThePlanEmpty", Check: RelPristine},
 	{ID: "review-from-plan", Kind: RelReviewFromPlan, On: "flow", Says: "the Review states only what the plan does: what it resolves is the plan's own answer",
 		Guard:  "pkg/block.TestPlanResolvesIsTheHeadsFindingsItDrops",
-		Guards: []string{"pkg/block.TestPlanSaysWhatItDoes", "src/app/views/arrives/Combined.test.ts: plans the combine as one change"}},
+		Guards: []string{"pkg/block.TestPlanSaysWhatItDoes", "src/app/views/arrives/CombineResult.test.ts: plans one offering change with parts"}},
 	{ID: "landing", Kind: RelLanding, On: "flow", Says: "every next step lands on a route at the reader's level, focused on what it names",
 		Guard: "src/app/views/home/cause.registry.test.ts: every conformance check names its own fix", Check: RelLanding},
 	{ID: "refresh", Kind: RelRefresh, On: "flow", Says: "a background refresh never unmounts, resets or re-validates an open drawer or form",

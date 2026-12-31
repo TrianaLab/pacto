@@ -246,7 +246,9 @@ Building is choosing how deep to go: level 1, the service: the offerings it uses
 
   Compose several offerings in one service (level 1, service):
     pacto block plan service/&lt;name&gt; --set 'add_configuration_refs=[{"name":"db","ref":"&lt;offering&gt;","values":{...}}]' --registry &lt;registry&gt;
-    Note: an offering of offerings is not in this release yet.
+
+  Combine blocks into one offering (level 2, offering):
+    pacto block plan offering/&lt;name&gt; --set 'parts=[{"name":"db","ref":"<offering ref>","values":{...},"open":["&lt;field&gt;"]},...]' --owner &lt;team&gt; --registry &lt;registry&gt;
 
   Make an offering available in an environment, or take it away (level 2, offering):
     pacto block plan ladder/&lt;name&gt; --set 'environments.&lt;env&gt;.offerings=["<offering name>"]' --registry &lt;registry&gt;

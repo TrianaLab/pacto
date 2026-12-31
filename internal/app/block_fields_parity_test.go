@@ -183,7 +183,7 @@ func TestFieldCheckCasesAreThePlanCheck(t *testing.T) {
 		as(policyRequired, "signin", map[string]any{"token": ""}),
 		as(policyRequired, "impledit", map[string]any{"region": ""}),
 		ruleCase(t, "an import reference with no registry", "importref", map[string]any{"ref": "acme/postgres"}, validation.RuleOCIRef, "ref", "the adapter", "acme/postgres"),
-		ruleCase(t, "a combined block named with a space", "combine", map[string]any{"name": "shop blocks"}, validation.RuleName, "name", "service", "shop blocks"),
+		ruleCase(t, "a combined block named with a space", "combine", map[string]any{"name": "shop blocks"}, validation.RuleName, "name", "offering", "shop blocks"),
 		ruleCase(t, "a block renamed to a name the drawing holds", "rename", map[string]any{"name": "db", "held": []string{"db"}}, validation.RuleName, "name", "block", "db", "db"),
 		ruleCase(t, "a chart repository with a tag", "chartrepo", map[string]any{"repo": "oci://ghcr.io/acme/charts:1.0.0"}, validation.RuleChartRepo, "repo", "the chart", "oci://ghcr.io/acme/charts:1.0.0"),
 		ruleCase(t, "a saved view name another view holds", "savedview", map[string]any{"name": "prod", "held": []string{"prod"}}, validation.RuleLabel, "name", "saved view", "prod", "prod"),

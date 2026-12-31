@@ -283,6 +283,10 @@ var fieldCoverageCases = []fcCase{
 	resolved(invalid("configurations[].env/unknown-key", "ConnectionEnvInvalid", envRef(map[string]any{"host": "DB_HOST"})...)),
 	invalid("configurations[].env/needs-2.6", needs26, append(v25(), envRef(map[string]any{"uri": "DB_URL"})...)...),
 
+	resolved(valid("configurations[].partOf/valid", partOfRef("data")...)),
+	invalid("configurations[].partOf/invalid", schemaViolation, set("configurations.0.partOf", "data")),
+	invalid("configurations[].partOf/needs-2.6", needs26, append(v25(), partOfRef("data")...)...),
+
 	valid("environments/valid", del("environments")),
 	invalid("environments/invalid", parseError, set("environments", "staging")),
 	invalid("environments/needs-2.3", needs23, set("pactoVersion", "2.2"), del("interfaces.0.port"), del("breaks"), del("service.template"), del("service.origin"), del("service.lifecycle"), del("service.domain"), del("service.offering"), del("service.summary")),
@@ -727,6 +731,36 @@ var fieldCoverageCases = []fcCase{
 	valid("service.implements.adapter/valid", del("service.offering"), set("service.implements", map[string]any{"ref": interfaceRef, "adapter": "awsRds"})),
 	invalid("service.implements.adapter/invalid", schemaViolation, del("service.offering"), set("service.implements", map[string]any{"ref": interfaceRef, "adapter": "aws-rds"})),
 	invalid("service.implements.adapter/offering-beside", schemaViolation, set("service.implements", map[string]any{"ref": interfaceRef, "adapter": "awsRds"})),
+	valid("service.parts/valid", set("service.parts", parts())),
+	invalid("service.parts/invalid", schemaViolation, set("service.parts", parts()[:1])),
+	invalid("service.parts/beside-implements", schemaViolation, set("service.parts", parts()), set("service.implements", map[string]any{"ref": interfaceRef})),
+	invalid("service.parts/needs-2.6", needs26, append(v25(), set("service.parts", parts()))...),
+	valid("service.parts[]/valid", set("service.parts", parts()), del("service.parts.1.values")),
+	invalid("service.parts[]/invalid", schemaViolation, set("service.parts", parts()), del("service.parts.1.ref")),
+	valid("service.parts[].name/valid", set("service.parts", parts()), set("service.parts.1.name", "edge-route")),
+	invalid("service.parts[].name/invalid", schemaViolation, set("service.parts", parts()), set("service.parts.1.name", "Route")),
+	invalid("service.parts[].name/duplicate", "DUPLICATE_PART_NAME", set("service.parts", parts()), set("service.parts.1.name", "db")),
+	valid("service.parts[].ref/valid", set("service.parts", parts())),
+	invalid("service.parts[].ref/invalid", schemaViolation, set("service.parts", parts()), set("service.parts.1.ref", "oci://registry.acme.io/http-route:1.0.0")),
+	valid("service.parts[].values/valid", set("service.parts", parts()), set("service.parts.1.values", map[string]any{"host": "shop.acme.io"})),
+	invalid("service.parts[].values/invalid", parseError, set("service.parts", parts()), set("service.parts.1.values", "host")),
+	valid("service.parts[].open/valid", set("service.parts", parts()), set("service.parts.1.open", []any{"host"})),
+	invalid("service.parts[].open/invalid", schemaViolation, set("service.parts", parts()), set("service.parts.1.open", []any{"host", "host"})),
+	valid("service.parts[].open[]/valid", set("service.parts", parts()), set("service.parts.0.open", []any{"storage.sizeGi"})),
+	invalid("service.parts[].open[]/invalid", schemaViolation, set("service.parts", parts()), set("service.parts.0.open", []any{""})),
+}
+
+// parts is a composed offering's two parts (D3), each pinned by digest.
+func parts() []any {
+	pin := "@sha256:" + strings.Repeat("a", 64)
+	return []any{map[string]any{"name": "db", "ref": "oci://registry.acme.io/postgresql" + pin, "values": map[string]any{"storageGi": 20}, "open": []any{"storageGi"}},
+		map[string]any{"name": "route", "ref": "oci://registry.acme.io/http-route" + pin, "values": map[string]any{"gateway": "edge"}}}
+}
+
+// partOfRef turns the base contract's first configuration into a part of
+// claim: a reference to an offering beside partOf.
+func partOfRef(claim string) []fcOp {
+	return []fcOp{del("environments"), del("service.offering"), del("configurations.0.schema"), del("configurations.0.values"), set("configurations.0.ref", "plain-offering"), set("configurations.0.partOf", claim)}
 }
 
 // interfaceRef is a canonical interface pinned by digest.

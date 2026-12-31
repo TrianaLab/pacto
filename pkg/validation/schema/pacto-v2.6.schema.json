@@ -276,6 +276,49 @@
               "description": "The adapter key, lowerCamelCase (such as awsRds): consumers set this adapter's extensions under values.extensions.<adapter>. Only an adapter carries it; an offering that carries it is no offering, so service.offering is not allowed beside it."
             }
           }
+        },
+        "parts": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 32,
+          "description": "The offerings this composed offering is made of (pactoVersion 2.6), in place of implements: a service that adds it claims each part as a configuration of its own, named <claim>-<part> with partOf: <claim>. Parts nest only through published references, and a cycle is refused.",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "name",
+              "ref"
+            ],
+            "properties": {
+              "name": {
+                "type": "string",
+                "pattern": "^[a-z0-9]([a-z0-9-]*[a-z0-9])?$",
+                "maxLength": 63,
+                "description": "The part's name, unique in the offering: a service names its claim of it <claim>-<name>."
+              },
+              "ref": {
+                "type": "string",
+                "maxLength": 512,
+                "pattern": "^oci://[^\u0000-\u001f\u007f-\u009f@]+@sha256:[a-f0-9]{64}$",
+                "description": "The oci:// reference of the part's offering, pinned by digest."
+              },
+              "values": {
+                "type": "object",
+                "description": "The defaults the composer set for the part: a service's values for an open field go over them."
+              },
+              "open": {
+                "type": "array",
+                "maxItems": 64,
+                "uniqueItems": true,
+                "items": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 253
+                },
+                "description": "The dotted field paths of the part a service fills: a value for any other field is refused (ParameterHidden)."
+              }
+            }
+          }
         }
       }
     },
@@ -965,6 +1008,12 @@
             },
             "description": "The environment variable the workload reads each connection key as (pactoVersion 2.6), keyed by a key the referenced offering's outputs give the workload: {uri: DB_URL} reads the key uri as DB_URL. A key left out keeps its own name. Only beside a ref."
           },
+          "partOf": {
+            "type": "string",
+            "pattern": "^[a-z0-9]([a-z0-9-]*[a-z0-9])?$",
+            "maxLength": 63,
+            "description": "The claim of a composed offering this configuration is a part of (pactoVersion 2.6): every part of one claim names the same head. Only beside a ref."
+          },
           "required": {
             "type": "boolean",
             "description": "Whether this configuration is mandatory. If true, its confirmed absence at runtime is a violation; if false it is optional."
@@ -990,6 +1039,11 @@
                 {
                   "required": [
                     "env"
+                  ]
+                },
+                {
+                  "required": [
+                    "partOf"
                   ]
                 }
               ]
@@ -1905,6 +1959,38 @@
           "service": {
             "required": [
               "implements"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "description": "A composed offering carries service.parts or service.implements, never both, and an interface carries neither.",
+      "not": {
+        "required": [
+          "service"
+        ],
+        "properties": {
+          "service": {
+            "required": [
+              "parts",
+              "implements"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "description": "An interface is no composed offering: service.parts is not allowed beside interface.",
+      "not": {
+        "required": [
+          "interface",
+          "service"
+        ],
+        "properties": {
+          "service": {
+            "required": [
+              "parts"
             ]
           }
         }

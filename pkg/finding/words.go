@@ -96,6 +96,7 @@ var words = map[Code]Words{
 	CodeDuplicateDependencyName:        {"Two dependencies share a name.", "Give each dependency its own name."},
 	CodeDuplicateTemplatePlugin:        {"The template names the same plugin twice.", "List each plugin once."},
 	CodeDuplicateTemplateSkeleton:      {"The template names the same skeleton twice.", "List each skeleton once."},
+	CodeDuplicatePartName:              {"The composed offering names the same part twice.", "Give each part its own name."},
 	CodeInvalidOriginRef:               {"service.origin is not a reference Pacto can read.", "Write service.origin as the OCI reference of the golden path."},
 	CodeEmptyCompatibility:             {"A dependency declares an empty compatibility range.", "Write the range of versions the service accepts, such as ^1.2.0."},
 	CodeDependencyNameRequired:         {"A dependency has neither a name nor a ref to take one from.", "Give the dependency a name or a ref."},

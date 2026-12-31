@@ -251,6 +251,21 @@ type Service struct {
 	// (pactoVersion 2.6): an adapter names its adapter key, an offering
 	// that implements the interface names none.
 	Implements *Implements `yaml:"implements,omitempty" json:"implements,omitempty"`
+	// Parts (pactoVersion 2.6) makes the contract a composed offering (D3):
+	// the offerings it is made of, each pinned, in place of implements. A
+	// service that adds it claims each part as a configuration of its own,
+	// named <claim>-<part> and carrying partOf: <claim>.
+	Parts []Part `yaml:"parts,omitempty" json:"parts,omitempty"`
+}
+
+// Part is one offering of a composed offering: its name, its pinned
+// oci:// reference, the defaults the composer set and the field paths
+// teams fill (every other field is the composer's).
+type Part struct {
+	Name   string         `yaml:"name" json:"name"`
+	Ref    string         `yaml:"ref" json:"ref"`
+	Values map[string]any `yaml:"values,omitempty" json:"values,omitempty"`
+	Open   []string       `yaml:"open,omitempty" json:"open,omitempty"`
 }
 
 // Implements names the canonical interface a contract implements: its
@@ -507,8 +522,11 @@ type Configuration struct {
 	// Env (pactoVersion 2.6) names, per connection key the offering gives
 	// the workload, the environment variable the workload reads it as: a
 	// key left out keeps its own name.
-	Env      map[string]string `yaml:"env,omitempty" json:"env,omitempty"`
-	Required bool              `yaml:"required" json:"required"` // MANDATORY in schema; true = confirmed absence is a violation
+	Env map[string]string `yaml:"env,omitempty" json:"env,omitempty"`
+	// PartOf (pactoVersion 2.6) names the claim of a composed offering this
+	// configuration is a part of: the head every part of one claim shares.
+	PartOf   string `yaml:"partOf,omitempty" json:"partOf,omitempty"`
+	Required bool   `yaml:"required" json:"required"` // MANDATORY in schema; true = confirmed absence is a violation
 }
 
 // Policy declares a named policy constraint source.

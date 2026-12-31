@@ -98,6 +98,10 @@ type ConfigurationRefInput struct {
 	// Env names the environment variable the app reads each connection key
 	// of the offering as (pactoVersion 2.6).
 	Env map[string]string `json:"env,omitempty"`
+	// PartOf names the claim of a composed offering the configuration is
+	// a part of (pactoVersion 2.6): the service plan writes it on each part
+	// it expands a claim into.
+	PartOf string `json:"partOf,omitempty"`
 }
 
 // EnvironmentInput describes an environment to add. File defaults to
@@ -483,11 +487,11 @@ func editMinVersion(input EditInput) string {
 }
 
 // needs26 reports whether input adds an environment with no values file or
-// with an offering, or a configuration reference with env, which
-// pactoVersion 2.6 allows.
+// with an offering, or a configuration reference with env or partOf,
+// which pactoVersion 2.6 allows.
 func needs26(input EditInput) bool {
 	return slices.ContainsFunc(input.AddEnvironments, func(in EnvironmentInput) bool { return in.NoFile || in.Offering != nil }) ||
-		slices.ContainsFunc(input.AddConfigurationRefs, func(in ConfigurationRefInput) bool { return len(in.Env) > 0 })
+		slices.ContainsFunc(input.AddConfigurationRefs, func(in ConfigurationRefInput) bool { return len(in.Env) > 0 || in.PartOf != "" })
 }
 
 // needs24 reports whether input sets a field pactoVersion 2.4 added.
@@ -1133,6 +1137,9 @@ func addConfigurationRefs(m map[string]any, inputs []ConfigurationRefInput) []st
 		if len(in.Env) > 0 {
 			entry["env"] = in.Env
 		}
+		if in.PartOf != "" {
+			entry["partOf"] = in.PartOf
+		}
 		configs = append(configs, entry)
 		changes = append(changes, fmt.Sprintf("added configuration reference %q", name))
 	}
@@ -1141,7 +1148,8 @@ func addConfigurationRefs(m map[string]any, inputs []ConfigurationRefInput) []st
 }
 
 // removeConfigurationRefs removes each configuration reference named or
-// pointing at one of keys.
+// pointing at one of keys, and every part of a composed offering's claim
+// a key names (partOf).
 func removeConfigurationRefs(m map[string]any, keys []string) ([]string, error) {
 	var changes []string
 	for _, key := range keys {
@@ -1149,7 +1157,7 @@ func removeConfigurationRefs(m map[string]any, keys []string) ([]string, error) 
 		var kept []any
 		for _, cfg := range configs {
 			cm, _ := cfg.(map[string]any)
-			if ref, _ := cm["ref"].(string); ref != "" && (cm["name"] == key || ref == key) {
+			if ref, _ := cm["ref"].(string); ref != "" && (cm["name"] == key || ref == key || cm["partOf"] == key) {
 				changes = append(changes, fmt.Sprintf("removed configuration reference %q", cm["name"]))
 				continue
 			}

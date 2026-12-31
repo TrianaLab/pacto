@@ -66,7 +66,7 @@ func (pl bindingPlanner) Plan(ctx context.Context, c block.Change) (block.Plan, 
 	if d.unchanged() {
 		return block.Plan{}, refusal.New(refusal.NothingToChange, "edit", "The offering "+d.repo+" "+d.from+" already binds what the edit sets: nothing to publish, and the version stays "+d.from)
 	}
-	p := block.Plan{Name: c.Name, Declarations: d.files[DefaultContractPath], Files: d.files, IntentDigest: filesDigest(d.files)}
+	p := block.Plan{Name: c.Name, Declarations: d.files[DefaultContractPath], Files: d.files, IntentDigest: filesDigest(d.files), Parts: block.PartNames(c.Name, d.files[DefaultContractPath])}
 	if p.NeedsPerson = pl.person(ctx, c, d); len(p.NeedsPerson) > 0 { // where and why (unified audit U49)
 		p.Notes = append(p.Notes, block.Note{Code: refusal.BindingNeedsPerson, Path: producer.OfferingFile,
 			Message: bindingPersonWhy(d) + ": " + block.PersonPublishes})
@@ -153,13 +153,20 @@ func (pl bindingPlanner) draft(ctx context.Context, c block.Change) (bindingDraf
 			return d, err
 		}
 	}
+	if parts, ok := c.Edit.Set[block.PartsPath]; ok {
+		if err := pl.compose(ctx, c, &d, parts); err != nil {
+			return d, err
+		}
+	}
 	d.version = cmp.Or(c.Version, nextPatch(d.from), "1.0.0")
 	raw, err := producer.SetYAML(d.files[DefaultContractPath], []string{"service", "version"}, d.version)
 	if err == nil {
 		d.files[DefaultContractPath] = raw
 		d.files[producer.OfferingFile], err = producer.EditBinding(d.files[producer.OfferingFile], c.Edit.Set)
 	}
-	if err == nil {
+	if err == nil && len(d.files[producer.OfferingFile]) == 0 {
+		delete(d.files, producer.OfferingFile) // a composed offering binds no adapter
+	} else if err == nil {
 		pl.dropUndeclared(ctx, &d, c.Edit.Set)
 	}
 	if err != nil {
@@ -207,8 +214,8 @@ func (pl bindingPlanner) current(ctx context.Context, c block.Change, d *binding
 		d.old, d.oldContract = d.files[producer.OfferingFile], d.files[DefaultContractPath]
 	case !errors.As(err, &r) || r.Code != refusal.NotPublished:
 		return refusal.New(refusal.RegistryUnreadable, d.repo, err.Error())
-	case c.Edit.Set[implementsPath] == nil:
-		return refusal.New(refusal.ArgumentInvalid, "--implements", "The repository "+d.repo+" holds no offering to bind: name the interface a new one implements with --implements <ref>")
+	case c.Edit.Set[implementsPath] == nil && c.Edit.Set[block.PartsPath] == nil:
+		return refusal.New(refusal.ArgumentInvalid, "--implements", "The repository "+d.repo+" holds no offering to bind: name the interface a new one implements with --implements <ref>, or the offerings it is made of with parts").WithCLI(block.ComposedOfferingCLI).WithMCP(block.ComposedOfferingMCP)
 	default:
 		d.files = map[string][]byte{}
 	}
@@ -253,11 +260,10 @@ func (pl bindingPlanner) implement(ctx context.Context, c block.Change, d *bindi
 		return refusal.New(refusal.ParameterRequired, implementsPath, "The offering implements no interface: import the interface from a reference, or pick another interface.")
 	}
 	if strings.ContainsAny(ref, ", ") {
-		// an offering of several interfaces is composition, which is not in
-		// this release: the services compose them instead, never a pinning
-		// error (unified audit R12-34)
-		return refusal.New(refusal.ArgumentInvalid, implementsPath, "The reference "+ref+" names several interfaces: an offering of offerings is not in this release; an offering implements one interface, and a service composes several offerings, "+block.ComposeCaveat).
-			WithCLI(block.ComposeCLI).WithMCP(block.ComposeMCP)
+		// an offering of several offerings is a composed offering (D3), set
+		// with parts, never a pinning error (unified audit R12-34)
+		return refusal.New(refusal.ArgumentInvalid, implementsPath, "The reference "+ref+" names several interfaces: an offering implements one interface; "+
+			"an offering made of several offerings names them in parts").WithCLI(block.ComposedOfferingCLI).WithMCP(block.ComposedOfferingMCP)
 	}
 	r := block.ParseRef(ref)
 	if r.Digest == "" {

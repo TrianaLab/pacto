@@ -394,6 +394,7 @@ func labelledRevision(stage StageObject, pactos []PactoView) (ref, why string) {
 type request struct {
 	config, offering, provider string
 	repo, digest, class        string
+	partOf                     string // the claim of a composed offering the configuration is a part of (D3)
 	values                     map[string]any
 	env                        map[string]string // the configuration's env: the name the workload reads each connection key as
 	doc                        any               // the offering's configuration schema, nil when unreadable
@@ -562,6 +563,7 @@ func provisionRequests(rev Revision, env string) (map[string]*request, []string)
 		req, why := renderRequest(claim, r, env)
 		if req != nil {
 			interfacePorts(req.values, req.doc, c.Interfaces)
+			req.partOf = partOfConfig(c.Configurations, claim.Configuration)
 		}
 		if why != "" {
 			unknown = append(unknown, why)
@@ -572,6 +574,14 @@ func provisionRequests(rev Revision, env string) (map[string]*request, []string)
 	}
 	routeBackends(out, c.Service.Domain, c.Service.Name, env)
 	return out, unknown
+}
+
+// partOfConfig is the partOf of the configuration name of cfgs.
+func partOfConfig(cfgs []contract.Configuration, name string) string {
+	if i := slices.IndexFunc(cfgs, func(c contract.Configuration) bool { return c.Name == name }); i >= 0 {
+		return cfgs[i].PartOf
+	}
+	return ""
 }
 
 // stageRequests is provisionRequests of rev with each part route's backend

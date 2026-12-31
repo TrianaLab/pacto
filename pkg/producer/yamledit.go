@@ -12,7 +12,7 @@ import (
 
 // EditBinding is producers with every binding path of set (an offering
 // edit path, block.OfferingEditPaths) set, in path order; a null value
-// drops the key. implements is the contract's path, so it is skipped. The
+// drops the key. implements and parts are the contract's paths, so they are skipped. The
 // file's head comment says what it binds before the edit, so an edit drops
 // it rather than keep a stale summary (cold test 12 C20); comments on keys
 // stay.
@@ -20,7 +20,7 @@ func EditBinding(producers []byte, set map[string]any) ([]byte, error) {
 	var err error
 	edited := false
 	for _, key := range slices.Sorted(maps.Keys(set)) {
-		if key == "implements" {
+		if key == "implements" || key == "parts" {
 			continue
 		}
 		if producers, err = SetYAML(producers, strings.Split(key, "."), set[key]); err != nil {

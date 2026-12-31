@@ -18,7 +18,7 @@ The page is generated from `pkg/validation/schema/field-coverage.yaml`. `pkg/val
 | --- | --- | --- |
 | `verified` | A runtime fact can both satisfy and contradict the declaration. | 4 |
 | `partial` | A runtime fact exists, but some values or environments stay unverified. | 16 |
-| `static-only` | Checked by `pacto validate` only; nothing at runtime reads it. | 183 |
+| `static-only` | Checked by `pacto validate` only; nothing at runtime reads it. | 191 |
 | `not-applicable` | Identity, container or open object with nothing to verify. | 15 |
 
 A runtime check never turns "could not look" into a violation. A check with no usable fact is listed in `status.evaluationCoverage.unverified` and leaves the contract status unchanged.
@@ -58,6 +58,13 @@ A runtime check never turns "could not look" into a violation. A check with no u
 | `service.implements` | `static-only` | - | - | - | SCHEMA_VIOLATION, NEEDS_PACTO_2_6 before 2.6 |
 | `service.implements.ref` | `static-only` | - | - | - | SCHEMA_VIOLATION |
 | `service.implements.adapter` | `static-only` | - | - | - | SCHEMA_VIOLATION, ExtensionRequired, OfferingSchemaOpen |
+| `service.parts` | `static-only` | - | - | - | SCHEMA_VIOLATION, DUPLICATE_PART_NAME, NEEDS_PACTO_2_6 before 2.6 |
+| `service.parts[]` | `static-only` | - | - | - | SCHEMA_VIOLATION |
+| `service.parts[].name` | `static-only` | - | - | - | SCHEMA_VIOLATION, DUPLICATE_PART_NAME |
+| `service.parts[].ref` | `static-only` | - | - | - | SCHEMA_VIOLATION |
+| `service.parts[].values` | `static-only` | - | - | - | PARSE_ERROR for values that are no mapping |
+| `service.parts[].open` | `static-only` | - | - | - | SCHEMA_VIOLATION, ParameterHidden at plan time |
+| `service.parts[].open[]` | `static-only` | - | - | - | SCHEMA_VIOLATION |
 | `service.owner` | `static-only` | - | - | - | SCHEMA_VIOLATION when empty |
 | `service.owner.team` | `static-only` | - | - | - | SCHEMA_VIOLATION |
 | `service.owner.dri` | `static-only` | - | - | - | SCHEMA_VIOLATION |
@@ -128,6 +135,7 @@ A runtime check never turns "could not look" into a violation. A check with no u
 | `configurations[].configuration` | `static-only` | - | - | - | NEEDS_PACTO_2_4; CONFIG_REF_UNKNOWN_CONFIGURATION; CONFIG_REF_AMBIGUOUS |
 | `configurations[].values` | `static-only` | - | - | - | CONFIG_VALUES_VALIDATION_FAILED; values beside a ref under 2.0 to 2.3 are NEEDS_PACTO_2_4; ENVIRONMENT_VALUES_MISSING for a required ref configuration only in 2.4; ParameterOutOfRange, ParameterNotDeclared or ClassNotOffered for values outside a tiered offering's parameters (its schema declares x-pacto-tier) |
 | `configurations[].env` | `static-only` | - | - | - | NEEDS_PACTO_2_6 in an older contract; SCHEMA_VIOLATION for an invalid name or beside a schema; ConnectionEnvInvalid for a key the offering does not give or a name another key is read as |
+| `configurations[].partOf` | `static-only` | - | - | - | SCHEMA_VIOLATION, NEEDS_PACTO_2_6 before 2.6 |
 | `configurations[].required` | `partial` | `partial` | `unverified` | `unverified` | EVIDENCE_MISSING and friends only when required; CONFIGURATION_* as warning when optional; SCHEMA_VIOLATION when omitted |
 | `environments` | `static-only` | - | - | - | NEEDS_PACTO_2_3 in a 2.0, 2.1 or 2.2 contract; the environments stage skips with no environments declared |
 | `environments[]` | `static-only` | - | - | - | SCHEMA_VIOLATION |
@@ -623,6 +631,90 @@ A runtime check never turns "could not look" into a violation. A check with no u
 | Outcomes | SCHEMA_VIOLATION, ExtensionRequired, OfferingSchemaOpen |
 | Limitations | shadowing of a core field is judged by the conformance kit, which reads the interface |
 | Tests | unit: `pkg/validation/offering_interface_test.go:TestCanonicalBlocksInTheContractSchema`, `pkg/diff/canonical_test.go:TestDiffImplements`, `pkg/validation/offering_interface_test.go:TestAdapterExtensionsChecked`; integration: `tests/integration/field_coverage_test.go:TestFieldCoverage/service.implements.adapter/valid`, `tests/integration/field_coverage_test.go:TestFieldCoverage/service.implements.adapter/invalid`, `tests/integration/field_coverage_test.go:TestFieldCoverage/service.implements.adapter/offering-beside` |
+
+### `service.parts`
+
+| Key | Value |
+| --- | --- |
+| Meaning | The offerings a composed offering is made of (D3), in place of implements; pactoVersion 2.6. |
+| Runtime | `static-only` |
+| Evidence | none: the service plan expands a claim of the composed offering into one configuration per part; nothing at runtime reads it |
+| Rule | schema: two to 32 parts, never beside implements or interface, pactoVersion 2.6; check: each part named once (DUPLICATE_PART_NAME) |
+| Outcomes | SCHEMA_VIOLATION, DUPLICATE_PART_NAME, NEEDS_PACTO_2_6 before 2.6 |
+| Limitations | the plan engine pulls each part: an open path the part's schema lacks and a cycle are refused there (ParameterNotDeclared, BlockCycle) |
+| Tests | unit: `pkg/validation/parts_test.go:TestComposedOfferingParts`, `internal/app/block_compose_test.go:TestComposedOfferingPlansAndAServiceClaimsItsParts`; integration: `tests/integration/field_coverage_test.go:TestFieldCoverage/service.parts/valid`, `tests/integration/field_coverage_test.go:TestFieldCoverage/service.parts/invalid`, `tests/integration/field_coverage_test.go:TestFieldCoverage/service.parts/beside-implements`, `tests/integration/field_coverage_test.go:TestFieldCoverage/service.parts/needs-2.6` |
+
+### `service.parts[]`
+
+| Key | Value |
+| --- | --- |
+| Meaning | One part: its name, pinned offering, the composer's defaults and the fields teams fill. |
+| Runtime | `static-only` |
+| Evidence | none: the service plan expands a claim of the composed offering into one configuration per part; nothing at runtime reads it |
+| Rule | schema: name and ref required |
+| Outcomes | SCHEMA_VIOLATION |
+| Limitations | the plan engine pulls each part: an open path the part's schema lacks and a cycle are refused there (ParameterNotDeclared, BlockCycle) |
+| Tests | unit: `pkg/validation/parts_test.go:TestComposedOfferingParts`; integration: `tests/integration/field_coverage_test.go:TestFieldCoverage/service.parts[]/valid`, `tests/integration/field_coverage_test.go:TestFieldCoverage/service.parts[]/invalid` |
+
+### `service.parts[].name`
+
+| Key | Value |
+| --- | --- |
+| Meaning | The part's name; a service claims it as &lt;claim&gt;-&lt;name&gt;. |
+| Runtime | `static-only` |
+| Evidence | none: the service plan expands a claim of the composed offering into one configuration per part; nothing at runtime reads it |
+| Rule | schema: DNS label of at most 63 characters; check: listed once |
+| Outcomes | SCHEMA_VIOLATION, DUPLICATE_PART_NAME |
+| Limitations | the plan engine pulls each part: an open path the part's schema lacks and a cycle are refused there (ParameterNotDeclared, BlockCycle) |
+| Tests | unit: `pkg/validation/parts_test.go:TestComposedOfferingParts`; integration: `tests/integration/field_coverage_test.go:TestFieldCoverage/service.parts[].name/valid`, `tests/integration/field_coverage_test.go:TestFieldCoverage/service.parts[].name/invalid`, `tests/integration/field_coverage_test.go:TestFieldCoverage/service.parts[].name/duplicate` |
+
+### `service.parts[].ref`
+
+| Key | Value |
+| --- | --- |
+| Meaning | The oci:// reference of the part's offering, pinned by digest. |
+| Runtime | `static-only` |
+| Evidence | none: the service plan expands a claim of the composed offering into one configuration per part; nothing at runtime reads it |
+| Rule | schema: oci:// with a sha256 digest |
+| Outcomes | SCHEMA_VIOLATION |
+| Limitations | the plan engine pulls each part: an open path the part's schema lacks and a cycle are refused there (ParameterNotDeclared, BlockCycle) |
+| Tests | unit: `pkg/validation/parts_test.go:TestComposedOfferingParts`, `internal/app/block_compose_test.go:TestComposedOfferingPlansAndAServiceClaimsItsParts`; integration: `tests/integration/field_coverage_test.go:TestFieldCoverage/service.parts[].ref/valid`, `tests/integration/field_coverage_test.go:TestFieldCoverage/service.parts[].ref/invalid` |
+
+### `service.parts[].values`
+
+| Key | Value |
+| --- | --- |
+| Meaning | The defaults the composer set for the part. |
+| Runtime | `static-only` |
+| Evidence | none: the service plan expands a claim of the composed offering into one configuration per part; nothing at runtime reads it |
+| Rule | schema: an object; plan: validated against the part's schema where the service claims it |
+| Outcomes | PARSE_ERROR for values that are no mapping |
+| Limitations | the plan engine pulls each part: an open path the part's schema lacks and a cycle are refused there (ParameterNotDeclared, BlockCycle) |
+| Tests | unit: `pkg/validation/parts_test.go:TestComposedOfferingParts`, `internal/app/block_compose_test.go:TestComposedOfferingPlansAndAServiceClaimsItsParts`; integration: `tests/integration/field_coverage_test.go:TestFieldCoverage/service.parts[].values/valid`, `tests/integration/field_coverage_test.go:TestFieldCoverage/service.parts[].values/invalid` |
+
+### `service.parts[].open`
+
+| Key | Value |
+| --- | --- |
+| Meaning | The field paths of the part teams fill; any other field is the composer's. |
+| Runtime | `static-only` |
+| Evidence | none: the service plan expands a claim of the composed offering into one configuration per part; nothing at runtime reads it |
+| Rule | schema: unique strings, at most 64; plan: a value for a field not open is refused (ParameterHidden) |
+| Outcomes | SCHEMA_VIOLATION, ParameterHidden at plan time |
+| Limitations | the plan engine pulls each part: an open path the part's schema lacks and a cycle are refused there (ParameterNotDeclared, BlockCycle) |
+| Tests | unit: `pkg/validation/parts_test.go:TestComposedOfferingParts`, `internal/app/block_compose_test.go:TestComposedOfferingPlansAndAServiceClaimsItsParts`; integration: `tests/integration/field_coverage_test.go:TestFieldCoverage/service.parts[].open/valid`, `tests/integration/field_coverage_test.go:TestFieldCoverage/service.parts[].open/invalid` |
+
+### `service.parts[].open[]`
+
+| Key | Value |
+| --- | --- |
+| Meaning | One dotted field path of the part. |
+| Runtime | `static-only` |
+| Evidence | none: the service plan expands a claim of the composed offering into one configuration per part; nothing at runtime reads it |
+| Rule | schema: 1 to 253 characters |
+| Outcomes | SCHEMA_VIOLATION |
+| Limitations | the plan engine pulls each part: an open path the part's schema lacks and a cycle are refused there (ParameterNotDeclared, BlockCycle) |
+| Tests | unit: `pkg/validation/parts_test.go:TestComposedOfferingParts`; integration: `tests/integration/field_coverage_test.go:TestFieldCoverage/service.parts[].open[]/valid`, `tests/integration/field_coverage_test.go:TestFieldCoverage/service.parts[].open[]/invalid` |
 
 ### `service.owner`
 
@@ -1567,6 +1659,18 @@ A runtime check never turns "could not look" into a violation. A check with no u
 | Outcomes | NEEDS_PACTO_2_6 in an older contract; SCHEMA_VIOLATION for an invalid name or beside a schema; ConnectionEnvInvalid for a key the offering does not give or a name another key is read as |
 | Limitations | an implementing offering is judged by its interface's keys, so an adapter's own keys are not mapped; a ref Pacto cannot read the keys of is not judged |
 | Tests | unit: `pkg/validation/connection_env_test.go:TestCheckConnectionEnv`, `pkg/validation/connection_env_test.go:TestConnectionEnvNeeds26`, `pkg/delivery/connection_test.go:TestConnectionEnvNamesKeys`; integration: `tests/integration/field_coverage_test.go:TestFieldCoverage/configurations[].env/valid`, `tests/integration/field_coverage_test.go:TestFieldCoverage/configurations[].env/invalid`, `tests/integration/field_coverage_test.go:TestFieldCoverage/configurations[].env/unknown-key`, `tests/integration/field_coverage_test.go:TestFieldCoverage/configurations[].env/needs-2.6` |
+
+### `configurations[].partOf`
+
+| Key | Value |
+| --- | --- |
+| Meaning | The claim of a composed offering this configuration is a part of (D3); pactoVersion 2.6. |
+| Runtime | `static-only` |
+| Evidence | none: the service plan expands a claim of the composed offering into one configuration per part; nothing at runtime reads it |
+| Rule | schema: DNS label, only beside a ref, pactoVersion 2.6; plan: the parts index (PartsOf) groups each part under the claim it names |
+| Outcomes | SCHEMA_VIOLATION, NEEDS_PACTO_2_6 before 2.6 |
+| Limitations | a configuration a person writes with partOf is grouped as one the service plan expanded |
+| Tests | unit: `pkg/validation/parts_test.go:TestComposedOfferingParts`, `pkg/block/parts_test.go:TestPartsOfReadsPartOf`; integration: `tests/integration/field_coverage_test.go:TestFieldCoverage/configurations[].partOf/valid`, `tests/integration/field_coverage_test.go:TestFieldCoverage/configurations[].partOf/invalid`, `tests/integration/field_coverage_test.go:TestFieldCoverage/configurations[].partOf/needs-2.6` |
 
 ### `configurations[].required`
 

@@ -24,6 +24,7 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/fleet"
 	"github.com/trianalab/pacto/v5/pkg/producer"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
+	"github.com/trianalab/pacto/v5/pkg/schemax"
 	"github.com/trianalab/pacto/v5/pkg/validation"
 )
 
@@ -72,6 +73,10 @@ func (p demoServicePlanner) planRequest(ctx context.Context, c block.Change) (bl
 	if b == nil {
 		return block.Plan{}, refusal.New(refusal.ArgumentInvalid, "name", "the fleet shows no published revision of "+c.Name+" to request for")
 	}
+	c, err := p.claimParts(c)
+	if err != nil {
+		return block.Plan{}, err
+	}
 	pl, err := requestDraft(adapterkit.FilesOf(b.FS), c, p.q().Attachments(), p.tab.takenBy(c.Name))
 	if err == nil {
 		err = p.heldHost(ctx, pl)
@@ -108,6 +113,9 @@ func (p demoServicePlanner) newWithEdit(pl block.Plan, c block.Change) (block.Pl
 		return pl, r
 	}
 	c.Edit = &edit
+	if c, err = p.claimParts(c); err != nil {
+		return pl, err
+	}
 	d, err := requestDraft(pl.Files, c, p.q().Attachments(), nil)
 	if err != nil {
 		return d, err
@@ -208,6 +216,8 @@ func (p demoServicePlanner) bindingDraft(c block.Change) (block.Plan, error) {
 	var files map[string][]byte
 	var err error
 	switch ref, implements := c.Edit.Set["implements"].(string); {
+	case c.Edit.Set[block.PartsPath] != nil:
+		return p.composed(c, b)
 	case b == nil && implements:
 		files, err = p.implementing(c, ref)
 		if err != nil {
@@ -286,10 +296,101 @@ func (p demoServicePlanner) implementing(c block.Change, ref string) (map[string
 }
 
 // implementsInterface says c plans an offering that implements an
-// interface (Build > Offer something > + New offering, From an interface),
-// which the tab lists in Offerings once a person publishes it.
+// interface (Build > Offer something > + New offering, From an interface)
+// or a composed offering of offerings (Combine, D3), which the tab lists
+// in Offerings once a person publishes it.
 func implementsInterface(c block.Change) bool {
-	return editsBinding(c) && c.Edit.Set["implements"] != nil
+	return editsBinding(c) && (c.Edit.Set["implements"] != nil || c.Edit.Set[block.PartsPath] != nil)
+}
+
+// composed is the composed offering c names (D3), drafted as the app's
+// binding planner drafts it: the parts pinned, judged by the one rule
+// (block.ComposeRefusal) over the tab's bundles, written as service.parts
+// on the next patch of b, or a new contract owned as c says; it binds no
+// adapter.
+func (p demoServicePlanner) composed(c block.Change, b *contract.Bundle) (block.Plan, error) {
+	parts, err := block.DecodeParts(c.Edit.Set[block.PartsPath])
+	if err != nil {
+		return block.Plan{}, err
+	}
+	for i, pt := range parts {
+		if !strings.Contains(pt.Ref, "@sha256:") {
+			return block.Plan{}, refusal.New(refusal.OfferingRefNotPinned, fmt.Sprintf("parts[%d].ref", i), "The part reference "+pt.Ref+" names no digest: pin the offering")
+		}
+		parts[i].Ref = contract.OCIScheme + contract.TrimOCIScheme(pt.Ref)
+	}
+	repo := "" // a new offering: nothing published can hold it yet
+	for ref, x := range p.byRef {
+		if x.Contract != nil && x.Contract.Service.Name == c.Name && x.Contract.Service.Offering != "" {
+			repo = block.ParseRef(contract.TrimOCIScheme(ref)).Repo
+		}
+	}
+	if err := block.ComposeRefusal(repo, parts, p.partReader()); err != nil {
+		return block.Plan{}, err
+	}
+	var raw []byte
+	switch {
+	case b != nil:
+		v, verr := semver.NewVersion(b.Contract.Service.Version)
+		if verr != nil {
+			return block.Plan{}, refusal.New(refusal.ContractInvalid, contractFile, verr.Error())
+		}
+		raw, err = producer.SetYAML(b.RawYAML, []string{"service", "version"}, v.IncPatch().String())
+	case c.Owner == "":
+		return block.Plan{}, block.OwnerRequiredFirst(c.Name, "offered")
+	default:
+		raw = fmt.Appendf(nil, "pactoVersion: %q\nservice:\n  name: %s\n  version: %s\n  owner: {team: %s}\n  offering: %s\n", contract.Current(), c.Name, cmp.Or(c.Version, "1.0.0"), c.Owner, c.Name)
+	}
+	if err == nil {
+		raw, err = producer.SetYAML(raw, []string{"service", "parts"}, parts)
+	}
+	if err != nil {
+		return block.Plan{}, refusal.New(refusal.ContractInvalid, contractFile, err.Error())
+	}
+	files := map[string][]byte{contractFile: raw}
+	return block.Plan{Name: c.Name, Declarations: raw, Files: files, IntentDigest: filesDigest(files), Parts: block.PartNames(c.Name, raw)}, nil
+}
+
+// claimParts is c with each composed offering its add_configuration_refs
+// adds claimed part by part, by the one expansion (block.ClaimRefs, D3).
+func (p demoServicePlanner) claimParts(c block.Change) (block.Change, error) {
+	refs, _ := c.Edit.Set["add_configuration_refs"].([]any)
+	out, expanded, err := block.ClaimRefs(refs, p.partReader())
+	if err != nil || !expanded {
+		return c, err
+	}
+	edit := *c.Edit
+	edit.Set = maps.Clone(edit.Set)
+	edit.Set["add_configuration_refs"] = out
+	c.Edit = &edit
+	return c, nil
+}
+
+// partReader reads a pinned part reference from the tab's bundles: its
+// contract and its provisioning schema, nil when the tab holds none.
+func (p demoServicePlanner) partReader() block.PartReader {
+	return func(ref string) (*contract.Contract, schemax.Doc) {
+		b := p.byRef[contract.OCIScheme+contract.TrimOCIScheme(ref)]
+		if r := block.ParseRef(contract.TrimOCIScheme(ref)); b == nil && r.Digest != "" {
+			// the tab keys a bundle with or without its tag: the repository and digest name it either way
+			for k, x := range p.byRef {
+				if kr := block.ParseRef(contract.TrimOCIScheme(k)); kr.Repo == r.Repo && kr.Digest == r.Digest {
+					b = x
+					break
+				}
+			}
+		}
+		if b == nil {
+			return nil, nil
+		}
+		var doc schemax.Doc
+		if s := b.Contract.SchemaOf(contract.CoreConfiguration); s != "" {
+			if data, err := fs.ReadFile(b.FS, s); err == nil {
+				doc, _ = schemax.Parse(data, s)
+			}
+		}
+		return b.Contract, doc
+	}
 }
 
 // editsBinding says c sets a path of an offering's binding rather than

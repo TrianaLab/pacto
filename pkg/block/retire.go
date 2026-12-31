@@ -33,7 +33,7 @@ func (k *Kernel) removedHeads(ctx context.Context, p *Plan, was, now *contract.C
 	for _, cfg := range now.Configurations {
 		kept[cfg.Name] = true
 	}
-	parts := PartsOf(k.needsOf(ctx, was))
+	parts := PartsOf(k.needsOf(ctx, was), was.Configurations)
 	for _, head := range was.Configurations {
 		served := k.interfaceOf(ctx, head.Ref).Serves
 		if kept[head.Name] || len(served) == 0 || slices.ContainsFunc(users, func(u Use) bool {

@@ -315,7 +315,7 @@
   "guard": "pkg/block.TestPlanResolvesIsTheHeadsFindingsItDrops",
   "guards": [
    "pkg/block.TestPlanSaysWhatItDoes",
-   "src/app/views/arrives/Combined.test.ts: plans the combine as one change"
+   "src/app/views/arrives/CombineResult.test.ts: plans one offering change with parts"
   ]
  },
  {

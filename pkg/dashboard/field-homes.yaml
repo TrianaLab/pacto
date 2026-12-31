@@ -91,6 +91,7 @@ schema:
   "configurations[].values": {today: "RevisionEntity / Configuration", home: {page: revision, section: configuration}}
   "configurations[].required": {today: "RevisionEntity / Configuration", home: {page: revision, section: configuration}}
   "configurations[].env": {today: none, home: {page: revision, section: configuration}}
+  "configurations[].partOf": {today: "ServiceEntity / stack heads", home: {page: service, section: parts}}
   "environments": {container: its fields have their own entries}
   "environments[]": {container: its fields have their own entries}
   "environments[].name": {today: "RevisionEntity / Environments", home: {page: revision, section: environments}}
@@ -210,6 +211,13 @@ schema:
   "service.implements": {container: its fields have their own entries}
   "service.implements.ref": {today: "none", home: {page: revision, section: interface}}
   "service.implements.adapter": {today: "none", home: {page: revision, section: interface}}
+  "service.parts": {container: its fields have their own entries}
+  "service.parts[]": {container: its fields have their own entries}
+  "service.parts[].name": {today: "CombineResult / head and parts", home: {page: offering, section: parts}}
+  "service.parts[].ref": {today: "CombineResult / head and parts", home: {page: offering, section: parts}}
+  "service.parts[].values": {today: "CombineResult / head and parts", home: {page: offering, section: parts}}
+  "service.parts[].open": {today: "CombineResult / head and parts", home: {page: offering, section: parts}}
+  "service.parts[].open[]": {today: "CombineResult / head and parts", home: {page: offering, section: parts}}
   "interface": {container: its fields have their own entries}
   "interface.apiVersion": {today: "none", home: {page: revision, section: interface}}
   "interface.kind": {today: "none", home: {page: revision, section: interface}}

@@ -23,17 +23,19 @@ const (
 // RBAC edit and never the agent's own.
 const BreakGlassCaveat = "never an RBAC edit; another person approves it"
 
-// ComposeCaveat says composition is not in this release (unified audit
-// V22): an offering made of other offerings cannot be published yet, so a
-// service names each offering it uses, one configuration each.
-const ComposeCaveat = "an offering of offerings is not in this release yet"
-
 // ComposeCLI and ComposeMCP are how a service composes several offerings,
-// the compose task's call and the next step of a refused offering of
-// offerings.
+// the compose task's call.
 const (
 	ComposeCLI = "pacto block plan service/<name> --set 'add_configuration_refs=[{\"name\":\"db\",\"ref\":\"<offering>\",\"values\":{...}}]' --registry <registry>"
 	ComposeMCP = "pacto_block_plan {kind: service, name, edit: {add_configuration_refs: [one entry per offering]}}"
+)
+
+// ComposedOfferingCLI and ComposedOfferingMCP plan a composed offering
+// (D3): the combine task's calls and the next step of a comma in
+// implements. A service adds it as one configuration and claims its parts.
+const (
+	ComposedOfferingCLI = `pacto block plan offering/<name> --set 'parts=[{"name":"db","ref":"<offering ref>","values":{...},"open":["<field>"]},...]' --owner <team> --registry <registry>`
+	ComposedOfferingMCP = "pacto_block_plan {kind: offering, name, owner, edit: {parts: [{name, ref, values, open}, ...]}}"
 )
 
 // ListCaveat is the caveat of a task that sets a list (unified audit

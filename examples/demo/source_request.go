@@ -62,6 +62,7 @@ type requestArgs struct {
 		Configuration string         `json:"configuration,omitempty" yaml:"configuration,omitempty"`
 		Required      bool           `json:"required,omitempty" yaml:"required,omitempty"`
 		Values        map[string]any `json:"values,omitempty" yaml:"values,omitempty"`
+		PartOf        string         `json:"partOf,omitempty" yaml:"partOf,omitempty"`
 	} `json:"add_configuration_refs"`
 	AddEnvironments []struct {
 		Name string `json:"name" yaml:"name"`
@@ -140,6 +141,11 @@ func requestDraft(files map[string][]byte, c block.Change, pairs []fleet.AttachP
 		return bad(why)
 	}
 	floor := applyOwn(root, a, out)
+	for _, cf := range a.AddConfigurationRefs {
+		if cf.PartOf != "" {
+			floor = max(floor, 6) // a part of a composed offering's claim (D3)
+		}
+	}
 	if pv := contract.MapValue(root, "pactoVersion"); pv != nil {
 		if v, err := semver.NewVersion(pv.Value); err == nil && v.Major() == 2 && v.Minor() < floor {
 			pv.Value = "2." + strconv.FormatUint(floor, 10)

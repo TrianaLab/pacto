@@ -8,14 +8,6 @@
   surface: mcp
   owner: rule
   why: "an agent never approves: a person decides (refusal AgentsMayNotApprove)"
-- task: "Combine blocks into one offering"
-  surface: cli
-  owner: W3
-  why: "a composed offering (decision D3) needs core planner support; the CLI refuses it today (block.ComposeCaveat)"
-- task: "Combine blocks into one offering"
-  surface: mcp
-  owner: W3
-  why: "a composed offering (decision D3) needs core planner support; pacto_block_plan refuses it today (block.ComposeCaveat)"
 - task: "Add Pacto to CI"
   surface: mcp
   owner: W7

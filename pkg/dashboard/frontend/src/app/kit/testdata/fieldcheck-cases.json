@@ -395,7 +395,7 @@
     },
     "code": "NameInvalid",
     "path": "name",
-    "message": "The name \"shop blocks\" is no service name: use lower-case letters, digits and dashes, starting and ending with a letter or digit."
+    "message": "The name \"shop blocks\" is no offering name: use lower-case letters, digits and dashes, starting and ending with a letter or digit."
   },
   {
     "name": "a block renamed to a name the drawing holds",

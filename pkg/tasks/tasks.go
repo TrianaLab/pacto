@@ -110,10 +110,6 @@ var productTasks = []Task{
 		CLI: "pacto delivery approve <operation> --decision approve"},
 }
 
-// combineTask is the dashboard's one composed-offering flow (decision D3),
-// which the CLI and MCP refuse until the planner composes offerings.
-var combineTask = Task{Name: "Combine blocks into one offering", Level: 2, Group: "deliver", Door: "catalog", Goal: "combine", Docs: "compose-blocks.md"}
-
 // Tasks is the whole registry: the product tasks, then every task the
 // builder does (Build).
 func Tasks() []Task {
@@ -241,11 +237,11 @@ func Build() []Task {
 			MCP:  "pacto_block_plan {kind: catalog, name, values: {ref, identity, issuer}}",
 			Tool: "pacto_block_plan"},
 		{Name: "Compose several offerings in one service", Level: 1, Group: "deliver", Docs: "compose-blocks.md",
-			CLI:    block.ComposeCLI,
-			MCP:    findOffering + "then " + block.ComposeMCP,
-			Tool:   "pacto_block_plan",
-			Caveat: block.ComposeCaveat},
-		combineTask,
+			CLI:  block.ComposeCLI,
+			MCP:  findOffering + "then " + block.ComposeMCP,
+			Tool: "pacto_block_plan"},
+		{Name: "Combine blocks into one offering", Level: 2, Group: "deliver", Door: "catalog", Goal: "combine", Docs: "compose-blocks.md",
+			CLI: block.ComposedOfferingCLI, MCP: block.ComposedOfferingMCP, Tool: "pacto_block_plan"},
 		{Name: "Make an offering available in an environment, or take it away", Level: 2, Group: "deliver",
 			CLI:  "pacto block plan ladder/<name> --set 'environments.<env>.offerings=[\"<offering name>\"]' --registry <registry>",
 			MCP:  "pacto_block_plan {kind: ladder, name, edit: {\"environments.<env>.offerings\": [<offering name>]}}",

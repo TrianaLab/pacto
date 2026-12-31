@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/trianalab/pacto/v5/pkg/block"
+	"github.com/trianalab/pacto/v5/pkg/contract"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
 	"github.com/trianalab/pacto/v5/pkg/schemax"
 )
@@ -23,12 +24,13 @@ func Parts(rev Revision, env string) (block.PartIndex, string) {
 
 // partsOf is the part index of reqs, by configuration name.
 func partsOf(reqs map[string]*request) block.PartIndex {
-	needs := map[string][]string{}
+	needs, claims := map[string][]string{}, []contract.Configuration(nil)
 	for _, name := range slices.Sorted(maps.Keys(reqs)) {
 		r := reqs[name]
 		if r == nil {
 			continue
 		}
+		claims = append(claims, contract.Configuration{Name: name, PartOf: r.partOf})
 		ext, _ := r.values[schemax.ExtensionsProperty].(map[string]any)
 		mine, _ := ext[r.extKey].(map[string]any)
 		for _, s := range schemax.Slots(r.doc) {
@@ -38,7 +40,7 @@ func partsOf(reqs map[string]*request) block.PartIndex {
 			needs[name] = appendNeed(needs[name], s, mine, reqs)
 		}
 	}
-	return block.PartsOf(needs)
+	return block.PartsOf(needs, claims)
 }
 
 // appendNeed is to with the sibling configuration of reqs the need s names

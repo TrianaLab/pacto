@@ -129,6 +129,7 @@ A finding is one conclusion from the engine. Findings fall in two families. Conf
 | `DUPLICATE_DEPENDENCY_NAME` | `DuplicateName` |
 | `DUPLICATE_ENVIRONMENT_NAME` | `DuplicateName` |
 | `DUPLICATE_INTERFACE_NAME` | `DuplicateName` |
+| `DUPLICATE_PART_NAME` | `DuplicateName` |
 | `DUPLICATE_POLICY_NAME` | `DuplicateName` |
 | `DUPLICATE_PUBLISH_ARTIFACT` | `DuplicateName` |
 | `DUPLICATE_READINESS_ID` | `DuplicateName` |

@@ -454,19 +454,6 @@ func TestBindingScopeWords(t *testing.T) {
 	}
 }
 
-// TestBindingOfSeveralInterfacesIsNotInThisRelease (unified audit R12-34):
-// an offering that implements several interfaces is composition, refused
-// as not in this release with the compose call as its next, never as a
-// reference that pins no digest.
-func TestBindingOfSeveralInterfacesIsNotInThisRelease(t *testing.T) {
-	e := newCanonEnv(t)
-	_, err := offeringPlanner{e.svc}.Plan(e.bindingCtx(t, nil), bindingChange("data-stack", map[string]any{implementsPath: "postgresql,cache"}))
-	r, ok := refusal.As(err)
-	if !ok || r.Code != refusal.ArgumentInvalid || !strings.Contains(r.Message, "not in this release") || r.CLI != block.ComposeCLI || r.MCP != block.ComposeMCP {
-		t.Fatalf("%+v %v", r, err)
-	}
-}
-
 // TestNewImplementingOfferingNamesItsOwner: a binding that creates an
 // offering implementing an interface names the team that owns it,
 // OwnerRequired at owner otherwise, never an owner Pacto invents; an

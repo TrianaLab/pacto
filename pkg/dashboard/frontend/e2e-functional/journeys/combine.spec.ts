@@ -1,7 +1,7 @@
-// Combine blocks into one offering (composable blocks Phase 11; maintainer, 2026-12-17: composing blocks from the
-// dashboard, discoverable without help; use-cases.yaml UC-SERVICE-BUILD). In the service builder a person Shift-selects the
-// blocks a service uses, Combine into one offering opens Offer something to teams at From blocks you combined, and
-// publishing makes one block teams start from: a new service with a copy of each block, offered as a golden path.
+// Combine blocks into one offering (#706 W3 P4, decision D3; spec 5.3, the platform engineer's step 3; use-cases.yaml
+// UC-SERVICE-BUILD). On a service the builder's Combine mode stands in the address, so its banner survives a reload;
+// Select blocks ticks blocks with checkboxes, Combine N blocks opens the result, and publishing makes one composed
+// offering whose parts are the blocks, planned as `pacto block plan offering/<name> --set parts=[...]` plans it.
 import { type Page } from '@playwright/test';
 import { test, expect, open, view, LIVE, signInAgain, api } from './lib';
 
@@ -23,69 +23,69 @@ test.describe('UC-SERVICE-BUILD combine', () => {
   test.skip(LIVE, 'the combine journeys publish into the browser demo\'s tab');
   test.beforeEach(async ({ page }) => { await page.addInitScript(() => { localStorage.removeItem('pacto-canvas-draft'); sessionStorage.removeItem('pacto-combine'); }); });
 
-  test('[UC-SERVICE-BUILD] happy: combine three blocks of a service into one offering and offer it to teams', async ({ page }) => {
-    await open(page, `#/build/service/${SVC}?env=${ENV}`);
+  // the platform engineer (spec 5.3): pat, team platform, publishes the offering it makes
+  test('[UC-SERVICE-BUILD] happy: combine three blocks of a service into one composed offering and publish it', async ({ page }) => {
+    await open(page, `#/build/service/${SVC}?env=${ENV}`, { as: 'pat' });
     await expect(named(page, SVC)).toBeVisible({ timeout: 30_000 });
-    // the rail says how before anything is selected, so the gesture is found without help
-    await expect(view(page).locator('[data-cb-combine-hint]')).toContainText('Shift-click blocks to combine them');
+    // Combine is a mode the address holds: its banner shows and survives a reload
+    await view(page).locator('[data-cb-combine-mode]').click();
+    await expect(page).toHaveURL(/combine=1/);
+    const bar = view(page).locator('[data-cb-combine-box]');
+    await expect(bar.locator('[data-cb-combine-banner]')).toHaveText('Combine: select the blocks to make one offering');
+    await page.reload();
+    await expect(view(page).locator('[data-cb-combine-banner]'), 'the mode survives a reload').toBeVisible({ timeout: 30_000 });
+    await expect(named(page, SVC)).toBeVisible({ timeout: 30_000 });
     const blocks: string[] = [];
     for (const o of ['postgresql', 'objectstore', 'cache']) blocks.push(await pal(page, o));
-    // Shift-click two, then Shift+Enter on the third: the keyboard selects the same way
-    await named(page, blocks[0]).click({ modifiers: ['Shift'] });
-    await expect(view(page).locator('[data-cb-msg]')).toContainText('Shift-click one more block');
-    await named(page, blocks[1]).click({ modifiers: ['Shift'] });
-    await named(page, blocks[2]).focus(); await page.keyboard.press('Shift+Enter');
-    const box = view(page).locator('[data-cb-combine-box]');
-    await expect(box, 'the action appears with what it does in one line').toContainText('3 blocks you selected one block teams can request');
-    await box.locator('[data-cb-combine]').click();
-    await expect(page).toHaveURL(/goal=offer.*tab=combined/);
+    // Select blocks: a checkbox per block, the keyboard path beside a plain click on a box
+    await view(page).locator('[data-cb-select]').click();
+    await view(page).locator(`[data-cb-pick="${blocks[0]}"]`).check();
+    await view(page).locator(`[data-cb-pick="${blocks[1]}"]`).check();
+    await named(page, blocks[2]).click();
+    await expect(view(page).locator(`[data-cb-pick="${blocks[2]}"]`), 'a plain click ticks the block too').toBeChecked();
+    const go = view(page).locator('[data-cb-combine]');
+    await expect(go).toHaveText('Combine 3 blocks');
+    await go.click();
+    await expect(page).toHaveURL(/tab=combined/);
     const from = view(page).locator(`[data-cmb-from="${SVC}"]`);
-    await expect(from.locator('h2')).toHaveText('From blocks you combined');
-    await expect(from.locator('[data-cmb-blocks]')).toContainText(blocks[0]);
-    await expect(from.locator('[data-cmb-defaults]')).toContainText('the defaults teams start from');
-    await expect(from.locator('[data-cmb-open]')).toContainText('what teams fill');
-    await from.locator('[data-cmb="name"]').fill('payments-stack');
+    await expect(from.locator('[data-cmb-part]')).toHaveCount(3);
+    // a taken name is refused inline: postgresql is an offering already
+    const nm = from.locator('[data-cmb="name"]');
+    await nm.fill('postgresql');
+    await expect(from.locator('[data-cmb-bad]')).toContainText('postgresql', { timeout: 15_000 });
+    await nm.fill('payments-stack');
+    await expect(from.locator('[data-cmb-bad]')).toBeHidden({ timeout: 15_000 });
+    await expect(from.locator('[data-cmb-head]')).toHaveText('payments-stack');
     await view(page).locator('[data-cf-review]').click();
-    // the Review stands in place of the form (no drawer): one change, said by its plan (plan.says), the new service, its
-    // blocks and the golden path it offers
+    // Review is the plan of one offering change with parts: its contract shows the parts and the version it writes
     const d = view(page).locator('.cf-sents').locator('xpath=..');
-    await expect(d).toContainText('Create payments-stack');
-    await expect(d).toContainText('Offer payments-stack to teams');
     await expect(d.locator('[data-cf-verdict="ok"], [data-cf-verdict="warn"]'), 'planned with no refusal').toBeVisible({ timeout: 30_000 });
+    await expect(view(page).locator('[data-cf-yaml]').first()).toContainText('parts:');
     await d.locator('[data-cf-publish]').click(); await signInAgain(page);
-    await expect(view(page).locator('[data-cf-result="Published"]')).toBeVisible({ timeout: 60_000 });
-    // teams find it: the new block is a golden path new services start from (a template in the fleet)
-    await expect.poll(async () => (await api(page, 'GET', '/api/fleet/entities?name=payments-stack&limit=5')).body?.entities?.[0]?.template, { message: 'payments-stack is a golden path', timeout: 30_000 }).toBe(true);
+    const done = view(page).locator('[data-cf-result="Published"]');
+    await expect(done).toBeVisible({ timeout: 60_000 });
+    await expect(done).toContainText('Published payments-stack 1.0.0');
+    // teams find it in the catalog: an offering they may request
+    await expect.poll(async () => (await api(page, 'GET', '/api/fleet/entities?kinds=offering&name=payments-stack&limit=5')).body?.entities?.[0]?.label, { message: 'payments-stack is an offering', timeout: 30_000 }).toBe('payments-stack');
   });
 
-  test('[UC-SERVICE-BUILD] edge: combine opened with nothing selected says how to select and opens the builder; one block is not enough', async ({ page }) => {
+  test('[UC-SERVICE-BUILD] edge: the result opened with nothing selected says how and opens the builder in Combine; one block is not enough; Cancel leaves the mode', async ({ page }) => {
     await open(page, '#/build/new?goal=offer&step=1&tab=combined');
     const empty = view(page).locator('[data-cmb-empty]');
-    await expect(empty).toContainText('Shift-click two or more of the blocks it uses');
+    await expect(empty).toContainText('Select blocks');
     await empty.locator('[data-cmb-open]').click();
     await expect(page).toHaveURL(/#\/build\/service\?combine=1/);
     await open(page, `#/build/service/${SVC}?env=${ENV}&combine=1`);
     await expect(named(page, SVC)).toBeVisible({ timeout: 30_000 });
-    await expect(view(page).locator('[data-cb-msg]')).toContainText('then choose Combine into one offering');
+    await expect(view(page).locator('[data-cb-combine-banner]'), 'the banner survives arrival').toBeVisible();
     const db = await pal(page, 'postgresql');
-    await named(page, db).click({ modifiers: ['Shift'] });
-    await expect(view(page).locator('[data-cb-combine-box]'), 'one block combines nothing').toHaveCount(0);
-    // the service itself is no block to combine, and Escape clears the selection
-    await named(page, SVC).click({ modifiers: ['Shift'] });
-    await expect(view(page).locator('[data-cb-msg]')).toContainText('Combine takes the blocks a service uses');
-    await page.keyboard.press('Escape');
-    await expect(view(page).locator('[data-cb-msg]')).toContainText('Nothing selected to combine');
-  });
-
-  // the combine hint makes the Add list taller: on a short window the header keeps its own height, so its line never
-  // crowds the builder below it (too-close, header.cb-head 8px from div.cb-app at 1280)
-  test('[UC-SERVICE-BUILD] edge: on a short window the combine hint never squeezes the builder\'s header', async ({ page }) => {
-    await page.setViewportSize({ width: 1280, height: 600 });
-    await open(page, `#/build/service/${SVC}?env=${ENV}`);
-    await expect(view(page).locator('[data-cb-combine-hint]')).toBeVisible({ timeout: 30_000 });
-    const head = view(page).locator('.cb-head');
-    expect(await head.evaluate((h) => h.scrollHeight - h.clientHeight), 'the header holds its content').toBeLessThanOrEqual(1);
-    const gap = await view(page).locator('.cb-app').evaluate((a, hb) => a.getBoundingClientRect().top - hb, await head.evaluate((h) => h.getBoundingClientRect().bottom));
-    expect(gap, 'the gap to the builder').toBeGreaterThanOrEqual(12);
+    await view(page).locator('[data-cb-select]').click();
+    await view(page).locator(`[data-cb-pick="${db}"]`).check();
+    await expect(view(page).locator('[data-cb-combine]'), 'one block combines nothing').toBeDisabled();
+    // the service itself is no block to combine: it has no checkbox and a click on it ticks nothing
+    await expect(view(page).locator(`[data-cb-pick="${SVC}"]`)).toHaveCount(0);
+    await view(page).locator('[data-cb-combine-cancel]').click();
+    await expect(view(page).locator('[data-cb-combine-box]')).toHaveCount(0);
+    await expect(page).not.toHaveURL(/combine=1/);
   });
 });

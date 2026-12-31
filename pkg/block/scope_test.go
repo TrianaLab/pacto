@@ -13,8 +13,10 @@ import (
 // edit path an offering's binding takes (OfferingEditPaths), set to another
 // value, is a change BindingScopeChanges reports, so the binding planner
 // asks a person for it; a path the table does not hold fails, so a new
-// path cannot skip the gate. implements is the only path that binds no
-// environment: it names the interface a new offering's core is copied from.
+// path cannot skip the gate. implements and parts bind no environment:
+// one names the interface a new offering's core is copied from, the other
+// the offerings a composed offering is made of (D3), each bound by its own
+// binding.
 func TestEveryBindingPathChangesScope(t *testing.T) {
 	base := func() producer.Binding {
 		return producer.Binding{Adapter: "a@sha256:1", AdapterValues: map[string]any{"zone": "x"}, AdapterByClass: map[string]string{"small": "a@sha256:1"},
@@ -46,7 +48,7 @@ func TestEveryBindingPathChangesScope(t *testing.T) {
 			b.Adapters["prod"] = o
 		},
 	}
-	noScope := map[string]bool{"implements": true}
+	noScope := map[string]bool{"implements": true, "parts": true}
 	for _, path := range OfferingEditPaths {
 		if noScope[path] {
 			continue

@@ -246,8 +246,9 @@ const AttachPath = "attach"
 // values, the default adapter per class, and per environment the adapter,
 // its platform values and its adapter per class, the cloud accounts its
 // claims may reach, and the overlay (D2) that narrows the interface's
-// fields for teams, once and per environment.
-var OfferingEditPaths = []string{"implements", "adapter", "adapterValues.<field>", "adapterByClass.<class>", "adapters.<env>.ref",
+// fields for teams, once and per environment; or, in place of implements,
+// the parts of a composed offering (D3), written on its contract.
+var OfferingEditPaths = []string{"implements", "parts", "adapter", "adapterValues.<field>", "adapterByClass.<class>", "adapters.<env>.ref",
 	"adapters.<env>.values.<field>", "adapters.<env>.classes.<class>", "allowedAccounts", "overlay", "adapters.<env>.overlay"}
 
 // AdapterEditPaths are the paths a change of an adapter sets: the
