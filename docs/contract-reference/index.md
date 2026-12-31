@@ -7695,7 +7695,7 @@ with no catalog at all: set `starterCatalog.import=false` and
 | `vcluster` | offering | A virtual cluster environment with the Pacto member baseline |
 | `secrets-store` | offering | Secrets from OpenBao or a cloud secret manager, synced by External Secrets Operator |
 | `agent-sandbox` | offering | Isolated sandboxes for an agent's code, under gVisor or Kata |
-| `cache` | offering | A Valkey cache |
+| `cache` | offering | A Valkey cache, which speaks the Redis protocol: a service that uses Redis asks for `cache` |
 | `observability` | offering | An OTLP endpoint and auto-instrumentation through the OpenTelemetry Operator |
 | `lgtm` | offering | A Grafana LGTM stack (Loki, Grafana, Tempo and Mimir) composed of other configurations of its service, receiving OpenTelemetry from the services it admits |
 | `backup` | offering | Scheduled Velero backups as CSI snapshots, file copies or database-native backups |

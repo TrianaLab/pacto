@@ -169,9 +169,11 @@ const demoApprovalTag = "person-1"
 const demoPlatformMapDoc = `environments:
 - name: test
   offerings: [postgresql, redis, messaging, objectstore]
+  interfaces: {postgresql: postgresql, bucket: objectstore, cache: redis, queue: messaging}
 - name: prod
   upstreams: [test, staging]
   offerings: [postgresql, redis, messaging, objectstore]
+  interfaces: {postgresql: postgresql, bucket: objectstore, cache: redis, queue: messaging}
 - name: prod-eu
   upstreams: [test]
   offerings: [postgresql, messaging]

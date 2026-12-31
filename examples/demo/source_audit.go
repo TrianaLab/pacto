@@ -99,6 +99,9 @@ type auditDemoObject struct {
 	revisions        int
 	// versions are the versions it published, oldest first; none means 1.<n>.0
 	versions []string
+	// goldenPath marks a golden path's contract: it is published, signed and checked, and never approved or promoted
+	// into an environment, since it starts services and never runs (TestDemoAuditNamesNoGoldenPathInAnEnvironment)
+	goldenPath bool
 }
 
 // version is the version of o's revision r (0 is the oldest).
@@ -130,7 +133,10 @@ func auditDemoPublish(reg demoAuditRegistry, verdicts map[string]string, objects
 				{auditDecision, "approved", actors[(oi+r)%len(actors)]},
 				{auditEvidence, "evidence recorded", "pacto-evidence"},
 			}
-			if r == o.revisions-1 && o.kind == auditContract {
+			if o.goldenPath {
+				refs = slices.Delete(refs, 1, 2) // no approval: nothing of it enters an environment
+			}
+			if r == o.revisions-1 && o.kind == auditContract && !o.goldenPath {
 				refs = append(refs, struct{ kind, action, actor string }{auditDecision, "promoted", actors[(oi+r+1)%len(actors)]})
 			}
 			for k, ref := range refs {
@@ -416,7 +422,7 @@ func auditDemoObjects(services []string, versions map[string][]string, extra []a
 	for _, o := range []string{"postgresql", "bucket", "queue"} {
 		objects = append(objects, auditDemoObject{path: "registry.eu.acme.io/platform/offerings/" + o, name: o, kind: auditOffering, revisions: 3})
 	}
-	objects = append(objects, auditDemoObject{path: "ghcr.io/acme/golden-paths/http-service", name: "http-service", kind: auditContract, revisions: 2})
+	objects = append(objects, auditDemoObject{path: "ghcr.io/acme/golden-paths/http-service", name: "http-service", kind: auditContract, revisions: 2, goldenPath: true})
 	objects = append(objects, extra...) // the organization's objects (source_org.go)
 	for i, o := range objects {
 		if vs := versions[o.name]; o.kind == auditContract && len(vs) > 0 {
@@ -479,14 +485,17 @@ func auditDemoDesc(path, id, kind, action, actor, object, subject string, at tim
 // of the demo's history. An event about one opens its service page, so a name
 // only a starter interface or adapter carries (a canonical record, listed as
 // its own kind with no service page) is "": it keeps its place, so every
-// service keeps the history its position gives it, and names no object.
+// service keeps the history its position gives it, and names no object. So
+// is a golden path's: it starts services and never runs, so no promotion or
+// approval in an environment is ever about it (cold test W8: http-postgres
+// read "promoted · prod" with no service created from it).
 func auditServices(q *fleet.Query) []string {
 	var out []string
 	page := map[string]bool{}
 	for _, s := range q.SnapshotForSerialization().Services {
 		if !s.Inferred() && !slices.Contains(s.Sources, scaleFleetSource) { // the story's, not ?scale='s
 			out = append(out, s.Name)
-			page[s.Name] = page[s.Name] || (s.Canonical == "" && s.External == "")
+			page[s.Name] = page[s.Name] || (s.Canonical == "" && s.External == "" && !s.Template)
 		}
 	}
 	slices.Sort(out)

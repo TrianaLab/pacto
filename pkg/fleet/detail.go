@@ -482,6 +482,11 @@ type ServiceDetailData struct {
 // TemplateDetail is what a golden path offers to a person creating a service
 // from it, read from its newest readable revision.
 type TemplateDetail struct {
+	// ImportedFrom is where its newest readable revision was imported from
+	// (the starter catalog, another installation's catalog), empty for one
+	// the platform made: the page says who made it from it, never "made by
+	// team platform in Build" for a starter golden path (cold test W8).
+	ImportedFrom []string `json:"importedFrom,omitempty" doc:"The catalogs, or refs, its newest readable revision was imported from; empty for a golden path the platform made"`
 	// Plugins are the generate plugins the golden path names, bounded by the
 	// schema's limit of 32.
 	Plugins []contract.TemplatePlugin `json:"plugins"`

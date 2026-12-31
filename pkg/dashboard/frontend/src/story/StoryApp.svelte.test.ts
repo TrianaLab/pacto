@@ -89,7 +89,7 @@ describe('story chrome', () => {
     expect(q('h1')?.textContent).toBe('Let agents change your platform safely.');
     const text = document.body.textContent ?? '';
     expect(text).toContain('Pick what you want to see.');
-    expect(text).toContain('Downloads about 7 MB, then runs in your browser. Nothing leaves this page.');
+    expect(text).toContain('Downloads about 7 MB compressed, then runs in your browser. Nothing leaves this page.');
     expect(q('#sx-menu-h')?.textContent).toBe('Show me how');
     expect(byText('Shorter story')).toBeFalsy();
     expect(byText('Open the dashboard without the story')).toBeTruthy();

@@ -75,7 +75,13 @@
   const code = $derived<CodeSpec | null>(gp?.contract && t?.instantiate ? { title: name, ref: t.instantiate.ref, digest: gp.digest, cmd: t.instantiate.cli, mcp: t.instantiate.mcp, files: [{ name: 'pacto.yaml', kind: 'golden path contract', text: gp.contract }, ...(gp.files ?? [])] } : null);
   const left = $derived<FocusNode[]>([
     // audit r3 W18 (RC40): a mark says what it means where it sits: an offering it requests names its own state beside ▲ or ?
-    ...(t?.requirements.items ?? []).map((r) => ({ label: r.offering ?? r.provider?.label ?? '', sub: complianceTone(r.provider?.status) === 'ok' ? 'offering it requests' : `offering it requests: ${complianceWord(r.provider?.status)}`, tone: complianceTone(r.provider?.status), ent: 'off:' + r.offering, href: detailHref('off', r.offering ?? ''), edge: { label: 'requests' } })),
+    // cold test W8: a requirement on a canonical interface names the offering the platform map serves it with (the served
+    // offering), or the interface itself when the map names none, never an unnamed box or the interface's NotEvaluated
+    ...(t?.requirements.items ?? []).map((r) => (!r.offering
+      ? { label: r.provider?.label ?? '', sub: 'interface it requests: the platform map names no offering for it yet', tone: 'unknown', edge: { label: 'requests' } }
+      : r.provider?.label && r.provider.label !== r.offering
+        ? { label: r.offering, sub: `offering the platform map serves ${r.provider.label} with`, tone: 'ok', ent: 'off:' + r.offering, href: detailHref('off', r.offering), edge: { label: 'requests' } }
+        : { label: r.offering, sub: complianceTone(r.provider?.status) === 'ok' ? 'offering it requests' : `offering it requests: ${complianceWord(r.provider?.status)}`, tone: complianceTone(r.provider?.status), ent: 'off:' + r.offering, href: detailHref('off', r.offering), edge: { label: 'requests' } })),
     // R7-36: a slot the template leaves open is no problem (Review finds none): it is drawn plain, said as the choice it is
     ...gaps.map((r) => ({ label: r.ref, sub: 'you choose it when you start from it', tone: 'ok', edge: { label: 'left open, chosen at start', style: 'dash' as const } })),
   ]);
@@ -100,7 +106,7 @@
 {:else}
   <Crumb parts={crumb} level="golden-path" />
   <PageHeader title={name} owner={edit ? owner || PLATFORM : undefined} verdict="Created from it: {factSaid(GS)}." {code} dels={edit?.dels(kids.map((v) => v.label), GS, ver) ?? []} more={edit?.more}>{#snippet sub()}{ver}{owner ? ` · owner ${owner}` : ''} · {sig}{/snippet}{#snippet primary()}{#if !edit}<Act action={ownWant('request', `a new service from ${name}`)} class="btn primary" href={startHref(name)} title="Start a service from {name}; its contract records the golden path" data-gp-start={name}>Start from it</Act>{/if}{/snippet}{#snippet actions()}{#if edit}<a class="btn" href={seeHref} data-see-teams={name}>See it as teams see it</a>{:else if mayEdit}<a class="btn" href={editHref} data-edit-build={name}>Edit in Build</a>{/if}{/snippet}</PageHeader>
-  <BuiltBy owner={owner || PLATFORM} />
+  <BuiltBy owner={owner || PLATFORM} from={t?.importedFrom ?? []} />
   {@render edit?.drafts?.()}
   <!-- audit r3 W18: one definition of a golden path, the one the builder's start list reads (GP_IS) -->
   <p class="purpose" data-gp-is>{GP_IS}{edit ? '' : ` Start from it to get a service with what it brings; the platform team keeps it up to date.`}</p>

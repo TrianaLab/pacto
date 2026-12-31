@@ -15054,6 +15054,8 @@ export interface components {
             hiddenCreatedServices: number;
             /** Format: int64 */
             hiddenRequirements: number;
+            /** @description The catalogs, or refs, its newest readable revision was imported from; empty for a golden path the platform made */
+            importedFrom?: string[] | null;
             instantiate?: components["schemas"]["Fleet.TemplateInstantiation"];
             instantiateReason?: string;
             /** @description The ladder the services created from the golden path follow */

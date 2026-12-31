@@ -21,7 +21,9 @@
   }
   let { stories, downloadBytes, waiting, up = true, starting = '', onstart, onleave }: Props = $props();
   // Measured by the demo build (plan #640, Decision 17); no number when it is absent.
-  const size = $derived(downloadBytes ? `Downloads about ${Math.round(downloadBytes / 1e6)} MB` : 'Downloads the engine');
+  // the engine's gzip size (version.json gzipBytes): what a compressing host sends, said as such, so it never reads against
+  // the file's own size on disk (cold test W8: 11 MB said, 44 MB on disk)
+  const size = $derived(downloadBytes ? `Downloads about ${Math.round(downloadBytes / 1e6)} MB compressed` : 'Downloads the engine');
 </script>
 
 <div class="sx-opening" data-overlay data-testid="story-opening">

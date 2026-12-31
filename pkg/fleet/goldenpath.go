@@ -265,6 +265,7 @@ func (q *Query) templateDetail(s *ServiceRecord) *TemplateDetail {
 		NoReadiness:            rev.Contract.Readiness == nil,
 		Ladder:                 rev.Contract.Service.Template.Ladder,
 		Skeletons:              slices.Clone(rev.Contract.Service.Template.Skeletons),
+		ImportedFrom:           q.offeringImports([]*ServiceRecord{s}),
 	}
 	for _, it := range d.CreatedServices.Items {
 		if b := behind[it.Key]; b != nil {
@@ -311,10 +312,42 @@ func (q *Query) revisionTemplateEdges(rev *ContractRevision) ([]Relationship, ma
 	return edges, hidden
 }
 
+// OfferingServing is the offering a use of the service key reaches: the
+// offering it provides, else, for a canonical interface, the offering the
+// published platform map names for it under environments[].interfaces (the
+// first environment that names one, the resolver block.ResolveInterface
+// reads per environment); "" when neither names one. A golden path that
+// references the starter interfaces bundles the offerings the map serves
+// them with, never "nothing" (cold test W8).
+func (q *Query) OfferingServing(key ServiceKey) string {
+	p := q.snap.Services[key]
+	if p == nil {
+		return ""
+	}
+	if p.Offering != "" {
+		return p.Offering
+	}
+	rev := newestReadable(q.revisionsOf(p))
+	if rev == nil || rev.Contract.Interface == nil || q.snap.PlatformMap == nil {
+		return ""
+	}
+	for _, e := range q.snap.PlatformMap.Environments {
+		if o := e.Interfaces[p.Name]; o != "" {
+			return o
+		}
+	}
+	return ""
+}
+
 // templateRequirements are the offering uses the golden path s requires
 // through edges.
 func (q *Query) templateRequirements(s *ServiceRecord, edges []Relationship) []OfferingUse {
 	reqs, _ := q.offeringUsesIn(edges, func(*ServiceRecord) bool { return true }, s.Key, false)
+	for i := range reqs {
+		if reqs[i].Offering == "" {
+			reqs[i].Offering = q.OfferingServing(ServiceKey(reqs[i].Provider.Key))
+		}
+	}
 	return reqs
 }
 

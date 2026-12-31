@@ -160,7 +160,9 @@ func addRevisions(col *fleet.Collection, byRef map[string]*contract.Bundle, rs .
 }
 
 func buildDemoFleetWith(src, partnersSrc *EmbedSource, ready []fleet.RawProvisioning, runs map[string]string, excepted []tabException, claims ...fleet.RawRevision) (*fleet.FleetSnapshot, map[string]*contract.Bundle, error) {
-	col := &fleet.Collection{}
+	// the installation's published platform map, as a registry source reads it: a golden path's interface references
+	// resolve through its environments[].interfaces (fleet OfferingServing), never to "bundles nothing"
+	col := &fleet.Collection{PlatformMap: demoPlatformMapFacts()}
 	byRef := map[string]*contract.Bundle{}
 	revisions := func(s *EmbedSource, registry string) []fleet.RawRevision {
 		var out []fleet.RawRevision

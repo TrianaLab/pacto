@@ -505,9 +505,10 @@ func goldenBundled(q *fleet.Query, s Scope) ([]string, error) {
 	var rows []string
 	seen := map[string]bool{}
 	for _, r := range v.Dependencies {
-		if p := snap.Services[r.ToService]; p != nil && p.Offering != "" && !seen[p.Offering+" via "+r.To] {
-			seen[p.Offering+" via "+r.To] = true
-			rows = append(rows, p.Offering+" via "+r.To)
+		// the offering the use reaches: its provider's, or the one the platform map serves its interface with
+		if o := q.OfferingServing(r.ToService); snap.Services[r.ToService] != nil && o != "" && !seen[o+" via "+r.To] {
+			seen[o+" via "+r.To] = true
+			rows = append(rows, o+" via "+r.To)
 		}
 	}
 	return rows, nil
