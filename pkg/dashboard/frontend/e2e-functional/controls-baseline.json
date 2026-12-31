@@ -8297,6 +8297,10 @@
   "button:Run it from a terminal or as an agent tool": {
    "kind": "button",
    "eff": "text+scroll"
+  },
+  "link:Build": {
+   "kind": "link",
+   "eff": "nav"
   }
  },
  "golden-path@390": {
@@ -8515,6 +8519,10 @@
   "button:Run it from a terminal or as an agent tool": {
    "kind": "button",
    "eff": "text+scroll"
+  },
+  "link:Build": {
+   "kind": "link",
+   "eff": "nav"
   }
  },
  "golden-paths@1440": {
