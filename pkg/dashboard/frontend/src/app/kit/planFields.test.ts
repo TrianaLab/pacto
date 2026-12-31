@@ -68,8 +68,11 @@ it('draws the field the identity plan requires, and the policy follows the Role 
   const g = at(Producers as never); await settle();
   expect(g.querySelector('.ci-pol')!.getAttribute('data-ci-account')).toBe('123456789012');
   type(g.querySelector<HTMLInputElement>('[data-ci="arn"]')!, 'arn:aws:iam::999999999999:role/p');
-  expect(g.querySelector('.ci-pol')!.textContent).toContain('arn:aws:rds:eu-west-1:999999999999:db:*');
-  expect(g.querySelector('.ci-pol')!.textContent).not.toContain('123456789012');
+  g.querySelector<HTMLButtonElement>('.ci-pol [data-code]')!.click();
+  const policy = ui.dialog?.kind === 'code' ? ui.dialog.code.files[0].text : '';
+  expect(policy, 'the policy sits behind Code').toContain('arn:aws:rds:eu-west-1:999999999999:db:*');
+  expect(policy).not.toContain('123456789012');
+  ui.dialog = null;
   g.querySelector<HTMLButtonElement>('.ci-box [data-cf-review]')!.click(); await settle();
   const f = g.querySelector<HTMLInputElement>('[data-path="package"]');
   expect(f, 'the plan asked for a package: the identity section draws its field').not.toBeNull();

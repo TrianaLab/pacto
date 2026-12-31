@@ -73,12 +73,15 @@ export function sharedOffered<T extends { n: string }>(cands: readonly T[], regi
 // Backstage) is saved as a golden path, never offered as an offering. Build's catalog lists it; a flow that shows found
 // items reads the same rows, so no item is listed twice under two flows.
 export type FoundKindOf = 'xrd' | 'release' | 'template';
-export type FoundItem = { kind: FoundKindOf; n: string; key: string; flow: 'offer' | 'golden-path'; verb: string; acceptable: boolean };
-export const FOUND_KIND_SAID: Record<FoundKindOf, string> = { release: 'Running releases', xrd: 'Kinds a producer defines (XRDs)', template: 'Templates in your portal' };
+// said: the kind the server read it from (foundKindOf), becomes: the interface it best implements (served candidates)
+export type FoundItem = { kind: FoundKindOf; n: string; key: string; flow: 'offer' | 'golden-path'; verb: string; acceptable: boolean; said: string; becomes: string };
+// W3 P3 (#706 step 5): the kind of a served source object "<kind> <name>" (Fleet.InferredOfferingFacts.from): a name
+// holds no space, so the kind is every word before the last; one word alone is the kind
+export const foundKindOf = (from: string): string => (from.includes(' ') ? from.slice(0, from.lastIndexOf(' ')) : from);
 export function foundItems(p: Pick<CatalogParts, 'found' | 'foundGp'> | null): FoundItem[] {
   if (!p) return [];
   return [
-    ...p.found.map((o): FoundItem => ({ kind: o.xrd ? 'xrd' : 'release', n: o.n, key: o.key, flow: 'offer', verb: FOUND_VERB.offering, acceptable: true })),
-    ...p.foundGp.map((g): FoundItem => ({ kind: 'template', n: g.n, key: g.key, flow: 'golden-path', verb: FOUND_VERB['golden path'], acceptable: !!g.acceptable })),
+    ...p.found.map((o): FoundItem => ({ kind: o.xrd ? 'xrd' : 'release', n: o.n, key: o.key, flow: 'offer', verb: FOUND_VERB.offering, acceptable: true, said: foundKindOf(o.source ?? ''), becomes: o.candidates?.[0] ?? '' })),
+    ...p.foundGp.map((g): FoundItem => ({ kind: 'template', n: g.n, key: g.key, flow: 'golden-path', verb: FOUND_VERB['golden path'], acceptable: !!g.acceptable, said: `${g.pub ? `${g.pub} ` : ''}template`, becomes: '' })),
   ];
 }

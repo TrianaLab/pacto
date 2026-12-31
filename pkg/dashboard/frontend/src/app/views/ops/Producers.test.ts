@@ -78,7 +78,9 @@ it('installs by reference on the chosen clusters and on the missing ones, and pl
   g.querySelector<HTMLButtonElement>('[data-pimiss="cnpg"]')!.click(); await settle();
   expect(plan).toHaveBeenLastCalledWith({ kind: 'producer', name: 'cnpg', values: { type: 'provider', package: DET.package, install: [{ member: 'hub' }, { member: 'eu' }] } });
   // the cloud identity: the generated policy, its ProviderConfig, and a changed principal plans the producer's identity
-  expect(g.querySelector('.ci-pol')!.textContent).toContain('2012-10-17');
+  g.querySelector<HTMLButtonElement>('.ci-pol [data-code]')!.click();
+  expect(ui.dialog?.kind === 'code' ? ui.dialog.code.files[0].text : '', 'the policy sits behind Code').toContain('2012-10-17');
+  ui.dialog = null;
   set(g.querySelector<HTMLInputElement>('[data-ci="arn"]')!, 'arn:aws:iam::1:role/q'); flushSync();
   g.querySelector<HTMLButtonElement>('.ci-box [data-cf-review]')!.click(); await settle();
   expect(plan).toHaveBeenLastCalledWith({ kind: 'producer', name: 'cnpg', values: { identity: [{ member: 'hub', cloud: 'aws', source: 'IRSA', principal: 'arn:aws:iam::1:role/q' }] } });

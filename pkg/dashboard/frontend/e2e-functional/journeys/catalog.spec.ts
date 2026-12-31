@@ -64,6 +64,26 @@ test.describe('UC-INTERFACES', () => {
   });
 });
 
+// W3 P3 (#706 steps 5 and 6): what Pacto found is named by the kind it read it from, and a generated cloud policy sits
+// behind Code, never drawn inline
+test.describe('UC-INTERFACES found kinds and code', () => {
+  test('[UC-INTERFACES] edge: a found XRD sits under its served kind with the interface it becomes, and the cloud policy opens from Code', async ({ page }) => {
+    await open(page, '#/build/catalog', { as: 'pat' });
+    await expect(view(page).locator('[data-bk-found-h]')).toBeVisible({ timeout: 30_000 });
+    const kinds = await view(page).locator('h4[data-bk-found-kind]').allTextContents();
+    expect(kinds.length, 'found rows are grouped by a kind').toBeGreaterThan(0);
+    expect(kinds.filter((k) => /Running releases|Kinds a producer defines/.test(k)), 'the kind is the served one, never a word the page picks').toEqual([]);
+    await expect(view(page).locator('h4[data-bk-found-kind="CompositeResourceDefinition"]'), 'the demo\'s xbuckets XRD reads as one').toBeVisible();
+    await open(page, '#/build/catalog?open=producers', { as: 'pat' });
+    await expect(view(page).locator('pre.ci-pol'), 'no policy JSON drawn inline').toHaveCount(0);
+    const pol = view(page).locator('.ci-pol');
+    if (await pol.count()) {
+      await pol.locator('[data-code]').click();
+      await expect(dialog(page), 'the policy opens in the Code view').toContainText('policy.json');
+    }
+  });
+});
+
 test.describe('UC-AGENT-DRAFTS', () => {
   test('[UC-AGENT-DRAFTS] happy: an agent draft waits in the Review list on Home and Review and publish plans it for the person', async ({ page }) => {
     // the seeded draft is an offering: only team platform publishes one (cold test 12 B8), so it is pat's to review
