@@ -13,6 +13,7 @@
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
+import { CHECK_KINDS } from './check-kinds.mjs';
 import * as yaml from 'js-yaml';
 import { dropNotInChart } from './chart-scope.mjs';
 import { UNREACHABLE } from './overlay.mjs';
@@ -28,7 +29,7 @@ const files = fs.existsSync(OUTD) ? fs.readdirSync(OUTD).filter((f) => /^crawl-r
 if (!files.length) { console.log('asym: no real crawl output in e2e-functional/.out (run crawl.mjs first)'); process.exit(1); }
 const REAL = {};
 for (const f of files) for (const x of JSON.parse(fs.readFileSync(path.join(OUTD, f), 'utf8')).results || []) {
-  if (/^(route|link-target|lint|layout)$/.test(x.kind)) continue;
+  if (CHECK_KINDS.has(x.kind)) continue;
   // a Needs-you row's link reads the server's question or evidence (its title): the fleet's data,
   // whose counts and versions fold them into <data rows>
   const key = /a\.nu-t$/.test(x.sel || '') ? x.key.replace(/^link:/, 'link:# ') : x.key;
