@@ -25,7 +25,7 @@ import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import * as yaml from 'js-yaml';
-import { lint, hrefLint, siblingGaps, hrefNames } from './copy-lint.mjs';
+import { lint, hrefLint, siblingGaps, hrefNames, controlName } from './copy-lint.mjs';
 import { dropNotInChart } from './chart-scope.mjs';
 import { UNREACHABLE } from './overlay.mjs';
 import { leaveGuard } from './serve-mem.mjs';
@@ -57,7 +57,7 @@ const PAGE_LIB = () => {
   // the demo host's simulated sign-in (#pacto-signin, boot.js) stands in for the identity provider's login page, which a
   // live host leaves the dashboard for: none of its controls are the dashboard's
   const vis = (x) => x.checkVisibility?.({ visibilityProperty: true }) && x.getBoundingClientRect().width > 0 && !x.closest('[aria-hidden=true], [inert], #pacto-signin');
-  const label = (x) => (x.getAttribute('aria-label') || (x.labels && x.labels[0] && x.labels[0].textContent) || x.getAttribute('placeholder') || x.getAttribute('title') || x.textContent || x.getAttribute('name') || x.value || '').trim().replace(/\s+/g, ' ').slice(0, 60);
+  const label = (x) => window.__controlName(x);
   const kind = (x) => {
     const r = x.getAttribute('role'), t = x.tagName.toLowerCase(), ty = (x.getAttribute('type') || '').toLowerCase();
     if (t === 'canvas') return 'canvas';
@@ -387,7 +387,7 @@ const jobs = units;
 async function worker(list) {
   for (const { r, vp } of list) {
     const ctx = await b.newContext({ viewport: { width: vp.w, height: vp.h }, acceptDownloads: true, ...(TOKEN ? { extraHTTPHeaders: { Authorization: `Bearer ${TOKEN}` } } : {}) });
-    leaveGuard(ctx); await ctx.addInitScript(`window.__hrefNames = ${hrefNames};`); await ctx.addInitScript(PAGE_LIB);
+    leaveGuard(ctx); await ctx.addInitScript(`window.__hrefNames = ${hrefNames}; window.__controlName = ${controlName};`); await ctx.addInitScript(PAGE_LIB);
     // a route load starts from the seed even when the page it leaves wrote a held action as it unloaded (kit/acting.ts
     // commitOnLeave): the demo's kept writes are dropped before boot.js reads them, on the loads that ask (crawlseed=1)
     await ctx.addInitScript(() => { if (location.search.includes('crawlseed=1')) try { localStorage.removeItem('pacto.demo.writes'); } catch { /* no storage */ } });
