@@ -465,6 +465,14 @@ steps:
         because: the conformance proof of postgresql-managed is attested as ${CI_SUBJECT}
       # The switch: production takes the other adapter, every other
       # environment keeps the default.
+      # The upgraded operator rewrites its detection once it leads: read it
+      # when it advertises the upgrade's blocks.publishers.
+      - wait:
+          timeout: 180s
+          check:
+            run: [kubectl, -n, "${NS}", get, configmap, "${DETECTED}", -o, 'jsonpath={.data.detected\.json}']
+            expect: {contains: ["${CI_SUBJECT}"]}
+            because: the detection advertises the organization's CI as a publisher
       - pacto: [block, plan, offering/postgresql, --registry, "${REG_HOST}/acme", --set, "adapters.production.ref=${AD2_REF}",
           --detected, "k8s:${NS}/${DETECTED}", --trusted-root, "${KEYS}/trusted_root.json", -o, json]
         save: BIND_PLAN

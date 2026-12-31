@@ -462,6 +462,14 @@ steps:
       - run: [jq, -n, --rawfile, k, "${KEYS}/agent.pub", '{sources: {allowedHosts: ["argo.acme.io"]}, publishers: [{key: $$k, kinds: ["source"]}]}']
         save: TRUST_AGENT
       - write: {path: "${WORK}/trust-agent.yaml", content: "${TRUST_AGENT}"}
+      # The operator rewrites its detection only once the upgraded pod leads:
+      # read it when it advertises the upgrade's sources.allowedHosts.
+      - wait:
+          timeout: 180s
+          check:
+            run: [kubectl, -n, "${NS}", get, configmap, pacto-operator-detected, -o, 'jsonpath={.data.detected\.json}']
+            expect: {contains: [argo.acme.io]}
+            because: B's detection advertises sources.allowedHosts argo.acme.io
       - pacto: [block, publish, source/argo-prod, --registry, "${REG_HOST}/acme", --detected, "k8s:${NS}/pacto-operator-detected", --sign-key, "${KEYS}/agent.key",
           --rekor-url=, -o, json, --values-json, '{"type":"argocd","url":"https://argo.acme.io","project":"payments","cluster":"eu-prod","namespace":"payments"}']
         because: the agent publishes the Argo CD source argo-prod

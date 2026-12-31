@@ -659,6 +659,18 @@ steps:
           raw: true
         save: PG_BOUND
         because: the binding publish names a version
+      # The provision gate accepts an offering by its publisher rule, as the
+      # consumable list does (fleet.OfferingAcceptance): the organization's
+      # CI signs the binding a person published, as it signs redis-cache.
+      - platformJQ:
+          input: '"${PG_REF}"'
+          filter: capture("^oci://[^/]+/(?<r>[^:@]+)(:[^@]*)?@(?<d>sha256:[0-9a-f]{64})$") | .r + "@" + .d
+          raw: true
+        save: PG_ARTIFACT
+        because: the binding publish names its repository and digest
+      - run: ["${SIGN_BIN}", -root, "${KEYS}/trusted_root.json", -fulcio, "${FULCIO_URL}", -tsa, "${TSA_URL}", -registry, "${LREG}", -subject, "${CI_SUBJECT}",
+          -repository, "${SOURCE}", "${PG_ARTIFACT}"]
+        because: the postgresql binding is signed as ${CI_SUBJECT}
       - pass: "acme-postgres is attested by ${CI_SUBJECT} and bound in staging: postgresql ${PG_BOUND} (partial coverage noted, published by a person)"
       # reports sets a cloudnativepg extension: in staging, where
       # acme-postgres is bound, the provision renders without it

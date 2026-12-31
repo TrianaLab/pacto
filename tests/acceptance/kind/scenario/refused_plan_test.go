@@ -1,9 +1,11 @@
 package main
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -83,4 +85,79 @@ func TestScenarioPatternsSpellOneSingular(t *testing.T) {
 	if !countThenPlural.MatchString(`rewrote [1-9][0-9]* objects as v1`) || countThenPlural.MatchString(`rewrote [1-9][0-9]* objects? as v1`) {
 		t.Fatal("the detector misreads the upgrade-v4-v5 pattern")
 	}
+}
+
+// TestDetectedReadsWaitForTheUpgrade: the operator rewrites its detection
+// ConfigMap only once the upgraded pod leads (it waits out the old pod's
+// lease), so a `--detected k8s:` read after a helm upgrade of what the
+// detection advertises (blocks, sources, the allowed lists, or a values
+// file) first reads the detection until it advertises the upgrade: a check
+// of the detection ConfigMap, the redetect macro, or a retried read
+// (idp-share-blocks read the pre-upgrade detection: HostNotAllowed, "it
+// allows none yet").
+func TestDetectedReadsWaitForTheUpgrade(t *testing.T) {
+	files, _ := filepath.Glob("../scenarios/*.yaml")
+	for _, f := range files {
+		b, err := os.ReadFile(f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := detectedAfterUpgrade(string(b)); err != nil {
+			t.Errorf("%s: %v", f, err)
+		}
+	}
+	read := "- pacto: [block, publish, --detected, \"k8s:${NS}/pacto-operator-detected\"]\n"
+	for _, c := range []struct {
+		s   string
+		bad bool
+	}{
+		{"- run: [helm, upgrade, x, --set, \"sources.allowedHosts={a}\"]\n" + read, true},
+		{"- run: [helm, upgrade, x, -f, v.yaml]\n" + read, true},
+		{"- run: [helm, upgrade, x, --reuse-values,\n    --set, \"blocks.publishers[0].identity=a\",\n    --wait]\n" + read, true},
+		{"- run: [helm, upgrade, x, --set, delivery.environments.enabled=true]\n" + read, false},
+		{"- run: [helm, upgrade, --dry-run=server, x, -f, v.yaml]\n" + read, false},
+		{"- run: [helm, upgrade, --install, x, -f, v.yaml]\n" + read, false},
+		{"- run: [helm, upgrade, x, -f, v.yaml]\n- wait:\n    check:\n      run: [kubectl, get, configmap, pacto-operator-detected]\n" + read, false},
+		{"- run: [helm, upgrade, x, -f, v.yaml]\n- use: redetect\n" + read, false},
+		{"- run: [helm, upgrade, x, -f, v.yaml]\n- platformJQ:\n    pacto: [fleet, --detected, \"k8s:${NS}/${DETECTED}\"]\n    filter: .x\n    wait: 120s\n", false},
+	} {
+		if err := detectedAfterUpgrade(c.s); (err != nil) != c.bad {
+			t.Errorf("%q: %v", c.s, err)
+		}
+	}
+}
+
+// upgradesDetection is a helm upgrade line that changes what the detection
+// advertises. ponytail: a line scan; a values file counts whatever it holds.
+var upgradesDetection = regexp.MustCompile(`helm, upgrade.*(-f,|--set-file|blocks|sources\.|allowed)`)
+
+// retried is a line of the action around a read that retries it.
+var retried = regexp.MustCompile(`^\s*(check:|wait: [0-9$])`)
+
+// detectedAfterUpgrade names the first line that reads the detection with
+// --detected k8s: after a helm upgrade of what it advertises (an install
+// leaves no earlier detection to read) and before the
+// detection is read until it advertises the upgrade.
+func detectedAfterUpgrade(s string) error {
+	lines := strings.Split(s, "\n")
+	stale := false
+	for i, l := range lines {
+		switch {
+		case strings.Contains(l, "helm, upgrade"):
+			cmd := l // the argv runs to the line that closes it
+			for j := i + 1; j < len(lines) && !strings.HasSuffix(strings.TrimSpace(cmd), "]"); j++ {
+				cmd += " " + strings.TrimSpace(lines[j])
+			}
+			stale = stale || upgradesDetection.MatchString(cmd) && !strings.Contains(cmd, "--dry-run") && !strings.Contains(cmd, "--install")
+		case strings.Contains(l, "configmap") && strings.Contains(strings.ToLower(l), "detected"), strings.Contains(l, "use: redetect"):
+			stale = false
+		case stale && strings.Contains(l, `--detected, "k8s:`):
+			if slices.ContainsFunc(lines[max(0, i-2):min(len(lines), i+6)], retried.MatchString) {
+				stale = false
+				continue
+			}
+			return fmt.Errorf("line %d reads the detection before it advertises the upgrade above it", i+1)
+		}
+	}
+	return nil
 }
