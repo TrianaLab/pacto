@@ -949,6 +949,9 @@ func printEnginePlan(w io.Writer, p block.Plan, seen *app.BlockSeen) {
 	if rev, ok := p.Detail.(pactomcp.RevisionEdit); ok {
 		printEditImpact(w, rev)
 	}
+	if line := p.ImpactLine(); line != "" {
+		_, _ = fmt.Fprintln(w, line)
+	}
 	for _, a := range p.Impact {
 		_, _ = fmt.Fprintf(w, "reaches: %s: %s\n", a.Service, a.Why)
 	}

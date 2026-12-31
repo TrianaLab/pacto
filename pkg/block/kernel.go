@@ -245,6 +245,12 @@ type Plan struct {
 	Params      schemax.Doc
 	Diff        diff.Result
 	Impact      []Affected
+	// ImpactCompleteness is how completely the plan read who the change
+	// reaches (ImpactComplete, ImpactPartial or ImpactUnknown), never
+	// empty once planned, and ImpactAsOf when it read it, zero when
+	// unknown: an empty Impact is "no one" only when complete.
+	ImpactCompleteness string    `json:"impactCompleteness"`
+	ImpactAsOf         time.Time `json:"impactAsOf,omitzero"`
 	Gates       []GateResult
 	NeedsPerson []refusal.Code
 	// Notes are the rules the check could not judge, by field: why each
@@ -717,6 +723,7 @@ func (k *Kernel) plannerFor(c Change) (Planner, KindSpec, error) {
 // digest, which Publish compares.
 func (k *Kernel) PlanChange(ctx context.Context, c Change) (Plan, error) {
 	p, err := k.planChange(ctx, c)
+	k.readImpact(ctx, c, &p)
 	corrected(c, &p, err)
 	for i := range p.Refusals {
 		p.Refusals[i] = p.Refusals[i].Redacted() // no echoed argument reads as a credential (unified audit RC61)
@@ -802,6 +809,9 @@ func (k *Kernel) planChange(ctx context.Context, c Change) (Plan, error) {
 	planned.NeedsPerson = anypath.Unique(append(slices.Clone(p.NeedsPerson), planned.NeedsPerson...)) // the planner adds, never drops
 	planned.Notes = append(p.Notes, planned.Notes...)
 	planned.Estimate = p.Estimate
+	if planned.ImpactCompleteness == "" { // a removal's in-use read is the impact's read
+		planned.ImpactCompleteness, planned.ImpactAsOf = p.ImpactCompleteness, p.ImpactAsOf
+	}
 	if err != nil {
 		return planned, err
 	}
@@ -839,8 +849,13 @@ func (k *Kernel) precheck(ctx context.Context, spec KindSpec, c Change) Plan {
 	p := Plan{Kind: c.Kind, Name: c.Name, Change: c, NeedsPerson: spec.Person(c)}
 	switch {
 	case removes(c):
-		if r, uses := k.inUse(ctx, spec, c); r != nil {
+		r, uses, complete := k.inUse(ctx, spec, c)
+		if r != nil {
 			p.Refusals, p.Impact = []refusal.Refusal{*r}, uses
+		}
+		p.ImpactCompleteness = complete
+		if complete != ImpactUnknown {
+			p.ImpactAsOf = time.Now().UTC().Truncate(time.Second)
 		}
 	case strayOverlay(c):
 		p.Refusals = []refusal.Refusal{*refusal.New(refusal.ArgumentInvalid, "overlay", "an overlay narrows a block you import: pass it with an import start, or narrow the values instead")}
@@ -976,8 +991,8 @@ func (k *Kernel) unplannedInUse(ctx context.Context, c Change, err error) (Plan,
 	}
 	for _, s := range Kinds() {
 		if s.Kind == c.Kind && s.InUse != nil {
-			if r, uses := k.inUse(ctx, s, c); r != nil {
-				return Plan{Kind: c.Kind, Name: c.Name, Change: c, Refusals: []refusal.Refusal{*r}, Impact: uses}, r
+			if r, uses, complete := k.inUse(ctx, s, c); r != nil {
+				return Plan{Kind: c.Kind, Name: c.Name, Change: c, Refusals: []refusal.Refusal{*r}, Impact: uses, ImpactCompleteness: complete}, r
 			}
 		}
 	}

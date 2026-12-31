@@ -65,6 +65,8 @@ func TestBlockPlanViewParity(t *testing.T) {
 	var gotM, wantM map[string]any
 	_ = json.Unmarshal([]byte(got), &gotM)
 	_ = json.Unmarshal(want, &wantM)
+	delete(gotM, "impactAsOf") // two plans read who they reach at two times
+	delete(wantM, "impactAsOf")
 	gb, _ := json.Marshal(gotM)
 	wb, _ := json.Marshal(wantM)
 	if string(gb) != string(wb) {

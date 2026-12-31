@@ -164,10 +164,14 @@ func TestUseGatewayRefusals(t *testing.T) {
 
 // TestGatewayPlanListsTheUsesBehindIt: a plan of a gateway service lists
 // every route its uses name in the impact; a service that owns no gateway
-// reads no uses.
+// reads no gateway uses, only its own users once, for the impact's
+// completeness (Kernel.readImpact).
 func TestGatewayPlanListsTheUsesBehindIt(t *testing.T) {
 	read := 0
 	uses := func(_ context.Context, kind Kind, r Ref) ([]Use, error) {
+		if r.Repo == "reg.io/acme/orders" {
+			return nil, nil // the impact read of the service that owns no gateway
+		}
 		read++
 		if kind != KindService || r.Repo != "reg.io/acme/edge-gw" {
 			t.Errorf("uses of %s %s", kind, r.Repo)
@@ -182,7 +186,7 @@ func TestGatewayPlanListsTheUsesBehindIt(t *testing.T) {
 	}
 	k = NewKernel(Options{Planners: map[Kind]Planner{KindService: contractPlanner{decl: routeService("edge-gw", "internal")}},
 		Registry: gatewayRegistry(), Uses: uses})
-	if _, err := k.PlanChange(t.Context(), Change{Kind: KindService, Name: "orders", Registry: "reg.io/acme"}); err != nil || read != 1 {
+	if _, err := k.PlanChange(t.Context(), Change{Kind: KindService, Name: "orders", Registry: "reg.io/acme"}); err != nil || read != 2 {
 		t.Fatalf("a service owning no gateway: %v, %d reads", err, read)
 	}
 }

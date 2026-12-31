@@ -9,6 +9,7 @@ import (
 	"path"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/trianalab/pacto/v5/pkg/digest"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
@@ -25,25 +26,98 @@ func removes(c Change) bool { return c.Action == ActionDelete || c.Action == Act
 // uses it is never read.
 func keeps(spec KindSpec, c Change) bool { return c.Action == ActionRetire && spec.RetireKeeps }
 
+// The completeness of a plan's impact: how completely the plan read who
+// the change reaches (Plan.ImpactCompleteness).
+const (
+	ImpactComplete = "complete"
+	ImpactPartial  = "partial"
+	ImpactUnknown  = "unknown"
+)
+
+// impactRead is who uses the block c changes, read once, and how
+// completely: nothing uses a block before it is published, nor is a
+// retired block whose users keep running taken from them; a kind with no
+// in-use rule reads nothing, which is unknown, never "no users".
+func (k *Kernel) impactRead(ctx context.Context, spec KindSpec, c Change) ([]Use, string, error) {
+	switch {
+	case c.Start != nil && !removes(c), keeps(spec, c):
+		return nil, ImpactComplete, nil
+	case spec.InUse == nil:
+		return nil, ImpactUnknown, nil
+	}
+	uses, err := spec.InUse(ctx, k, removedRef(c))
+	var pu *PartialUses
+	switch {
+	case errors.As(err, &pu) && len(pu.Uses)+len(uses) > 0, err != nil && len(uses) > 0:
+		return uses, ImpactPartial, err
+	case err != nil:
+		return nil, ImpactUnknown, err
+	}
+	return uses, ImpactComplete, nil
+}
+
+// readImpact sets p's impact completeness, and its impact when the planner
+// named none, from who uses the block p changes (impactRead), unless a
+// read already set it: every plan of every kind and action says how
+// completely it knows who the change reaches.
+func (k *Kernel) readImpact(ctx context.Context, c Change, p *Plan) {
+	if p.ImpactCompleteness != "" {
+		return
+	}
+	i := slices.IndexFunc(Kinds(), func(s KindSpec) bool { return s.Kind == c.Kind })
+	if i < 0 {
+		p.ImpactCompleteness = ImpactUnknown
+		return
+	}
+	uses, complete, _ := k.impactRead(ctx, Kinds()[i], c)
+	p.ImpactCompleteness = complete
+	if complete != ImpactUnknown {
+		p.ImpactAsOf = time.Now().UTC().Truncate(time.Second)
+	}
+	if len(p.Impact) > 0 {
+		return
+	}
+	why := "uses " + removedRef(c).String() + ", so the change reaches it"
+	if removes(c) {
+		why = "uses " + removedRef(c).String() + "; a delete leaves it without it"
+	}
+	for _, u := range uses {
+		p.Impact = append(p.Impact, Affected{Service: places([]Use{u}), Why: why})
+	}
+}
+
+// ImpactLine is the one line every surface says p's impact in: how many
+// it reaches and how completely that was read, as of when; "" when there
+// is nothing to say (a complete read that reaches no one, or a plan that
+// read nothing yet).
+func (p Plan) ImpactLine() string {
+	switch {
+	case p.ImpactCompleteness == ImpactUnknown:
+		return "impact: unknown: who this change reaches was not read"
+	case p.ImpactCompleteness == "" || p.ImpactCompleteness == ImpactComplete && len(p.Impact) == 0:
+		return ""
+	}
+	return "impact: " + words.Count(len(p.Impact), "service", "services") + " (" + p.ImpactCompleteness + " as of " + p.ImpactAsOf.Format(time.RFC3339) + ")"
+}
+
 // inUse refuses deleting or retiring the block c names with the kind's
 // in-use code when anything uses it, when the kind cannot tell yet and
 // when the uses could not be read: unknown is never "not in use". It
-// returns the uses it refuses for, each as the plan's impact names it.
-func (k *Kernel) inUse(ctx context.Context, spec KindSpec, c Change) (*refusal.Refusal, []Affected) {
-	if keeps(spec, c) {
-		return nil, nil
-	}
+// returns the uses it refuses for, each as the plan's impact names it,
+// and how completely it read them.
+func (k *Kernel) inUse(ctx context.Context, spec KindSpec, c Change) (*refusal.Refusal, []Affected, string) {
+	uses, complete, err := k.impactRead(ctx, spec, c)
 	r := removedRef(c)
 	code := cmp.Or(spec.InUseCode, refusal.ArgumentInvalid)
-	if spec.InUse == nil {
-		return refusal.New(code, r.String(), "Pacto cannot check what uses a "+string(spec.Kind)+" block yet, so "+r.String()+" is not deleted or retired"), nil
-	}
-	uses, err := spec.InUse(ctx, k, r)
 	switch {
+	case keeps(spec, c):
+		return nil, nil, complete
+	case spec.InUse == nil:
+		return refusal.New(code, r.String(), "Pacto cannot check what uses a "+string(spec.Kind)+" block yet, so "+r.String()+" is not deleted or retired"), nil, complete
 	case err != nil && len(uses) == 0:
-		return unreadUses(code, r, err), nil
+		return unreadUses(code, r, err), nil, complete
 	case len(uses) == 0:
-		return nil, nil
+		return nil, nil, complete
 	}
 	why := "uses " + r.String()
 	msg := r.String() + " is in use by " + places(uses) + ": move or retire them first"
@@ -71,7 +145,7 @@ func (k *Kernel) inUse(ctx context.Context, spec KindSpec, c Change) (*refusal.R
 	for _, u := range uses {
 		impact = append(impact, Affected{Service: places([]Use{u}), Why: why})
 	}
-	return refusal.New(code, r.String(), msg), impact
+	return refusal.New(code, r.String(), msg), impact, complete
 }
 
 // countOf is "1 consumer" or "n consumers".
