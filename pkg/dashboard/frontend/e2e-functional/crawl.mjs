@@ -414,8 +414,8 @@ async function worker(list) {
     // commitOnLeave): the demo's kept writes are dropped before boot.js reads them, on the loads that ask (crawlseed=1)
     await ctx.addInitScript(() => { if (location.search.includes('crawlseed=1')) try { localStorage.removeItem('pacto.demo.writes'); } catch { /* no storage */ } });
     await ctx.route(/^https?:\/\/(?!127\.0\.0\.1|localhost)/, (rt) => rt.abort()).catch(() => {}); // nothing leaves the host under test
-    try { await crawlRoute(ctx, r, vp); } catch (e) { results.push({ route: r.id, vp: vp.w, key: 'route:crash', kind: 'route', err: e.message.slice(0, 160) }); }
-    await ctx.close();
+    const t0 = Date.now(); try { await crawlRoute(ctx, r, vp); } catch (e) { results.push({ route: r.id, vp: vp.w, key: 'route:crash', kind: 'route', err: e.message.slice(0, 160) }); }
+    await ctx.close(); console.log(`crawl: ${r.id}@${vp.w} took ${Math.round((Date.now() - t0) / 1000)}s (cost ${unitCost(OPENS, r.id, vp.w)})`); // the deal's cost against the time it took
   }
 }
 // the workers take the slice's route widths from one queue, the costliest first, so one heavy route never waits behind
