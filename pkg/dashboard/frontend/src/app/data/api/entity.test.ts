@@ -194,12 +194,11 @@ describe('the entity pages', () => {
     expect(at('1.1.0', '1.0.0')).toBe('1.1.0');
   });
 
-  it('service: Where it runs groups by Stage and cluster, each target says what it runs; the ladder line names its ladder', async () => {
+  it('service: Where it runs groups by Stage and cluster, each target says what it runs; no second ladder line beside the scene', async () => {
     const run = { ...target, environment: 'production', running: { version: '2.1.0', match: 'exact', findings: 2, firstFinding: 'IMAGE_DIGEST_MISMATCH' } };
     const tag = { ...target, key: `${UID}/qa/Deployment/payments-service`, label: 'production / qa / payments-service', scope: 'qa', environment: 'qa', running: { version: '2.0.0', match: 'inferred', findings: 0 } };
     const d = { ...svcDetail, service: { ...svcDetail.service, deployments: { total: 2, count: 2, items: [run, tag] } } };
-    const lad = { id: 'staging>production', name: 'staging → production', provenance: 'declared', source: 'the Stages\' upstream links' };
-    const m = serviceModel(d as never, undefined, { list: [], total: 0 }, code, null, { claims: [], aud: { page: null, objs: [], label: '' }, wins: [], stages: ['production'], ladders: [lad as never] });
+    const m = serviceModel(d as never, undefined, { list: [], total: 0 }, code, null, { claims: [], aud: { page: null, objs: [], label: '' }, wins: [], stages: ['production'] });
     serveFacts({ 'service.targets': { total: 2, known: true, rows: m.targets.map((t) => t.key), unit: 'target' },
       'service.placements': { total: 2, known: true, rows: [`production\t\tproduction\t${run.key}\t1\t0\t0\t0`, `qa\t\tproduction\t${tag.key}\t1\t0\t0\t0`], unit: 'place' } });
     app = mount(ViewService, { target: document.body, props: { m } });
@@ -212,7 +211,8 @@ describe('the entity pages', () => {
     expect(text('.plist')).toContain('2 findings: IMAGE_DIGEST_MISMATCH');
     expect(text('.plist')).toContain('2.0.0 · matched by tag, not by digest');
     expect(text('.plist')).toContain('no finding');
-    expect(text('.lad-line')).toBe("Follows the staging → production ladder (the Stages' upstream links)");
+    // #706 4.1: the ladder it follows is the lane of the shared scene, filtered to it (no second ladder line)
+    expect(document.querySelector('.lad-line')).toBeNull();
   });
 
   const F = (total: number, unit: string, rows: string[] = []) => ({ total, known: true, rows, unit });
@@ -235,6 +235,8 @@ describe('the entity pages', () => {
     await settle();
     const rung = document.querySelector<HTMLAnchorElement>('.svc-lad [data-rung="production"] a')!;
     expect(rung.getAttribute('href')).toBe('#/stages/payments-service/production');
+    // #706 4.1: drawn on the shared path-to-production scene, filtered to the service
+    expect(rung.closest('[data-svc-scene="payments-service"]')).not.toBeNull();
     expect(text('.svc-lad [data-rung="production"]')).toContain('v2.1.0 · compliant');
     // r5 M4: one control per environment card opens that environment (its Stage), never a second one beside it
     expect([...document.querySelectorAll('.svc-lad [data-rung="production"] :is(a, button)')].filter((x) => /production/.test(x.textContent ?? '') && !x.closest('.sub'))).toHaveLength(1);
@@ -714,6 +716,16 @@ describe('the frame on every entity page', () => {
   const btns = () => [...document.querySelectorAll('button, a.btn, a.ovm-i')].map((b) => b.getAttribute('aria-label') || b.textContent!.replace(/\s+/g, ' ').trim());
   const aud = (n: number, label: string) => ({ page: { events: Array.from({ length: Math.min(n, 5) }, (_, i) => ({ digest: 'sha256:' + i, kind: 'contract', registry: 'ghcr.io', repository: 'acme/' + label, time: AS_OF, verdict: 'verified', action: 'published', actor: 'ci', object: label, tags: ['1.0.' + i] })), total: n, hidden: 0, registries: [], facets: {}, buckets: [], completeness: 'complete' }, objs: [label], label });
 
+  it('#706 4.1 rule 5: a template service its owner may edit draws one primary, Use this template, and Edit beside it as a plain button', async () => {
+    const m = { ...serviceModel(svcDetail as never, undefined, { list: [], total: 0 }, code, null, { claims: [], aud: { page: null, objs: [], label: '' }, wins: [] }), template: true };
+    app = mount(ViewService, { target: document.body, props: { m } });
+    flushSync();
+    await settle();
+    const prim = [...document.querySelectorAll('.ph-actions .btn.primary:not(dialog *)')];
+    expect(prim.map((x) => x.textContent)).toEqual(['Use this template']);
+    expect(document.querySelector('.ph-actions [data-svc-edit]')?.classList.contains('primary')).toBe(false);
+  });
+
   it('service: claims with their phase, what Pacto did, security, the Audit log and one delete per claim', async () => {
     const targets = Array.from({ length: 30 }, (_, i) => ({ ...target, key: `${UID}/prod/Deployment/w${i}`, label: `production / prod / w${i}` }));
     const d = { ...svcDetail, service: { ...svcDetail.service, deployments: { total: 30, count: 30, items: targets } } };
@@ -754,7 +766,8 @@ describe('the frame on every entity page', () => {
     const b = btns();
     // cold test 3 C10: one name for adding a resource (Add resource), and Try in a temporary environment beside Change
     expect(b).not.toContain('Request a resource');
-    expect(document.querySelector('.ph-actions [data-svc-change] + [data-svc-try]')?.textContent, '#706 4.1: the builder door names what it adds or changes').toBe('Add or change what it uses');
+    expect(document.querySelector('.ph-actions [data-svc-try]')?.textContent, '#706 4.1: the builder door names what it adds or changes').toBe('Add or change what it uses');
+    expect(document.querySelectorAll('.ph-actions .btn.primary:not(dialog *)'), '#706 4.1 rule 5: one primary').toHaveLength(1);
     expect(document.querySelectorAll('.ph-actions .btn.primary').length, '#706 4.1: one primary in the header').toBeLessThanOrEqual(1);
     expect(document.querySelector('[data-next-step]'), '#706 4.1: no Next line restates it').toBeNull();
     expect(document.querySelector('[data-svc-edit]')?.textContent, 'the contract edit is Edit (glossary)').toBe('Edit');

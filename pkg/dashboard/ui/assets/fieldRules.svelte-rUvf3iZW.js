@@ -1,0 +1,1 @@
+import{Ps as e,Vl as t,au as n,nc as r,ru as i}from"./index-B_fdbmpn.js";var a=n(null),o=null,s=()=>{if(!o){let e=r.fieldRules().then(t=>{o===e&&i(a,t,!0)},()=>{o===e&&(o=null)});o=e}return t(a)},c=(e,t)=>s()?.sourceFields?.[e]?.[t]?.title??t;e(e=>{e&&(i(a,null),o=null)});export{c as n,s as t};

@@ -56,7 +56,7 @@ func buildStaticExport(uiFS fs.FS, d *contractview.ServiceDetails, g *contractvi
 	// app calls, so the transport matches by request semantics and an unfixtured
 	// operation fails honestly rather than returning a misleading 200 + null. The set
 	// is exactly the offline contract: the services list (empty), this service, its
-	// graph, its versions, a specific version, per-source breakdown, its dependents,
+	// graph, a specific version, per-source breakdown, its dependents,
 	// its cross-references (a deliberate EXPLICIT null) and same-version diff (no changes).
 	routes := []map[string]any{
 		// The offline export is a NON-Fleet host: it serves none of the /api/fleet/*
@@ -67,7 +67,6 @@ func buildStaticExport(uiFS fs.FS, d *contractview.ServiceDetails, g *contractvi
 		{"method": "GET", "path": "/api/services", "response": []any{}},
 		{"method": "GET", "path": "/api/services/" + d.Name, "response": d},
 		{"method": "GET", "path": "/api/graph", "response": g},
-		{"method": "GET", "path": "/api/services/" + d.Name + "/versions", "response": []contractview.Version{{Version: d.Version, IsCurrent: true}}},
 		{"method": "GET", "path": "/api/services/" + d.Name + "/versions/" + d.Version, "response": d},
 		{"method": "GET", "path": "/api/services/" + d.Name + "/sources", "response": &contractview.AggregatedService{
 			Name:    d.Name,

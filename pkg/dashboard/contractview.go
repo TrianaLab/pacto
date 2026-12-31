@@ -49,7 +49,6 @@ type CapabilityInfo = contractview.CapabilityInfo
 type PolicyInfo = contractview.PolicyInfo
 type ValidationInfo = contractview.ValidationInfo
 type ValidationIssue = contractview.ValidationIssue
-type Version = contractview.Version
 type Ref = contractview.Ref
 type DiffResult = contractview.DiffResult
 type DiffChange = contractview.DiffChange

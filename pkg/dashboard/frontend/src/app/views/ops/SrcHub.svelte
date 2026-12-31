@@ -148,7 +148,7 @@ import { clusterPending } from '../../data/facts.ts';
   });
 </script>
 
-{#snippet actions()}<a class="btn primary" href="#/sources/connect?step=1">Connect a data source</a>{/snippet}
+{#snippet primary()}<a class="btn primary" href="#/sources/connect?step=1">Connect a data source</a>{/snippet}
 {#snippet node(k: SrcKind)}{@const A = agg(k)}{@const kc = k.id === 'k8s' ? K8 : null}{@const st = kc ? [kc.tone, kc.word] : A.n ? [A.worst, A.text] : srcSt('none')}<button type="button" tabindex={zoomed ? -1 : undefined} class="src-c src-{A.n ? (A.worst === 'warn' ? 'partial' : A.worst) : 'none'}{f === k.id ? ' on' : ''}" data-srcz={k.id} onclick={() => !zoomed && go(k.id)}>{#if kc}<b>Kubernetes clusters</b>{:else}<b>{title(k)}</b>{/if}<span class="src-st"><Sw status={st[0]} word={st[1]} /></span><span class="more">{A.read ? `last read ${ago(A.read)}` : k.g}</span></button>{/snippet}
 <!-- R11-10 (RC12): a cluster line names its unit, objects Pacto touches, all three figures served (touched.byRelation by cluster) -->
 {#snippet tn(t: TN)}{#if t.n.state === 'known' && t.m.state === 'known' && t.o.state === 'known'}<span class="more" {...figAttrs('touched.byRelation', 'cluster')} data-cl-touched>{#if t.n.total}<FactFig f={t.n} /> Pacto touches: <FactFig f={t.m} bare /> managed · <FactFig f={t.o} bare /> observed{:else}Pacto touches no object here{/if}</span>{:else if t.m.state !== 'known' && t.m.state !== 'loading'}<span class="more">not read by the inventory</span>{/if}{/snippet}
@@ -189,7 +189,7 @@ import { clusterPending } from '../../data/facts.ts';
 
 <svelte:window onresize={lines} onkeydown={(e) => zoomOutKey(e, zoomed)} />
 <!-- the second action group: What Pacto found at install sits on its own line -->
-<PageHeader title="Data sources" asOf={src.providers.meta.asOf} purpose="Where Pacto reads from, and what it cannot see yet." {actions} />
+<PageHeader title="Data sources" asOf={src.providers.meta.asOf} purpose="Where Pacto reads from, and what it cannot see yet." {primary} />
 <!-- the gap summary: what you cannot see without the sources nothing connects, and which did not answer -->
 <p class="purpose src-gap" data-src-gap="1">{srcGap(K)}</p>
 <PendingDrafts page="#/sources" />

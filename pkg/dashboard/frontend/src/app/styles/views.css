@@ -112,7 +112,7 @@ body.fs .graph { block-size: max(320px, calc(100dvh - 262px)); }
 @media (max-width: 640px) { .wg { grid-template-columns: minmax(0, 1fr); gap: var(--sp-2); } .sq { inline-size: 14px; block-size: 14px; } }
 /* Stations (Stage flow) */
 .flow { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 0; row-gap: var(--sp-3); }
-.flow.svc-lad-flat { gap: var(--sp-3); }
+.svc-lad :is(.mt-st, .mt-li) > .stn { border: 0; padding: 0; min-inline-size: 0; max-inline-size: 100%; background: none; } /* the station is the box: its Stage reads inside it */
 .flow .arrow { align-self: center; flex: 0 0 34px; block-size: 2px; background: var(--c-text-3); position: relative; margin: 0 2px; }
 .impl-d > summary { cursor: pointer; list-style: none; } .impl-d > summary::-webkit-details-marker { display: none; } .impl-d > summary:hover .stn, .impl-d[open] > summary .stn { border-color: var(--c-accent); } .impl-kv { margin-top: var(--sp-2); }
 .flow .arrow::after { content: ''; position: absolute; right: -1px; top: -4px; border: 5px solid transparent; border-left: 7px solid var(--c-text-3); border-right: 0; }

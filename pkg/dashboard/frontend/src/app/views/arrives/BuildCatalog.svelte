@@ -86,7 +86,7 @@
 <!-- a goal that starts on one level of the catalog names it in the breadcrumb (U42): ?import=producer is level 5 -->
 <Crumb parts={imp === 'producer' ? [['Build', '#/build'], [door.t, '#/build/catalog'], ['A producer']] : [['Build', '#/build'], [door.t]]} level={imp === 'producer' ? 5 : undefined} />
 <!-- the header is the one home of Offer to teams and Save as a golden path: an empty section offers the step before them, never a second copy (rule 7 once) -->
-<PageHeader title={door.t}>{#snippet actions()}<Act action={{ owner: PLATFORM, verb: 'request', what: 'a new offering' }} class="btn primary" data-bk-newo="1" href={cfHref('offer', 1)}>Offer to teams</Act><Act action={{ owner: PLATFORM, verb: 'request', what: 'a new golden path' }} class="btn" data-bk-newg="1" href={cfHref('golden-path', 1)}>Save as a golden path</Act>{/snippet}</PageHeader>
+<PageHeader title={door.t}>{#snippet actions()}<Act action={{ owner: PLATFORM, verb: 'request', what: 'a new golden path' }} class="btn" data-bk-newg="1" href={cfHref('golden-path', 1)}>Save as a golden path</Act>{/snippet}{#snippet primary()}<Act action={{ owner: PLATFORM, verb: 'request', what: 'a new offering' }} class="btn primary" data-bk-newo="1" href={cfHref('offer', 1)}>Offer to teams</Act>{/snippet}</PageHeader>
 <p class="purpose">What teams can use. Open an offering to see how it is made.</p>
 <!-- the combine door reads as a sentence under the purpose: a third header button wraps and its label sits off center -->
 <p class="more" data-bk-combine-says><a data-bk-combine="1" href={COMBINE.h}>{COMBINE.t}</a>, for example {COMBINE.ex}.</p>

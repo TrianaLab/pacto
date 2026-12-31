@@ -472,7 +472,7 @@ usecases:
     routes: [contract, revision, compare]
     actions: [Compare, ‹ keys, keys ›, ‹ environments, environments ›, Copy confidential, 'Copy sha256:']
     sections: ['Contract model', 'Contract page', 'Version history']
-    ops: [fleet-revision-document, fleet-versions, fleet-compare, get-service-versions, get-service-version]
+    ops: [fleet-revision-document, fleet-versions, fleet-compare, get-service-version]
     cli: [pacto fleet versions]
     mcp: [pacto_fleet_versions, pacto_fleet_revision_document, pacto_catalog_revision]
     stories: [512-S1, 508-S7]

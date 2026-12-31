@@ -119,7 +119,7 @@ test.describe('cold test round 5, lane F', () => {
     expect(n, 'routes through the gateway count as callers').toBeGreaterThan(0);
     await expect(view(page).locator('#live'), 'the drawing says the same number').toContainText(`${n} services call it`, { timeout: 20_000 });
     // the platform's ladders put dev and test first and prod last, whatever order the gateway's Stages were read in
-    const envs = view(page).locator('.svc-lad [role=list] a').filter({ hasText: /^(dev|test|staging|prod)$/ });
+    const envs = view(page).locator('.svc-lad [data-rung] a').filter({ hasText: /^(dev|test|staging|prod)$/ });
     await expect(envs).toHaveText(['dev', 'test', 'staging', 'prod']);
     // one wording for a missing domain, in the header and in the drawing
     await expect(view(page).getByText(/no domain/i).first()).toBeVisible();

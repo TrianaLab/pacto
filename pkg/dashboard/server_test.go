@@ -480,7 +480,7 @@ func TestExportOpenAPI(t *testing.T) {
 	paths, _ := spec["paths"].(map[string]any)
 	for _, p := range []string{
 		"/api/capabilities", "/api/sources", "/api/fleet/overview",
-		"/api/services", "/api/services/{name}", "/api/services/{name}/versions",
+		"/api/services", "/api/services/{name}",
 		"/api/services/{name}/versions/{version}", "/api/services/{name}/sources",
 		"/api/services/{name}/dependents", "/api/services/{name}/refs",
 		"/api/graph", "/api/diff", "/api/stats", "/api/stats/records",
@@ -488,6 +488,11 @@ func TestExportOpenAPI(t *testing.T) {
 		if paths[p] == nil {
 			t.Errorf("expected %s in the API document", p)
 		}
+	}
+	// One version list per service (#706 B7): the served fact service.versionStates
+	// is it, so the API carries no second per-service version list.
+	if paths["/api/services/{name}/versions"] != nil {
+		t.Error("/api/services/{name}/versions is a second per-service version list; read service.versionStates")
 	}
 	for p, id := range map[string]string{"/api/stats": "get-stats", "/api/stats/records": "get-stats-records"} {
 		get, _ := paths[p].(map[string]any)["get"].(map[string]any)

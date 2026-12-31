@@ -67,15 +67,6 @@ func registerOfflineOperations(api huma.API) {
 	}, offline[ServiceNameInput, getServiceOutput])
 
 	huma.Register(api, huma.Operation{
-		OperationID: "get-service-versions",
-		Method:      http.MethodGet,
-		Path:        "/api/services/{name}/versions",
-		Summary:     "Get service versions",
-		Description: "Returns the version history for a service." + offlineDoc,
-		Tags:        []string{"Services"},
-	}, offline[ServiceNameInput, getVersionsOutput])
-
-	huma.Register(api, huma.Operation{
 		OperationID: "get-service-version",
 		Method:      http.MethodGet,
 		Path:        "/api/services/{name}/versions/{version}",
@@ -143,10 +134,6 @@ type listServicesOutput struct {
 
 type getServiceOutput struct {
 	Body *ServiceDetails `doc:"Service details"`
-}
-
-type getVersionsOutput struct {
-	Body []Version `doc:"Version history"`
 }
 
 type serviceVersionInput struct {

@@ -112,7 +112,6 @@ get-service-dependents: {tool: pacto_fleet_graph}
 get-service-refs: {tool: pacto_fleet_get}
 get-service-sources: {tool: pacto_fleet_status}
 get-service-version: {tool: pacto_fleet_revision_document}
-get-service-versions: {tool: pacto_fleet_versions}
 get-sources: {tool: pacto_fleet_status}
 get-stats: {tool: pacto_stats}
 get-stats-records: {tool: pacto_stats} # metric and environment list the records behind one number, paged by cursor and page_size

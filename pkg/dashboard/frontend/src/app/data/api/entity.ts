@@ -297,8 +297,6 @@ export type ServiceModel = {
   // its Stages, their clusters and the ladder they follow with its gates, for the isometric scenes (null: the delivery
   // read did not answer)
   dlv?: IsoDlv | null;
-  // the ladders its Stages follow (null: the delivery read did not answer)
-  ladders: Pick<components['schemas']['DeliveryLadder'], 'id' | 'name' | 'provenance' | 'source'>[] | null;
   // each Stage's error budget the promoter last read; null when Pacto could not ask (unknown, never a pass)
   budgets: ServiceErrorBudgets | null;
   // where runtime details live: the contract's own observability readiness claim (a URL it declares), never a provider Pacto reads
@@ -334,7 +332,7 @@ export function securityOf(s: ServiceEntityDetail['service']): Security | null {
 export const obsUrlOf = (r: RevisionEntityDetail['revision']): string =>
   [...((r.readiness as { checks?: { items?: { category?: string; evidence?: string }[] } } | undefined)?.checks?.items ?? []).map((c) => c.category === 'observability' ? c.evidence ?? '' : ''),
     ...((r.metadata as { items?: { key?: string; value?: string }[] } | undefined)?.items ?? []).map((m) => /(^|[/.])observability$/.test(m.key ?? '') ? m.value ?? '' : '')].find((e) => /^https?:\/\//.test(e)) ?? '';
-export type ServiceExtras = { budgets?: ServiceErrorBudgets | null; claims: Claim[]; aud: Aud; wins: Win[]; observed?: TargetModel | null; stages?: string[] | null; dlv?: IsoDlv | null; ladders?: ServiceModel['ladders'] };
+export type ServiceExtras = { budgets?: ServiceErrorBudgets | null; claims: Claim[]; aud: Aud; wins: Win[]; observed?: TargetModel | null; stages?: string[] | null; dlv?: IsoDlv | null };
 type Contacts = { items?: { type?: string; value?: string; purpose?: string }[] | null; truncated?: boolean } | undefined;
 export const contactsOf = (cs: Contacts) => ({ contacts: (cs?.items ?? []).map((c) => ({ type: c.type ?? 'other', value: c.value ?? '', purpose: c.purpose ?? '' })), contactsTruncated: !cs || !!cs.truncated });
 // One more hop and the observed callers (#600 M15n2), from the fleet map's focus read, the graph the fleet map draws: its
@@ -412,7 +410,7 @@ export function serviceModel(d: ServiceEntityDetail, ref: ProductEntityRef | und
     offering: ref?.offering, problems: problems.list, code,
     envs: rv ? envsOf(rv) : null,
     claims: x.claims, sbom: rv ? provOf(rv).sbom : null, aud: x.aud, wins: x.wins,
-    workload: rv?.workload ?? '', observed: x.observed ?? null, stages: x.stages ?? null, dlv: x.dlv ?? null, ladders: x.ladders ?? null, budgets: x.budgets ?? null, obsUrl: rv ? obsUrlOf(rv) : '',
+    workload: rv?.workload ?? '', observed: x.observed ?? null, stages: x.stages ?? null, dlv: x.dlv ?? null, budgets: x.budgets ?? null, obsUrl: rv ? obsUrlOf(rv) : '',
     security: securityOf(s),
     ...(s.parts ? { stack: s.parts } : {}), ...(s.sendsHere?.length ? { sendsHere: s.sendsHere } : {}),
   };
@@ -529,12 +527,10 @@ async function serviceAt(name: string, r: { key: string; ref?: ProductEntityRef 
     cached(`budgets:${r.key}`, () => api.fleetServiceBudgets(r.key)).then((b) => b ?? null, () => null), platformOrder(), readClusters().catch(() => null), readSteps(name).catch(() => null)]);
   const observed = t0 && isTargetDetail(t0) ? targetModel(t0) : null;
   const stages = stagesOf(dlv, name, order);
-  // the ladders the delivery read lists for this one service: the ones its Stages follow
-  const ladders = dlv ? (dlv.ladders ?? []).filter((l) => l.services > 0).map((l) => ({ id: l.id, name: l.name, provenance: l.provenance, source: l.source })) : null;
   // each provider's owner and current version, as the figure names a dependency (one cached read each)
   const provs = await Promise.all(pre.deps.map((x) => (x.key && !x.ext ? detail('service', x.key).catch(() => null) : null)));
   const { isoDlv } = await dlvMod();
-  const sm = serviceModel(d, r.ref, problems, code ?? arrivesCode(name, `pacto fleet get service:${name}`), rev, { claims, aud, wins, observed, stages, dlv: { ...isoDlv(dlv, name, pre.targets, order, cl?.hub?.name ?? ''), steps }, ladders, budgets });
+  const sm = serviceModel(d, r.ref, problems, code ?? arrivesCode(name, `pacto fleet get service:${name}`), rev, { claims, aud, wins, observed, stages, dlv: { ...isoDlv(dlv, name, pre.targets, order, cl?.hub?.name ?? ''), steps }, budgets });
   sm.deps = sm.deps.map((x) => { const pd = provs[pre.deps.findIndex((y) => y.key && y.key === x.key)]; return pd && isServiceDetail(pd) ? { ...x, owner: pd.service.ownership?.owner ?? '' } : x; });
   return { model: await withRing(sm) };
 }
@@ -572,7 +568,7 @@ export async function loadIso(name: string): Promise<ServiceModel | null> {
 const bare = (p: Pick<ServiceModel, 'name' | 'key' | 'callers' | 'deps'> & Partial<ServiceModel>): ServiceModel => ({
   kind: 'service', team: '', domain: '', version: '', summary: '', contacts: [], contactsTruncated: false, status: null, state: 'inferred', meta: {} as Meta, hiddenConsumers: null,
   targets: [], completeness: [], sources: [], capabilities: [], limitations: [], problems: [], code: arrivesCode('', ''), envs: null, claims: [], sbom: null as unknown as ServiceModel['sbom'],
-  aud: { page: null, objs: [], label: '' }, wins: [], workload: '', observed: null, stages: null, dlv: null, ladders: null, budgets: null, obsUrl: '', security: null, ...p });
+  aud: { page: null, objs: [], label: '' }, wins: [], workload: '', observed: null, stages: null, dlv: null, budgets: null, obsUrl: '', security: null, ...p });
 export async function loadFocus(name: string): Promise<ServiceModel | null> {
   const m = await loadIso(name); if (m) return m;
   const s = await resolve('service', name).catch(() => null);

@@ -538,13 +538,17 @@ func productPair(snap *fleet.FleetSnapshot, b impactRequest) (fleet.ServiceKey, 
 }
 
 // proposedPair reads an unpublished contract's text as a revision of from's
-// service: it must parse and name that service. Its key is its content's
-// digest, so one text is one revision.
+// service: it must parse and name that service. It parses with the one rule
+// every provider reads the text with (contract.WithDocument, strict), so a text
+// this accepts is never refused after the snapshot was checked. Its key is its
+// content's digest, so one text is one revision. The text's size is bounded by
+// the field's schema (maxLength), which huma checks before the handler runs.
 func proposedPair(svc fleet.ServiceKey, from *fleet.ContractRevision, text string) (fleet.ServiceKey, *fleet.ContractRevision, *fleet.ContractRevision, error) {
-	c, err := contract.Parse(strings.NewReader(text))
+	nb, err := contract.WithDocument(&contract.Bundle{}, []byte(text))
 	if err != nil {
 		return "", nil, nil, fmt.Errorf("toContract: %w", err)
 	}
+	c := nb.Contract
 	if c.Service.Name != "" && c.Service.Name != from.Service {
 		return "", nil, nil, fmt.Errorf("toContract names service %q, not %q", c.Service.Name, from.Service)
 	}

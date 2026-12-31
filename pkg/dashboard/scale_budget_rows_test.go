@@ -151,7 +151,6 @@ var notPageReads = map[string]string{
 	"get-service-dependents":     "legacy doc-export host (pacto doc --format html), served from bundles",
 	"get-service-refs":           "legacy doc-export host (pacto doc --format html), served from bundles",
 	"get-service-sources":        "legacy doc-export host (pacto doc --format html), served from bundles",
-	"get-service-versions":       "legacy doc-export host (pacto doc --format html), served from bundles",
 	"get-service-version":        "legacy doc-export host (pacto doc --format html), served from bundles",
 	"block-list":                 "the building blocks of the configured catalogs, sized by the catalog, never by services",
 	"block-get":                  "one building block by reference, no fleet volume",

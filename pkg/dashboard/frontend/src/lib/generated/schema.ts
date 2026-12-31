@@ -2116,26 +2116,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/services/{name}/versions": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Get service versions
-         * @description Returns the version history for a service. Answered by the offline static export (`pacto doc --format html`); a live dashboard serves /api/fleet/* instead.
-         */
-        get: operations["get-service-versions"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/services/{name}/versions/{version}": {
         parameters: {
             query?: never;
@@ -16856,16 +16836,6 @@ export interface components {
             message: string;
             path: string;
         };
-        Version: {
-            classification?: string;
-            contractHash?: string;
-            /** Format: date-time */
-            createdAt?: string;
-            isCurrent?: boolean;
-            ref?: string;
-            source?: string;
-            version: string;
-        };
         VersionOrder: {
             /** @description For each version in versions, the range a dependency that pins it accepts: its major (^2.0.0 for 2.3.1) */
             accepts?: {
@@ -22149,38 +22119,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AggregatedService"];
-                };
-            };
-            /** @description Error */
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["V2.ErrorModel"];
-                };
-            };
-        };
-    };
-    "get-service-versions": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /** @description Service name */
-                name: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Version"][] | null;
                 };
             };
             /** @description Error */
