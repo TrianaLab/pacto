@@ -480,6 +480,14 @@ describe('IsoStage', () => {
     expect(w2.defaultPrevented, 'in the drawing the wheel zooms').toBe(true);
     expect(onUp, 'zooming out stops at the floor').not.toHaveBeenCalled();
   });
+  it('Fit is offered only off the frame: a drawing already whole has nothing to fit', () => {
+    const host = stage(sc);
+    const fit = () => host.querySelector<HTMLButtonElement>('[data-z="0"]');
+    expect(fit()).toBeNull();
+    host.querySelector<HTMLButtonElement>('[data-z="1.25"]')!.click(); flushSync();
+    fit()!.click(); flushSync();
+    expect([fit(), host.querySelector('.vp')!.getAttribute('transform')]).toEqual([null, expect.stringContaining('scale(1.000)')]);
+  });
   it('zooms with the buttons and opens a model page on Enter', () => {
     const host = stage(sc);
     host.querySelector<HTMLButtonElement>('[data-z="1.25"]')!.click(); flushSync();

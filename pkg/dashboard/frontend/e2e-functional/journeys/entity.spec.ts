@@ -509,6 +509,8 @@ test.describe('UC-SECURITY-LENS', () => {
     expect(r.y, 'the rail starts beside the model, not under it').toBeLessThan(m.y + m.height);
     const plan = (await acts.getByRole('link', { name: 'Plan the upgrade' }).boundingBox())!;
     expect(plan.y, 'the actions sit beside the model, never below it').toBeLessThan(m.y + m.height);
+    // Fit is drawn once the model leaves its frame (kit IsoStage): zoomed in, it shows, and its label keeps one line
+    await view(page).locator('.todo-draw [aria-label="Zoom in"]').click();
     const fit = view(page).locator('.todo-draw .iso-fit');
     expect(await fit.evaluate((b) => { const g = document.createRange(); g.selectNodeContents(b); return new Set([...g.getClientRects()].map((x) => Math.round(x.top))).size; }), 'the model\'s fit button keeps its label on one line').toBe(1);
   });
