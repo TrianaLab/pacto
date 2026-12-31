@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { afterPress } from '../../../lib/afterPress.ts';
   import { readPending, pendingNames } from '../../data/builder/drafts.ts';
   import { possessive } from '../../kit/words.ts';
   import { docsAt } from '../../kit/docs.ts';
@@ -228,7 +229,7 @@
 {:else if step === 2 && doc}
   <p class="more schema-src"><Term k="schema" /> from the {doc.type} source block schema · read from Pacto{frame.version ? ` ${frame.version}` : ''} · <a href={docsAt('contract-reference/index.md', 'data-sources-are-source-blocks')} target="_blank" rel="noopener">Reference</a></p>
   <!-- svelte-ignore a11y_no_static_element_interactions -->
-  <div class="form scr" use:form={v ?? OK} onchange={(e) => setF(e.target)} oninput={(e) => { const el = e.target as HTMLInputElement; if (el?.dataset?.f) live = { ...live, [el.dataset.f]: el.value }; }} onkeydown={key} onfocusout={(e) => { const f = (e.target as HTMLElement)?.dataset?.f; if (f && !left[f]) left = { ...left, [f]: true }; }}>
+  <div class="form scr" use:form={v ?? OK} onchange={(e) => setF(e.target)} oninput={(e) => { const el = e.target as HTMLInputElement; if (el?.dataset?.f) live = { ...live, [el.dataset.f]: el.value }; }} onkeydown={key} onfocusout={(e) => { const f = (e.target as HTMLElement)?.dataset?.f; if (f) afterPress(() => { if (!left[f]) left = { ...left, [f]: true }; }); }}>
     <!-- R6-27 (RC37): the connection is named here, proposed free of every name a connected source holds -->
     <label class="fld"><span>Name <b class="req" aria-hidden="true">*</b></span><input data-f="name" data-field="name" value={name} readonly={!!p.get('edit')} spellcheck="false" autocomplete="off" aria-describedby="src-name-e"><small>How Data sources and the Audit log name this connection.</small><p class="ferr" id="src-name-e" hidden={!v?.of('name')} data-code={codeOf('name')}>{v?.of('name')}</p></label>
     {#if doc.ep}<label class="fld"><span>{srcLabel(doc.type, doc.ep === 'account' ? 'account' : doc.ep)} <b class="req" aria-hidden="true">*</b></span><input data-f="ep" value={ep} placeholder={doc.ep === 'ref' ? 'ghcr.io/<org>' : doc.ep === 'account' ? 'aws:<account>' : 'https://…'} spellcheck="false" autocomplete="off" aria-describedby="src-ep-e" aria-invalid={v?.invalid('ep', !!atField('ep'))}><small data-src-allowed>Where Pacto reads it from.{#if doc.ep !== 'account'}{' '}Pacto connects only to hosts on this installation's allowed hosts list{#if allowed?.length}: <span class="mono" data-src-hosts>{allowed.join(', ')}</span>{:else if allowed}, which is empty: a person on team platform adds a host in <a href="#/settings?q=allowed%20hosts">Settings</a>{:else if allowed === null}: <a href="#/settings?q=allowed%20hosts">see the list in Settings</a>{/if}.{/if}</small><p class="ferr" id="src-ep-e" hidden={!atField('ep')} data-code={atField('ep') ? codeOf('ep') : undefined}>{atField('ep')}</p></label>{/if}

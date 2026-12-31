@@ -1,5 +1,6 @@
 import { guarded } from './keep.ts';
 import { CHECKING } from './words.ts';
+import { afterPress } from '../../lib/afterPress.ts';
 // One validation result per form (unified audit round 1, U05, RC05): the same result drives the inline message under each
 // field, the enabled state of every action that uses the input (Copy, Review, Publish: each an Act or a Identifier given
 // `why`) and the Review itself, which lists every reason the form would refuse later. A disabled action always shows its
@@ -106,7 +107,7 @@ export function form(node: HTMLElement, v: Validation) {
   // R13-31 (RC05): a try that the result refuses brings the first refused field into view, so its message is never off-screen
   const reveal = () => { if (cur.ok) return; const f = node.querySelector<HTMLElement>(`[data-field="${CSS.escape(cur.reasons[0]?.field ?? '')}"]`); f?.scrollIntoView?.({ block: 'nearest' }); };
   const stop = (e: Event) => { tried = true; if (!cur.ok) { e.preventDefault(); e.stopImmediatePropagation(); } apply(); reveal(); };
-  const left = (e: FocusEvent) => { const f = (e.target as HTMLElement).dataset?.field; if (f) { touched.add(f); apply(); } };
+  const left = (e: FocusEvent) => { const f = (e.target as HTMLElement).dataset?.field; if (f) afterPress(() => { touched.add(f); apply(); }); };
   // a link that uses the input never leaves while the form refuses
   const click = (e: MouseEvent) => { const a = (e.target as Element).closest?.('[data-form-uses]'); if (a) { tried = true; if (!cur.ok) e.preventDefault(); apply(); reveal(); } };
   node.addEventListener('submit', stop, true); node.addEventListener('click', click, true); node.addEventListener('focusout', left);

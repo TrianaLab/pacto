@@ -3,6 +3,7 @@
 // (menus behave like menus). An open menu floats on its own layer: moved to the end of the page, fixed under its button,
 // so it never collides with the map or the card it belongs to; focus moves into it and leaving it closes it (menu button
 // pattern). Phones keep it inline. Same handlers
+import { afterPress } from '../../lib/afterPress.ts';
 type D = HTMLElement & { _l?: HTMLElement | null };
 type L = HTMLElement & { _d?: D };
 // popRoom(r, want, cap): the one placement every floating list (menus, listboxes, the themed select and suggestion
@@ -46,7 +47,7 @@ export function installOvm() {
     if (e.key === 'Escape') { const o = document.querySelector<D>('.ovm[open]'); if (o) { o.removeAttribute('open'); place(o); btn(o).focus(); } } });
   addEventListener('hashchange', () => closeAll());
   // deferred: moving a node during its own blur throws
-  document.addEventListener('focusout', (e) => { const l = (e.target as Element).closest?.('.ovm-l') as L | null; const to = (e as FocusEvent).relatedTarget as Node | null; if (l?._d && !l.contains(to) && !l._d.contains(to)) setTimeout(() => { if (l._d && !l.contains(document.activeElement)) shut(l._d); }); });
+  document.addEventListener('focusout', (e) => { const l = (e.target as Element).closest?.('.ovm-l') as L | null; const to = (e as FocusEvent).relatedTarget as Node | null; if (l?._d && !l.contains(to) && !l._d.contains(to)) afterPress(() => setTimeout(() => { if (l._d && !l.contains(document.activeElement)) shut(l._d); })); });
   // the open attribute is the menu's state (the crawler and tests set it too): what details' toggle event did; one menu
   // opening closes any other, however it opened, so two never stack
   new MutationObserver((ms) => { for (const { target } of ms) { const d = target as D; if (!d.matches('.ovm')) continue; const o = d.hasAttribute('open'); if (o) { closeAll(d); mark(d); } btn(d)?.setAttribute('aria-expanded', String(o)); place(d); if (o && d._l && d.matches(':focus-within')) d._l.querySelector<HTMLElement>('button, a')?.focus(); } }).observe(document.documentElement, { subtree: true, attributes: true, attributeFilter: ['open'] });

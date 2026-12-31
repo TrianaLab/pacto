@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { afterPress } from '../../../lib/afterPress.ts';
   import FactList from '../../kit/FactList.svelte';
   import { rowKeys, rowText } from '../../data/factRows.ts';
   // R12-29 (RC32): every environment fact here reads the page's one Showing state (the address's show=)
@@ -114,7 +115,7 @@
     const id = el.dataset.envd; if (id === 'temporary') { pv = `Temporary · ${factSaid(fact('delivery.temporary', homeScope()))}`; return; }
     const r = M.rungs.find((x) => x.id === id); if (r) pv = `${r.name} · ${factSaid(fact('delivery.targets', { ...shownSc(), object: r.id }))} · ${r.source}`;
   }
-  const leave = (e: Event) => { const el = (e.target as Element).closest?.('[data-tok], [data-gate], .lm-nb[data-envd]'); if (el && !el.contains((e as MouseEvent).relatedTarget as Node)) pv = ''; };
+  const leave = (e: Event) => { const el = (e.target as Element).closest?.('[data-tok], [data-gate], .lm-nb[data-envd]'); if (el && !el.contains((e as MouseEvent).relatedTarget as Node)) afterPress(() => (pv = '')); };
   // the map's key: the mark, then what it means (kit/Legend)
   // audit r3 W32 (RC40): the words come from the one list of marks (kit/marks.ts), each explaining its mark where it sits
   const LM_KEY = [['run', '→', markSays('moving')], ['wait', '⧗', 'changes wait at a step: the number beside it says how many'], ['checks', '', markSays('checks')], ['warn', '▲', markSays('stopped')], ['auto', '', markSays('auto')], ['got', '', markSays('runs')], ['unknown', '', markSays('unknown')]] as const;

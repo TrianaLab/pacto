@@ -1,4 +1,5 @@
 <script lang="ts" generics="R extends { id: string; name: string }, L extends { id: string; name: string; path: string[] }">
+  import { afterPress } from '../../../lib/afterPress.ts';
   import { plural } from '../../kit/kit.ts';
   import { mayClose } from '../../kit/keep.ts';
   import { figAttrs } from '../../data/figures.ts';
@@ -107,7 +108,7 @@
     e.preventDefault(); if (mayClose()) mZoomOut(F);
   }
   const over = (e: Event) => { const c = (e.target as Element).closest?.<HTMLElement>('.mt-lb[data-mhl], .mt-map:not(.z) .mt-l[data-mhl]'); if (c) hov = c.dataset.mhl!; };
-  const out = (e: Event) => { if ((e.target as Element).closest?.('.mt-lb[data-mhl], .mt-map:not(.z) .mt-l[data-mhl]')) hov = null; };
+  const out = (e: Event) => { if ((e.target as Element).closest?.('.mt-lb[data-mhl], .mt-map:not(.z) .mt-l[data-mhl]')) afterPress(() => (hov = null)); };
 </script>
 
 <svelte:window onkeydown={onkeydown} />

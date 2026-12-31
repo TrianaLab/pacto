@@ -9,6 +9,7 @@ import { withQ, pathOf } from './kit.ts';
 import { humanText, human } from './human.ts';
 import { rawFormIn } from './rawforms.ts';
 import { settingSaid } from '../data/refusal.ts';
+import { afterPress } from '../../lib/afterPress.ts';
 
 // Any text the CSS cuts with an ellipsis gets its full text as a title, at whatever width it renders (one rule for every list, card and table)
 let ELLIPSIS_SEL: string | null = null;
@@ -85,7 +86,7 @@ export function enhanceSelects(root: ParentNode = document) {
     lb.addEventListener('mousedown', (e) => e.preventDefault()); // keep focus on the combobox
     lb.addEventListener('click', (e) => { const o = at(e); if (o) choose([...lb.children].indexOf(o)); });
     lb.addEventListener('mousemove', (e) => { const o = at(e); if (o) { act = [...lb.children].indexOf(o); mark(); } });
-    cb.addEventListener('blur', () => { if (!lb.hidden) close(false); });
+    cb.addEventListener('blur', () => afterPress(() => { if (!lb.hidden) close(false); }));
     cb.addEventListener('keydown', (e) => {
       const n = sel.options.length, isOpen = !lb.hidden; const k = e.key; let done = true;
       if (!isOpen) { if (k === 'ArrowDown' || k === 'ArrowUp' || k === 'Enter' || k === ' ') open(); else if (k === 'Home') { open(); act = 0; mark(); } else if (k === 'End') { open(); act = n - 1; mark(); } else if (k.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey) { open(); typeAhead(k); } else done = false; }
@@ -119,7 +120,7 @@ export function enhanceDatalists(root: ParentNode = document) {
     const choose = (i: number) => { const o = shown[i]; if (!o) return; close(); inp.value = o.v; inp.dispatchEvent(new Event('input', { bubbles: true })); inp.dispatchEvent(new Event('change', { bubbles: true })); };
     inp.addEventListener('focus', () => open(false)); inp.addEventListener('click', () => lb.hidden && open(false));
     inp.addEventListener('input', (e) => { if (e.isTrusted) open(true); });
-    inp.addEventListener('blur', () => close());
+    inp.addEventListener('blur', () => afterPress(() => close()));
     lb.addEventListener('mousedown', (e) => e.preventDefault()); lb.addEventListener('click', (e) => { const o = (e.target as Element).closest('.dd-o'); if (o) choose([...lb.children].indexOf(o)); });
     inp.addEventListener('keydown', (e) => { const k = e.key, n = shown.length, isOpen = !lb.hidden; let done = true;
       if (k === 'ArrowDown') { if (!isOpen) open(false); else { act = Math.min(n - 1, act + 1); mark(); } } else if (k === 'ArrowUp' && isOpen) { act = Math.max(0, act - 1); mark(); }
