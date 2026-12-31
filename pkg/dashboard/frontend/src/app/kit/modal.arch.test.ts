@@ -49,11 +49,11 @@ afterEach(() => { document.body.innerHTML = ''; });
 const inert = (sel: string) => (document.querySelector(sel) as HTMLElement & { inert?: boolean }).inert === true;
 
 it('a modal makes the page behind inert, keeps its backdrop and the live layers, and the last one opened is in use', async () => {
-  document.body.innerHTML = '<div id="pacto-story-root"></div><div id="shell-wrap"><header id="top"></header><main><p id="row">r</p><div class="drawer-bg"></div><div class="drawer" id="d"></div></main></div>'
+  document.body.innerHTML = '<div id="own" data-own-app></div><div id="shell-wrap"><header id="top"></header><main><p id="row">r</p><div class="drawer-bg"></div><div class="drawer" id="d"></div></main></div>'
     + '<div id="dlg-root"></div><div role="region" aria-label="Notifications"><div id="toast" role="status"></div></div><div id="tip" role="tooltip"></div>';
   const d = modal(document.getElementById('d')!);
   for (const s of ['#top', '#row', '#dlg-root']) expect(inert(s), s).toBe(true);
-  for (const s of ['#shell-wrap', 'main', '.drawer-bg', '#d', '[role=region]', '#tip', '#pacto-story-root']) expect(inert(s), s).toBe(false);
+  for (const s of ['#shell-wrap', 'main', '.drawer-bg', '#d', '[role=region]', '#tip', '#own']) expect(inert(s), s).toBe(false);
   // a dialog over the drawer: the drawer goes inert with the page, and closing the dialog frees it again
   const g = document.createElement('div'); document.getElementById('dlg-root')!.append(g);
   const dg = modal(g);
