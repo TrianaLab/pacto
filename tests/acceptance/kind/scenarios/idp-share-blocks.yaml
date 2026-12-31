@@ -399,8 +399,8 @@ steps:
         save: ROGUE
       - platformJQ:
           input: ${ROGUE}
-          filter: '([.refusals[]?.code] | join(",")) == "BlockPublisherNotTrusted" and (.needsPerson | index("BlockPublisherNotTrusted"))'
-        because: the import of rogue-cache is held with BlockPublisherNotTrusted for a person
+          filter: '([.refusals[]?.code] | join(",")) == "BlockPublisherNotTrusted"'
+        because: the import of rogue-cache is refused BlockPublisherNotTrusted, a code only a person clears (a refused plan shows only its refusal, R13-33)
       - platformJQ:
           input: ${ROGUE}
           filter: .refusals[0].cli

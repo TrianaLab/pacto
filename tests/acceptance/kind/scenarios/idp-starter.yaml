@@ -791,13 +791,13 @@ steps:
       - platformJQ:
           pacto: [block, plan, golden-path/held, --start, "golden-path:${UPSTREAM_PATH}", --language, go, --registry, "${REG_HOST}/acme", --owner, "${APP_NS}", -o, json]
           anyExit: true
-          filter: '(.needsPerson // [] | index("BlockSignatureUnverified")) and ((.intentDigest // "") == "")'
-        because: a create from the golden path the organization never signed is held BlockSignatureUnverified
+          filter: '.refusal.code == "BlockSignatureUnverified" and ((.intentDigest // "") == "")'
+        because: a create from the golden path the organization never signed is refused BlockSignatureUnverified, a code only a person clears (a refused plan shows only its refusal, R13-33)
       - check:
           tags: acme/held
           expect: {equals: "[]"}
           because: the held create publishes nothing to acme/held
-      - pass: "a create from the upstream golden path is held: needs a person (BlockSignatureUnverified), no intent digest, nothing published"
+      - pass: "a create from the upstream golden path is refused BlockSignatureUnverified for a person: no intent digest, nothing published"
 
   - name: expiry
     title: the certificate invoices asks for ten days raises PROVISIONING_EXPIRING

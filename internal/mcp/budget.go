@@ -349,10 +349,12 @@ func fitAnswer(res *mcpsdk.CallToolResult, limit int, page string) (*mcpsdk.Call
 
 // alwaysKept reports whether fitAnswer never leaves p out: the page array,
 // the next steps, a plan's impact, every limitations list, an overview's
-// firstRisks and the scalar fields of a top-level object.
+// firstRisks, the answer's facts (pkg/facts: the one source of the figures
+// it serves, such as an overview's services; their rows may still go) and
+// the scalar fields of a top-level object.
 func alwaysKept(p answerPart, page string) bool {
 	top := !strings.Contains(p.path, ".")
-	return p.path == page || p.path == "next" || p.path == "impact" || strings.HasSuffix(p.path, "limitations") || strings.HasPrefix(p.path, "firstRisks.") || (top && !p.isArray)
+	return p.path == page || p.path == "next" || p.path == "impact" || p.path == "facts" || strings.HasSuffix(p.path, "limitations") || strings.HasPrefix(p.path, "firstRisks.") || (top && !p.isArray)
 }
 
 // pruneEmptied drops from m, the object at path, each object that holds

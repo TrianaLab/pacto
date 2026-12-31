@@ -178,6 +178,9 @@ func (j *jqStep) Result(ctx context.Context, r *Runner, s *scope, a Action) (Res
 	if j.RawInput {
 		return r.jq(ctx, s, in, j.Filter, j.Args, j.Raw, true, "-Rs")
 	}
+	if err := refusedPlanRead(j.Filter, in); err != nil {
+		return Result{}, err
+	}
 	return r.jq(ctx, s, in, j.Filter, j.Args, j.Raw, true)
 }
 

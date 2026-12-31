@@ -374,7 +374,29 @@ func fieldsBy(s, sep string) []string {
 	return out
 }
 
+// refusedPlanRead refuses a read of needsPerson on a refused plan: every
+// surface renders a refused plan as its refusal alone (app.ShownPlan,
+// unified audit R13-33), so a check that wants a code there can never hold
+// and reads .refusal.code or .refusals[].code instead. read is the jq
+// filter or JSONPath, out the JSON it reads.
+func refusedPlanRead(read, out string) error {
+	if !strings.Contains(read, "needsPerson") {
+		return nil
+	}
+	var doc struct {
+		Refusal  json.RawMessage   `json:"refusal"`
+		Refusals []json.RawMessage `json:"refusals"`
+	}
+	if json.Unmarshal([]byte(strings.TrimSpace(out)), &doc) != nil || (len(doc.Refusal) == 0 || string(doc.Refusal) == "null") && len(doc.Refusals) == 0 {
+		return nil
+	}
+	return fail("%s reads no needsPerson of a refused plan: a refused plan shows only its refusal (app.ShownPlan, R13-33), so read .refusal.code or .refusals[].code", out, read)
+}
+
 func expectJSON(j JSONExpect, stdout string) error {
+	if err := refusedPlanRead(j.Path, stdout); err != nil {
+		return err
+	}
 	got, err := jsonPathOf(stdout, j.Path)
 	if err == nil && j.Inner != "" {
 		got, err = jsonPathOf(got, j.Inner)

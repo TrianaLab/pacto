@@ -2,12 +2,14 @@ package mcp
 
 import (
 	"context"
+	"encoding/json"
 	"reflect"
 	"slices"
 	"strings"
 	"testing"
 
 	"github.com/modelcontextprotocol/go-sdk/auth"
+	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/trianalab/pacto/v5/pkg/facts"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
@@ -128,5 +130,47 @@ func TestFleetInstructionsExplainFailingVersusUnknown(t *testing.T) {
 		if !strings.Contains(desc, key) {
 			t.Errorf("pacto_fleet_overview description lacks the key %q", key)
 		}
+	}
+}
+
+// TestFleetAnswersKeepTheirFacts (kind observe): the facts an answer serves
+// are the one source of its figures (the overview's services are
+// services.declared and services.inferred), so the answer budget never
+// leaves them out: for every fleet tool, plain and restricted, an answer
+// that serves facts at detail full still serves every one of them at the
+// default cap, where a restricted overview of a small fleet went over 8 KB
+// and lost them all.
+func TestFleetAnswersKeepTheirFacts(t *testing.T) {
+	view := func(_ context.Context, _ *auth.TokenInfo, q *fleet.Query) (*fleet.Query, error) {
+		return q.Restrict(func(_, ns string) bool { return ns != "secretns" }, nil), nil
+	}
+	servers := map[string]*mcpsdk.Server{
+		"plain":      mustNew("test", Authoring{}, Modes{Fleet: &FleetMode{Src: staticFleet(buildProductQuery(t))}}),
+		"restricted": mustNew("test", Authoring{}, Modes{Fleet: &FleetMode{Src: staticFleet(secretFleet(t)), Opts: FleetOptions{View: view, DashboardURL: "https://dash.example/"}}}),
+	}
+	checked := 0
+	for name, server := range servers {
+		for tool := range toolNames(t, catalogSession(t, server)) {
+			if !strings.HasPrefix(tool, "pacto_fleet_") {
+				continue
+			}
+			var full struct {
+				Facts []facts.Fact `json:"facts"`
+			}
+			res := callToolOn(t, server, tool, map[string]any{"detail": "full"})
+			if res.IsError || json.Unmarshal([]byte(resultText(t, res)), &full) != nil || len(full.Facts) == 0 {
+				continue
+			}
+			checked++
+			var capped struct {
+				Facts []facts.Fact `json:"facts"`
+			}
+			if err := json.Unmarshal([]byte(resultText(t, callToolOn(t, server, tool, map[string]any{}))), &capped); err != nil || len(capped.Facts) != len(full.Facts) {
+				t.Errorf("%s %s: the default answer serves %d of its %d facts", name, tool, len(capped.Facts), len(full.Facts))
+			}
+		}
+	}
+	if checked < 2 {
+		t.Fatalf("checked %d answers that serve facts, want the overview at least, plain and restricted", checked)
 	}
 }

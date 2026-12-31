@@ -40,7 +40,7 @@ vars:
   CRD_REVS: pactorevisions.pacto.trianalab.io
   CRD_NROS: noderuntimeobservations.pacto.trianalab.io
   PAUSE: registry.k8s.io/pause:3.9@sha256:7031c1b283388d2c2e09b57badb803c05ebed362dc88d84b480cc47f72a21097
-  MIGRATED_RE: 'storage migration: pactos\.pacto\.trianalab\.io rewrote [1-9][0-9]* objects as v1'
+  MIGRATED_RE: 'storage migration: pactos\.pacto\.trianalab\.io rewrote [1-9][0-9]* objects? as v1'
   WARNING: pacto.trianalab.io/v1alpha1 is deprecated; use v1 (removed in chart 8.0)
 templates:
   orders-v4: |
@@ -216,7 +216,7 @@ steps:
         with: {crd: "${CRD_NROS}"}
       - run: [kubectl, -n, "${NS}", logs, deploy/pacto-operator]
         expect: {matches: ["${MIGRATED_RE}"]}
-        save: {var: MIGRATED, regex: '(storage migration: pactos\S* rewrote \d+ objects as v1)'}
+        save: {var: MIGRATED, regex: '(storage migration: pactos\S* rewrote \d+ objects? as v1)'}
         because: the operator logs the storage migration of pactos
       - pass: "operator logged: ${MIGRATED}"
       - run: [kubectl, get, pactos.v1alpha1.pacto.trianalab.io, -n, "${DEMO_NS}"]

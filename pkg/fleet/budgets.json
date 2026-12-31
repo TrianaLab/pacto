@@ -155,9 +155,10 @@
     {
       "surface": "mcp",
       "read": "pacto_fleet_overview",
-      "bytes": 8192,
+      "bytes": 9216,
       "ms3000": 300,
-      "ms10000": 500
+      "ms10000": 500,
+      "note": "its facts and firstRisks are never left out: they are the figures it answers"
     },
     {
       "surface": "mcp",
