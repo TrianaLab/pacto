@@ -18,11 +18,15 @@ await p.click('main [data-op^="scale-override|"]'); await p.waitForTimeout(800);
 const d = await p.textContent('#dlg-root');
 ok(/reverts after/.test(d) && /who approves/.test(d) && /prod\/payments-worker/.test(d), 'Scale: a mandatory revert, who approves and the Stage it acts on');
 ok(/pacto delivery propose --stage payments-worker --type delivery\.pacto\.trianalab\.io\/scale-override --replicas/.test(d) && !/kubectl/.test(d), 'Scale: its Code is the delivery operation, never kubectl');
-await p.click('#dlg-root .actions .btn.primary'); await p.waitForTimeout(400);
+// R12-09 / R13-31: the send waits, off, with the reason's own refusal beside it (the plan's reason rule) until a reason holds;
+// a send with a value still missing then says it at its field, in words, its code kept off the label
+const send = p.locator('#dlg-root .actions .btn.primary');
+ok(await send.isDisabled() && /A temporary override needs a reason/.test(await p.textContent('#ops-why').catch(() => '')), 'the send waits, saying a temporary override needs a reason');
+await p.fill('[data-opf="reason"]', 'traffic spike'); await p.locator('[data-opf="reason"]').blur(); await p.waitForTimeout(400); await send.click(); await p.waitForTimeout(400);
 const ferr = (await p.locator('#dlg-root .ferr').allTextContents()).join(' | ');
 const codes = await p.locator('#dlg-root .ferr').evaluateAll((L) => L.map((e) => e.dataset.code));
-ok(/^Name the replica count/.test(ferr) && /A temporary override needs a reason/.test(ferr) && !/ParameterRequired/.test(ferr) && codes.filter((c) => c === 'ParameterRequired').length === 2, `a temporary override needs a replica count and a reason, said in words with the code kept off the label (${ferr})`);
-await p.fill('[data-opf="replicas"]', '3'); await p.fill('[data-opf="reason"]', 'traffic spike'); await p.click('#dlg-root .actions .btn.primary');
+ok(/^Name the replica count/.test(ferr) && !/ParameterRequired/.test(ferr) && codes.includes('ParameterRequired'), `a temporary override needs a replica count, said in words at its field with the code kept off the label (${ferr})`);
+await p.fill('[data-opf="replicas"]', '3'); await p.waitForTimeout(400); await send.click();
 // the operation is proposed after the 10 s undo window; its toast then names what it became
 const t = await p.waitForFunction(() => { const x = document.querySelector('#toast')?.textContent?.trim() || ''; return /Open its record|Not proposed/.test(x) && x; }, null, { timeout: 20000 }).then((h) => h.jsonValue(), async () => (await p.textContent('#toast'))?.trim() || '');
 const rec = await p.locator('#toast [data-toast-link]').getAttribute('href').catch(() => '');

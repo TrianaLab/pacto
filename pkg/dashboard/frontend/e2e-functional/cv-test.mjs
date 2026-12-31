@@ -17,7 +17,9 @@ await p.go(PATH);
 ok(/Environments are where services run/.test(await text('#app [data-bk-def]')), 'Path to production opens on its definition line');
 const st = await p.$$eval('.mt-map [data-mst]', (S) => S.map((e) => [e.dataset.mst, e.textContent.replace(/\s+/g, ' ').trim()]));
 ok(st.length > 1 && new Set(st.map((x) => x[0])).size === st.length && !(await p.locator('.mt-st .mp-tile').count()), `each environment is one station; stations show no tile lists (${st.length})`);
-ok(st.every(([, t]) => /\d+ ladders? · \d+ Stages?$/.test(t)), `a station shows only its name and counts (${st.map((x) => x[1]).join(', ')})`);
+// one figure, one place (5409cbe9a1): a station names itself and the ladders it is on in words; its Stages are counted only
+// at their home, never on the map
+ok(st.every(([id, t]) => t.startsWith(id) && !/\b\d+ (ladders?|Stages?)\b/.test(t)), `a station shows its name and its ladders, never a count (${st.map((x) => x[1]).join(', ')})`);
 const dash = await p.$$eval('.mt-l', (L) => L.map((l) => [...new Set([...l.querySelectorAll('.mt-p')].map((e) => e.getAttribute('stroke-dasharray') || ''))]));
 ok(dash.length >= 2 && dash.every((d) => d.length === 1) && dash.length === (await p.locator('.mt-leg .mt-lb').count()), `each ladder is one line with one pattern, one legend chip each (${dash.length})`);
 await p.hover('.mt-leg .mt-lb >> nth=0'); await p.waitForTimeout(200);
