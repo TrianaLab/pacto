@@ -1,0 +1,1 @@
+import{Dc as e,Gc as t,Ho as n,Uc as r,yo as i}from"./index-pLP1Qkfx.js";var a=t(null),o=null,s=()=>{if(!o){let e=n.fieldRules().then(t=>{o===e&&r(a,t,!0)},()=>{o===e&&(o=null)});o=e}return e(a)},c=(e,t)=>s()?.sourceFields?.[e]?.[t]?.title??t;i(e=>{e&&(r(a,null),o=null)});export{c as n,s as t};
