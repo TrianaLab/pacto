@@ -18,10 +18,12 @@
 #   3. the certificate is Ready, issued by pebble through the HTTP-01
 #      challenge on port 80, so the challenge path reached cert-manager's
 #      solver past the dashboard's HTTPS redirect;
-#   4. through Traefik: /health answers on HTTPS, plain HTTP redirects to
-#      HTTPS, /api/sources, /metrics and /mcp refuse a caller with no
-#      session or bearer, Traefik's own API is not served on the public
-#      name and the dashboard Service is the only backend of any Ingress.
+#   4. through Traefik: /health answers 200 on HTTPS, plain HTTP redirects
+#      to HTTPS, /api/sources, /metrics and /mcp refuse a caller with no
+#      session or bearer with 401, a pending ACME challenge path (an Ingress
+#      of cert-manager's solver shape) is served on plain HTTP and
+#      redirected once none is pending, and the dashboard Service is the
+#      only backend of any Ingress.
 name: solo-public-tls
 summary: the oracle recipe's public listener on kind issues the dashboard's certificate over HTTP-01 past the HTTPS redirect, and answers no data without sign-in
 budget: 40m
@@ -82,6 +84,22 @@ templates:
     spec:
       selector: {app: pebble}
       ports: [{name: acme, port: 14000, targetPort: 14000}]
+
+  # cert-manager's HTTP-01 solver Ingress shape: one exact challenge path,
+  # no TLS and no middleware.
+  acmeProbe: |
+    apiVersion: networking.k8s.io/v1
+    kind: Ingress
+    metadata: {name: acme-probe, namespace: ${NS}}
+    spec:
+      ingressClassName: traefik
+      rules:
+        - host: ${HOST}
+          http:
+            paths:
+              - path: /.well-known/acme-challenge/x
+                pathType: ImplementationSpecific
+                backend: {service: {name: pacto-dashboard, port: {number: 3000}}}
 
 setup:
   - name: cluster
@@ -164,25 +182,47 @@ steps:
         because: the certificate names pacto.test and comes from the ACME server
 
   - name: listener
-    title: through Traefik, HTTPS answers /health, HTTP redirects and no route answers data without sign-in
+    title: through Traefik, HTTPS answers /health, HTTP redirects but for a pending ACME challenge and no route answers data without sign-in
     do:
       - portForward: {namespace: kube-system, target: svc/traefik, local: "${HTTPS_PORT}", remote: "443"}
       - portForward: {namespace: kube-system, target: svc/traefik, local: "${HTTP_PORT}", remote: "80"}
+      # Every HTTPS request sends Host without the port-forward's port, as
+      # a browser on 443 does: the redirect middleware compares the request
+      # URL with https://<host> and would move a Host with :5761 to :443.
       - wait:
           timeout: 120s
           check:
-            run: [curl, -kfsS, --resolve, "${HOST}:${HTTPS_PORT}:127.0.0.1", "https://${HOST}:${HTTPS_PORT}/health"]
-            because: the dashboard answers /health on HTTPS
+            run: [curl, -ksS, -o, /dev/null, -w, "%{http_code}", -H, "Host: ${HOST}", --resolve, "${HOST}:${HTTPS_PORT}:127.0.0.1", "https://${HOST}:${HTTPS_PORT}/health"]
+            expect: {matches: ['^200$']}
+            because: the dashboard answers /health with 200 on HTTPS
       - run: [curl, -s, -o, /dev/null, -w, "%{http_code} %{redirect_url}", --resolve, "${HOST}:${HTTP_PORT}:127.0.0.1", "http://${HOST}:${HTTP_PORT}/api/sources"]
-        expect: {matches: ['^30[18] https://${HOST}']}
+        expect: {matches: ['^30[18] https://${HOST}/api/sources$']}
         because: plain HTTP redirects to HTTPS
-      - run: [bash, -c, 'for p in /api/sources /metrics /mcp /api/rawdata; do printf "%s %s\n" "$$p" "$$(curl -ks -o /dev/null -w "%{http_code}" --resolve "$$1:$$2:127.0.0.1" "https://$$1:$$2$$p")"; done', _, "${HOST}", "${HTTPS_PORT}"]
+      - run: [bash, -c, 'for p in /api/sources /metrics /mcp /api/rawdata; do printf "%s %s\n" "$$p" "$$(curl -ks -o /dev/null -w "%{http_code}" -H "Host: $$1" --resolve "$$1:$$2:127.0.0.1" "https://$$1:$$2$$p")"; done', _, "${HOST}", "${HTTPS_PORT}"]
         expect: {contains: ["/api/sources 401", "/metrics 401", "/mcp 401", "/api/rawdata 401"]}
         because: no route answers a caller with no session or bearer, and Traefik's own API is not served on the public name
+      # A pending challenge is an Ingress of cert-manager's solver shape
+      # (one exact path, no TLS, no middleware): it outranks the dashboard
+      # Ingress's redirect on port 80. Once it is gone the path redirects.
+      - apply: {template: acmeProbe}
+      - wait:
+          timeout: 60s
+          check:
+            run: [curl, -s, -o, /dev/null, -w, "%{http_code}", --resolve, "${HOST}:${HTTP_PORT}:127.0.0.1", "http://${HOST}:${HTTP_PORT}/.well-known/acme-challenge/x"]
+            expect: {matches: ['^[^3]\d\d$']}
+            because: a pending ACME challenge path is served on plain HTTP, not redirected
+      - run: [kubectl, -n, "${NS}", delete, ingress, acme-probe, --wait]
+        because: the challenge is no longer pending
+      - wait:
+          timeout: 60s
+          check:
+            run: [curl, -s, -o, /dev/null, -w, "%{http_code} %{redirect_url}", --resolve, "${HOST}:${HTTP_PORT}:127.0.0.1", "http://${HOST}:${HTTP_PORT}/.well-known/acme-challenge/x"]
+            expect: {matches: ['^30[18] https://${HOST}/']}
+            because: with no challenge pending the path redirects like every other one
       - run: [kubectl, get, ingress, -A, -o, 'jsonpath={range .items[*]}{range .spec.rules[*].http.paths[*]}{.backend.service.name}{"\n"}{end}{end}']
         expect: {contains: [pacto-dashboard], notContains: [zot, evidence, metrics, traefik]}
         because: the dashboard Service is the only backend the public listener routes to
-      - pass: the recipe's public listener issues over HTTP-01 past its redirect and answers no data without sign-in
+      - pass: the recipe's public listener issues over HTTP-01 past its redirect, serves a pending challenge and answers no data without sign-in
 
 diagnostics:
   - run: [kubectl, get, pods, -A, -o, wide]

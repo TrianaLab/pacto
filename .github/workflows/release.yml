@@ -1653,3 +1653,22 @@ jobs:
         env:
           UNITS: ${{ needs.detect.outputs.units_json }}
         run: bash release/orchestrator/verify-public.sh release/units
+
+  # The live-cloud run (L1) after the release, from main, with production
+  # Let's Encrypt: a dispatch of live-cloud.yml on main (a GITHUB_TOKEN
+  # dispatch starts a run; a reusable workflow would poison the DAG).
+  # Non-blocking: nothing needs it, and the run skips green without its
+  # secrets.
+  live-cloud:
+    needs: [verify-transaction]
+    if: always() && needs.verify-transaction.result == 'success' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write # dispatches live-cloud.yml on main
+    steps:
+      - name: Dispatch the live-cloud run with production Let's Encrypt
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: gh workflow run live-cloud.yml --ref main -f acmeServer=https://acme-v02.api.letsencrypt.org/directory

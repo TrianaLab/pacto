@@ -44,10 +44,30 @@ Install Pacto on one small node for the dashboard, live state and delivery. [Ins
 
 `pacto bootstrap oracle` creates one Ampere A1 VM inside Oracle Cloud's [Always Free](https://docs.oracle.com/en-us/iaas/Content/FreeTier/freetier_topic-Always_Free_Resources.htm) allowance and installs Pacto on it. You need an Oracle Cloud account and nothing else.
 
-- `pacto bootstrap` lists what the plan needs, its monthly estimate and its risks before anything is created.
+```mermaid
+flowchart LR
+  %% caption: Your laptop runs the recipe; people reach the dashboard on 443.
+  accTitle: Free on Oracle Cloud
+  accDescr: From your laptop, pacto bootstrap oracle creates one A1 VM, and people reach its dashboard on port 443 at an sslip.io name.
+  laptop("Your laptop"):::core --> boot("pacto bootstrap oracle"):::core --> node[["A1 VM"]]:::stage --> dash{{"Dashboard on 443"}}:::gate
+```
+
+</section>
+<section data-for="boot" data-kicker="Free on Oracle Cloud" markdown>
+
+## pacto bootstrap oracle
+
+- It lists what the plan needs, its monthly estimate and its risks before anything is created.
+- Own a domain? Add `--input domain=` and the VM opens no port: people reach it through Cloudflare Tunnel.
+
+</section>
+<section data-for="dash" data-kicker="Free on Oracle Cloud" markdown>
+
+## The dashboard on 443
+
 - The VM gets a name from its public IP, such as `1-2-3-4.sslip.io`, and a [Let's Encrypt](https://letsencrypt.org/docs/rate-limits/) certificate issued in the cluster.
 - Every page but sign-in and the page's own files asks you to sign in.
-- [sslip.io](https://sslip.io) is meant for development and can lose a name to a takedown notice. Own a domain? Add `--input domain=` and the VM opens no port: people reach it through Cloudflare Tunnel.
+- [sslip.io](https://sslip.io) is meant for development and can lose a name to a takedown notice: use a domain for production.
 
 </section>
 </div>

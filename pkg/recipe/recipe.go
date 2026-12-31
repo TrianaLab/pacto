@@ -78,16 +78,8 @@ func Parse(doc block.SetupDoc, schema []byte, inputs map[string]string) (Plan, e
 	if err != nil {
 		return Plan{}, err
 	}
-	p := Plan{Provider: doc.Provider, Inputs: map[string]string{}, Readiness: slices.Clone(doc.Readiness)}
-	secret := map[string]bool{}
-	for name, node := range props {
-		switch {
-		case schemax.SecretNode(node):
-			secret[name] = true
-		case node["default"] != nil:
-			p.Inputs[name] = fmt.Sprint(node["default"])
-		}
-	}
+	defaults, secret := split(props)
+	p := Plan{Provider: doc.Provider, Inputs: defaults, Readiness: slices.Clone(doc.Readiness)}
 	for name, v := range inputs {
 		switch {
 		case props[name] == nil:
@@ -107,12 +99,12 @@ func Parse(doc block.SetupDoc, schema []byte, inputs map[string]string) (Plan, e
 	}
 	p.Risks = risks
 	for _, s := range steps {
-		name, neg := strings.CutPrefix(s.When, "!")
+		name := strings.TrimPrefix(s.When, "!")
 		switch {
 		case s.When == "":
 		case props[name] == nil || secret[name]:
 			return Plan{}, invalid(fmt.Sprintf("steps[%d]", s.N), fmt.Sprintf("step %d runs when=%s, and %s is no input of the recipe: a condition names an input, never a secret", s.N, s.When, name))
-		case (p.Inputs[name] != "") == neg:
+		case !kept(s, p.Inputs):
 			p.Dropped = append(p.Dropped, Step{N: s.N, Title: s.Title, When: s.When})
 			continue
 		}
@@ -147,10 +139,10 @@ func Needs(doc block.SetupDoc, schema []byte) ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
+	defaults, _ := split(props)
 	var inputs, secrets []string
 	for _, s := range steps {
-		name, neg := strings.CutPrefix(s.When, "!")
-		if s.When != "" && (props[name] != nil && props[name]["default"] != nil && fmt.Sprint(props[name]["default"]) != "") == neg {
+		if !kept(s, defaults) {
 			continue
 		}
 		for _, m := range varRE.FindAllStringSubmatch(s.Command, -1) {
@@ -167,6 +159,29 @@ func Needs(doc block.SetupDoc, schema []byte) ([]string, error) {
 		}
 	}
 	return append(inputs, secrets...), nil
+}
+
+// split is a schema's inputs as a plan starts them: each non-secret
+// input's default, and the set of secret inputs.
+func split(props map[string]map[string]any) (map[string]string, map[string]bool) {
+	defaults, secret := map[string]string{}, map[string]bool{}
+	for name, node := range props {
+		switch {
+		case schemax.SecretNode(node):
+			secret[name] = true
+		case node["default"] != nil:
+			defaults[name] = fmt.Sprint(node["default"])
+		}
+	}
+	return defaults, secret
+}
+
+// kept is the one step-keep rule Parse and Needs share: a step with no
+// condition runs, when=NAME runs when NAME is set and when=!NAME when it
+// is not.
+func kept(s Step, inputs map[string]string) bool {
+	name, neg := strings.CutPrefix(s.When, "!")
+	return s.When == "" || (inputs[name] != "") != neg
 }
 
 // Risks is the "## Risks" lines of doc's setup file, read with no input,

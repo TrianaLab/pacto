@@ -34,8 +34,8 @@ type liveCloudWorkflow struct {
 }
 
 // TestLiveCloudWorkflowIsSafeInAPublicRepo: the workflow that creates a real
-// VM runs only on schedule and dispatch from main, never on a pull request
-// or fork code; it holds no permission by default and each job only reads
+// VM runs only on schedule and dispatch from main (release.yml dispatches
+// it with production Let's Encrypt), never on a pull request or fork code; it holds no permission by default and each job only reads
 // the repository and asks for its own OIDC token, in environment
 // live-cloud; runs never overlap; every action is pinned by commit; each
 // job skips green when its secrets are not set; teardown always runs
@@ -54,6 +54,18 @@ func TestLiveCloudWorkflowIsSafeInAPublicRepo(t *testing.T) {
 		if trigger != "schedule" && trigger != "workflow_dispatch" {
 			t.Errorf("live-cloud runs on %s: only schedule and workflow_dispatch, from main", trigger)
 		}
+	}
+	// The release's run is a dispatch on main from release.yml (which runs
+	// on push to main only), with production Let's Encrypt.
+	rel, err := os.ReadFile(filepath.Join(root, ".github/workflows/release.yml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !regexp.MustCompile(`gh workflow run live-cloud\.yml --ref main -f acmeServer=https://acme-v02\.api\.letsencrypt\.org/directory`).Match(rel) {
+		t.Error("release.yml does not dispatch live-cloud.yml on main with production Let's Encrypt")
+	}
+	if strings.Contains(string(rel), "pull_request") {
+		t.Error("release.yml names pull_request, and it dispatches the live-cloud run")
 	}
 	if wf.Permissions == nil || len(wf.Permissions) != 0 {
 		t.Errorf("the workflow's default permissions are %v, want {}", wf.Permissions)
@@ -75,8 +87,13 @@ func TestLiveCloudWorkflowIsSafeInAPublicRepo(t *testing.T) {
 		if job.Environment != "live-cloud" {
 			t.Errorf("job %s runs in environment %q, want live-cloud", name, job.Environment)
 		}
-		if len(job.Permissions) != 2 || job.Permissions["contents"] != "read" || job.Permissions["id-token"] != "write" {
-			t.Errorf("job %s holds permissions %v, want contents: read and id-token: write", name, job.Permissions)
+		for p, v := range job.Permissions {
+			if (p != "contents" || v != "read") && (p != "id-token" || v != "write") {
+				t.Errorf("job %s holds %s: %s; a job only reads the repository and asks for its own OIDC token", name, p, v)
+			}
+		}
+		if job.Permissions["contents"] != "read" {
+			t.Errorf("job %s holds permissions %v, want contents: read", name, job.Permissions)
 		}
 		if len(job.Steps) == 0 || job.Steps[0].ID != "secrets" || !strings.Contains(job.Steps[0].Run, "skipped") || !strings.Contains(job.Steps[0].Run, "run=false") {
 			t.Errorf("job %s does not start with the step that skips it when its secrets are not set", name)
@@ -89,7 +106,7 @@ func TestLiveCloudWorkflowIsSafeInAPublicRepo(t *testing.T) {
 			if i > 0 && !strings.Contains(s.If, "steps.secrets.outputs.run == 'true'") && !strings.Contains(s.If, "steps.run.outcome") {
 				t.Errorf("job %s step %d runs without its secrets: if %q", name, i, s.If)
 			}
-			if strings.Contains(s.If, "always()") && strings.Contains(s.Run, "scripts/ci/live-cloud-teardown.sh") {
+			if strings.Contains(s.If, "always()") && strings.Contains(s.Run, "./tests/acceptance/live/cloud teardown") {
 				teardown = true
 			}
 		}
@@ -113,7 +130,15 @@ func TestLiveCloudWorkflowIsSafeInAPublicRepo(t *testing.T) {
 // inputs its schema names, so a person could pass each one.
 func TestLiveCloudProvisionsOnlyThroughBootstrap(t *testing.T) {
 	root := repoRoot(t)
-	files := []string{".github/workflows/live-cloud.yml", "scripts/ci/live-cloud-teardown.sh", "scripts/ci/live-cloud-tunnel.sh", "tests/acceptance/live/scenarios/oracle-a1.yaml"}
+	scenarios, err := filepath.Glob(filepath.Join(root, "tests/acceptance/live/scenarios/*.yaml"))
+	if err != nil || len(scenarios) == 0 {
+		t.Fatalf("no live scenarios: %v", err)
+	}
+	files := []string{".github/workflows/live-cloud.yml", "tests/acceptance/live/cloud/main.go"}
+	for _, f := range scenarios {
+		rel, _ := filepath.Rel(root, f)
+		files = append(files, rel)
+	}
 	direct := regexp.MustCompile(`(?m)(^|[\s;|&(])(oci|terraform|tofu|ssh|scp|hcloud)\s`)
 	key := regexp.MustCompile(`(?i)private[_-]?key|key_file|BEGIN [A-Z ]*PRIVATE|PACTO_E2E_SSH_|PACTO_E2E_OCI_KEY|PACTO_E2E_OCI_FINGERPRINT`)
 	for _, f := range files {
@@ -143,20 +168,22 @@ func TestLiveCloudProvisionsOnlyThroughBootstrap(t *testing.T) {
 	if err := json.Unmarshal(schema, &s); err != nil {
 		t.Fatal(err)
 	}
-	sc, err := os.ReadFile(filepath.Join(root, "tests/acceptance/live/scenarios/oracle-a1.yaml"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	inputs := regexp.MustCompile(`--input "([A-Za-z]+)=`).FindAllStringSubmatch(string(sc), -1)
-	if len(inputs) < 3 {
-		t.Fatalf("the scenario passes %d inputs; the check no longer reads them", len(inputs))
-	}
-	for _, m := range inputs {
-		if _, ok := s.Properties[m[1]]; !ok {
-			t.Errorf("the live scenario passes --input %s, which the recipe's schema does not name", m[1])
+	for _, f := range scenarios {
+		sc, err := os.ReadFile(f)
+		if err != nil {
+			t.Fatal(err)
 		}
-	}
-	if !strings.Contains(string(sc), "bootstrap oracle") || !strings.Contains(string(sc), "bootstrap --apply") {
-		t.Error("the live scenario does not provision through pacto bootstrap oracle --plan and --apply")
+		inputs := regexp.MustCompile(`--input "([A-Za-z]+)=`).FindAllStringSubmatch(string(sc), -1)
+		if len(inputs) < 3 {
+			t.Fatalf("%s passes %d inputs; the check no longer reads them", f, len(inputs))
+		}
+		for _, m := range inputs {
+			if _, ok := s.Properties[m[1]]; !ok {
+				t.Errorf("%s passes --input %s, which the recipe's schema does not name", f, m[1])
+			}
+		}
+		if !regexp.MustCompile(`bootstrap (oracle|hetzner) `).Match(sc) || !strings.Contains(string(sc), "bootstrap --apply") {
+			t.Errorf("%s does not provision through pacto bootstrap <target> --plan and --apply", f)
+		}
 	}
 }

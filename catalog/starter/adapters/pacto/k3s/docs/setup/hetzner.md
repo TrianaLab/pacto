@@ -218,6 +218,26 @@ Commands read on 2026-12-20 from:
 - The nightly backup dumps PostgreSQL only once the Secret pacto-backup-db in pacto-operator-system holds the service database's connection URI under the key uri.
 - A step that fails part way can leave what it already created: check the provider's console before you resume with --from.
 
+## Tear down
+
+Removes the server, its firewall and its SSH key, found by their name
+pacto, so it also sweeps what an earlier run left behind. Set DOMAIN to the
+input you planned with. The backup bucket and the tunnel are yours: delete
+them where you made them. It fails while anything is left.
+
+```bash
+pkill -f "16443:127.0.0.1:6443" 2>/dev/null || true
+if hcloud server describe pacto >/dev/null 2>&1; then hcloud server delete pacto; fi
+if hcloud firewall describe pacto >/dev/null 2>&1; then hcloud firewall delete pacto; fi
+if hcloud ssh-key describe pacto >/dev/null 2>&1; then hcloud ssh-key delete pacto; fi
+left=$(hcloud server list -o noheader -o columns=name | grep -x pacto || true)
+if [ -n "$left" ]; then
+  echo "Still in the project: server $left" >&2
+  exit 1
+fi
+rm -rf "$HOME/.pacto/bootstrap/$DOMAIN"
+```
+
 ## Check the setup
 
 ```bash

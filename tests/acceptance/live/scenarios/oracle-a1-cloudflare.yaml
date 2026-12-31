@@ -1,0 +1,75 @@
+# The live-cloud run's optional domain leg: pacto bootstrap oracle with
+# --input domain=, the same signed recipe a person who owns a Cloudflare
+# zone runs. The VM opens no port but SSH and Cloudflare Tunnel serves the
+# dashboard at the domain. .github/workflows/live-cloud.yml runs it only
+# when the PACTO_E2E_CF_* secrets are set, after it has made the tunnel the
+# recipe's manual step asks for (tests/acceptance/live/cloud tunnel create).
+#
+#   1. pacto bootstrap oracle --plan with the domain writes the plan and
+#      runs nothing, at 0 USD;
+#   2. pacto bootstrap --apply on a pseudo-terminal answers y and runs every
+#      step, cloudflared included;
+#   3. the dashboard answers /health at the domain through Cloudflare;
+#   4. the internet scanner walks the domain with no credential and finds
+#      no port on the VM but SSH.
+name: oracle-a1-cloudflare
+summary: pacto bootstrap oracle with a domain serves the dashboard through Cloudflare Tunnel, and the VM opens no port but SSH
+budget: 45m
+vars:
+  REGION: ${PACTO_E2E_OCI_REGION:-eu-madrid-1}
+  COMPARTMENT: ${PACTO_E2E_OCI_COMPARTMENT_OCID:-}
+  TENANCY: ${PACTO_E2E_OCI_TENANCY_OCID:-}
+  DOMAIN_URL: ${PACTO_E2E_OCI_DOMAIN_URL:-}
+  CLIENT_ID: ${PACTO_E2E_OCI_CLIENT_ID:-}
+  AUDIENCE: ${PACTO_E2E_OCI_AUDIENCE:-pacto-e2e-oci}
+  DOMAIN: ${LIVE_DOMAIN:-run.e2e.invalid}
+  STATE: ${LIVE_STATE:-/home/runner/.pacto/bootstrap/oracle-${REGION}}
+  PACTO: ${WORK}/pacto
+  SCAN: ${WORK}/scan
+  PLAN: ${LIVE_PLAN:-/tmp/oracle-a1-cloudflare-plan.json}
+
+setup:
+  - name: build
+    title: pacto and the scanner build from this commit
+    do:
+      - run: [go, build, -o, "${PACTO}", ./cmd/pacto]
+        dir: ${ROOT}
+        because: pacto builds
+      - run: [go, build, -o, "${SCAN}", ./tests/acceptance/live/scan]
+        dir: ${ROOT}
+        because: the scanner builds
+
+steps:
+  - name: plan
+    title: pacto bootstrap oracle --plan with the domain writes the plan and runs nothing
+    do:
+      - run: [bash, -c, 'exec "$$1" bootstrap oracle --input "region=${REGION}" --input "compartment=${COMPARTMENT}" --input "oidcDomainUrl=${DOMAIN_URL}" --input "oidcClientId=${CLIENT_ID}" --input "oidcAudience=${AUDIENCE}" --input "tenancy=${TENANCY}" --input "domain=${DOMAIN}" --plan "${PLAN}"', _, "${PACTO}"]
+        expect: {contains: ["Nothing ran", "Estimate: 0 USD a month"]}
+        because: the plan with a domain is written and priced at 0 USD
+
+  - name: apply
+    title: on a pseudo-terminal the run answers y and the recipe runs every step
+    do:
+      - run: [bash, -c, 'PATH="$$1:$$PATH" exec script -qec "$$2" /dev/null', _, "${WORK}", "${PACTO} bootstrap --apply ${PLAN}"]
+        stdin: "y\n"
+        timeout: 30m
+        expect: {contains: ["Create these resources? [y/N]", "Done: the recipe ran to step"]}
+        because: the confirmed run creates the VM, installs Pacto and runs cloudflared
+
+  - name: public
+    title: the dashboard answers at the domain through Cloudflare, and the VM opens no port but SSH
+    do:
+      - run: [bash, -c, '. "$$1/host.env"; printf %s "$$IP"', _, "${STATE}"]
+        save: IP
+        because: the recipe wrote the VM's public address
+      - wait:
+          timeout: 600s
+          check:
+            run: [curl, -sS, -o, /dev/null, -w, "%{http_code}", "https://${DOMAIN}/health"]
+            expect: {matches: ['^200$']}
+            because: the dashboard answers /health with 200 at the domain
+      - run: ["${SCAN}", -host, "${DOMAIN}", -ip, "${IP}", -open, "22", -plain=false, -issuer, ""]
+        timeout: 15m
+        expect: {contains: ["ok:"]}
+        because: no route answers data without sign-in and only SSH answers on the VM
+      - pass: pacto bootstrap oracle serves the dashboard at ${DOMAIN} through Cloudflare Tunnel

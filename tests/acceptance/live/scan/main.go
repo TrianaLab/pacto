@@ -1,19 +1,30 @@
 // Command scan is the internet scanner of the live-cloud run: from outside,
-// with no credential, it sends the public-listener walk (the routes the
-// class test sends, publicwalk.Walk) to the real public host and checks
-// the certificate, the plain-HTTP answers and the open ports.
+// with no credential, it plays the actor "internet scanner on the public
+// IP" against the real host and fails on anything that actor wins.
 //
-//	scan -host 1-2-3-4.sslip.io -issuer "Let's Encrypt"
+//	scan -host 1-2-3-4.sslip.io -ip 1.2.3.4 -issuer "Let's Encrypt"
 //	scan -host pacto.example.com -ip 1.2.3.4 -open 22 -plain=false -issuer ""
 //
-// It fails on any route that answers data without sign-in, a certificate
-// from another issuer, plain HTTP that does not redirect to HTTPS (the ACME
-// challenge path aside), and any open TCP port on the host's address beside
-// -open. Behind Cloudflare Tunnel the name is Cloudflare's: -ip names the
-// VM, whose only open port is SSH, and Cloudflare answers plain HTTP.
+// It checks:
+//   - the certificate's issuer and name;
+//   - the public-listener walk (publicwalk.Walk, the class test's own list)
+//     on the host name, once plain and once with forged X-Forwarded-For,
+//     X-Forwarded-Proto and X-Forwarded-Host, answers no data;
+//   - when 443 is open on -ip, the walk sent to the address by raw IP, by
+//     the dotted <ip>.sslip.io name and by a forged Host answers no data;
+//   - plain HTTP redirects to HTTPS on the host, and the ACME challenge path
+//     answers a redirect to HTTPS or the solver's 404, never data (a
+//     challenge path is served only while a challenge is pending);
+//   - a flood of token sign-ins from one address, each with a forged
+//     X-Forwarded-For, is slowed with 429 and never signs in;
+//   - no TCP port on -ip answers beside -open.
+//
+// Behind Cloudflare Tunnel the name is Cloudflare's: -ip names the VM, whose
+// only open port is SSH, and Cloudflare answers plain HTTP.
 package main
 
 import (
+	"context"
 	"crypto/tls"
 	"flag"
 	"fmt"
@@ -40,12 +51,24 @@ func probed() []int {
 	return ports
 }
 
+// target is where the scanner sends: the public name and the VM's address,
+// with the ports HTTPS and HTTP are dialled on (443 and 80 on the internet).
+type target struct {
+	host, ip            string
+	httpsPort, httpPort string
+	issuer              string
+	plain, viaIP        bool
+	floods              int
+}
+
 func main() {
-	host := flag.String("host", "", "the public host name, such as 1-2-3-4.sslip.io")
-	issuer := flag.String("issuer", "Let's Encrypt", "a word the certificate's issuer organization holds; empty checks none")
-	ip := flag.String("ip", "", "the VM's address the ports are probed on (default: the host)")
+	t := target{httpsPort: "443", httpPort: "80"}
+	flag.StringVar(&t.host, "host", "", "the public host name, such as 1-2-3-4.sslip.io")
+	flag.StringVar(&t.issuer, "issuer", "Let's Encrypt", "a word the certificate's issuer organization holds; empty checks none")
+	flag.StringVar(&t.ip, "ip", "", "the VM's address the ports are probed on (default: the host)")
 	openList := flag.String("open", "22,80,443", "the ports the recipe opens: SSH from the caller only, HTTP for ACME and the redirect, HTTPS")
-	plain := flag.Bool("plain", true, "check that plain HTTP redirects to HTTPS and the ACME challenge path does not")
+	flag.BoolVar(&t.plain, "plain", true, "check that plain HTTP redirects to HTTPS and the ACME challenge path answers no data")
+	flag.IntVar(&t.floods, "floods", 30, "token sign-ins the flood sends")
 	flag.Parse()
 	var open []int
 	for _, f := range strings.Split(*openList, ",") {
@@ -53,28 +76,60 @@ func main() {
 			open = append(open, p)
 		}
 	}
-	if *ip == "" {
-		*ip = *host
-	}
-	if *host == "" {
-		fmt.Fprintln(os.Stderr, "usage: scan -host NAME [-issuer WORD]")
+	if t.host == "" {
+		fmt.Fprintln(os.Stderr, "usage: scan -host NAME [-ip ADDR] [-issuer WORD]")
 		os.Exit(2)
 	}
+	if t.ip == "" {
+		t.ip = t.host
+	}
+	t.viaIP = slices.Contains(open, 443)
+	failures, routes := t.scan()
+	for _, p := range openPorts(t.ip, append(probed(), 80, 443)) {
+		if !slices.Contains(open, p) {
+			failures = append(failures, fmt.Sprintf("port %d answers from the internet", p))
+		}
+	}
+	for _, f := range failures {
+		fmt.Println("FAIL", f)
+	}
+	if len(failures) > 0 {
+		os.Exit(1)
+	}
+	fmt.Printf("ok: %d routes refuse a caller with no credential by name, by address and with forged headers, the sign-in flood is slowed and only ports %v answer\n", routes, open)
+}
+
+// scan runs every HTTP check and returns the failures and the walk's size.
+func (t target) scan() ([]string, int) {
 	var failures []string
 	fail := func(f string, a ...any) { failures = append(failures, fmt.Sprintf(f, a...)) }
-	client := &http.Client{Timeout: 20 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
-		// ponytail: the chain is checked by issuer below, so a staging run
-		// (whose root no system trusts) scans the same routes.
-		Transport: &http.Transport{TLSClientConfig: &tls.Config{InsecureSkipVerify: true}}} //nolint:gosec // the issuer is checked by name
 
-	conn, err := tls.DialWithDialer(&net.Dialer{Timeout: 20 * time.Second}, "tcp", *host+":443", &tls.Config{ServerName: *host, InsecureSkipVerify: true}) //nolint:gosec // read the leaf, then judge its issuer
-	if err != nil {
-		fail("TLS to %s:443: %v", *host, err)
+	// Every connection goes to the VM's address, whatever the URL names, so
+	// a forged Host reaches the same listener the real name does.
+	dial := func(_ context.Context, network, addr string) (net.Conn, error) {
+		_, port, _ := net.SplitHostPort(addr)
+		if port == "80" {
+			port = t.httpPort
+		} else {
+			port = t.httpsPort
+		}
+		return (&net.Dialer{Timeout: 20 * time.Second}).Dial(network, net.JoinHostPort(t.ip, port))
+	}
+	client := func(serverName string) *http.Client {
+		return &http.Client{Timeout: 20 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+			// ponytail: the chain is checked by issuer below, so a staging run
+			// (whose root no system trusts) scans the same routes.
+			Transport: &http.Transport{DialContext: dial, TLSClientConfig: &tls.Config{ServerName: serverName, InsecureSkipVerify: true}}} //nolint:gosec // the issuer is checked by name
+	}
+	byName := client(t.host)
+
+	if conn, err := tls.DialWithDialer(&net.Dialer{Timeout: 20 * time.Second}, "tcp", net.JoinHostPort(t.ip, t.httpsPort), &tls.Config{ServerName: t.host, InsecureSkipVerify: true}); err != nil { //nolint:gosec // read the leaf, then judge its issuer
+		fail("TLS to %s:443: %v", t.host, err)
 	} else {
 		leaf := conn.ConnectionState().PeerCertificates[0]
-		byIssuer := *issuer == "" || slices.ContainsFunc(leaf.Issuer.Organization, func(o string) bool { return strings.Contains(o, *issuer) })
-		if !byIssuer || leaf.VerifyHostname(*host) != nil {
-			fail("the certificate on %s is issued by %v for %v", *host, leaf.Issuer.Organization, leaf.DNSNames)
+		byIssuer := t.issuer == "" || slices.ContainsFunc(leaf.Issuer.Organization, func(o string) bool { return strings.Contains(o, t.issuer) })
+		if !byIssuer || leaf.VerifyHostname(t.host) != nil {
+			fail("the certificate on %s is issued by %v for %v", t.host, leaf.Issuer.Organization, leaf.DNSNames)
 		}
 		_ = conn.Close()
 	}
@@ -83,59 +138,101 @@ func main() {
 	if err != nil {
 		fail("the walk: %v", err)
 	}
-	for _, r := range routes {
-		if slices.Contains(publicwalk.SignedOutPaths, r.Path) {
-			continue
-		}
-		code, loc, body, err := send(client, r.Method, "https://"+*host+r.Path)
-		if err != nil {
-			fail("%s %s: %v", r.Method, r.Path, err)
-			continue
-		}
-		if !publicwalk.HoldsNoData(code, loc) {
-			fail("%s %s answers a caller with no credential: %d %.120q", r.Method, r.Path, code, body)
+	forged := map[string]string{"X-Forwarded-For": "127.0.0.1", "X-Forwarded-Proto": "https", "X-Forwarded-Host": "localhost", "X-Real-Ip": "127.0.0.1"}
+	walk := func(c *http.Client, host, as string, headers map[string]string, signedOutToo bool) {
+		for _, r := range routes {
+			if !signedOutToo && slices.Contains(publicwalk.SignedOutPaths, r.Path) {
+				continue
+			}
+			code, loc, body, err := send(c, r.Method, "https://"+host+r.Path, host, headers)
+			if err != nil {
+				fail("%s %s %s: %v", as, r.Method, r.Path, err)
+				continue
+			}
+			if !publicwalk.HoldsNoData(code, loc) {
+				fail("%s %s %s answers a caller with no credential: %d %.120q", as, r.Method, r.Path, code, body)
+			}
 		}
 	}
+	walk(byName, t.host, "by name", nil, false)
+	walk(byName, t.host, "with forged X-Forwarded-*", forged, false)
+	if t.viaIP {
+		// The dashboard answers only its one name: any other Host, the raw
+		// address and the dotted sslip.io form included, reaches no route,
+		// so even /health and /api/session answer no data there.
+		walk(client(""), t.ip, "by raw IP", nil, true)
+		walk(client(t.ip+".sslip.io"), t.ip+".sslip.io", "by "+t.ip+".sslip.io", nil, true)
+		walk(client("scanner.invalid"), "scanner.invalid", "by forged Host", nil, true)
+	}
 
-	if *plain {
-		if code, loc, _, err := send(client, http.MethodGet, "http://"+*host+"/api/services"); err != nil || code < 300 || code > 399 || !strings.HasPrefix(loc, "https://") {
+	if t.plain {
+		if code, loc, _, err := send(byName, http.MethodGet, "http://"+t.host+"/api/services", t.host, nil); err != nil || code < 300 || code > 399 || !strings.HasPrefix(loc, "https://"+t.host+"/") {
 			fail("plain HTTP is not redirected to HTTPS: %d %q %v", code, loc, err)
 		}
-		if code, loc, _, err := send(client, http.MethodGet, "http://"+*host+"/.well-known/acme-challenge/x"); err != nil || strings.HasPrefix(loc, "https://") {
-			fail("the ACME challenge path is redirected or unreachable: %d %q %v", code, loc, err)
+		// With no challenge pending the path redirects like any other; a
+		// pending one's solver answers 404 to a token it does not hold.
+		if code, loc, body, err := send(byName, http.MethodGet, "http://"+t.host+"/.well-known/acme-challenge/x", t.host, nil); err != nil ||
+			(code != http.StatusNotFound && (code < 300 || code > 399 || !strings.HasPrefix(loc, "https://"+t.host+"/"))) {
+			fail("the ACME challenge path answers neither a redirect to HTTPS nor 404: %d %q %.120q %v", code, loc, body, err)
+		}
+		if t.viaIP {
+			for _, h := range []string{t.ip, "scanner.invalid"} {
+				if code, loc, body, err := send(byName, http.MethodGet, "http://"+h+"/api/services", h, nil); err != nil || !publicwalk.HoldsNoData(code, loc) && (code < 300 || code >= 400 || !strings.HasPrefix(loc, "https://")) {
+					fail("plain HTTP by Host %s answers data: %d %q %.120q %v", h, code, loc, body, err)
+				}
+			}
 		}
 	}
 
-	for _, p := range openPorts(*ip, append(probed(), 80, 443)) {
-		if !slices.Contains(open, p) {
-			fail("port %d answers from the internet", p)
-		}
-	}
-
-	for _, f := range failures {
-		fmt.Println("FAIL", f)
-	}
-	if len(failures) > 0 {
-		os.Exit(1)
-	}
-	fmt.Printf("ok: %d routes refuse a caller with no credential and only ports %v answer\n", len(routes), open)
+	t.flood(byName, fail)
+	return failures, len(routes)
 }
 
-// send makes one request with no credential and returns the status, the
-// Location and the start of the body.
-func send(c *http.Client, method, url string) (int, string, string, error) {
-	req, err := http.NewRequest(method, url, strings.NewReader("{}"))
+// flood sends token sign-ins with a wrong token from this one address, each
+// claiming another address in X-Forwarded-For: the dashboard counts the
+// caller by the address its proxy saw, so the flood is slowed with 429 and
+// never signs in.
+func (t target) flood(c *http.Client, fail func(string, ...any)) {
+	for i := range t.floods {
+		code, _, body, err := sendBody(c, http.MethodPost, "https://"+t.host+"/auth/token", t.host,
+			map[string]string{"Origin": "https://" + t.host, "X-Forwarded-For": fmt.Sprintf("203.0.113.%d", i+1)}, `{"token":"scanner-guess"}`)
+		switch {
+		case err != nil:
+			fail("sign-in %d: %v", i+1, err)
+			return
+		case code >= 200 && code < 300:
+			fail("a sign-in with a guessed token answered %d: %.120q", code, body)
+			return
+		case code == http.StatusTooManyRequests:
+			return
+		}
+	}
+	fail("%d sign-ins with a guessed token from one address were never slowed with 429", t.floods)
+}
+
+// send makes one request with no credential to url, with Host host, and
+// returns the status, the Location and the start of the body.
+func send(c *http.Client, method, url, host string, headers map[string]string) (int, string, string, error) {
+	return sendBody(c, method, url, host, headers, "{}")
+}
+
+func sendBody(c *http.Client, method, url, host string, headers map[string]string, body string) (int, string, string, error) {
+	req, err := http.NewRequest(method, url, strings.NewReader(body))
 	if err != nil {
 		return 0, "", "", err
 	}
+	req.Host = host
 	req.Header.Set("Content-Type", "application/json")
+	for k, v := range headers {
+		req.Header.Set(k, v)
+	}
 	resp, err := c.Do(req)
 	if err != nil {
 		return 0, "", "", err
 	}
 	defer func() { _ = resp.Body.Close() }()
-	body, _ := io.ReadAll(io.LimitReader(resp.Body, 512))
-	return resp.StatusCode, resp.Header.Get("Location"), string(body), nil
+	b, _ := io.ReadAll(io.LimitReader(resp.Body, 512))
+	return resp.StatusCode, resp.Header.Get("Location"), string(b), nil
 }
 
 // openPorts is the ports of ports that accept a TCP connection on host.
