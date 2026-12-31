@@ -778,12 +778,17 @@ window.__vqaDupCtl = function () {
   }
   for (const [c, L] of prim) if (L.length > 1) out.push({ cat: 'duplicate-control', el: c.tagName.toLowerCase(), msg: `${L.length} primary actions in one ${c.matches('[role=dialog], .dlg') ? 'dialog' : c.matches('.drawer') ? 'drawer' : 'container'}: ${L.map((n) => `"${n.slice(0, 40)}"`).join(', ')}` });
   // R5-31 (RC63): an "Open <x>" link to the page it is drawn on is one more instruction that does nothing (Take ownership
-  // offered "Open stripe" on stripe's page); the breadcrumb and the sidebar name the page and are not counted
-  const here = location.hash.split('?')[0];
+  // offered "Open stripe" on stripe's page); the breadcrumb and the sidebar name the page and are not counted. The page it is
+  // on: the same path, with nothing in the link's query the address does not hold already (drill and dp aside, as
+  // router.ts selfHref). A link that adds what to show (an offering's next level, ?lv=3; the cluster to approve, ?cl=) opens
+  // another view of it, never the one shown
+  const qOf = (h) => { const q = new URLSearchParams(h.includes('?') ? h.slice(h.indexOf('?') + 1) : ''); q.delete('drill'); q.delete('dp'); return q; };
+  const here = location.hash.split('?')[0], hq = qOf(location.hash);
+  const onIt = (h) => h.split('?')[0] === here && [...qOf(h)].every(([k, v]) => hq.getAll(k).includes(v));
   for (const x of root.querySelectorAll('a[href^="#/"]')) {
     if (!vis(x) || x.closest('nav, .crumb, .dcrumb, .side')) continue;
     const n = name(x);
-    if (/^Open\b/.test(n) && (x.getAttribute('href') || '').split('?')[0] === here) out.push({ cat: 'duplicate-control', el: 'a', msg: `"${n.slice(0, 60)}" opens the page it is on` });
+    if (/^Open\b/.test(n) && onIt(x.getAttribute('href') || '')) out.push({ cat: 'duplicate-control', el: 'a', msg: `"${n.slice(0, 60)}" opens the page it is on` });
   }
   return out;
 };
