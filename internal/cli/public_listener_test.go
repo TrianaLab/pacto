@@ -130,8 +130,6 @@ func TestPublicListenerAnswersNoDataWithoutAuth(t *testing.T) {
 					expect(t, code == http.StatusUnauthorized, "Bearer %s %s with bearer %q: %d %.120q", m, pattern, bearer, code, body)
 				}
 			}
-		default:
-			t.Errorf("%s claims no access", pattern)
 		}
 	}
 	expect(t, bearers == 2 && len(outside) == 5, "the outside routes: %v", slices.Collect(maps.Keys(outside)))

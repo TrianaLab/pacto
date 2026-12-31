@@ -461,12 +461,15 @@ func (r Runner) Run(ctx context.Context, p Plan, from int) (done int, err error)
 		}
 	}
 	pf := printer(out)
+	prev := 0 // the last kept step before the one running: a dropped step never ran, so it is never named done
 	for _, s := range p.Steps {
 		if s.N < from {
+			prev = s.N
 			continue
 		}
 		if s.NoRun {
 			pf("==> %d. %s (manual: do it yourself before the next step)\n", s.N, s.Title)
+			prev = s.N
 			continue
 		}
 		pf("==> %d. %s\n", s.N, s.Title)
@@ -475,8 +478,9 @@ func (r Runner) Run(ctx context.Context, p Plan, from int) (done int, err error)
 			if s.N > from {
 				msg += "; the steps before it are done"
 			}
-			return s.N - 1, fmt.Errorf("%s. Fix the cause and resume with --from %d", msg, s.N)
+			return prev, fmt.Errorf("%s. Fix the cause and resume with --from %d", msg, s.N)
 		}
+		prev = s.N
 	}
 	return last, nil
 }

@@ -438,10 +438,10 @@ func TestGuardRefusalBodyKeepsKeys(t *testing.T) {
 	}
 }
 
-// TestNeedsSessionCoversBadge: on a sign-in dashboard an unsigned badge
+// TestBadgeNeedsASession: on a sign-in dashboard an unsigned badge
 // request gets the LoginRequired refusal, the same for every name, so a
 // badge never tells a signed-out caller which services exist.
-func TestNeedsSessionCoversBadge(t *testing.T) {
+func TestBadgeNeedsASession(t *testing.T) {
 	f := newIdP(t)
 	h := NewShared(newTestOIDC(t, f), nil).Middleware(echo(&State{}))
 	var first *httptest.ResponseRecorder

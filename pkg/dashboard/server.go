@@ -78,8 +78,10 @@ func requestIsHTTPS(conn *tls.ConnectionState, header func(string) string) bool 
 type OutsideAccess int
 
 const (
-	// Bearer: the handler refuses a request without its own credential.
-	Bearer OutsideAccess = iota
+	// Bearer: the handler refuses a request without its own credential. It
+	// starts at 1 so a route that names no access claims none, and the
+	// server refuses to mount it.
+	Bearer OutsideAccess = iota + 1
 	// Public: the handler serves a document built from no fleet read, the
 	// same to everyone.
 	Public
@@ -420,6 +422,12 @@ func (s *Server) reauth() func(http.Handler) http.Handler {
 
 // ServeOnListener starts the HTTP server on an existing listener.
 func (s *Server) ServeOnListener(ctx context.Context, ln net.Listener) error {
+	for pattern, o := range s.opts.Outside {
+		if o.Access != Bearer && o.Access != Public {
+			_ = ln.Close()
+			return fmt.Errorf("outside route %s claims no access: name Bearer or Public", pattern)
+		}
+	}
 	mux := http.NewServeMux()
 
 	s.registerAPI(mux)

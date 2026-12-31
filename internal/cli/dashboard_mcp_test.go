@@ -610,7 +610,7 @@ func TestDashboardMCPMountsOutsideSignIn(t *testing.T) {
 func TestDashboardMCPKeepsMemberRoute(t *testing.T) {
 	w := newDashMCPWorld(t, nil)
 	member := http.NotFoundHandler()
-	opts := dashboard.Options{Outside: map[string]dashboard.OutsideRoute{memberlink.Path: {Handler: member}}}
+	opts := dashboard.Options{Outside: map[string]dashboard.OutsideRoute{memberlink.Path: {Handler: member, Access: dashboard.Bearer}}}
 	_, err := mountDashboardMCP(w.v, app.NewService(nil, nil), "v", nil, w.id, func(context.Context) (*fleet.Query, error) { return viewFleet(t), nil }, nil, w.d, &opts)
 	expect(t, err == nil, "mount: %v", err)
 	_, hasMCP := opts.Outside["/mcp"]

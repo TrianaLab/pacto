@@ -2,6 +2,7 @@ package dashboard
 
 import (
 	"context"
+	"net"
 	"net/http"
 	"strings"
 	"testing"
@@ -21,7 +22,7 @@ func outsideServer(t *testing.T, guarded *int) string {
 	}
 	outside := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte("outside")) })
 	return serveOptions(t, Options{Fleet: fleetOf(viewQuery(t)), Auth: &Auth{Routes: http.NotFoundHandler(), Middleware: guard},
-		Outside: map[string]OutsideRoute{"/agents": {Handler: outside}}})
+		Outside: map[string]OutsideRoute{"/agents": {Handler: outside, Access: Bearer}}})
 }
 
 func TestOutsideRoutesSkipSessionGuard(t *testing.T) {
@@ -65,5 +66,18 @@ func TestCapabilitiesReportsMCPServedFromOptions(t *testing.T) {
 		MCPServed: true, MCPSource: "this host, beside the dashboard"}).Body.Installation.MCP
 	if !got.Served || got.Source != "this host, beside the dashboard" {
 		t.Errorf("mcp %+v", got)
+	}
+}
+
+// TestOutsideRouteClaimingNoAccessIsRefused: a route mounted before sign-in
+// that names no access is never served.
+func TestOutsideRouteClaimingNoAccessIsRefused(t *testing.T) {
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = NewServer(Options{UI: testUI(), Outside: map[string]OutsideRoute{"/agents": {Handler: http.NotFoundHandler()}}}).ServeOnListener(context.Background(), ln)
+	if err == nil || !strings.Contains(err.Error(), "/agents claims no access") {
+		t.Fatalf("serve: %v", err)
 	}
 }

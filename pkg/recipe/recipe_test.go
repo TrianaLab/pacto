@@ -364,6 +364,15 @@ func TestRunFromIsTheFileNumber(t *testing.T) {
 	if done, err := r.Run(t.Context(), p, 1); done != 4 || err == nil || !strings.Contains(err.Error(), "--from 5") {
 		t.Fatalf("%d %v", done, err)
 	}
+	r.Exec = func(_ context.Context, sh string) error {
+		if strings.HasPrefix(sh, "tunnel") {
+			return errors.New("boom")
+		}
+		return nil
+	}
+	if done, err := r.Run(t.Context(), p, 1); done != 2 || err == nil || !strings.Contains(err.Error(), "--from 4") {
+		t.Fatalf("a failure after a dropped step names it done: %d %v", done, err)
+	}
 	if _, err := r.Run(t.Context(), p, 6); !isRefusal(err, refusal.ArgumentInvalid) {
 		t.Fatalf("from past the last step: %v", err)
 	}

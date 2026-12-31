@@ -46,10 +46,10 @@ Install Pacto on one small node for the dashboard, live state and delivery. [Ins
 
 ```mermaid
 flowchart LR
-  %% caption: Your laptop runs the recipe; people reach the dashboard on 443.
+  %% caption: The recipe creates one A1 VM; people reach the dashboard on 443.
   accTitle: Free on Oracle Cloud
-  accDescr: From your laptop, pacto bootstrap oracle creates one A1 VM, and people reach its dashboard on port 443 at an sslip.io name.
-  laptop("Your laptop"):::core --> boot("pacto bootstrap oracle"):::core --> node[["A1 VM"]]:::stage --> dash{{"Dashboard on 443"}}:::gate
+  accDescr: pacto bootstrap oracle creates one A1 VM, and people reach its dashboard on port 443 at an sslip.io name.
+  boot("pacto bootstrap oracle"):::core --> vm[["A1 VM"]]:::stage --> dash{{"Dashboard on 443"}}:::gate
 ```
 
 </section>
@@ -58,7 +58,15 @@ flowchart LR
 ## pacto bootstrap oracle
 
 - It lists what the plan needs, its monthly estimate and its risks before anything is created.
-- Own a domain? Add `--input domain=` and the VM opens no port: people reach it through Cloudflare Tunnel.
+- Own a domain? Add `--input domain=` and the VM opens no public port: people reach it through Cloudflare Tunnel.
+
+</section>
+<section data-for="vm" data-kicker="Free on Oracle Cloud" markdown>
+
+## The A1 VM
+
+- 2 OCPUs and 12 GB with a public IPv4, in your home region.
+- It opens 443, and 80 for the certificate challenge. SSH stays open to your address only.
 
 </section>
 <section data-for="dash" data-kicker="Free on Oracle Cloud" markdown>

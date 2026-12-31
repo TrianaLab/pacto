@@ -688,10 +688,15 @@ def interactive_violations(rel: str, raw: str) -> list[str]:
     out: list[str] = []
     nodes: set[str] = set()
     edges: dict[str, str] = {}
+    # A key is page-wide (the drawer's lookup and its URL hash), so a box or an
+    # arrow drawn in two diagrams of one page opens the other diagram's details.
+    shared: set[str] = set()
     for code in MERMAID_FENCE.findall(raw):
         n, e = diagram_graph(code)
+        shared |= (n | set(e)) & (nodes | set(edges))
         nodes |= n
         edges.update(e)
+    out += [f"{rel}: '{k}' is drawn in two diagrams of the page: give each its own id" for k in sorted(shared)]
     keys = SECTION_KEY.findall(raw)
     if not nodes or not keys:
         return [f"{rel}: no interactive diagram (a mermaid fence followed by a pd-details block)"]
@@ -739,6 +744,10 @@ def selftest_interactive() -> None:
     bad = good.replace(sec("st"), sec("nope")).replace(sec("g-to-ag"), "")
     got = interactive_violations("p.md", bad)
     for want in ["details 'nope' names no box", "box 'st' has no details", "arrow 'g-to-ag' (MCP) has no details"]:
+        assert any(want in g for g in got), f"interactive leg missed {want!r}: {got!r}"
+    twice = good.replace("```\n\n<div", "```\n\n```mermaid\nflowchart LR\n  g(\"G\") --> st[[\"dev\"]]\n```\n\n<div", 1)
+    got = interactive_violations("p.md", twice)
+    for want in ["'g' is drawn in two diagrams", "'g-to-st' is drawn in two diagrams"]:
         assert any(want in g for g in got), f"interactive leg missed {want!r}: {got!r}"
     assert "no interactive diagram" in interactive_violations("p.md", "# T\n\ntext\n")[0]
     assert acc_violations("p.md", "```mermaid\nflowchart LR\n  accDescr: ranges >=2.0.0\n```\n"), "acc leg missed '>'"
