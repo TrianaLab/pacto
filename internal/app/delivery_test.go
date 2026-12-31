@@ -370,7 +370,7 @@ func TestDeliveryRefusals(t *testing.T) {
 	wantErrContaining(t, err, "unknown operation type")
 	_, _, err = d.Plan(ctx, base)
 	wantErrContaining(t, err, "to is required: name the version to move to")
-	wantErrContaining(t, err, "the pacto_delivery_candidates tool")
+	wantErrContaining(t, err, "the pacto_delivery_status {view: candidates} tool")
 	r = base
 	r.To = "v2"
 	// The tag points at B, which the upstream Stage offers: it is the one candidate.

@@ -579,7 +579,7 @@ func authoringRows() []surfaceRow {
 		alike("explain", "", "", "overrides the CLI applies to a local contract before explaining it; pacto_check reads the contract as it is", "set", "values"),
 		alike("", "pacto_edit", "", whyNoEdit, "add-config-properties", "add-configuration-refs", "add-dependencies", "add-environments", "add-interfaces",
 			"add-policy-refs", "data-loss-impact", "data-shared-across-instances", "data-survives-restart", "domain", "dry-run", "lifecycle", "name",
-			"offering", "owner", "path", "remove-configuration-refs", "remove-dependencies", "remove-environments", "remove-interfaces", "remove-metadata",
+			"offering", "owner", "path", "remove-config-properties", "remove-configuration-refs", "remove-dependencies", "remove-environments", "remove-interfaces", "remove-metadata", "remove-policy-refs",
 			"set-bindings", "set-environment-expires", "set-environment-values", "set-metadata", "set-publish", "stores-data", "summary", "template", "version", "workload"),
 	)
 }
@@ -1126,6 +1126,7 @@ var excludedFromSurfaces = map[string]string{
 	"ci scan":                  "a scheduled pipeline step that runs scanners on PATH and signs what it attaches with the CI identity; agents read the result through the fleet",
 	"ci comment":               "renders a pacto ci plan JSON as the pull request comment inside a CI run; an agent reads the same plan JSON pacto ci --output-format json writes",
 	"dashboard":                "starts the dashboard server, which is itself the surface the routes belong to",
+	"sandbox":                  "serves a local registry holding the starter catalog on this machine until it stops, a person's trial run; the other surfaces plan against the registry it serves",
 	"diff":                     "compares two contracts in a pipeline without the fleet; MCP and the dashboard compare revisions with their consumers (pacto_impact, GET /api/fleet/impact)",
 	"doc":                      "renders a contract's documentation to a file or a local site, a build step with no fleet to read",
 	"evidence keygen":          "creates key material, which belongs at a shell prompt",
