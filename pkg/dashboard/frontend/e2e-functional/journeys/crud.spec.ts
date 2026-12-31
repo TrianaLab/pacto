@@ -897,7 +897,7 @@ test.describe('CRUD: vulnerability exceptions', () => {
     const d = excDrawer(page);
     await expect(d.locator('[data-excform="add"]')).toBeVisible();
     await d.locator('[data-excreason]').fill('the vulnerable client path is unused');
-    await excPublished(page, /"kind":"vulnerability".*"until":"\d{4}-\d\d-\d\d"/);
+    await excPublished(page, /kind: vulnerability[\s\S]*until: "\d{4}-\d\d-\d\d"/); // the one ChangeFlow shows the planned file as YAML (data-cf-yaml="file")
   });
   test('[UC-SECURITY-LENS] happy: the exceptions in force name when they expire, their signer and reason', async ({ page }) => {
     await open(page, EXC);
@@ -914,7 +914,7 @@ test.describe('CRUD: vulnerability exceptions', () => {
     const until = await d.locator('[data-excuntil]').inputValue();
     const next = new Date(Date.parse(until) - 86_400_000).toISOString().slice(0, 10);
     await d.locator('[data-excuntil]').fill(next);
-    await excPublished(page, `"until":"${next}"`);
+    await excPublished(page, `until: "${next}"`);
   });
   test('[UC-SECURITY-LENS] edge: Withdraw plans the record that ends the exception', async ({ page }) => {
     await open(page, EXC);
@@ -923,7 +923,7 @@ test.describe('CRUD: vulnerability exceptions', () => {
     await expect(d.locator('[data-excform="withdraw"]')).toBeVisible();
     await expect(d.locator('[data-excuntil]'), 'a withdrawal names no until').toHaveCount(0);
     await d.locator('[data-excreason]').fill('fixed in the next release');
-    await excPublished(page, '"withdrawn":true');
+    await excPublished(page, 'withdrawn: true');
   });
 });
 
