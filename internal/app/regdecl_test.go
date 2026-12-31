@@ -314,3 +314,34 @@ func TestCountedDeclarationSignerWithoutRootUsesPublicGood(t *testing.T) {
 		t.Fatalf("%v %q", err, why)
 	}
 }
+
+// TestCountedOfferingDeclarationIsScoped (R8-ci-baseline-unscoped-declaration):
+// a declaration of an offering counts as a team CI's baseline only when the
+// one acceptance (fleet.OfferingAcceptance) accepts it at its repository: a
+// person the signer policy takes but whose scope does not cover the
+// repository, or any person when no installation policy was read, never
+// steers another team's CI publishes.
+func TestCountedOfferingDeclarationIsScoped(t *testing.T) {
+	e := newDeclareEnv(t)
+	files := declFiles("0.1.0", "ana@acme.com", "", false, nil)
+	files["pacto.yaml"] = strings.Replace(files["pacto.yaml"], "  owner:", "  offering: invoices\n  owner:", 1)
+	d := e.signedDecl(t, "0.1.0", personToken("ana@acme.com"), files)
+	scoped := func(repos ...string) *declarationTrust {
+		return declarationTrustFrom(t.Context(), impactTrust(ImpactOptions{Signers: &delivery.ClassPolicy{Signers: []delivery.PersonSigner{
+			{Issuer: personIssuer, Subjects: `.+@acme\.com`, Repositories: repos, TrustedRoot: string(e.ss.RootJSON)}}, InteractiveIssuers: []string{personIssuer}}}))
+	}
+	if got, why, err := e.counted(t, e.trustingAcme(t), e.reg, "0.1.0", d); got != nil || err != nil || !strings.Contains(why, "its declaration of an offering is not accepted") {
+		t.Fatalf("an uncovered person: %v %q %+v", err, why, got)
+	}
+	if got, why, err := e.counted(t, scoped(e.host+"/billing/*"), e.reg, "0.1.0", d); got != nil || err != nil || !strings.Contains(why, "not accepted") {
+		t.Fatalf("a person scoped elsewhere: %v %q %+v", err, why, got)
+	}
+	publicGoodIs(t, e.ss.Root, nil)
+	if got, why, err := e.counted(t, declarationTrustFrom(t.Context(), nil), e.reg, "0.1.0", d); got != nil || err != nil || !strings.Contains(why, "no installation signer policy was read") {
+		t.Fatalf("no installation policy: %v %q %+v", err, why, got)
+	}
+	got, why, err := e.counted(t, scoped(e.host+"/acme/*"), e.reg, "0.1.0", d)
+	if err != nil || why != "" || got == nil || got.Signer.Subject != "ana@acme.com" || got.Signer.Class != contract.SignerClassHuman {
+		t.Fatalf("a covered person: %v %q %+v", err, why, got)
+	}
+}

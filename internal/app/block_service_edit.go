@@ -443,7 +443,7 @@ func publishDraft(ctx context.Context, s *Service, p block.Plan, a block.Approva
 	case head != nil:
 		return block.Ref{}, refusal.New(refusal.VersionConflict, "edit.version", repo+" already holds version "+version+": set the next version")
 	}
-	return pushVersionOrDraft(ctx, reg, repo, version, files, sc, a)
+	return s.pushVersionOrDraft(ctx, reg, repo, version, files, sc, a)
 }
 
 // pushVersionOrDraft is the one write of a reviewed bundle: an agent's
@@ -457,7 +457,11 @@ func publishDraft(ctx context.Context, s *Service, p block.Plan, a block.Approva
 // A declaration reaches the push only as its own plan wrote it for the
 // person who publishes: ownDeclaration names that person, and drops every
 // other declaration, an inherited or a planted one (revision-edit-launders-planted-declaration).
-func pushVersionOrDraft(ctx context.Context, reg publish.Registry, repo, version string, files map[string][]byte, sc signerChoice, a block.Approval) (block.Ref, error) {
+//
+// The version published is judged by the one acceptance (acceptedAt), as
+// every judgement of a version is, so an accepted publish raises this
+// machine's mark: the floor of the next edit here.
+func (s *Service) pushVersionOrDraft(ctx context.Context, reg publish.Registry, repo, version string, files map[string][]byte, sc signerChoice, a block.Approval) (block.Ref, error) {
 	if a.Agent || sc.Source == signerLogin && !sc.MayDeclare {
 		return pushDraftBundle(ctx, reg, repo, files, sc.Signer)
 	}
@@ -468,6 +472,9 @@ func pushVersionOrDraft(ctx context.Context, reg publish.Registry, repo, version
 	digest, err := pushSignedBundle(ctx, reg, repo, version, files, sc.Signer, declared, nil)
 	if err != nil {
 		return block.Ref{}, err
+	}
+	if b, err := reg.Pull(ctx, repo+"@"+digest); err == nil {
+		s.acceptedAt(ctx, reg, repo)(digest, b)
 	}
 	return block.Ref{Repo: repo, Version: version, Digest: digest}, nil
 }
@@ -636,6 +643,17 @@ func (s *Service) revisionDraftWith(ctx context.Context, c block.Change, edit fi
 			if person != nil && pin.Contract.Service.Offering != "" && base.how != "" {
 				return d, refusal.New(refusal.ArgumentInvalid, "start.revision", "your edit of "+d.repo+" declares the new version as yours, so it starts from "+
 					base.tag+", the newest version the installation accepts, and "+c.Start.Revision.Digest+" is not it: drop start.revision")
+			}
+			// A pinned start is judged by its kind's rule, as the base is: a
+			// bundle nobody accepted (any tag, any claimed version) never
+			// becomes what a plan's diff is shown against while a version is
+			// accepted (R8-pinned-start-launders-unaccepted-service-bundle);
+			// with none accepted the plan already says no rule accepts it.
+			if base.how != "" {
+				if how, why := s.acceptedAt(ctx, reg, d.repo)(c.Start.Revision.Digest, pin); how == "" {
+					return d, refusal.New(refusal.OfferingNotAccepted, "start.revision", "an edit of "+d.repo+" starts from a version the installation accepts, and "+
+						c.Start.Revision.Digest+" "+why+": drop start.revision to start from "+base.tag)
+				}
 			}
 			base = editBase{} // a pinned version that is not the base declares nothing
 		}

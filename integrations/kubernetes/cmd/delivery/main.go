@@ -319,7 +319,7 @@ func runPromoter(args []string) error {
 		return err
 	}
 	envs = &delivery.EnvironmentReconciler{Client: mgr.GetClient(), APIReader: mgr.GetAPIReader(),
-		Namespace: os.Getenv("POD_NAMESPACE"), ClusterID: clusterID, ClusterName: ident.Name, NameSource: ident.NameSource,
+		Namespace: os.Getenv("POD_NAMESPACE"), ClusterID: clusterID, Marks: pubs.Marks, ClusterName: ident.Name, NameSource: ident.NameSource,
 		Ladder: flagx.SplitList(*ladder), Off: !*environments, Now: time.Now,
 		Resync: *resync, Policy: policy, LadderRepository: *ladderRepo,
 		RecordOptions: recordOpts, Registry: *registry, Cluster: cluster,
@@ -1031,7 +1031,7 @@ func publishers(registry, branch, trustedRoot string, keychain authn.Keychain, i
 	}
 	// No registry derives no rule: the policy and pins still judge (TOFU).
 	rule, why := core.PublisherConfig{Registry: registry, DefaultBranch: branch}.Rule()
-	return &delivery.Publishers{Root: fetch, Rule: rule, HasRule: why == "", NoRule: why, Resync: resync, Now: time.Now,
+	return &delivery.Publishers{Root: fetch, Rule: rule, HasRule: why == "", NoRule: why, Resync: resync, Now: time.Now, Marks: &fleet.AcceptedMarks{},
 		Reg: func(hosts ...string) publish.Registry {
 			return publish.NewClient(keychain, slices.Concat(insecure, hosts)...)
 		}}, raw, nil

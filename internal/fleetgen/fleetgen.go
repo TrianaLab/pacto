@@ -459,7 +459,7 @@ func (g *gen) provenance(i int, files fstest.MapFS) *fleet.BundleProvenance {
 	}
 	return &fleet.BundleProvenance{
 		Signature: fleet.BundleSignature{Status: fleet.SignatureVerified, Source: "rule", Signer: signer, Issuer: issuer,
-			SignerRepository: repo, SignerRef: "refs/heads/main", Bundles: 1},
+			SignerRepository: repo, SignerWorkflow: repo + "/.github/workflows/release.yml@refs/heads/main", SignerTrigger: "push", SignerRef: "refs/heads/main", Bundles: 1},
 		Signers: []fleet.VerifiedSigner{{Subject: signer, Issuer: issuer, Class: contract.SignerClassCI}},
 		Source:  "oci", CheckedAt: g.now,
 	}

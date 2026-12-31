@@ -32,7 +32,7 @@ func attRecord(source, team, commit string) *contract.InferredRecord {
 // attProvenance is a verified CI signature an installation rule accepted.
 func attProvenance(repo, commit string) *BundleProvenance {
 	return &BundleProvenance{
-		Signature: BundleSignature{Status: SignatureVerified, Source: "rule", Signer: attSigner, Issuer: attIssuer, SignerRepository: repo, SignerCommit: commit},
+		Signature: BundleSignature{Status: SignatureVerified, Source: "rule", Signer: attSigner, Issuer: attIssuer, SignerRepository: repo, SignerWorkflow: repo + "/.github/workflows/release.yml@refs/heads/main", SignerTrigger: "push", SignerCommit: commit},
 		Signers:   []VerifiedSigner{{Subject: attSigner, Issuer: attIssuer, Class: "ci"}},
 	}
 }

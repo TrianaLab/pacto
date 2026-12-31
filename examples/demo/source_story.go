@@ -502,7 +502,7 @@ func storyOfferings(to delivery.Revision) []delivery.OfferingRevision {
 		// policy maps to the team that owns the offering's repository.
 		out = append(out, delivery.OfferingRevision{Ref: r.OfferingRef, Digest: digest, Declarers: demoHandoverSigners(), Signature: &fleet.BundleProvenance{Signature: fleet.BundleSignature{
 			Status: fleet.SignatureVerified, Source: "rule", Signer: subject, Issuer: "https://token.actions.githubusercontent.com", Bundles: 1,
-			SignerRepository: "https://github.com/trianalab/" + r.Offering.Service.Name, SignerRepositoryID: demoRepoID("https://github.com/trianalab/" + r.Offering.Service.Name), SignerRepositoryOwnerID: demoOwnerID, SignerRef: "refs/heads/main",
+			SignerRepository: "https://github.com/trianalab/" + r.Offering.Service.Name, SignerWorkflow: "https://github.com/trianalab/" + r.Offering.Service.Name + "/.github/workflows/release.yml@refs/heads/main", SignerTrigger: "push", SignerRepositoryID: demoRepoID("https://github.com/trianalab/" + r.Offering.Service.Name), SignerRepositoryOwnerID: demoOwnerID, SignerRef: "refs/heads/main",
 			Reason: "signed by " + subject + ", which the publisher rule \"derived from ghcr.io/trianalab\" covers"}}})
 	}
 	return out

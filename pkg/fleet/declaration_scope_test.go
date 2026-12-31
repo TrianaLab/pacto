@@ -28,7 +28,7 @@ func TestDeclarationScopedByRepository(t *testing.T) {
 		"other.io/billing/db":         false,
 		"":                            false,
 	} {
-		how, _, reason, why, _ := OfferingAcceptance(anaSigned(), anaDeclared(ana), scoped, DeclarationScope{Repository: repo, Service: path.Base(repo)})
+		how, _, reason, why, _ := OfferingAcceptance(nil, "", anaSigned(), anaDeclared(ana), scoped, DeclarationScope{Repository: repo, Service: path.Base(repo)})
 		if (how == AcceptanceDeclaration) != want || (!want && reason != ConsumableExcludedNotAccepted) {
 			t.Errorf("%q: %q %q %q", repo, how, reason, why)
 		}
@@ -51,30 +51,30 @@ func TestDeclarationScopedByRepository(t *testing.T) {
 func TestDeclarationEmptyScopeCoversOwnTeamOnly(t *testing.T) {
 	p := anaPolicy()
 	p.TeamRepositories["payments"] = []string{"reg.acme.io/x/*"}
-	if how, _, reason, why, _ := OfferingAcceptance(anaSigned(), anaDeclared(ana), p, DeclarationScope{Repository: "reg.acme.io/x/payments-db", Service: "payments-db"}); how != "" || reason != ConsumableExcludedNotAccepted || !strings.Contains(why, "no member of team payments") {
+	if how, _, reason, why, _ := OfferingAcceptance(nil, "", anaSigned(), anaDeclared(ana), p, DeclarationScope{Repository: "reg.acme.io/x/payments-db", Service: "payments-db"}); how != "" || reason != ConsumableExcludedNotAccepted || !strings.Contains(why, "no member of team payments") {
 		t.Fatalf("another team's offering: %q %q %q", how, reason, why)
 	}
-	if how, who, _, why, _ := OfferingAcceptance(anaSigned(), anaDeclared(ana), p, teamT); how != AcceptanceDeclaration || who != anaSubject {
+	if how, who, _, why, _ := OfferingAcceptance(nil, "", anaSigned(), anaDeclared(ana), p, teamT); how != AcceptanceDeclaration || who != anaSubject {
 		t.Fatalf("her own team's offering: %q %q %q", how, who, why)
 	}
 	for name, repo := range map[string]string{"no repository": "", "unclaimed": "reg.acme.io/ops/db"} {
-		if how, _, reason, why, _ := OfferingAcceptance(anaSigned(), anaDeclared(ana), p, DeclarationScope{Repository: repo, Service: path.Base(repo)}); how != "" || reason != ConsumableExcludedNotAccepted || !strings.Contains(why, "no team of the installation's owner policy claims") {
+		if how, _, reason, why, _ := OfferingAcceptance(nil, "", anaSigned(), anaDeclared(ana), p, DeclarationScope{Repository: repo, Service: path.Base(repo)}); how != "" || reason != ConsumableExcludedNotAccepted || !strings.Contains(why, "no team of the installation's owner policy claims") {
 			t.Fatalf("%s: %q %q %q", name, how, reason, why)
 		}
 	}
 	// One team under a second spelling is still one owner.
 	p.TeamRepositories["team-t"] = []string{"reg.acme.io/t/*"}
-	if how, _, _, why, _ := OfferingAcceptance(anaSigned(), anaDeclared(ana), p, teamT); how != AcceptanceDeclaration {
+	if how, _, _, why, _ := OfferingAcceptance(nil, "", anaSigned(), anaDeclared(ana), p, teamT); how != AcceptanceDeclaration {
 		t.Fatalf("one team, two spellings: %q %q", how, why)
 	}
 	// Patterns that overlap past the owner policy's parse check name two
 	// owners: none is guessed.
 	p.TeamRepositories["ops"] = []string{"reg.acme.io/*/db"}
-	if how, _, reason, why, _ := OfferingAcceptance(anaSigned(), anaDeclared(ana), p, teamT); how != "" || reason != ConsumableExcludedNotAccepted || !strings.Contains(why, "alone") {
+	if how, _, reason, why, _ := OfferingAcceptance(nil, "", anaSigned(), anaDeclared(ana), p, teamT); how != "" || reason != ConsumableExcludedNotAccepted || !strings.Contains(why, "alone") {
 		t.Fatalf("two owners: %q %q %q", how, reason, why)
 	}
 	unread := &DeclarationSignerPolicy{Signers: p.Signers, TeamsUnread: "forbidden"}
-	if how, _, reason, why, fix := OfferingAcceptance(anaSigned(), anaDeclared(ana), unread, teamT); how != "" || reason != ConsumableExcludedAcceptanceUnknown || !strings.Contains(why, "forbidden") || fix != fixOwnerPolicy {
+	if how, _, reason, why, fix := OfferingAcceptance(nil, "", anaSigned(), anaDeclared(ana), unread, teamT); how != "" || reason != ConsumableExcludedAcceptanceUnknown || !strings.Contains(why, "forbidden") || fix != fixOwnerPolicy {
 		t.Fatalf("an unread owner policy: %q %q %q %q", how, reason, why, fix)
 	}
 	// A declaration of a service's cluster facts needs the person alone.
@@ -93,7 +93,7 @@ func TestDeclarationSameIssuerEntriesAllCount(t *testing.T) {
 		{Issuer: anaIssuer, Subjects: `[^@]+@acme\.com`, Repositories: []string{"reg.acme.io/payments/*"}},
 	}, InteractiveIssuers: []string{anaIssuer}}
 	for _, repo := range []string{"reg.acme.io/billing/db", "reg.acme.io/payments/db"} {
-		if how, _, _, why, _ := OfferingAcceptance(anaSigned(), anaDeclared(ana), p, DeclarationScope{Repository: repo, Service: path.Base(repo)}); how != AcceptanceDeclaration {
+		if how, _, _, why, _ := OfferingAcceptance(nil, "", anaSigned(), anaDeclared(ana), p, DeclarationScope{Repository: repo, Service: path.Base(repo)}); how != AcceptanceDeclaration {
 			t.Errorf("%s: %q %q", repo, how, why)
 		}
 	}
@@ -110,15 +110,15 @@ func TestDeclarationSameIssuerEntriesAllCount(t *testing.T) {
 // version it edits (a person-declared v1, then CI's v2 built from it); the
 // declarer is never credited, and a draft is never a version.
 func TestDeclarationInheritedKeepsThePublisherRule(t *testing.T) {
-	if how, who, reason, why, _ := OfferingAcceptance(csmRule(), anaDeclared(ana), anaPolicy(), teamT); how != AcceptancePublisher || who == anaSubject || reason != "" {
+	if how, who, reason, why, _ := OfferingAcceptance(nil, "", csmRule(), anaDeclared(ana), anaPolicy(), teamT); how != AcceptancePublisher || who == anaSubject || reason != "" {
 		t.Fatalf("a rule-signed version carrying ana's declaration: %q %q %q %q", how, who, reason, why)
 	}
 	draft := anaDeclared(ana)
 	draft.Declaration.State = contract.DeclarationDraft
-	if how, _, reason, _, _ := OfferingAcceptance(csmRule(), draft, anaPolicy(), teamT); how != "" || reason != ConsumableExcludedNotAccepted {
+	if how, _, reason, _, _ := OfferingAcceptance(nil, "", csmRule(), draft, anaPolicy(), teamT); how != "" || reason != ConsumableExcludedNotAccepted {
 		t.Fatalf("a draft: %q %q", how, reason)
 	}
-	if how, _, reason, _, _ := OfferingAcceptance(nil, anaDeclared(ana), anaPolicy(), teamT); how != "" || reason != ConsumableExcludedAcceptanceUnknown {
+	if how, _, reason, _, _ := OfferingAcceptance(nil, "", nil, anaDeclared(ana), anaPolicy(), teamT); how != "" || reason != ConsumableExcludedAcceptanceUnknown {
 		t.Fatalf("unchecked: %q %q", how, reason)
 	}
 }
@@ -147,7 +147,7 @@ func TestDeclarationNeedsTheReadersPerson(t *testing.T) {
 		"under humanGroups": {anaSigned(), ana, &DeclarationSignerPolicy{Signers: anaPolicy().Signers, HumanGroups: []string{"people"}}},
 	} {
 		t.Run(name, func(t *testing.T) {
-			if how, _, reason, why, _ := OfferingAcceptance(tc.prov, anaDeclared(tc.asker), tc.policy, teamT); how != "" || reason != ConsumableExcludedNotAccepted {
+			if how, _, reason, why, _ := OfferingAcceptance(nil, "", tc.prov, anaDeclared(tc.asker), tc.policy, teamT); how != "" || reason != ConsumableExcludedNotAccepted {
 				t.Fatalf("accepted: %q %q %q", how, reason, why)
 			}
 		})

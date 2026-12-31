@@ -1995,6 +1995,8 @@ type FleetSnapshot struct {
 	stageTies []sourcedStageTie
 	// declarationSigners is BuildOptions.DeclarationSigners.
 	declarationSigners *DeclarationSignerPolicy
+	// marks is BuildOptions.AcceptedMarks.
+	marks *AcceptedMarks
 	// signersByRepo is the signer policy read for each registry repository
 	// a revision was read at (BuildOptions.DeclarationSignersFor), nil when
 	// none was given.

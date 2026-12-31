@@ -176,7 +176,7 @@ const (
 // declaration's asker and whose entry covers scope
 // ([DeclarationSignerPolicy.Covers]). When that person is not accepted,
 // only a CI publisher rule anchored on the certificate's source repository
-// accepts it (scopedPublisher): a declaration an edit inherited never
+// accepts it (signerAcceptance): a declaration an edit inherited never
 // refuses a CI publish, and no other publisher source stands in for the
 // declarer's scope. A revision with no declaration is accepted when its
 // verified signer is (publisher rule, pin, policy or release signer). A
@@ -184,18 +184,31 @@ const (
 // checked is acceptance-unknown, never accepted. The consumable list, the
 // provisioning and environment gates and a person's binding base all judge
 // with it ([OfferingAcceptance]).
-func acceptance(p *BundleProvenance, rec *contract.InferredRecord, policy *DeclarationSignerPolicy, scope DeclarationScope) (how, publisher string, ex exclusion) {
+// An accepted revision raises marks (version at scope.Repository): every
+// reader that judges one accepted keeps its repository's floor.
+func acceptance(marks *AcceptedMarks, version string, p *BundleProvenance, rec *contract.InferredRecord, policy *DeclarationSignerPolicy, scope DeclarationScope) (how, publisher string, ex exclusion) {
 	how, publisher, ex = judgeAcceptance(p, rec, policy, scope)
-	if c := contract.CanonicalOCIRepository(scope.Repository); c != scope.Repository {
-		// Every scope is matched in one form: a spelling a pattern does not
-		// name (a host's case, a port written with leading zeros) never
-		// picks another owner team (R7-oci-alias-port-leading-zero).
-		return "", "", exclusion{reason: ConsumableExcludedNotAccepted, why: "it is read at " + scope.Repository + ", another spelling of " + c + ", and a revision is judged only at the one form of the repository it was read at"}
+	why := scope.spelled()
+	if why == "" {
+		why = scope.misnamed()
 	}
-	if why := scope.misnamed(); why != "" {
+	if why != "" {
 		return "", "", exclusion{reason: ConsumableExcludedNotAccepted, why: why}
 	}
+	marks.accepted(how, scope.Repository, version)
 	return how, publisher, ex
+}
+
+// spelled is why scope is read at another spelling of its repository, ""
+// when it is the one form: every scope is matched in one form, so a
+// spelling a pattern does not name (a host's case, a port written with
+// leading zeros) never picks another owner team
+// (R7-oci-alias-port-leading-zero).
+func (s DeclarationScope) spelled() string {
+	if c := contract.CanonicalOCIRepository(s.Repository); c != s.Repository {
+		return "it is read at " + s.Repository + ", another spelling of " + c + ", and a revision is judged only at the one form of the repository it was read at"
+	}
+	return ""
 }
 
 // judgeAcceptance is [acceptance] before the name rule.
@@ -266,16 +279,42 @@ func signerAcceptance(p *BundleProvenance, policy *DeclarationSignerPolicy, scop
 // revision is judged for, read by the caller and never from the bundle's
 // claims about where it lives. The provisioning gate judges the revision a
 // consumer pinned with the rule the consumable list uses.
-func OfferingAcceptance(prov *BundleProvenance, rec *contract.InferredRecord, policy *DeclarationSignerPolicy, scope DeclarationScope) (how, publisher, reason, why, fix string) {
-	how, publisher, ex := acceptance(prov, rec, policy, scope)
+// An accepted revision raises marks with version, its service.version
+// (nil marks keeps nothing).
+func OfferingAcceptance(marks *AcceptedMarks, version string, prov *BundleProvenance, rec *contract.InferredRecord, policy *DeclarationSignerPolicy, scope DeclarationScope) (how, publisher, reason, why, fix string) {
+	how, publisher, ex := acceptance(marks, version, prov, rec, policy, scope)
 	return how, publisher, ex.reason, ex.why, ex.fix
 }
 
-// RevisionAcceptance is [OfferingAcceptance] of rev, a revision of s, under
-// the installation signer policy s was built with.
+// ServiceAcceptance is how a revision that is no offering (a service, an
+// adapter, an interface, a golden path) is accepted, as [OfferingAcceptance]
+// answers: by its verified signer alone, a publisher source's CI signer
+// within its team's scope ([DeclarationSignerPolicy.CIPublishes]), the rule
+// an offering with no declaration is judged by. A pin covers the services a
+// Stage delivers, never a version another edit builds on; a person a
+// publisher rule names, an unread owner policy, an unknown owner and a
+// repository no team owns accept nothing. An accepted revision raises
+// marks with version.
+func ServiceAcceptance(marks *AcceptedMarks, version string, prov *BundleProvenance, policy *DeclarationSignerPolicy, scope DeclarationScope) (how, publisher, reason, why, fix string) {
+	how, publisher, ex := signerAcceptance(prov, policy, scope)
+	if w := scope.spelled(); w != "" {
+		return "", "", ConsumableExcludedNotAccepted, w, ""
+	}
+	marks.accepted(how, scope.Repository, version)
+	return how, publisher, ex.reason, ex.why, ex.fix
+}
+
+// RevisionAcceptance is the acceptance of rev, a revision of s, under the
+// installation signer policy s was built with, by its kind's rule:
+// [OfferingAcceptance] for an offering (or a revision whose contract was not
+// read), [ServiceAcceptance] for any other kind. It raises the marks s was
+// built with (BuildOptions.AcceptedMarks).
 func (s *FleetSnapshot) RevisionAcceptance(rev *ContractRevision) (how, publisher, reason, why, fix string) {
 	scope := RevisionScope(rev)
-	return OfferingAcceptance(rev.Provenance, rev.Record, s.DeclarationSignersFor(scope.Repository), scope)
+	if rev.Contract != nil && rev.Contract.Service.Offering == "" {
+		return ServiceAcceptance(s.marks, rev.Version, rev.Provenance, s.DeclarationSignersFor(scope.Repository), scope)
+	}
+	return OfferingAcceptance(s.marks, rev.Version, rev.Provenance, rev.Record, s.DeclarationSignersFor(scope.Repository), scope)
 }
 
 // DeclarationSignersFor is the installation signer policy an offering
@@ -383,7 +422,7 @@ func (q *Query) consumableProvider(s *ServiceRecord) (ConsumableProvider, exclus
 		return ConsumableProvider{}, exclusion{reason: ConsumableExcludedNothingToConsume}
 	}
 	scope := RevisionScope(newest)
-	how, publisher, ex := acceptance(newest.Provenance, newest.Record, q.snap.DeclarationSignersFor(scope.Repository), scope)
+	how, publisher, ex := acceptance(q.snap.marks, newest.Version, newest.Provenance, newest.Record, q.snap.DeclarationSignersFor(scope.Repository), scope)
 	if ex.reason != "" {
 		return ConsumableProvider{}, ex
 	}

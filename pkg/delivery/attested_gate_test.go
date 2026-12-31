@@ -45,7 +45,7 @@ func gateSnapshot(t *testing.T, attested bool, pactos []PactoView, sides ...Revi
 		if attested {
 			raw.Provenance = &fleet.BundleProvenance{
 				Signature: fleet.BundleSignature{Status: fleet.SignatureVerified, Source: "rule", Signer: gateCI, Issuer: gateIssuer,
-					SignerRepository: "https://github.com/acme/payments", SignerCommit: gateCommit},
+					SignerRepository: "https://github.com/acme/payments", SignerWorkflow: "https://github.com/acme/payments/.github/workflows/release.yml@refs/heads/main", SignerTrigger: "push", SignerCommit: gateCommit},
 				Signers: []fleet.VerifiedSigner{{Subject: gateCI, Issuer: gateIssuer, Class: "ci"}},
 			}
 		}

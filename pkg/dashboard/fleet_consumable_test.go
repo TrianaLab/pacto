@@ -22,7 +22,7 @@ func consumableDashboardQuery(t *testing.T) *fleet.Query {
 		return fleet.RawRevision{Bundle: &contract.Bundle{Contract: c, FS: fstest.MapFS{}}, Domain: "ghcr.io/acme",
 			RequestedRef: "oci://ghcr.io/acme/" + name + ":1.0.0", ResolvedRef: "oci://ghcr.io/acme/" + name + "@" + validDigest("a"), Digest: validDigest("a"), Provenance: prov}
 	}
-	pg := rev("pg", "postgresql", &fleet.BundleProvenance{Source: "oci", Signature: fleet.BundleSignature{Status: fleet.SignatureVerified, Source: "rule", Signer: "ci", SignerRepository: "https://github.com/acme/pg", SignerRepositoryID: "951199509", SignerRepositoryOwnerID: "1001", SignerRef: "refs/heads/main"}})
+	pg := rev("pg", "postgresql", &fleet.BundleProvenance{Source: "oci", Signature: fleet.BundleSignature{Status: fleet.SignatureVerified, Source: "rule", Signer: "ci", SignerRepository: "https://github.com/acme/pg", SignerWorkflow: "https://github.com/acme/pg/.github/workflows/release.yml@refs/heads/main", SignerTrigger: "push", SignerRepositoryID: "951199509", SignerRepositoryOwnerID: "1001", SignerRef: "refs/heads/main"}})
 	pg.Bundle.Contract.Configurations = []contract.Configuration{{Name: "db", Schema: "s.json", Required: true}}
 	pg.Bundle.FS = fstest.MapFS{"s.json": {Data: []byte(`{"type":"object","additionalProperties":false,"properties":{"size":{"type":"integer","minimum":1,"x-pacto-tier":"tunable"}}}`)}}
 	// Team platform owns every repository and the acme source repositories.

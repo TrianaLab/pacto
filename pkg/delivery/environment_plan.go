@@ -172,8 +172,11 @@ type EnvironmentOfferingRevision struct {
 	Signature *fleet.BundleProvenance
 	Record    *contract.InferredRecord
 	Declarers *fleet.DeclarationSignerPolicy
-	Inferred  bool
-	Err       string
+	// Marks is raised with the revision when the gate judges it accepted
+	// (fleet.OfferingAcceptance), nil for none.
+	Marks    *fleet.AcceptedMarks `json:"-"`
+	Inferred bool
+	Err      string
 }
 
 // FloorOptions are the installation's limits on environments created with
@@ -449,11 +452,11 @@ func environmentOfferingNotes(env EnvironmentInput, owner EnvironmentDeclaration
 			"offering " + slug + " of environment " + env.Name + " is inferred, so nobody accepted its parameters"}}
 	}
 	var out []note
-	scope := fleet.DeclarationScope{Repository: contract.OCIRepository(owner.Offering.Ref)}
+	scope, version := fleet.DeclarationScope{Repository: contract.OCIRepository(owner.Offering.Ref)}, ""
 	if o.Contract != nil {
-		scope.Service = o.Contract.Service.Name
+		scope.Service, version = o.Contract.Service.Name, o.Contract.Service.Version
 	}
-	_, _, reason, why, fix := fleet.OfferingAcceptance(o.Signature, o.Record, o.Declarers, scope)
+	_, _, reason, why, fix := fleet.OfferingAcceptance(o.Marks, version, o.Signature, o.Record, o.Declarers, scope)
 	switch reason {
 	case fleet.ConsumableExcludedNotAccepted:
 		out = append(out, note{Fail, refusal.OfferingNotAccepted, "pacto block plan offering/" + slug + " --start inferred:<ref>", "offering " + slug + " is not accepted: " + why})

@@ -20,7 +20,6 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/adapterkit"
 	"github.com/trianalab/pacto/v5/pkg/block"
 	"github.com/trianalab/pacto/v5/pkg/contract"
-	"github.com/trianalab/pacto/v5/pkg/delivery"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
 	"github.com/trianalab/pacto/v5/pkg/oci"
 	"github.com/trianalab/pacto/v5/pkg/producer"
@@ -190,7 +189,7 @@ func (pl bindingPlanner) Publish(ctx context.Context, p block.Plan, a block.Appr
 	case head != nil:
 		return block.Ref{}, refusal.New(refusal.VersionConflict, "version", d.repo+" already holds version "+d.version+": set the next version")
 	}
-	return pushVersionOrDraft(ctx, reg, d.repo, d.version, d.files, sc, a)
+	return pl.s.pushVersionOrDraft(ctx, reg, d.repo, d.version, d.files, sc, a)
 }
 
 // draft is the offering c names with c's edit applied to its producers
@@ -362,17 +361,20 @@ type editBase struct {
 // notRolledBack refuses base when it is older than a version of repo known
 // accepted: the newest the installation's signed target snapshots carry
 // (snapshotMark), the newest an earlier edit's base on this machine read
-// accepted (versionMarks), or one the caller's fleet view knows accepted
+// accepted (marks), or one the caller's fleet view knows accepted
 // (newerAccepted). The registry's tags are anyone's with push or tag
 // delete, so a base below any of them would roll back what that version
 // changed; the snapshot's mark, signed by the operator, holds on a fresh
 // machine too. A snapshot the installation expects that cannot be read,
 // or a fleet view that cannot be read, is a refusal: whether a newer
 // version was accepted is unknown (R7-2). With no snapshot configured
-// (offline or solo use) the local mark is the floor, and a view read in
-// part (a registry with no organization index) counts what it read but
-// never proves no newer version exists: both say so in the base's
-// unconfirmed, which the plan names.
+// (offline or solo use), or snapshots that hold no mark for repo (the
+// promoter marks what its gates judged, so a version no cluster consumed
+// has none), the local mark is the floor, and a view read in part (a
+// registry with no organization index) counts what it read but never
+// proves no newer version exists: each says so in the base's unconfirmed,
+// which the plan names. A base no rule accepts never starts below the
+// local mark either.
 func (s *Service) notRolledBack(ctx context.Context, repo string, base *editBase) error {
 	restore := func(newest, from string) error {
 		return refusal.New(refusal.VersionConflict, "version", from+" version "+newest+" of "+repo+" accepted, newer than "+base.tag+
@@ -388,14 +390,20 @@ func (s *Service) notRolledBack(ctx context.Context, repo string, base *editBase
 		return restore(mark, "the installation's signed target snapshot holds")
 	case !configured:
 		base.unconfirmed = append(base.unconfirmed, "no target snapshot is configured, so only this machine's mark keeps it from rolling back")
+	case mark == "":
+		// The promoter marks what its gates and passes judged accepted: a
+		// version no cluster consumed yet carries no mark, so none is no
+		// proof no newer version was accepted (R8-snapshot-mark-silent-for-unmarked-repos).
+		base.unconfirmed = append(base.unconfirmed, "the installation's signed target snapshots hold no accepted mark for "+repo+", so only this machine's mark keeps it from rolling back")
 	}
-	if mark != "" {
-		s.acceptedMarks.raise(s.acceptedMarksFile(), repo, mark) // a snapshot's mark survives offline use
-	}
+	marks := s.marks()
+	marks.Raise(repo, mark) // a snapshot's mark survives offline use
 	if base.how != "" {
-		if local := s.acceptedMarks.raise(s.acceptedMarksFile(), repo, base.tag); local != "" {
+		if local := marks.Raise(repo, base.tag); local != "" {
 			return restore(local, "an earlier edit read")
 		}
+	} else if local := marks.Marks()[contract.CanonicalOCIRepository(repo)]; local != "" && psemver.Compare(base.tag, local) < 0 {
+		return restore(local, "an earlier read judged")
 	}
 	snap, err := s.useView(ctx, repo)
 	if err != nil {
@@ -531,9 +539,9 @@ func (s *Service) newestAccepted(ctx context.Context, reg publish.Registry, repo
 // (BlockCaller.Accept.Trust): an offering by fleet.OfferingAcceptance, the
 // one rule the provision gate and the consumable list judge with, on that
 // signature and its own record, for repo and its owner team; any other
-// bundle (a service, an adapter, an interface, a golden path) when a
-// publisher source the installation trusts verified its signer. How it is
-// accepted, else why it is not.
+// bundle (a service, an adapter, an interface, a golden path) by
+// fleet.ServiceAcceptance, its team's CI within its scope. Both raise this
+// machine's accepted marks. How it is accepted, else why it is not.
 func (s *Service) acceptedAt(ctx context.Context, reg publish.Registry, repo string) func(digest string, b *contract.Bundle) (how, why string) {
 	bc := BlockCallerOf(ctx)
 	prov := acceptProvenanceOver(reg, bc.Accept.Trust)
@@ -547,41 +555,23 @@ func (s *Service) acceptedAt(ctx context.Context, reg publish.Registry, repo str
 	// accepted.
 	prov.TrustedRootJSON = installationRoot(ctx, bc.Accept.Trust)
 	prov.withOwnerPolicy(s.fleetOwnerPolicy(""))
+	marks := s.marks()
 	return func(digest string, b *contract.Bundle) (string, string) {
 		bp := prov.Check(ctx, "oci", contract.OCIScheme+repo+"@"+digest, b.Contract)
-		if b.Contract.Service.Offering == "" {
-			return scopedPublisher(bp, prov.DeclarationSigners(ctx, repo), repo)
+		policy, svc := prov.DeclarationSigners(ctx, repo), b.Contract.Service
+		scope := fleet.DeclarationScope{Repository: contract.OCIRepository(repo), Service: svc.Name}
+		var how, why string
+		if svc.Offering == "" {
+			how, _, _, why, _ = fleet.ServiceAcceptance(marks, svc.Version, bp, policy, scope)
+		} else {
+			rec, _ := contract.ReadInferredRecord(b.FS) // an unreadable record declares nothing a person accepted
+			how, _, _, why, _ = fleet.OfferingAcceptance(marks, svc.Version, bp, rec, policy, scope)
 		}
-		rec, _ := contract.ReadInferredRecord(b.FS) // an unreadable record declares nothing a person accepted
-		how, _, _, why, _ := fleet.OfferingAcceptance(bp, rec, prov.DeclarationSigners(ctx, repo),
-			fleet.DeclarationScope{Repository: contract.OCIRepository(repo), Service: b.Contract.Service.Name})
 		if how != "" {
 			return how, ""
 		}
 		return "", "is not accepted: " + why
 	}
-}
-
-// scopedPublisher is how a bundle of repo that is no offering is accepted
-// as an edit's base, on its signature check bp, else why it is not: a
-// publisher rule, policy or release signer verified it (a Stage's pin
-// covers the services it delivers, never the base a person's edit signs
-// over), and when the owner policy gives repo to a team, its CI
-// certificate is that team's (policy.CIPublishes): an unscoped CI
-// signature never stands in for the team's own.
-func scopedPublisher(bp *fleet.BundleProvenance, policy *fleet.DeclarationSignerPolicy, repo string) (string, string) {
-	switch {
-	case bp == nil || bp.Signature.Status != fleet.SignatureVerified:
-		return "", "is not accepted: no publisher rule, policy or release signer the installation trusts verified its signer"
-	case bp.Signature.Source == delivery.PublisherSourcePin:
-		return "", "is not accepted: only a Stage's pin covers its signer, and a pin never accepts the base a person's edit signs over"
-	}
-	if policy.Owner(repo) != "" {
-		if why, _ := policy.CIPublishes(bp.Signature, repo); why != "" {
-			return "", "is not accepted: " + why
-		}
-	}
-	return fleet.AcceptancePublisher, ""
 }
 
 // installationRoot is the Sigstore trusted root the installation signer

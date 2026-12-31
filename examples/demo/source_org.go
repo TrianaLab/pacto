@@ -285,7 +285,7 @@ func orgProvenance(name, digest string) *fleet.BundleProvenance {
 	subject := repo + "/.github/workflows/release.yml@" + ref
 	return &fleet.BundleProvenance{
 		Signature: fleet.BundleSignature{Status: fleet.SignatureVerified, Source: "rule", Signer: subject, Issuer: issuer,
-			SignerRepository: repo, SignerRef: ref, Bundles: 1,
+			SignerRepository: repo, SignerWorkflow: repo + "/.github/workflows/release.yml@" + ref, SignerTrigger: "push", SignerRef: ref, Bundles: 1,
 			Reason: "signed by " + subject + ", which the publisher rule \"derived from github.com/acme\" covers"},
 		Signers:     []fleet.VerifiedSigner{{Subject: subject, Issuer: issuer}},
 		Referrers:   fleet.NewReferrersPreview([]fleet.OCIReferrer{{ArtifactType: "application/vnd.dev.sigstore.bundle.v0.3+json", Digest: recordID("sigstore " + digest)}}),

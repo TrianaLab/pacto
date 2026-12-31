@@ -185,13 +185,36 @@ func (t *declarationTrust) count(ctx context.Context, reg publish.Registry, want
 	if err != nil || why != "" {
 		return nil, why, err
 	}
+	if b.Contract.Service.Offering != "" {
+		return t.countOffering(ref, tag, repo, b, rec, signers)
+	}
 	// A declaration of a service's cluster facts needs a person the policy
-	// vouches for; only an offering revision's acceptance is scoped.
+	// vouches for; an offering revision is judged by the one acceptance.
 	signer, lim, ok := fleet.DeclarationAccepted(&fleet.BundleProvenance{Signers: signers}, rec, t.policyFor(asker), nil)
 	if !ok {
 		return nil, notAccepted(asker, signers, lim), nil
 	}
 	return &registryDeclaration{Ref: ref, Version: tag, Signer: signer, Bundle: b, Record: rec}, "", nil
+}
+
+// countOffering is count of a declared offering revision: it counts only
+// when the one acceptance (fleet.OfferingAcceptance) accepts it for repo
+// and the service it names under the installation's signer policy, so a
+// person another team owns, or any person when no installation policy was
+// read, never becomes a team CI's baseline (R8-ci-baseline-unscoped-declaration).
+// A CI run keeps no marks (nil): its baseline is no reader's floor.
+func (t *declarationTrust) countOffering(ref, tag, repo string, b *contract.Bundle, rec *contract.InferredRecord, signers []fleet.VerifiedSigner) (*registryDeclaration, string, error) {
+	if t.policy == nil {
+		return nil, "it declares an offering, and no installation signer policy was read, so no declaration of an offering counts", nil
+	}
+	prov := &fleet.BundleProvenance{Signers: signers}
+	how, _, _, why, _ := fleet.OfferingAcceptance(nil, tag, prov, rec, t.policy,
+		fleet.DeclarationScope{Repository: contract.CanonicalOCIRepository(repo), Service: b.Contract.Service.Name})
+	if how != fleet.AcceptanceDeclaration {
+		return nil, "its declaration of an offering is not accepted: " + why, nil
+	}
+	a := rec.Declaration.Asker // the signer DeclarationAccepted names
+	return &registryDeclaration{Ref: ref, Version: tag, Signer: fleet.VerifiedSigner{Subject: a.Subject, Issuer: a.Issuer, Class: contract.SignerClassHuman}, Bundle: b, Record: rec}, "", nil
 }
 
 // declarationRecord is b's record when b is a declared (never draft)

@@ -34,7 +34,7 @@ func repoTestFleet(t *testing.T) *fleet.Query {
 	unsigned := &fleet.BundleProvenance{Signature: fleet.BundleSignature{Status: fleet.SignatureUnsigned}}
 	signed := &fleet.BundleProvenance{
 		Signature: fleet.BundleSignature{Status: fleet.SignatureVerified, Source: "rule", Signer: repoTestSigner,
-			Issuer: "https://token.actions.githubusercontent.com", SignerRepository: "https://github.com/acme/payments", SignerRepositoryID: "3742112711", SignerRepositoryOwnerID: "1001", SignerRef: "refs/heads/main"},
+			Issuer: "https://token.actions.githubusercontent.com", SignerRepository: "https://github.com/acme/payments", SignerWorkflow: "https://github.com/acme/payments/.github/workflows/release.yml@refs/heads/main", SignerTrigger: "push", SignerRepositoryID: "3742112711", SignerRepositoryOwnerID: "1001", SignerRef: "refs/heads/main"},
 		Signers: []fleet.VerifiedSigner{{Subject: repoTestSigner, Issuer: "https://token.actions.githubusercontent.com", Class: "ci"}},
 	}
 	col := &fleet.Collection{}

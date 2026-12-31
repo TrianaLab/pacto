@@ -17,17 +17,17 @@ import (
 // newest accepted revision, shadowing billing's).
 func TestOfferingAcceptanceRefusesAMisnamedBundle(t *testing.T) {
 	carolPG := DeclarationScope{Repository: csmDomain + "/carol-pg", Service: "pg"}
-	if how, _, reason, why, _ := OfferingAcceptance(csmRule(), nil, nil, carolPG); how != "" || reason != ConsumableExcludedNotAccepted || !strings.Contains(why, "names itself pg") {
+	if how, _, reason, why, _ := OfferingAcceptance(nil, "", csmRule(), nil, nil, carolPG); how != "" || reason != ConsumableExcludedNotAccepted || !strings.Contains(why, "names itself pg") {
 		t.Errorf("a publisher-signed misnamed bundle: %q %q %q", how, reason, why)
 	}
 	owns := &DeclarationSignerPolicy{Signers: anaPolicy().Signers, Teams: anaPolicy().Teams, InteractiveIssuers: anaPolicy().InteractiveIssuers,
 		TeamRepositories:       map[string][]string{"t": {csmDomain + "/carol-pg"}, "billing": {csmDomain + "/pg"}},
 		TeamSourceRepositories: map[string][]SourceRepository{"billing": {{Repository: "github.com/acme/pg", ID: "301", Ref: "refs/heads/main"}}}, SourceOwnerID: acmeOwner}
-	if how, _, reason, why, _ := OfferingAcceptance(anaSigned(), anaDeclared(ana), owns, carolPG); how != "" || reason != ConsumableExcludedNotAccepted || !strings.Contains(why, "names itself pg") {
+	if how, _, reason, why, _ := OfferingAcceptance(nil, "", anaSigned(), anaDeclared(ana), owns, carolPG); how != "" || reason != ConsumableExcludedNotAccepted || !strings.Contains(why, "names itself pg") {
 		t.Errorf("a person-declared misnamed bundle: %q %q %q", how, reason, why)
 	}
 	// Even a revision no source checked is refused: no signature makes it pg's.
-	if _, _, reason, _, _ := OfferingAcceptance(nil, nil, nil, carolPG); reason != ConsumableExcludedNotAccepted {
+	if _, _, reason, _, _ := OfferingAcceptance(nil, "", nil, nil, nil, carolPG); reason != ConsumableExcludedNotAccepted {
 		t.Errorf("an unchecked misnamed bundle: %q", reason)
 	}
 
@@ -64,11 +64,11 @@ func TestDeclaredRevisionNeedsAScopedPublisher(t *testing.T) {
 		prov := csmProv(SignatureVerified, source)
 		prov.Signature.SignerRepository = ""
 		prov.Signers = []VerifiedSigner{{Subject: eve.Subject, Issuer: eve.Issuer, Class: contract.SignerClassHuman}}
-		if how, _, reason, why, _ := OfferingAcceptance(prov, anaDeclared(eve), anaPolicy(), teamT); how != "" || reason != ConsumableExcludedNotAccepted || !strings.Contains(why, "matches none of the subjects") {
+		if how, _, reason, why, _ := OfferingAcceptance(nil, "", prov, anaDeclared(eve), anaPolicy(), teamT); how != "" || reason != ConsumableExcludedNotAccepted || !strings.Contains(why, "matches none of the subjects") {
 			t.Errorf("%s with no source repository: %q %q %q", source, how, reason, why)
 		}
 		prov.Signature.SignerRepository = "github.com/acme/pg"
-		if how, _, _, why, _ := OfferingAcceptance(prov, anaDeclared(eve), anaPolicy(), teamT); how != AcceptancePublisher {
+		if how, _, _, why, _ := OfferingAcceptance(nil, "", prov, anaDeclared(eve), anaPolicy(), teamT); how != AcceptancePublisher {
 			t.Errorf("%s for its source repository: %q %q", source, how, why)
 		}
 	}
@@ -76,7 +76,7 @@ func TestDeclaredRevisionNeedsAScopedPublisher(t *testing.T) {
 	// unscoped signer either.
 	pinned := csmProv(SignatureVerified, "pin")
 	pinned.Signers = anaSigned().Signers
-	if _, _, reason, _, _ := OfferingAcceptance(pinned, anaDeclared(ana), nil, teamT); reason != ConsumableExcludedAcceptanceUnknown {
+	if _, _, reason, _, _ := OfferingAcceptance(nil, "", pinned, anaDeclared(ana), nil, teamT); reason != ConsumableExcludedAcceptanceUnknown {
 		t.Errorf("unread policy, pinned signer: %q", reason)
 	}
 }
@@ -89,12 +89,12 @@ func TestDeclaredRevisionNeedsAScopedPublisher(t *testing.T) {
 // installation's one switch against an agent that signs with a cached
 // token outside pacto.
 func TestInteractiveIssuersRefuseAmbientTokens(t *testing.T) {
-	if how, _, _, why, _ := OfferingAcceptance(anaSigned(), anaDeclared(ana), anaPolicy(), teamT); how != AcceptanceDeclaration {
+	if how, _, _, why, _ := OfferingAcceptance(nil, "", anaSigned(), anaDeclared(ana), anaPolicy(), teamT); how != AcceptanceDeclaration {
 		t.Fatalf("a listed issuer: %q %q", how, why)
 	}
 	only := anaPolicy()
 	only.InteractiveIssuers = []string{"https://login.acme.example"}
-	if how, _, reason, why, _ := OfferingAcceptance(anaSigned(), anaDeclared(ana), only, teamT); how != "" || reason != ConsumableExcludedNotAccepted || !strings.Contains(why, "interactive-only") {
+	if how, _, reason, why, _ := OfferingAcceptance(nil, "", anaSigned(), anaDeclared(ana), only, teamT); how != "" || reason != ConsumableExcludedNotAccepted || !strings.Contains(why, "interactive-only") {
 		t.Errorf("an issuer the list leaves out: %q %q %q", how, reason, why)
 	}
 	if why := only.Allows(ana); !strings.Contains(why, "interactive-only") {
@@ -102,12 +102,12 @@ func TestInteractiveIssuersRefuseAmbientTokens(t *testing.T) {
 	}
 	// Unread teams never turn the refusal into unknown.
 	only.Teams = nil
-	if _, _, reason, _, _ := OfferingAcceptance(anaSigned(), anaDeclared(ana), only, teamT); reason != ConsumableExcludedNotAccepted {
+	if _, _, reason, _, _ := OfferingAcceptance(nil, "", anaSigned(), anaDeclared(ana), only, teamT); reason != ConsumableExcludedNotAccepted {
 		t.Errorf("unread teams: %q", reason)
 	}
 	listed := anaPolicy()
 	listed.InteractiveIssuers = []string{"https://login.acme.example", anaIssuer}
-	if how, _, _, why, _ := OfferingAcceptance(anaSigned(), anaDeclared(ana), listed, teamT); how != AcceptanceDeclaration {
+	if how, _, _, why, _ := OfferingAcceptance(nil, "", anaSigned(), anaDeclared(ana), listed, teamT); how != AcceptanceDeclaration {
 		t.Errorf("a listed issuer: %q %q", how, why)
 	}
 }
@@ -122,7 +122,7 @@ func TestInteractiveIssuersRefuseAmbientTokens(t *testing.T) {
 func TestAmbientTokenRefusedByDefault(t *testing.T) {
 	open := anaPolicy()
 	open.InteractiveIssuers = nil
-	if how, _, reason, why, _ := OfferingAcceptance(anaSigned(), anaDeclared(ana), open, teamT); how != "" || reason != ConsumableExcludedNotAccepted || !strings.Contains(why, "allowAnyIssuer") {
+	if how, _, reason, why, _ := OfferingAcceptance(nil, "", anaSigned(), anaDeclared(ana), open, teamT); how != "" || reason != ConsumableExcludedNotAccepted || !strings.Contains(why, "allowAnyIssuer") {
 		t.Errorf("no interactiveIssuers, allowAnyIssuer off: %q %q %q", how, reason, why)
 	}
 	if why := open.Allows(ana); !strings.Contains(why, "allowAnyIssuer") {
@@ -132,17 +132,17 @@ func TestAmbientTokenRefusedByDefault(t *testing.T) {
 	if why := open.Allows(ana); why != "" {
 		t.Errorf("cluster facts, allowAnyIssuer: %q", why)
 	}
-	if how, _, _, why, _ := OfferingAcceptance(anaSigned(), anaDeclared(ana), open, teamT); how != AcceptanceDeclaration {
+	if how, _, _, why, _ := OfferingAcceptance(nil, "", anaSigned(), anaDeclared(ana), open, teamT); how != AcceptanceDeclaration {
 		t.Errorf("allowAnyIssuer: %q %q", how, why)
 	}
 	open.Teams = nil
-	if _, _, reason, _, _ := OfferingAcceptance(anaSigned(), anaDeclared(ana), open, teamT); reason != ConsumableExcludedAcceptanceUnknown {
+	if _, _, reason, _, _ := OfferingAcceptance(nil, "", anaSigned(), anaDeclared(ana), open, teamT); reason != ConsumableExcludedAcceptanceUnknown {
 		t.Errorf("unread owner policy: %q", reason)
 	}
 	// An entry naming the repository needs no teams, but whether
 	// allowAnyIssuer is set is the owner policy's: unread, unknown.
 	scoped := &DeclarationSignerPolicy{Signers: []PersonSigner{{Issuer: anaIssuer, Subjects: `[^@]+@acme\.com`, Repositories: []string{"reg.acme.io/t/*"}}}}
-	if _, _, reason, why, _ := OfferingAcceptance(anaSigned(), anaDeclared(ana), scoped, teamT); reason != ConsumableExcludedAcceptanceUnknown || !strings.Contains(why, "none was given to this reader") {
+	if _, _, reason, why, _ := OfferingAcceptance(nil, "", anaSigned(), anaDeclared(ana), scoped, teamT); reason != ConsumableExcludedAcceptanceUnknown || !strings.Contains(why, "none was given to this reader") {
 		t.Errorf("a scoped entry, owner policy unread: %q %q", reason, why)
 	}
 }
@@ -165,7 +165,7 @@ func TestCIPublishScopedToItsTeam(t *testing.T) {
 		TeamSourceRepositories: map[string][]SourceRepository{"Platform": {{Repository: "https://github.com/acme/pg-ha", ID: "301", Ref: "refs/heads/main"}},
 			"apps": {{Repository: "https://github.com/acme/checkout-app"}}}, SourceOwnerID: acmeOwner}
 	ci := func(source string) *BundleProvenance {
-		return &BundleProvenance{Signature: BundleSignature{Status: SignatureVerified, Source: "rule", Signer: "ci", SignerRepository: source,
+		return &BundleProvenance{Signature: BundleSignature{Status: SignatureVerified, Source: "rule", Signer: "ci", SignerRepository: source, SignerWorkflow: source + "/.github/workflows/release.yml@refs/heads/main", SignerTrigger: "push",
 			SignerRepositoryID: "301", SignerRepositoryOwnerID: acmeOwner, SignerRef: "refs/heads/main"}, Source: "oci"}
 	}
 	with := func(p *BundleProvenance, edit func(*BundleSignature)) *BundleProvenance { edit(&p.Signature); return p }
@@ -221,7 +221,7 @@ func TestCIPublishScopedToItsTeam(t *testing.T) {
 		{"its own team's CI, uncovered declarer", ci("https://github.com/acme/pg-ha"), anaDeclared(eve), policy, pgHA, "", ""},
 	}
 	for _, tc := range cases {
-		how, _, reason, why, _ := OfferingAcceptance(tc.prov, tc.rec, tc.policy, tc.scope)
+		how, _, reason, why, _ := OfferingAcceptance(nil, "", tc.prov, tc.rec, tc.policy, tc.scope)
 		if reason != tc.reason || !strings.Contains(why, tc.want) || (reason == "") != (how == AcceptancePublisher) {
 			t.Errorf("%s: %q %q %q", tc.name, how, reason, why)
 		}

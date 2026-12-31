@@ -187,7 +187,7 @@ func TestAgentBudgetEnvironmentPlan(t *testing.T) {
 		}
 		for _, rev := range snap.Revisions {
 			// Published by the CI of a source repository team platform owns.
-			rev.Provenance = &fleet.BundleProvenance{Signature: fleet.BundleSignature{Status: fleet.SignatureVerified, Source: "rule", Signer: "ci@acme", SignerRepository: "https://github.com/acme/platform", SignerRepositoryID: "491435723", SignerRepositoryOwnerID: "1001", SignerRef: "refs/heads/main"}} // team platform's CI (ciScope)
+			rev.Provenance = &fleet.BundleProvenance{Signature: fleet.BundleSignature{Status: fleet.SignatureVerified, Source: "rule", Signer: "ci@acme", SignerRepository: "https://github.com/acme/platform", SignerWorkflow: "https://github.com/acme/platform/.github/workflows/release.yml@refs/heads/main", SignerTrigger: "push", SignerRepositoryID: "491435723", SignerRepositoryOwnerID: "1001", SignerRef: "refs/heads/main"}} // team platform's CI (ciScope)
 			rev.ResolvedRef = cmp.Or(rev.ResolvedRef, rev.RequestedRef)
 		}
 		store := &testutil.MockBundleStore{PullFn: func(context.Context, string) (*contract.Bundle, error) { return nil, errors.New("not published") }}

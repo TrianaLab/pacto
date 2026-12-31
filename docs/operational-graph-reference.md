@@ -1262,7 +1262,21 @@ reported it).
   - the entry's id equals the certificate's source repository id;
   - the certificate's ref equals the entry's ref, so a feature branch or a
     pull request of the repository publishes nothing;
+  - the workflow that signed (the certificate's Build Signer URI) is the
+    entry's `workflow`: a path in the repository such as
+    `.github/workflows/release.yml`, or a reusable workflow's whole identity
+    pinned by commit SHA. With no `workflow`, any workflow of the source
+    repository itself at the entry's ref signs, and a shared workflow of
+    another repository never does;
+  - the event that ran it (the certificate's Build Trigger) is one of the
+    entry's `triggers`, `push` when it names none: a `pull_request_target`,
+    `issue_comment` or `workflow_run` run carries the protected ref while it
+    may build code nobody merged;
   - the certificate's source repository owner id equals `sourceOwnerId`.
+
+  The same rule accepts a service version another edit builds on. An owner
+  policy that was not read, or a repository no team or two teams own,
+  accepts no CI publish of either kind.
 
   A pattern is refused when the policy is read. Any org member who can
   create a repository could otherwise match one. So is a source repository

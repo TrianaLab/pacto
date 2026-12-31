@@ -141,6 +141,6 @@ func attestedRecord(team string) *contract.InferredRecord {
 func attestedProvenance() *fleet.BundleProvenance {
 	const wf = "https://github.com/acme/invoices/.github/workflows/ci.yml"
 	return &fleet.BundleProvenance{Signature: fleet.BundleSignature{Status: fleet.SignatureVerified, Source: "rule", Signer: wf, Issuer: "https://token.actions.githubusercontent.com",
-		SignerRepository: "https://github.com/acme/invoices", SignerRepositoryID: "3407020656", SignerRepositoryOwnerID: "1001", SignerCommit: ownerCommit},
+		SignerRepository: "https://github.com/acme/invoices", SignerWorkflow: "https://github.com/acme/invoices/.github/workflows/release.yml@refs/heads/main", SignerTrigger: "push", SignerRepositoryID: "3407020656", SignerRepositoryOwnerID: "1001", SignerCommit: ownerCommit},
 		Signers: []fleet.VerifiedSigner{{Subject: wf, Issuer: "https://token.actions.githubusercontent.com", Class: "ci"}}}
 }

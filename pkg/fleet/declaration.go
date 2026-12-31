@@ -67,13 +67,53 @@ type DeclarationSignerPolicy struct {
 // immutable id (SourceRepositoryIdentifier), which a repository renamed
 // away and recreated under the same name by someone else never carries, and
 // the one protected ref (a full ref such as refs/heads/main) a CI publish
-// of it must be signed from. It reads from an object or, so the owner
-// policy's check can say what is missing, a JSON string (the URL alone): an
-// entry with no id or no ref accepts no CI publish.
+// of it must be signed from. Workflow is the workflow that must sign: a
+// path in the repository (.github/workflows/release.yml), or a reusable
+// workflow's whole identity (https://github.com/o/r/.github/workflows/x.yml@<sha>,
+// pin it by commit SHA); none accepts only a workflow of the repository
+// itself at Ref. Triggers are the events that may run it (push when none):
+// a pull_request_target, issue_comment or workflow_run run carries the
+// protected ref while it may run code nobody merged. It reads from an
+// object or, so the owner policy's check can say what is missing, a JSON
+// string (the URL alone): an entry with no id or no ref accepts no CI
+// publish.
 type SourceRepository struct {
-	Repository string `json:"repository"`
-	ID         string `json:"id,omitempty"`
-	Ref        string `json:"ref,omitempty"`
+	Repository string   `json:"repository"`
+	ID         string   `json:"id,omitempty"`
+	Ref        string   `json:"ref,omitempty"`
+	Workflow   string   `json:"workflow,omitempty"`
+	Triggers   []string `json:"triggers,omitempty"`
+}
+
+// signs is why sig's workflow and trigger are not the ones r names, ""
+// when they are: the workflow is r.Workflow (a path of r's repository at
+// r.Ref, or a reusable workflow's whole identity), else any workflow of r's
+// repository at r.Ref, never one of another repository at a ref anyone
+// moves; the trigger is one of r.Triggers, push when none.
+func (r SourceRepository) signs(sig BundleSignature) string {
+	w, prefix, suffix := sig.SignerWorkflow, r.Repository+"/", "@"+r.Ref
+	ok := len(w) > len(prefix)+len(suffix) && strings.EqualFold(w[:len(prefix)], prefix) && strings.HasSuffix(w, suffix) && !strings.Contains(w[len(prefix):len(w)-len(suffix)], "@")
+	switch {
+	case strings.Contains(r.Workflow, "://"):
+		ok = w == r.Workflow
+	case r.Workflow != "":
+		ok = ok && w[len(prefix):len(w)-len(suffix)] == strings.TrimPrefix(r.Workflow, "/")
+	}
+	if !ok {
+		want := "a workflow of " + r.Repository + " at " + r.Ref
+		if r.Workflow != "" {
+			want = strconv.Quote(r.Workflow)
+		}
+		return "its CI signer's certificate was signed by workflow " + strconv.Quote(w) + ", not " + want + " the entry names: another workflow of the repository, or a shared one at a ref anyone moves, publishes as no team"
+	}
+	triggers := r.Triggers
+	if len(triggers) == 0 {
+		triggers = []string{"push"}
+	}
+	if !slices.Contains(triggers, sig.SignerTrigger) {
+		return "its CI signer's certificate was run by event " + strconv.Quote(sig.SignerTrigger) + ", none of the " + strings.Join(triggers, ", ") + " the entry allows (triggers): a run another event starts may build code nobody merged"
+	}
+	return ""
 }
 
 // UnmarshalJSON reads a SourceRepository from its URL alone or an object.
@@ -344,16 +384,6 @@ func (p *DeclarationSignerPolicy) owner(repository string) (string, string) {
 	return owners[0], ""
 }
 
-// Owner is the one team p's owner policy gives repository to, "" when the
-// policy was not read or no team, or more than one, claims it.
-func (p *DeclarationSignerPolicy) Owner(repository string) string {
-	if p == nil {
-		return ""
-	}
-	team, _ := p.owner(repository)
-	return team
-}
-
 // CIPublishes is why the CI signer sig names (its certificate's source
 // repository, that repository's id and its owner's id) may not publish an
 // offering at the registry repository repository under p, "" when it
@@ -363,7 +393,9 @@ func (p *DeclarationSignerPolicy) Owner(repository string) string {
 // URL: two teams naming it own it for neither. An entry that names the
 // repository's id needs the certificate's to equal it, the certificate's
 // ref must equal the one protected ref the entry names (a feature branch or
-// a pull request of the repository publishes as no team), and the certificate's
+// a pull request of the repository publishes as no team), its workflow and
+// the event that ran it must be ones the entry names ([SourceRepository]:
+// a pull_request_target run carries the protected ref), and the certificate's
 // owner id must equal the installation's SourceOwnerID, so a repository
 // renamed away, or an organization recreated under a freed name, never
 // publishes as the one the policy names. A signer that attests no source
@@ -401,6 +433,8 @@ func (p *DeclarationSignerPolicy) CIPublishes(sig BundleSignature, repository st
 		return "team " + team + "'s teamSourceRepositories entry " + strconv.Quote(source) + " names no ref, so every branch and pull request of the repository would publish as the team: add its protected ref (refs/heads/main)", false
 	case sig.SignerRef != entry.Ref:
 		return "its CI signer's certificate attests ref " + strconv.Quote(sig.SignerRef) + ", not the " + strconv.Quote(entry.Ref) + " team " + team + "'s teamSourceRepositories entry " + strconv.Quote(source) + " names: a branch or pull request of the repository publishes as no team", false
+	case entry.signs(sig) != "":
+		return entry.signs(sig) + " (team " + team + "'s teamSourceRepositories entry " + strconv.Quote(source) + ")", false
 	case p.SourceOwnerID == "":
 		return "the owner policy names no sourceOwnerId, the id of the organization its source repositories belong to, so no CI publish is accepted: set declare.sourceOwnerId", false
 	case sig.SignerRepositoryOwnerID != p.SourceOwnerID:

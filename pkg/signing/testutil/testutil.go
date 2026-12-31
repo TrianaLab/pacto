@@ -176,6 +176,8 @@ var (
 	oidSourceCommit  = asn1.ObjectIdentifier{1, 3, 6, 1, 4, 1, 57264, 1, 13}
 	oidSourceRepoID  = asn1.ObjectIdentifier{1, 3, 6, 1, 4, 1, 57264, 1, 15}
 	oidSourceOwnerID = asn1.ObjectIdentifier{1, 3, 6, 1, 4, 1, 57264, 1, 17}
+	oidBuildSigner   = asn1.ObjectIdentifier{1, 3, 6, 1, 4, 1, 57264, 1, 9}
+	oidBuildTrigger  = asn1.ObjectIdentifier{1, 3, 6, 1, 4, 1, 57264, 1, 20}
 )
 
 // sourceIDs are the immutable ids a CI leaf attests: the source repository
@@ -201,7 +203,11 @@ func ciLeaf(now time.Time, subject, issuer, repository, ref, commit string, ids 
 		ExtraExtensions: []pkix.Extension{ext(oidIssuerV2, issuer)},
 	}
 	if repository != "" {
-		tmpl.ExtraExtensions = append(tmpl.ExtraExtensions, ext(oidSourceRepo, repository), ext(oidSourceRepoRef, ref))
+		// The workflow that signed is the SAN, as Fulcio attests a GitHub
+		// run's job_workflow_ref. ponytail: every run is a push; a test of
+		// another trigger builds the signature itself.
+		tmpl.ExtraExtensions = append(tmpl.ExtraExtensions, ext(oidSourceRepo, repository), ext(oidSourceRepoRef, ref),
+			ext(oidBuildSigner, subject), ext(oidBuildTrigger, "push"))
 	}
 	if commit != "" {
 		tmpl.ExtraExtensions = append(tmpl.ExtraExtensions, ext(oidSourceCommit, commit))

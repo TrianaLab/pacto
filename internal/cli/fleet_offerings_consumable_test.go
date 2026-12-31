@@ -36,7 +36,7 @@ func consumableQuery(t *testing.T, extra ...fleet.Source) *fleet.Query {
 			RequestedRef: "oci://ghcr.io/acme/" + name + ":" + version, ResolvedRef: "oci://ghcr.io/acme/" + name + "@sha256:" + strings.Repeat("4c", 32), Digest: "sha256:" + strings.Repeat("4c", 32), Provenance: prov}
 	}
 	pg := rev("pg", "17.0.0", "postgresql", &fleet.BundleProvenance{Source: "oci", Signature: fleet.BundleSignature{Status: fleet.SignatureVerified,
-		Source: "rule", Signer: "https://github.com/acme/pg/.github/workflows/publish.yml@refs/heads/main", SignerRepository: "https://github.com/acme/pg", SignerRepositoryID: "951199509", SignerRepositoryOwnerID: "1001", SignerRef: "refs/heads/main"}})
+		Source: "rule", Signer: "https://github.com/acme/pg/.github/workflows/publish.yml@refs/heads/main", SignerRepository: "https://github.com/acme/pg", SignerWorkflow: "https://github.com/acme/pg/.github/workflows/release.yml@refs/heads/main", SignerTrigger: "push", SignerRepositoryID: "951199509", SignerRepositoryOwnerID: "1001", SignerRef: "refs/heads/main"}})
 	pg.Bundle.Contract.Configurations = []contract.Configuration{{Name: "db", Schema: "configuration/schema.json", Required: true}}
 	pg.Bundle.Contract.Interfaces = []contract.Interface{{Name: "sql", Type: "http", Guarantees: &contract.Guarantees{Timeout: "5s"}}}
 	pg.Bundle.FS = fstest.MapFS{"configuration/schema.json": {Data: []byte(consumablePGSchema)}}

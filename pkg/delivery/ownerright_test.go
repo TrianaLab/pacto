@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -90,11 +91,19 @@ func TestOwnerPolicyRefusesSquattableSources(t *testing.T) {
 		// R7-ci-publish-any-ref-still-open: an entry names the one
 		// protected ref it publishes from, never every branch and pull
 		// request of the repository.
-		"no ref":          {OwnerPolicy{SourceOwnerID: "1", TeamSourceRepositories: map[string][]fleet.SourceRepository{"platform": {{Repository: "https://github.com/acme/pg", ID: "7"}}}}, "names no ref"},
-		"pattern ref":     {OwnerPolicy{SourceOwnerID: "1", TeamSourceRepositories: map[string][]fleet.SourceRepository{"platform": {{Repository: "https://github.com/acme/pg", ID: "7", Ref: "refs/heads/*"}}}}, "no exact protected ref"},
-		"short ref":       {OwnerPolicy{SourceOwnerID: "1", TeamSourceRepositories: map[string][]fleet.SourceRepository{"platform": {{Repository: "https://github.com/acme/pg", ID: "7", Ref: "main"}}}}, "no exact protected ref"},
-		"pull ref":        {OwnerPolicy{SourceOwnerID: "1", TeamSourceRepositories: map[string][]fleet.SourceRepository{"platform": {{Repository: "https://github.com/acme/pg", ID: "7", Ref: "refs/pull/7/merge"}}}}, "no exact protected ref"},
-		"bare prefix":     {OwnerPolicy{SourceOwnerID: "1", TeamSourceRepositories: map[string][]fleet.SourceRepository{"platform": {{Repository: "https://github.com/acme/pg", ID: "7", Ref: "refs/heads/"}}}}, "no exact protected ref"},
+		"no ref":      {OwnerPolicy{SourceOwnerID: "1", TeamSourceRepositories: map[string][]fleet.SourceRepository{"platform": {{Repository: "https://github.com/acme/pg", ID: "7"}}}}, "names no ref"},
+		"pattern ref": {OwnerPolicy{SourceOwnerID: "1", TeamSourceRepositories: map[string][]fleet.SourceRepository{"platform": {{Repository: "https://github.com/acme/pg", ID: "7", Ref: "refs/heads/*"}}}}, "no exact protected ref"},
+		"short ref":   {OwnerPolicy{SourceOwnerID: "1", TeamSourceRepositories: map[string][]fleet.SourceRepository{"platform": {{Repository: "https://github.com/acme/pg", ID: "7", Ref: "main"}}}}, "no exact protected ref"},
+		"pull ref":    {OwnerPolicy{SourceOwnerID: "1", TeamSourceRepositories: map[string][]fleet.SourceRepository{"platform": {{Repository: "https://github.com/acme/pg", ID: "7", Ref: "refs/pull/7/merge"}}}}, "no exact protected ref"},
+		"bare prefix": {OwnerPolicy{SourceOwnerID: "1", TeamSourceRepositories: map[string][]fleet.SourceRepository{"platform": {{Repository: "https://github.com/acme/pg", ID: "7", Ref: "refs/heads/"}}}}, "no exact protected ref"},
+		"unpinned shared workflow": {OwnerPolicy{SourceOwnerID: "1", TeamSourceRepositories: map[string][]fleet.SourceRepository{"platform": {{Repository: "https://github.com/acme/pg", ID: "7", Ref: "refs/heads/main",
+			Workflow: "https://github.com/acme/ci/.github/workflows/p.yml"}}}}, "names workflow"},
+		"workflow path with a ref": {OwnerPolicy{SourceOwnerID: "1", TeamSourceRepositories: map[string][]fleet.SourceRepository{"platform": {{Repository: "https://github.com/acme/pg", ID: "7", Ref: "refs/heads/main",
+			Workflow: ".github/workflows/p.yml@main"}}}}, "names workflow"},
+		"workflow pattern": {OwnerPolicy{SourceOwnerID: "1", TeamSourceRepositories: map[string][]fleet.SourceRepository{"platform": {{Repository: "https://github.com/acme/pg", ID: "7", Ref: "refs/heads/main",
+			Workflow: ".github/workflows/*.yml"}}}}, "names workflow"},
+		"empty trigger": {OwnerPolicy{SourceOwnerID: "1", TeamSourceRepositories: map[string][]fleet.SourceRepository{"platform": {{Repository: "https://github.com/acme/pg", ID: "7", Ref: "refs/heads/main",
+			Triggers: []string{""}}}}}, "names workflow"},
 		"two teams claim": {OwnerPolicy{SourceOwnerID: "1", TeamSourceRepositories: map[string][]fleet.SourceRepository{"platform": {{Repository: "https://github.com/acme/payments-api", ID: "7", Ref: "refs/heads/main"}}, "payments": {{Repository: "https://github.com/acme/payments-api", ID: "7", Ref: "refs/heads/main"}}}}, "claimed by both team payments and team platform"},
 		"two teams, case": {OwnerPolicy{SourceOwnerID: "1", TeamSourceRepositories: map[string][]fleet.SourceRepository{"platform": {{Repository: "https://github.com/acme/API", ID: "7", Ref: "refs/heads/main"}}, "payments": {{Repository: "https://github.com/acme/api", ID: "7", Ref: "refs/heads/main"}}}}, "claimed by both"},
 	} {
@@ -115,7 +124,7 @@ func TestOwnerPolicyRefusesSquattableSources(t *testing.T) {
 	if err := os.WriteFile(path, []byte(`{"sourceOwnerId":"1","teamSourceRepositories":{"payments":[{"repository":"https://github.com/acme/ledger","id":"42","ref":"refs/heads/main"}]}}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if p, why := ReadOwnerPolicy(path); p == nil || why != "" || p.TeamSourceRepositories["payments"][0] != (fleet.SourceRepository{Repository: "https://github.com/acme/ledger", ID: "42", Ref: "refs/heads/main"}) {
+	if p, why := ReadOwnerPolicy(path); p == nil || why != "" || !reflect.DeepEqual(p.TeamSourceRepositories["payments"][0], fleet.SourceRepository{Repository: "https://github.com/acme/ledger", ID: "42", Ref: "refs/heads/main"}) {
 		t.Fatalf("exact entries: %+v %q", p, why)
 	}
 	if err := os.WriteFile(path, []byte(`{"sourceOwnerId":"1","teamSourceRepositories":{"payments":["https://github.com/acme/payments-api"]}}`), 0o600); err != nil {

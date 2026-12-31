@@ -165,7 +165,7 @@ func TestProductDetail_AllKindsHrefs(t *testing.T) {
 func repositoryFleetQuery(t *testing.T) *fleet.Query {
 	t.Helper()
 	b := &contract.Bundle{Contract: &contract.Contract{PactoVersion: "2.0", Service: contract.Service{Name: "app", Version: "1.0.0", Owner: contract.Owner{Team: "team-a"}}}, FS: fstest.MapFS{}}
-	prov := &fleet.BundleProvenance{Signature: fleet.BundleSignature{Status: fleet.SignatureVerified, Signer: "https://github.com/acme/app/.github/workflows/ci.yml@refs/heads/main", SignerRepository: "https://github.com/acme/app", SignerRepositoryID: "1280569131", SignerRepositoryOwnerID: "1001"}}
+	prov := &fleet.BundleProvenance{Signature: fleet.BundleSignature{Status: fleet.SignatureVerified, Signer: "https://github.com/acme/app/.github/workflows/ci.yml@refs/heads/main", SignerRepository: "https://github.com/acme/app", SignerWorkflow: "https://github.com/acme/app/.github/workflows/release.yml@refs/heads/main", SignerTrigger: "push", SignerRepositoryID: "1280569131", SignerRepositoryOwnerID: "1001"}}
 	snap, err := fleet.Build(context.Background(), fleet.BuildOptions{}, fleet.NewMemorySource("local", "local", &fleet.Collection{
 		Revisions: []fleet.RawRevision{{Bundle: b, Digest: "sha256:app", Provenance: prov}},
 	}))

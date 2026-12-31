@@ -149,6 +149,9 @@ func checkTeamSourceRepositories(repos map[string][]fleet.SourceRepository, owne
 			if !protectedRef(e.Ref) {
 				return fmt.Errorf("teamSourceRepositories of team %s: %q names ref %q, no exact protected ref (refs/heads/<branch> or refs/tags/<tag>, no pattern character): a pattern or a pull request ref admits a change no reviewer merged", team, e.Repository, e.Ref)
 			}
+			if strings.Contains(e.Workflow, "://") != strings.Contains(e.Workflow, "@") || strings.ContainsAny(e.Workflow, "*?[]") || slices.Contains(e.Triggers, "") {
+				return fmt.Errorf("teamSourceRepositories of team %s: %q names workflow %q or triggers %q, not a path of the repository (.github/workflows/release.yml), a reusable workflow's whole identity with its ref (https://github.com/<org>/<repository>/.github/workflows/<file>@<sha>) or events", team, e.Repository, e.Workflow, e.Triggers)
+			}
 			key := strings.ToLower(e.Repository)
 			if other, ok := claimed[key]; ok && !contract.SameTeam(other, team) {
 				return fmt.Errorf("teamSourceRepositories: %q is claimed by both team %s and team %s", e.Repository, other, team)

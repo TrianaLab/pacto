@@ -308,7 +308,7 @@ func (r *EnvironmentReconciler) environmentOffering(ctx context.Context, ref str
 	out.Contract, out.Block, out.Inferred = b.Contract, block.FromBundle(block.ParseRef(ref), b.Contract, files), validation.UnacceptedOffering(b.FS)
 	if r.Cluster.Offerings != nil {
 		for _, o := range r.Cluster.Offerings(ctx, []string{ref}) {
-			out.Signature, out.Declarers = o.Signature, o.Declarers
+			out.Signature, out.Declarers, out.Marks = o.Signature, o.Declarers, o.Marks
 		}
 	}
 	return out

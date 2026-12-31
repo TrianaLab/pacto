@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/rand"
 	"fmt"
+	"github.com/trianalab/pacto/v5/pkg/fleet"
 	"io"
 	"net/http"
 	"os"
@@ -87,9 +88,10 @@ type fleetState struct {
 	// policyMarks is, per cluster, the newest asOf of a target snapshot
 	// whose owner policy counted: an older one never counts after it.
 	policyMarks asOfMarks
-	// acceptedMarks is, per repository, the newest version an edit's base
-	// read accepted: no edit starts below it, whatever the registry lists.
-	acceptedMarks versionMarks
+	// acceptedMarks is, per repository, the newest version this machine
+	// judged accepted (marks): no edit starts below it, whatever the
+	// registry lists.
+	acceptedMarks fleet.AcceptedMarks
 	// joinRecords remembers the cluster join records read across builds, and
 	// those that never verify.
 	joinRecords deliveryrecord.Reader

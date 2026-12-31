@@ -523,6 +523,11 @@ func TestBindingPublishedByAPersonDeclaresIt(t *testing.T) {
 		if rec := record(ref); rec == nil || rec.Declaration == nil || rec.Declaration.State != contract.DeclarationDeclared || rec.Declaration.Asker != want {
 			t.Fatalf("a person's version %s: %+v", ref.Version, rec)
 		}
+		// The accepted publish raises this machine's mark through the one
+		// acceptance (R8-accepted-marks-not-from-shared-acceptance).
+		if got := e.svc.acceptedMarks.Marks()[contract.CanonicalOCIRepository(ref.Repo)]; got != ref.Version {
+			t.Fatalf("a person's accepted version %s left the mark at %q", ref.Version, got)
+		}
 	}
 }
 

@@ -35,7 +35,6 @@ import (
 	metricsserver "sigs.k8s.io/controller-runtime/pkg/metrics/server"
 	"sigs.k8s.io/controller-runtime/pkg/reconcile"
 
-	"github.com/trianalab/pacto/v5/pkg/contract"
 	"github.com/trianalab/pacto/v5/pkg/delivery"
 	"github.com/trianalab/pacto/v5/pkg/deliveryrecord"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
@@ -549,7 +548,8 @@ func TestStaleChainNoteReachesView(t *testing.T) {
 }
 
 // TestEnvironmentReconcilerKeepsAcceptedMarks (R7-2): the promoter keeps,
-// per bundle repository, the newest version it ever accepted, which the
+// per bundle repository, the newest version its one acceptance ever
+// judged accepted (Marks, whichever gate or pass judged it), which the
 // operator signs into its target snapshot: a later pass that reads an
 // older accepted version (a registry writer deleted the newer tag) never
 // lowers it; marks it cannot read write nothing.
@@ -561,9 +561,11 @@ func TestEnvironmentReconcilerKeepsAcceptedMarks(t *testing.T) {
 		}
 		return c.Get(ctx, key, o, opts...)
 	}})
+	// at is a promoter process whose one acceptance judged v accepted: a
+	// restarted one may judge an older version only.
 	at := func(v string) {
-		f.r.declared = declared{read: true, accepted: []delivery.AcceptedRevision{{Revision: "oci://reg.example/acme/pg@sha256:a",
-			Contract: &contract.Contract{Service: contract.Service{Name: "pg", Version: v}}}}}
+		f.r.Marks = &fleet.AcceptedMarks{}
+		f.r.Marks.Raise("reg.example/acme/pg", v)
 	}
 	marks := func() string {
 		cm := &corev1.ConfigMap{}

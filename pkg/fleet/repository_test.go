@@ -80,7 +80,7 @@ const (
 
 // ciRepoSigned is a verified CI signature of repo by signer.
 func ciRepoSigned(repo, signer string) *BundleProvenance {
-	return &BundleProvenance{Signature: BundleSignature{Status: SignatureVerified, Source: "rule", Signer: signer, Issuer: ghIssuer, SignerRepository: repo, SignerRef: "refs/heads/main"},
+	return &BundleProvenance{Signature: BundleSignature{Status: SignatureVerified, Source: "rule", Signer: signer, Issuer: ghIssuer, SignerRepository: repo, SignerWorkflow: repo + "/.github/workflows/release.yml@refs/heads/main", SignerTrigger: "push", SignerRef: "refs/heads/main"},
 		Signers: []VerifiedSigner{{Subject: signer, Issuer: ghIssuer, Class: "ci"}}}
 }
 

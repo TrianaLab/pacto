@@ -8,11 +8,13 @@ See LICENSE file in the project root for full license text.
 package delivery
 
 import (
+	"context"
 	"errors"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"testing/fstest"
 
 	"github.com/sigstore/sigstore-go/pkg/root"
 
@@ -41,14 +43,14 @@ func TestPublishersOfferingsJudgeTheRule(t *testing.T) {
 	}
 	// The rule's CI publishes only into its own team's repositories.
 	scope := fleet.DeclarationScope{Repository: w.host + "/payments", Service: "payments"}
-	if _, _, reason, why, _ := fleet.OfferingAcceptance(got[0].Signature, nil, got[0].Declarers, scope); reason == "" || !strings.Contains(why, "owner policy") {
+	if _, _, reason, why, _ := fleet.OfferingAcceptance(nil, "", got[0].Signature, nil, got[0].Declarers, scope); reason == "" || !strings.Contains(why, "owner policy") {
 		t.Errorf("no owner policy, yet a rule-signed offering is accepted: %s %s", reason, why)
 	}
 	w.p.OwnerPolicy = &delivery.OwnerPolicy{Teams: map[string][]delivery.SignerRule{},
 		TeamRepositories: map[string][]string{"payments": {w.host + "/payments"}}, TeamSourceRepositories: map[string][]fleet.SourceRepository{"payments": {{Repository: acmeRepo, ID: sigtest.RepositoryID(acmeRepo), Ref: "refs/heads/main"}}},
 		SourceOwnerID: sigtest.OwnerID(acmeRepo)}
 	o := w.p.Offerings(t.Context(), []string{ref(accepted)})[0]
-	if _, _, reason, why, _ := fleet.OfferingAcceptance(o.Signature, nil, o.Declarers, scope); reason != "" {
+	if _, _, reason, why, _ := fleet.OfferingAcceptance(nil, "", o.Signature, nil, o.Declarers, scope); reason != "" {
 		t.Errorf("the gate does not accept its team's rule-signed offering: %s %s", reason, why)
 	}
 	if s := got[1].Signature.Signature; s.Status != fleet.SignatureUnsigned {
@@ -93,7 +95,7 @@ func TestPublishersOfferingsJudgeAPersonsDeclaration(t *testing.T) {
 		Asker: contract.InferredSigner{Subject: "dana@example.com", Issuer: "https://accounts.google.com", Class: contract.SignerClassHuman}}}
 	scope := fleet.DeclarationScope{Repository: w.host + "/payments", Service: "payments"}
 	o := w.p.Offerings(t.Context(), []string{ref})[0]
-	if _, _, reason, why, _ := fleet.OfferingAcceptance(o.Signature, rec, o.Declarers, scope); reason != fleet.ConsumableExcludedNotAccepted || !strings.Contains(why, "lists no issuer") {
+	if _, _, reason, why, _ := fleet.OfferingAcceptance(nil, "", o.Signature, rec, o.Declarers, scope); reason != fleet.ConsumableExcludedNotAccepted || !strings.Contains(why, "lists no issuer") {
 		t.Errorf("no person signers: %s %s", reason, why)
 	}
 	w.p.Identities = delivery.ClassPolicy{Signers: []delivery.PersonSigner{{Issuer: "https://accounts.google.com", Subjects: `[^@]+@example\.com`}},
@@ -101,11 +103,11 @@ func TestPublishersOfferingsJudgeAPersonsDeclaration(t *testing.T) {
 	w.p.OwnerPolicy = &delivery.OwnerPolicy{Teams: map[string][]delivery.SignerRule{"payments": {{Issuer: "https://accounts.google.com", Subject: `^dana@example\.com$`}}},
 		TeamRepositories: map[string][]string{"payments": {w.host + "/payments"}, "platform": {w.host + "/platform/*"}}}
 	o = w.p.Offerings(t.Context(), []string{ref})[0]
-	if how, who, reason, why, _ := fleet.OfferingAcceptance(o.Signature, rec, o.Declarers, scope); how != fleet.AcceptanceDeclaration || who != "dana@example.com" {
+	if how, who, reason, why, _ := fleet.OfferingAcceptance(nil, "", o.Signature, rec, o.Declarers, scope); how != fleet.AcceptanceDeclaration || who != "dana@example.com" {
 		t.Errorf("a covered person's declaration: %q %q %s %s", how, who, reason, why)
 	}
 	// An entry naming no repositories covers only her own team's offerings.
-	if how, _, reason, _, _ := fleet.OfferingAcceptance(o.Signature, rec, o.Declarers, fleet.DeclarationScope{Repository: w.host + "/platform/db", Service: "db"}); how != "" || reason != fleet.ConsumableExcludedNotAccepted {
+	if how, _, reason, _, _ := fleet.OfferingAcceptance(nil, "", o.Signature, rec, o.Declarers, fleet.DeclarationScope{Repository: w.host + "/platform/db", Service: "db"}); how != "" || reason != fleet.ConsumableExcludedNotAccepted {
 		t.Errorf("another team's offering: %q %s", how, reason)
 	}
 }
@@ -133,7 +135,7 @@ func TestPublishersOfferingsReadTheMountedPoliciesAgain(t *testing.T) {
 	scope := fleet.DeclarationScope{Repository: w.host + "/payments", Service: "payments"}
 	judge := func() (string, string) {
 		o := w.p.Offerings(t.Context(), []string{ref})[0]
-		how, _, _, why, _ := fleet.OfferingAcceptance(o.Signature, rec, o.Declarers, scope)
+		how, _, _, why, _ := fleet.OfferingAcceptance(nil, "", o.Signature, rec, o.Declarers, scope)
 		return how, why
 	}
 	if how, why := judge(); how != fleet.AcceptanceDeclaration {
@@ -205,7 +207,7 @@ func TestPublishersOfferingsInteractiveIssuers(t *testing.T) {
 		}
 		w.p.IdentitiesFile = ids
 		o := w.p.Offerings(t.Context(), []string{ref})[0]
-		if how, _, _, why, _ := fleet.OfferingAcceptance(o.Signature, rec, o.Declarers, scope); (how == fleet.AcceptanceDeclaration) != accepted {
+		if how, _, _, why, _ := fleet.OfferingAcceptance(nil, "", o.Signature, rec, o.Declarers, scope); (how == fleet.AcceptanceDeclaration) != accepted {
 			t.Errorf("interactiveIssuers %s: %q %s", issuers, how, why)
 		}
 	}
@@ -214,7 +216,7 @@ func TestPublishersOfferingsInteractiveIssuers(t *testing.T) {
 		t.Fatal(err)
 	}
 	o := w.p.Offerings(t.Context(), []string{ref})[0]
-	if how, _, _, why, _ := fleet.OfferingAcceptance(o.Signature, rec, o.Declarers, scope); how != fleet.AcceptanceDeclaration {
+	if how, _, _, why, _ := fleet.OfferingAcceptance(nil, "", o.Signature, rec, o.Declarers, scope); how != fleet.AcceptanceDeclaration {
 		t.Errorf("allowAnyIssuer: %q %s", how, why)
 	}
 }
@@ -236,4 +238,56 @@ func TestPublishersOfferingsServiceHasNoTag(t *testing.T) {
 	if s := w.p.Offerings(t.Context(), []string{tagged})[0].Signature.Signature; s.Status != fleet.SignatureVerified {
 		t.Errorf("a payments rule does not cover a tagged ref: %+v", s)
 	}
+}
+
+// TestMarkAcceptedUsesTheOneAcceptance (R8-accepted-marks-not-from-shared-acceptance,
+// R8-accepted-floor-misses-declared-offerings): a placed version raises the
+// accepted mark only when the one acceptance accepts it by its kind on the
+// signature Offerings checks: its owner team's CI raises it, a Stage's pin
+// or another team's CI (which make a service deliverable) never do, and a
+// person's declaration raises an offering's. With no Offerings check, no
+// bundle or no contract, nothing is marked.
+func TestMarkAcceptedUsesTheOneAcceptance(t *testing.T) {
+	const repo = "reg.example/acme/orders"
+	ci := fleet.BundleSignature{Status: fleet.SignatureVerified, Source: "rule", SignerRepository: acmeRepo, SignerWorkflow: acmeSubject, SignerTrigger: "push",
+		SignerRepositoryID: acmeRepoID, SignerRepositoryOwnerID: "1001", SignerRef: "refs/heads/main"}
+	pin, other := ci, ci
+	pin.Source = delivery.PublisherSourcePin
+	other.SignerRepository, other.SignerWorkflow = otherRepo, otherSub
+	ana := contract.InferredSigner{Subject: "ana@acme.com", Issuer: personIssuer, Class: contract.SignerClassHuman}
+	declarers := ciTeamOwnsAll()
+	declarers.Signers = []fleet.PersonSigner{{Issuer: personIssuer, Subjects: `ana@acme\.com`, Repositories: []string{repo}}}
+	declarers.AllowAnyIssuer = true
+	declared := fstest.MapFS{contract.InferredRecordFile: {Data: (&contract.InferredRecord{Format: contract.InferredRecordFormat,
+		Declaration: &contract.InferredDeclaration{State: contract.DeclarationDeclared, Asker: ana}}).Marshal()}}
+	bundle := func(offering string, fsys fstest.MapFS) *contract.Bundle {
+		return &contract.Bundle{Contract: &contract.Contract{Service: contract.Service{Name: "orders", Version: "1.4.0", Offering: offering}}, FS: fsys}
+	}
+	for _, tc := range []struct {
+		name string
+		sig  fleet.BundleProvenance
+		b    *contract.Bundle
+		want string
+	}{
+		{"its team's CI", fleet.BundleProvenance{Signature: ci}, bundle("", nil), "1.4.0"},
+		{"a Stage's pin", fleet.BundleProvenance{Signature: pin}, bundle("", nil), ""},
+		{"another team's CI", fleet.BundleProvenance{Signature: other}, bundle("", nil), ""},
+		{"a person's offering", fleet.BundleProvenance{Signature: fleet.BundleSignature{Status: fleet.SignatureUnsigned},
+			Signers: []fleet.VerifiedSigner{{Subject: ana.Subject, Issuer: ana.Issuer, Class: contract.SignerClassHuman}}}, bundle("orders", declared), "1.4.0"},
+		{"no contract", fleet.BundleProvenance{Signature: ci}, &contract.Bundle{}, ""},
+		{"no bundle", fleet.BundleProvenance{Signature: ci}, nil, ""},
+	} {
+		marks := &fleet.AcceptedMarks{}
+		sig := tc.sig
+		markAccepted(t.Context(), func(_ context.Context, refs []string) []delivery.OfferingRevision {
+			if len(refs) != 1 || refs[0] != repo+"@sha256:a" {
+				t.Errorf("%s: refs %v", tc.name, refs)
+			}
+			return []delivery.OfferingRevision{{Ref: refs[0], Signature: &sig, Declarers: declarers, Marks: marks}}
+		}, repo, "sha256:a", tc.b)
+		if got := marks.Marks()[repo]; got != tc.want {
+			t.Errorf("%s: mark %q, want %q", tc.name, got, tc.want)
+		}
+	}
+	markAccepted(t.Context(), nil, repo, "sha256:a", bundle("", nil)) // no Offerings check: nothing to raise
 }

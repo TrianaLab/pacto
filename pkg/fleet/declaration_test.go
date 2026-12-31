@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"encoding/json"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -588,7 +589,7 @@ func TestRepositoriesIncomplete(t *testing.T) {
 func TestSourceRepositoryReadsAURLOrAnObject(t *testing.T) {
 	var got []SourceRepository
 	if err := json.Unmarshal([]byte(`["https://github.com/acme/pg",{"repository":"https://github.com/acme/ledger","id":"42"}]`), &got); err != nil ||
-		len(got) != 2 || got[0] != (SourceRepository{Repository: "https://github.com/acme/pg"}) || got[1] != (SourceRepository{Repository: "https://github.com/acme/ledger", ID: "42"}) {
+		len(got) != 2 || !reflect.DeepEqual(got, []SourceRepository{{Repository: "https://github.com/acme/pg"}, {Repository: "https://github.com/acme/ledger", ID: "42"}}) {
 		t.Fatalf("%+v %v", got, err)
 	}
 	for _, bad := range []string{`[{"repository":"x","ids":"1"}]`, `[7]`} {

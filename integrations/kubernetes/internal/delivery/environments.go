@@ -58,6 +58,9 @@ type EnvironmentReconciler struct {
 	// Namespace is the delivery namespace, where the view is written.
 	Namespace string
 	ClusterID string
+	// Marks are the accepted marks every acceptance in this process raises
+	// (Publishers.Marks), kept in delivery.AcceptedConfigMap; nil keeps none.
+	Marks *fleet.AcceptedMarks
 	// ClusterName and NameSource are the cluster's display name and how it
 	// was found (kubecluster.Identify).
 	ClusterName string
@@ -291,29 +294,33 @@ func (r *EnvironmentReconciler) writeView(ctx context.Context, v delivery.Enviro
 }
 
 // keepAcceptedMarks raises the accepted marks in delivery.AcceptedConfigMap
-// with the newest accepted revisions the last pass read
-// (delivery.RaiseAcceptedMarks), which the operator carries in its signed
-// target snapshot as the floor of every edit's base (R7-2). A mark is never
-// lowered: marks that cannot be read write nothing, and an unchanged mark
-// writes nothing.
-// ponytail: marks what the pass accepted from the organization index
-// alone; a repository no index entry names carries no mark until one does.
+// with Marks: every version the one acceptance judged accepted in this
+// process (fleet.AcceptedMarks), whether a placement pass, the provision
+// gate or an environment's offering judged it. The operator carries them
+// in its signed target snapshot as the floor of every edit's base (R7-2).
+// A mark is never lowered: marks that cannot be read write nothing, and an
+// unchanged mark writes nothing.
 func (r *EnvironmentReconciler) keepAcceptedMarks(ctx context.Context) error {
-	accepted, _ := r.lastDeclared()
+	accepted := r.Marks.Marks()
 	if len(accepted) == 0 {
 		return nil
 	}
 	cm := &corev1.ConfigMap{}
-	marks := map[string]string{}
+	var stored map[string]string
 	err := r.APIReader.Get(ctx, client.ObjectKey{Namespace: r.Namespace, Name: delivery.AcceptedConfigMap}, cm)
 	switch {
 	case err == nil:
-		_ = json.Unmarshal([]byte(cm.Data[delivery.AcceptedMarksKey]), &marks) // ponytail: only the promoter writes it; a corrupt one is raised again from what this pass read
+		_ = json.Unmarshal([]byte(cm.Data[delivery.AcceptedMarksKey]), &stored) // ponytail: only the promoter writes it; a corrupt one is raised again from what this process judged
 	case !apierrors.IsNotFound(err):
 		return err
 	}
+	marks := map[string]string{}
+	maps.Copy(marks, stored)
 	before := maps.Clone(marks)
-	if marks = delivery.RaiseAcceptedMarks(marks, accepted); err == nil && maps.Equal(before, marks) {
+	for repo, v := range accepted {
+		fleet.RaiseMark(marks, repo, v)
+	}
+	if err == nil && maps.Equal(before, marks) {
 		return nil
 	}
 	b, _ := json.Marshal(marks) // strings only
@@ -653,6 +660,7 @@ func (r *EnvironmentReconciler) placeService(ctx context.Context, st *placementS
 		return nil
 	}
 	st.accepted = append(st.accepted, acceptedRevision(svc, bundleRepo, v, c))
+	markAccepted(ctx, r.Cluster.Offerings, bundleRepo, v.Digest, b)
 	rec, _ := contract.ReadInferredRecord(b.FS)
 	artifact, ok := deployArtifact(c, rec)
 	var bind *contract.Bindings

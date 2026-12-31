@@ -321,6 +321,7 @@ func (s *Service) Fleet(ctx context.Context, opts FleetOptions) (*fleet.FleetSna
 	return fleet.Build(ctx, fleet.BuildOptions{
 		DeclarationSigners:         declarers,
 		DeclarationSignersFor:      declarersFor,
+		AcceptedMarks:              s.marks(),
 		ExternalCatalog:            cat,
 		ExternalCatalogLimitations: catLims,
 		Now:                        opts.Now,

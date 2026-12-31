@@ -1,6 +1,7 @@
 package delivery
 
 import (
+	"cmp"
 	"context"
 	"path"
 	"slices"
@@ -189,9 +190,9 @@ func declaredAt(repo string, fsys fstest.MapFS, prov *fleet.BundleProvenance, po
 // envVerdict is the environment gate's verdict on the offering bundle at
 // repo, whose files are fsys, signature check p and record rec, under
 // policy: an offering that produces a cluster, with no range.
-func envVerdict(repo string, fsys fstest.MapFS, p *fleet.BundleProvenance, rec *contract.InferredRecord, policy *fleet.DeclarationSignerPolicy) Result {
+func envVerdict(repo string, fsys fstest.MapFS, p *fleet.BundleProvenance, rec *contract.InferredRecord, policy *fleet.DeclarationSignerPolicy, marks *fleet.AcceptedMarks) Result {
 	ref := "oci://" + repo + "@sha256:" + strings.Repeat("e", 64)
-	o := EnvironmentOfferingRevision{Ref: ref, Signature: p, Record: rec, Declarers: policy, Inferred: validation.UnacceptedOffering(fsys),
+	o := EnvironmentOfferingRevision{Ref: ref, Signature: p, Record: rec, Declarers: policy, Inferred: validation.UnacceptedOffering(fsys), Marks: marks,
 		Contract: &contract.Contract{Service: contract.Service{Name: "postgresql", Version: "1.0.0", Offering: "postgresql"},
 			Capabilities: []contract.Capability{{Type: contract.CapabilityExtension, Ref: envoffering.Capability}}}}
 	owner := EnvironmentDeclaration{Name: "dev", Offering: contract.EnvironmentOffering{Ref: ref}}
@@ -299,12 +300,31 @@ var oracleTeam = map[string]string{"t": "t", "Team T": "t", "teams/t": "t", "tea
 //     and it is the certificate's, and the certificate's owner id is
 //     the policy's sourceOwnerId (set); unread team rules are unknown,
 //     anything else (no source repository, no owner, no, another or two
-//     teams' sources, no or another id, another owner id, no sourceOwnerId) is refused. A declared revision whose declarer is not accepted and whose
+//     teams' sources, no or another id, another ref, a workflow the entry
+//     does not name (another repository's, or another file when it names
+//     one), an event it does not allow (push alone when it names none),
+//     another owner id, no sourceOwnerId) is refused. A declared revision whose declarer is not accepted and whose
 //     signer attests no source repository keeps the declarer's verdict.
 //   - Otherwise: an asker who did not sign is refused; an unread policy, or
 //     unread team rules an entry needs, is unknown; anything else refused.
 func acceptanceOracle(t *testing.T, repo, holds string, p *fleet.BundleProvenance, rec *contract.InferredRecord, policy *fleet.DeclarationSignerPolicy) Result {
 	return bundleOracle(t, repo, holds, "postgresql", p, rec, policy)
+}
+
+// oracleWorkflow says workflow, a certificate's Build Signer URI, is the
+// one entry names: a whole identity equal to it, else a workflow file of
+// entry's repository (its host and path in any case) at entry's ref, the
+// file entry names when it names one.
+func oracleWorkflow(entry fleet.SourceRepository, workflow string) bool {
+	if strings.Contains(entry.Workflow, "://") {
+		return workflow == entry.Workflow
+	}
+	n := len(entry.Repository)
+	if len(workflow) <= n || !strings.EqualFold(workflow[:n], entry.Repository) || workflow[n] != '/' {
+		return false
+	}
+	file, ref, ok := strings.Cut(workflow[n+1:], "@")
+	return ok && file != "" && ref == entry.Ref && (entry.Workflow == "" || file == entry.Workflow)
 }
 
 // worst is the verdict of a gate that folds a and b: Fail over Unknown over
@@ -385,6 +405,10 @@ func bundleOracle(t *testing.T, repo, holds, name string, p *fleet.BundleProvena
 				}
 			}
 		}
+		allowed := entry.Triggers
+		if len(allowed) == 0 {
+			allowed = []string{"push"}
+		}
 		switch {
 		case len(claimants) != 1 || claimants[0] != o:
 			return Fail
@@ -393,6 +417,13 @@ func bundleOracle(t *testing.T, repo, holds, name string, p *fleet.BundleProvena
 		// The certificate is signed at the one protected ref the entry
 		// names; an entry with none names no ref a publish may come from.
 		case entry.Ref == "" || entry.Ref != p.Signature.SignerRef:
+			return Fail
+		// The workflow that signed is the one the entry names, else one of
+		// its own repository at its ref; the event that ran it is one the
+		// entry allows, push when it names none.
+		case !oracleWorkflow(entry, p.Signature.SignerWorkflow):
+			return Fail
+		case !slices.Contains(allowed, p.Signature.SignerTrigger):
 			return Fail
 		case policy.SourceOwnerID == "" || policy.SourceOwnerID != p.Signature.SignerRepositoryOwnerID:
 			return Fail
@@ -558,6 +589,12 @@ func TestOfferingAcceptanceAgainstTheOracle(t *testing.T) {
 		{"acme", &fleet.DeclarationSignerPolicy{Signers: []fleet.PersonSigner{{Issuer: dexIssuer, Subjects: `[^@]+@acme\.com`}}, Teams: inTeam("t"), TeamRepositories: tOwns,
 			TeamSourceRepositories: map[string][]fleet.SourceRepository{"Team T": {{Repository: "https://github.com/acme/pg", ID: pgRepoID, Ref: mainRef}}}, SourceOwnerID: acmeOwnerID,
 			InteractiveIssuers: []string{dexIssuer}}},
+		{"acme, its release workflow", &fleet.DeclarationSignerPolicy{Signers: []fleet.PersonSigner{{Issuer: dexIssuer, Subjects: `[^@]+@acme\.com`}}, Teams: inTeam("t"), TeamRepositories: tOwns,
+			TeamSourceRepositories: map[string][]fleet.SourceRepository{"t": {{Repository: "https://github.com/acme/pg", ID: pgRepoID, Ref: mainRef, Workflow: ".github/workflows/release.yml"}}}, SourceOwnerID: acmeOwnerID}},
+		{"acme, its lint workflow on dispatch", &fleet.DeclarationSignerPolicy{Signers: []fleet.PersonSigner{{Issuer: dexIssuer, Subjects: `[^@]+@acme\.com`}}, Teams: inTeam("t"), TeamRepositories: tOwns,
+			TeamSourceRepositories: map[string][]fleet.SourceRepository{"t": {{Repository: "https://github.com/acme/pg", ID: pgRepoID, Ref: mainRef, Workflow: ".github/workflows/lint.yml", Triggers: []string{"workflow_dispatch", "push"}}}}, SourceOwnerID: acmeOwnerID}},
+		{"acme, a shared workflow", &fleet.DeclarationSignerPolicy{Signers: []fleet.PersonSigner{{Issuer: dexIssuer, Subjects: `[^@]+@acme\.com`}}, Teams: inTeam("t"), TeamRepositories: tOwns,
+			TeamSourceRepositories: map[string][]fleet.SourceRepository{"t": {{Repository: "https://github.com/acme/pg", ID: pgRepoID, Ref: mainRef, Workflow: "https://github.com/acme/shared/.github/workflows/publish.yml@refs/heads/main"}}}, SourceOwnerID: acmeOwnerID}},
 		{"acme, no ref", &fleet.DeclarationSignerPolicy{Signers: []fleet.PersonSigner{{Issuer: dexIssuer, Subjects: `[^@]+@acme\.com`}}, Teams: inTeam("t"), TeamRepositories: tOwns,
 			TeamSourceRepositories: map[string][]fleet.SourceRepository{"t": {{Repository: "https://github.com/acme/pg", ID: pgRepoID}}}, SourceOwnerID: acmeOwnerID, InteractiveIssuers: []string{dexIssuer}}},
 		{"acme, no owner id", &fleet.DeclarationSignerPolicy{Signers: []fleet.PersonSigner{{Issuer: dexIssuer, Subjects: `[^@]+@acme\.com`}}, Teams: inTeam("t"), TeamRepositories: tOwns,
@@ -596,12 +633,19 @@ func TestOfferingAcceptanceAgainstTheOracle(t *testing.T) {
 		{"carol as system users", &fleet.DeclarationSignerPolicy{Signers: []fleet.PersonSigner{{Issuer: dexIssuer, Subjects: carolEntry.Subjects, UsernamePrefix: "system:", Repositories: carolEntry.Repositories}}}},
 	}
 	statuses := []string{fleet.SignatureVerified, fleet.SignatureUnverified, fleet.SignatureUnsigned, fleet.SignatureUnknown}
-	type signature struct{ source, repository, id, owner, ref string }
-	signatures := []signature{{"rule", "", "", "", ""}, {"rule", "https://github.com/acme/pg", pgRepoID, acmeOwnerID, mainRef},
-		{"rule", "https://github.com/acme/pg", pgRepoID, acmeOwnerID, "refs/heads/feature"},
-		{"rule", "https://github.com/acme/pg", recreatedID, acmeOwnerID, mainRef}, {"rule", "https://github.com/acme/pg", pgRepoID, otherOwnerID, mainRef},
-		{"rule", "https://github.com/acme/pg-evil", "302", acmeOwnerID, mainRef}, {"policy", "https://github.com/acme/app", "303", acmeOwnerID, mainRef},
-		{"pin", "https://github.com/acme/pg", pgRepoID, acmeOwnerID, mainRef}, {"none", "", "", "", ""}, {fleet.SignatureSourceOperator, "", "", "", ""}}
+	// workflow and trigger are the certificate's Build Signer URI and Build
+	// Trigger: "" is release.yml of its repository at its ref and push,
+	// "none" an unattested one.
+	type signature struct{ source, repository, id, owner, ref, workflow, trigger string }
+	signatures := []signature{{"rule", "", "", "", "", "", ""}, {"rule", "https://github.com/acme/pg", pgRepoID, acmeOwnerID, mainRef, "", ""},
+		{"rule", "https://github.com/acme/pg", pgRepoID, acmeOwnerID, mainRef, "https://github.com/acme/shared/.github/workflows/publish.yml@refs/heads/main", ""},
+		{"rule", "https://github.com/acme/pg", pgRepoID, acmeOwnerID, mainRef, "https://github.com/acme/pg/.github/workflows/lint.yml@refs/heads/main", ""},
+		{"rule", "https://github.com/acme/pg", pgRepoID, acmeOwnerID, mainRef, "", "pull_request_target"},
+		{"rule", "https://github.com/acme/pg", pgRepoID, acmeOwnerID, mainRef, "none", "none"},
+		{"rule", "https://github.com/acme/pg", pgRepoID, acmeOwnerID, "refs/heads/feature", "", ""},
+		{"rule", "https://github.com/acme/pg", recreatedID, acmeOwnerID, mainRef, "", ""}, {"rule", "https://github.com/acme/pg", pgRepoID, otherOwnerID, mainRef, "", ""},
+		{"rule", "https://github.com/acme/pg-evil", "302", acmeOwnerID, mainRef, "", ""}, {"policy", "https://github.com/acme/app", "303", acmeOwnerID, mainRef, "", ""},
+		{"pin", "https://github.com/acme/pg", pgRepoID, acmeOwnerID, mainRef, "", ""}, {"none", "", "", "", "", "", ""}, {fleet.SignatureSourceOperator, "", "", "", "", "", ""}}
 	byCarol := personSigned(carolSubject, contract.SignerClassHuman)
 	seen := map[Result]int{}
 	turn := 0
@@ -611,7 +655,11 @@ func TestOfferingAcceptanceAgainstTheOracle(t *testing.T) {
 				for _, b := range bundles {
 					rec, _ := contract.ReadInferredRecord(b.v)
 					for _, pol := range policies {
-						prov := &fleet.BundleProvenance{Signature: fleet.BundleSignature{Status: status, Source: sig.source, Signer: "ci@acme", SignerRepository: sig.repository,
+						workflow, trigger := cmp.Or(sig.workflow, sig.repository+"/.github/workflows/release.yml@"+sig.ref), cmp.Or(sig.trigger, "push")
+						if sig.workflow == "none" {
+							workflow, trigger = "", ""
+						}
+						prov := &fleet.BundleProvenance{Signature: fleet.BundleSignature{Status: status, Source: sig.source, Signer: "ci@acme", SignerRepository: sig.repository, SignerWorkflow: workflow, SignerTrigger: trigger,
 							SignerRepositoryID: sig.id, SignerRepositoryOwnerID: sig.owner, SignerRef: sig.ref}, Source: "oci", Signers: ss.v}
 						for _, p := range []*fleet.BundleProvenance{prov, nil} {
 							turn++
@@ -630,9 +678,17 @@ func TestOfferingAcceptanceAgainstTheOracle(t *testing.T) {
 							if dep.fail {
 								chainedWant = Fail
 							}
-							gate := verdictOf(t, planOf(declaredAt(at.repo, b.v, cloneProv(p), pol.v)), GateOffering).Result
+							// Each gate raises the accepted mark through the one
+							// acceptance exactly when it accepts (R8-accepted-marks-not-from-shared-acceptance).
+							var gateMarks, envMarks fleet.AcceptedMarks
+							gin := declaredAt(at.repo, b.v, cloneProv(p), pol.v)
+							gin.Offerings[0].Marks = &gateMarks
+							gate := verdictOf(t, planOf(gin), GateOffering).Result
 							list := listVerdictAt(t, at.repo, cloneProv(p), b.v, pol.v, "t")
-							env := envVerdict(at.repo, b.v, cloneProv(p), rec, pol.v)
+							env := envVerdict(at.repo, b.v, cloneProv(p), rec, pol.v, &envMarks)
+							if (gateMarks.Marks()[at.repo] != "") != (want == Pass) || len(gateMarks.Marks()) > 1 || (envMarks.Marks()[at.repo] == "1.0.0") != (want == Pass) {
+								t.Errorf("signature %+v bundle %q policy %q repo %s: oracle %s, gate marks %v, environment marks %v", sig, b.name, pol.name, at.repo, want, gateMarks.Marks(), envMarks.Marks())
+							}
 							in := chainIn(t, next, b.v, map[string]*fleet.BundleProvenance{chainA: byCarol, next: cloneProv(p)}, pol.v)
 							if dep.dep != nil {
 								in.To.Bundle.Contract.Dependencies = []contract.Dependency{*dep.dep}
@@ -814,7 +870,7 @@ func TestRepositoryAliasMeetsEveryPattern(t *testing.T) {
 		// a revision only at the one form of the repository it was read at.
 		rec := &contract.InferredRecord{Declaration: &contract.InferredDeclaration{State: contract.DeclarationDeclared, Asker: mallory}}
 		prov := &fleet.BundleProvenance{Signature: fleet.BundleSignature{Status: fleet.SignatureVerified}, Signers: []fleet.VerifiedSigner{{Subject: mallory.Subject, Issuer: mallory.Issuer, Class: contract.SignerClassHuman}}}
-		if how, _, _, why, _ := fleet.OfferingAcceptance(prov, rec, pol, fleet.DeclarationScope{Repository: repo, Service: "legacy"}); how != "" || repo != contract.CanonicalOCIRepository(repo) && !strings.Contains(why, "another spelling") {
+		if how, _, _, why, _ := fleet.OfferingAcceptance(nil, "", prov, rec, pol, fleet.DeclarationScope{Repository: repo, Service: "legacy"}); how != "" || repo != contract.CanonicalOCIRepository(repo) && !strings.Contains(why, "another spelling") {
 			t.Errorf("%s: accepted %q (%s)", repo, how, why)
 		}
 	}

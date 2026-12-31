@@ -44,6 +44,7 @@ var restrictDisposition = map[string]string{
 	"stageTies":                 "restricted",
 	"declarationSigners":        "carried: the signer policy Build verifies declarations with, never answered",
 	"signersByRepo":             "carried: the signer policy read per repository offerings are judged with, never answered",
+	"marks":                     "carried: the reader's accepted marks its judgements raise, never answered",
 	"inferredLinkNotes":         "restricted",
 	"hiddenLinkNotes":           "restricted",
 	"hiddenReplacements":        "restricted",

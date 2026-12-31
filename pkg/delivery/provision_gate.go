@@ -31,7 +31,11 @@ type OfferingRevision struct {
 	Digest    string
 	Signature *fleet.BundleProvenance
 	Declarers *fleet.DeclarationSignerPolicy
-	Err       string
+	// Marks is raised with the revision when the gate judges it accepted
+	// (fleet.OfferingAcceptance): the promoter's accepted marks, nil for
+	// none.
+	Marks *fleet.AcceptedMarks `json:"-"`
+	Err   string
 }
 
 // OfferingService is the service an offering revision read at ref is
@@ -268,7 +272,7 @@ func redirectNotes(in PlanInput, r validation.ResolvedConfigRef, slug string) []
 	if r.RefFS != nil {
 		rec, _ = contract.ReadInferredRecord(r.RefFS) // an unreadable record declares nothing a person accepted
 	}
-	_, _, reason, why, fix := fleet.OfferingAcceptance(o.Signature, rec, o.Declarers, fleet.DeclarationScope{Repository: contract.OCIRepository(r.Ref), Service: r.ProviderName})
+	_, _, reason, why, fix := fleet.OfferingAcceptance(o.Marks, r.ProviderVersion, o.Signature, rec, o.Declarers, fleet.DeclarationScope{Repository: contract.OCIRepository(r.Ref), Service: r.ProviderName})
 	subject := short(r.Ref) + ", which configuration " + r.Name + " pins and which leads to offering " + slug
 	switch reason {
 	case fleet.ConsumableExcludedNotAccepted:
@@ -306,7 +310,7 @@ func offeringAcceptance(in PlanInput, r validation.ResolvedConfigRef) (how, reas
 	o := offeringRevision(in, r)
 	// ponytail: an unreadable record was refused already (offeringNotes).
 	rec, _ := contract.ReadInferredRecord(r.OfferingFS)
-	how, _, reason, why, fix = fleet.OfferingAcceptance(o.Signature, rec, o.Declarers,
+	how, _, reason, why, fix = fleet.OfferingAcceptance(o.Marks, r.Offering.Service.Version, o.Signature, rec, o.Declarers,
 		fleet.DeclarationScope{Repository: contract.OCIRepository(r.OfferingRef), Service: r.Offering.Service.Name})
 	return how, reason, why, fix
 }

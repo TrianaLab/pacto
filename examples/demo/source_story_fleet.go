@@ -60,7 +60,7 @@ func withStoryProvenance(revs []fleet.RawRevision) {
 		subject := repo + "/.github/workflows/ci.yml@" + story.CIRef
 		revs[i].Provenance = &fleet.BundleProvenance{
 			Signature: fleet.BundleSignature{Status: fleet.SignatureVerified, Source: "rule", Signer: subject,
-				Issuer: "https://token.actions.githubusercontent.com", SignerRepository: repo, SignerRepositoryID: demoRepoID(repo), SignerRepositoryOwnerID: demoOwnerID, SignerRef: story.CIRef, Bundles: 1,
+				Issuer: "https://token.actions.githubusercontent.com", SignerRepository: repo, SignerWorkflow: repo + "/.github/workflows/release.yml@" + story.CIRef, SignerTrigger: "push", SignerRepositoryID: demoRepoID(repo), SignerRepositoryOwnerID: demoOwnerID, SignerRef: story.CIRef, Bundles: 1,
 				Reason: "signed by " + subject + ", which the publisher rule \"derived from ghcr.io/trianalab\" covers"},
 			Signers: []fleet.VerifiedSigner{{Subject: subject, Issuer: "https://token.actions.githubusercontent.com"}},
 			Source:  story.Domain, CheckedAt: demoNow(),

@@ -37,7 +37,7 @@ func (p *Publishers) Offerings(ctx context.Context, refs []string) []delivery.Of
 	declarers := p.declarers()
 	out := make([]delivery.OfferingRevision, 0, len(refs))
 	for _, ref := range refs {
-		o := delivery.OfferingRevision{Ref: ref, Declarers: declarers}
+		o := delivery.OfferingRevision{Ref: ref, Declarers: declarers, Marks: p.Marks}
 		// The one ref parser: the repository with no tag, so a tag never
 		// reaches the service name a publisher rule's services match.
 		repo, _, digest := contract.SplitOCIRef(contract.TrimOCIScheme(ref))
@@ -66,6 +66,28 @@ func (p *Publishers) Offerings(ctx context.Context, refs []string) []delivery.Of
 		out = append(out, o)
 	}
 	return out
+}
+
+// markAccepted raises the accepted marks with b, the bundle of repo at
+// digest a pass placed, when the one acceptance accepts it by its kind
+// (fleet.ServiceAcceptance, fleet.OfferingAcceptance) on its signature as
+// Offerings checks it: a version a Stage's pin or another team's CI made
+// deliverable never raises the floor of every edit's base. With no
+// Offerings check, nothing is marked.
+func markAccepted(ctx context.Context, offerings func(context.Context, []string) []delivery.OfferingRevision, repo, digest string, b *contract.Bundle) {
+	if offerings == nil || b == nil || b.Contract == nil {
+		return
+	}
+	svc := b.Contract.Service
+	scope := fleet.DeclarationScope{Repository: contract.OCIRepository(repo), Service: svc.Name}
+	for _, o := range offerings(ctx, []string{repo + "@" + digest}) {
+		if svc.Offering == "" {
+			fleet.ServiceAcceptance(o.Marks, svc.Version, o.Signature, o.Declarers, scope)
+			continue
+		}
+		rec, _ := contract.ReadInferredRecord(b.FS) // an unreadable record declares nothing a person accepted
+		fleet.OfferingAcceptance(o.Marks, svc.Version, o.Signature, rec, o.Declarers, scope)
+	}
 }
 
 // declarers is the installation signer policy offerings are judged with:

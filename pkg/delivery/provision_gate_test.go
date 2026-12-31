@@ -26,7 +26,7 @@ const strictSchema = `{"type":"object","additionalProperties":false,"properties"
 // identity whose certificate attests the platform team's source
 // repository.
 func acceptedSignature() *fleet.BundleProvenance {
-	return &fleet.BundleProvenance{Signature: fleet.BundleSignature{Status: fleet.SignatureVerified, Source: "rule", Signer: "ci@acme", SignerRepository: platformSource,
+	return &fleet.BundleProvenance{Signature: fleet.BundleSignature{Status: fleet.SignatureVerified, Source: "rule", Signer: "ci@acme", SignerRepository: platformSource, SignerWorkflow: platformSource + "/.github/workflows/release.yml@refs/heads/main", SignerTrigger: "push",
 		SignerRepositoryID: platformSourceID, SignerRepositoryOwnerID: acmeOwnerID, SignerRef: "refs/heads/main"}}
 }
 

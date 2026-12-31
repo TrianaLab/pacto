@@ -142,6 +142,19 @@ tests:
           path: data["policy.json"]
           value: '{"defaultApprovers":[],"emailIssuers":[],"sourceOwnerId":"1001","teamSourceRepositories":{"payments":[{"id":"41","ref":"refs/heads/trunk","repository":"https://github.com/acme/payments-api"},{"id":"42","ref":"refs/tags/v1","repository":"https://github.com/acme/ledger"}]},"teams":{}}'
 
+  # R8-ci-team-scope-ignores-workflow-and-trigger: an entry's workflow and
+  # triggers reach the policy as written; none keeps the fleet's defaults.
+  - it: TestDeclareTeamSourceRepositoriesKeepTheirWorkflowAndTriggers
+    template: templates/owner-policy.yaml
+    set:
+      declare.teamSourceRepositories:
+        payments: [{repository: https://github.com/acme/payments-api, id: "41", workflow: .github/workflows/release.yml, triggers: [push, workflow_dispatch]}, {repository: https://github.com/acme/ledger, id: "42"}]
+      declare.sourceOwnerId: "1001"
+    asserts:
+      - equal:
+          path: data["policy.json"]
+          value: '{"defaultApprovers":[],"emailIssuers":[],"sourceOwnerId":"1001","teamSourceRepositories":{"payments":[{"id":"41","ref":"refs/heads/main","repository":"https://github.com/acme/payments-api","triggers":["push","workflow_dispatch"],"workflow":".github/workflows/release.yml"},{"id":"42","ref":"refs/heads/main","repository":"https://github.com/acme/ledger"}]},"teams":{}}'
+
   - it: TestDeclareTeamSourceRepositoriesRefuseAPatternRef
     template: templates/owner-policy.yaml
     set:

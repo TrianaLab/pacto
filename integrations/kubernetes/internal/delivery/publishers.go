@@ -27,6 +27,7 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/contract"
 	"github.com/trianalab/pacto/v5/pkg/delivery"
 	"github.com/trianalab/pacto/v5/pkg/deliveryrecord"
+	"github.com/trianalab/pacto/v5/pkg/fleet"
 	"github.com/trianalab/pacto/v5/pkg/ocireferrer"
 	"github.com/trianalab/pacto/v5/pkg/publish"
 	"github.com/trianalab/pacto/v5/pkg/semver"
@@ -50,6 +51,10 @@ const (
 // against the installation's publisher rule. A contract never decides: the
 // watch reads no contract.
 type Publishers struct {
+	// Marks are raised with every offering revision a gate judges accepted
+	// through Offerings (OfferingRevision.Marks): the promoter's accepted
+	// marks, which EnvironmentReconciler.Marks keeps. Nil keeps none.
+	Marks *fleet.AcceptedMarks
 	// Reg returns a registry client that reaches insecureHosts over plain HTTP.
 	Reg func(insecureHosts ...string) publish.Registry
 	// Root fetches the Sigstore trusted root signatures must chain to. A

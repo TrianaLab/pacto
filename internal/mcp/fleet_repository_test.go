@@ -29,7 +29,7 @@ func repoFleetWith(t *testing.T, bare ...string) *fleet.Query {
 	t.Helper()
 	signer := "https://github.com/" + fleet.PactoActionsWorkflow + "@v2"
 	signed := &fleet.BundleProvenance{
-		Signature: fleet.BundleSignature{Status: fleet.SignatureVerified, Signer: signer, Issuer: "https://token.actions.githubusercontent.com", SignerRepository: "https://github.com/acme/pay", SignerRepositoryID: "2825190958", SignerRepositoryOwnerID: "1001"},
+		Signature: fleet.BundleSignature{Status: fleet.SignatureVerified, Signer: signer, Issuer: "https://token.actions.githubusercontent.com", SignerRepository: "https://github.com/acme/pay", SignerWorkflow: "https://github.com/acme/pay/.github/workflows/release.yml@refs/heads/main", SignerTrigger: "push", SignerRepositoryID: "2825190958", SignerRepositoryOwnerID: "1001"},
 		Signers:   []fleet.VerifiedSigner{{Subject: signer, Issuer: "https://token.actions.githubusercontent.com", Class: "ci"}},
 	}
 	unsigned := &fleet.BundleProvenance{Signature: fleet.BundleSignature{Status: fleet.SignatureUnsigned}}

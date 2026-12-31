@@ -81,14 +81,12 @@ func (s *Service) OwnerPolicy(ctx context.Context, ref, trust string) (*delivery
 // target snapshots carry as accepted (delivery.TargetSnapshot.Accepted),
 // the highest any cluster's snapshot holds: the floor an edit's base never
 // falls below, which no registry writer lowers (R7-2). configured says the
-// installation's snapshots are expected: s reads its owner policy from
-// them (no OwnerPolicyPath) and its delivery trust scopes a key to a
-// cluster. Configured, a snapshot that does not count, or none found, is
-// why the mark is unknown; unconfigured, there is no mark and no why.
+// installation's snapshots are expected: its delivery trust scopes a key
+// to a cluster, whether s reads its owner policy from them or from a mount
+// (OwnerPolicyPath), so a server with a mounted policy reads the marks
+// too. Configured, a snapshot that does not count, or none found, is why
+// the mark is unknown; unconfigured, there is no mark and no why.
 func (s *Service) snapshotMark(ctx context.Context, repo string) (mark string, configured bool, why string) {
-	if s.OwnerPolicyPath != "" {
-		return "", false, ""
-	}
 	tc, err := DeliveryTrust(s.TrustPath)
 	switch {
 	case err != nil:
@@ -176,50 +174,18 @@ func (a *asOfMarks) see(cluster string, asOf time.Time) (time.Time, bool) {
 	return asOf, true
 }
 
-// versionMarks is, per repository (in its one form), the newest final
-// version an edit's base read accepted, kept beside the bundle cache like
-// asOfMarks: a registry writer who deletes, overwrites or hides that tag
-// never lowers it (R7-2, R7-binding-base-rollback-residual).
-type versionMarks struct {
-	mu   sync.Mutex
-	m    map[string]string
-	file string
-	read bool
+// marks is s's accepted marks (fleet.AcceptedMarks), kept beside the
+// bundle cache like asOfMarks: a registry writer who deletes, overwrites or
+// hides the tag of a version this machine judged accepted never lowers its
+// floor (R7-2, R7-binding-base-rollback-residual).
+func (s *Service) marks() *fleet.AcceptedMarks {
+	if f := s.acceptedMarksFile(); f != "" {
+		s.acceptedMarks.Load(f)
+	}
+	return &s.acceptedMarks
 }
 
-// raise records version for repo when it is newer than the mark, and
-// returns the mark when it is newer than version ("" otherwise). A file that cannot be read or
-// written keeps the marks in memory alone.
-func (v *versionMarks) raise(file, repo, version string) string {
-	v.mu.Lock()
-	defer v.mu.Unlock()
-	if !v.read {
-		v.read, v.file = true, file
-		if raw, err := os.ReadFile(file); err == nil {
-			_ = json.Unmarshal(raw, &v.m) // a corrupt file is no mark
-		}
-	}
-	key := contract.CanonicalOCIRepository(repo)
-	switch was := v.m[key]; {
-	case was != "" && semver.Compare(version, was) < 0:
-		return was
-	case was == version:
-		return ""
-	}
-	if v.m == nil {
-		v.m = map[string]string{}
-	}
-	v.m[key] = version
-	if v.file != "" {
-		// ponytail: last writer wins between concurrent processes, as
-		// asOfMarks; a lost mark is the fleet view's check alone.
-		raw, _ := json.Marshal(v.m)
-		_ = os.WriteFile(v.file, raw, 0o600)
-	}
-	return ""
-}
-
-// acceptedMarksFile is where s keeps its versionMarks, beside the owner
+// acceptedMarksFile is where s keeps its accepted marks, beside the owner
 // policy's marks; "" keeps them in memory.
 func (s *Service) acceptedMarksFile() string {
 	if f := s.policyMarksFile(); f != "" {

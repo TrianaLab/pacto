@@ -2,7 +2,6 @@ package delivery
 
 import (
 	"fmt"
-	"maps"
 	"reflect"
 	"strings"
 	"testing"
@@ -267,27 +266,5 @@ func TestProductionEndsTheDeclaredLadderOnly(t *testing.T) {
 	}
 	if got := (&EnvironmentsView{Confirmed: v.Confirmed}).Production(); got != nil {
 		t.Fatalf("confirmed rungs alone end no ladder: %v", got)
-	}
-}
-
-// TestRaiseAcceptedMarksNeverLowers (R7-2): a mark rises with a newer final
-// version, in the repository's one form, and never falls: an older
-// version, a prerelease, a version that is not semver or a revision with no
-// contract leaves it.
-func TestRaiseAcceptedMarksNeverLowers(t *testing.T) {
-	rev := func(ref, v string) AcceptedRevision {
-		return AcceptedRevision{Revision: ref, Contract: &contract.Contract{Service: contract.Service{Version: v}}}
-	}
-	marks := RaiseAcceptedMarks(nil, []AcceptedRevision{rev("oci://Reg.Example:443/acme/pg@sha256:a", "1.2.0")})
-	marks = RaiseAcceptedMarks(marks, []AcceptedRevision{
-		rev("oci://reg.example/acme/pg@sha256:b", "1.1.0"), rev("oci://reg.example/acme/pg@sha256:c", "2.0.0-rc.1"),
-		rev("oci://reg.example/acme/pg@sha256:d", "latest"), {Revision: "oci://reg.example/acme/pg@sha256:e"},
-		rev("oci://reg.example/acme/orders@sha256:f", "0.3.0"),
-	})
-	if want := map[string]string{"reg.example/acme/pg": "1.2.0", "reg.example/acme/orders": "0.3.0"}; !maps.Equal(marks, want) {
-		t.Fatalf("%v", marks)
-	}
-	if marks = RaiseAcceptedMarks(marks, []AcceptedRevision{rev("oci://reg.example/acme/pg@sha256:g", "1.3.0")}); marks["reg.example/acme/pg"] != "1.3.0" {
-		t.Fatalf("a newer version: %v", marks)
 	}
 }

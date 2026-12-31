@@ -109,7 +109,7 @@ entry and allowAnyIssuer is false. teamSourceRepositories needs
 sourceOwnerId, and each of its entries an immutable id (a number is
 written as its decimal string) and a ref, the protected ref its CI publishes
 from: refs/heads/ + delivery.publishers.defaultBranch ("main") when the entry
-names none. Nil-safe: a release
+names none, and its workflow and triggers when it names them. Nil-safe: a release
 upgraded with --reuse-values from 6.x has no declare key.
 */}}
 {{- define "pacto-operator.ownerPolicy.json" -}}
@@ -131,7 +131,9 @@ upgraded with --reuse-values from 6.x has no declare key.
 {{- if not $id }}{{ fail (printf "declare.teamSourceRepositories.%s: %v names no id: write {repository: <url>, id: <id>} with the repository's immutable id (gh api repos/<org>/<repository> --jq .id), since any member of the organization who recreates a renamed or deleted repository under its name would publish as the team" $team .) }}{{ end }}
 {{- $ref := $defaultRef }}
 {{- if kindIs "map" . }}{{ with get . "ref" }}{{ $ref = . }}{{ end }}{{ end }}
-{{- $list = append $list (dict "repository" (get . "repository") "id" $id "ref" $ref) }}
+{{- $entry := dict "repository" (get . "repository") "id" $id "ref" $ref }}
+{{- if kindIs "map" . }}{{ with get . "workflow" }}{{ $_ := set $entry "workflow" . }}{{ end }}{{ with get . "triggers" }}{{ $_ := set $entry "triggers" . }}{{ end }}{{ end }}
+{{- $list = append $list $entry }}
 {{- end }}
 {{- $_ := set $norm $team $list }}
 {{- end }}

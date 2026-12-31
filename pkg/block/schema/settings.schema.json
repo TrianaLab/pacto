@@ -2065,6 +2065,18 @@
                 "repository": {
                   "pattern": "^[a-z][a-z0-9+.-]*://[^/*?\\[\\]#\\\\]+/[^*?\\[\\]#\\\\]+$",
                   "type": "string"
+                },
+                "triggers": {
+                  "items": {
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  "maxItems": 16,
+                  "type": "array"
+                },
+                "workflow": {
+                  "minLength": 1,
+                  "type": "string"
                 }
               },
               "required": [
@@ -2078,7 +2090,7 @@
               "null"
             ]
           },
-          "description": "Per team, the source code repositories it owns, each {repository, id, ref}: an exact repository URL (https://github.com/acme/payments-api), its immutable id and the protected ref its CI publishes from (refs/heads/<branch> or refs/tags/<tag>; default refs/heads/ + delivery.publishers.defaultBranch); a pattern, or an entry with no id, is refused. A CI publish of an offering is accepted only at a registry repository whose owner team in teamRepositories is the one team listing the certificate's source repository, and only from a certificate signed at that exact ref. Needs sourceOwnerId.",
+          "description": "Per team, the source code repositories it owns, each {repository, id, ref, workflow, triggers}: an exact repository URL (https://github.com/acme/payments-api), its immutable id, the protected ref its CI publishes from (refs/heads/<branch> or refs/tags/<tag>; default refs/heads/ + delivery.publishers.defaultBranch), the workflow that must sign (a path in the repository such as .github/workflows/release.yml, or a reusable workflow's whole identity pinned by commit SHA; default any workflow of the repository itself at that ref) and the events that may run it (default push; a pull_request_target, issue_comment or workflow_run run carries the protected ref while it may build code nobody merged); a pattern, or an entry with no id, is refused. A CI publish of an offering, and a service version an edit builds on, is accepted only at a registry repository whose owner team in teamRepositories is the one team listing the certificate's source repository, and only from a certificate signed at that exact ref, by that workflow, run by one of those events. Needs sourceOwnerId.",
           "maxProperties": 256,
           "propertyNames": {
             "maxLength": 63,

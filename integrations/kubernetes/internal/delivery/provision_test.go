@@ -71,7 +71,7 @@ func ciTeamOwnsAll() *fleet.DeclarationSignerPolicy {
 func accepting(_ context.Context, refs []string) []delivery.OfferingRevision {
 	out := make([]delivery.OfferingRevision, len(refs))
 	for i, r := range refs {
-		out[i] = delivery.OfferingRevision{Ref: r, Declarers: ciTeamOwnsAll(), Signature: &fleet.BundleProvenance{Signature: fleet.BundleSignature{Status: fleet.SignatureVerified, Source: "rule", Signer: "ci@acme", SignerRepository: acmeRepo, SignerRepositoryID: acmeRepoID, SignerRepositoryOwnerID: "1001", SignerRef: "refs/heads/main"}}}
+		out[i] = delivery.OfferingRevision{Ref: r, Declarers: ciTeamOwnsAll(), Signature: &fleet.BundleProvenance{Signature: fleet.BundleSignature{Status: fleet.SignatureVerified, Source: "rule", Signer: "ci@acme", SignerRepository: acmeRepo, SignerWorkflow: acmeRepo + "/.github/workflows/release.yml@refs/heads/main", SignerTrigger: "push", SignerRepositoryID: acmeRepoID, SignerRepositoryOwnerID: "1001", SignerRef: "refs/heads/main"}}}
 	}
 	return out
 }

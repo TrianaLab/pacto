@@ -42,7 +42,24 @@ func ciServiceEnv(t *testing.T) (*canonEnv, context.Context, context.Context) {
 			}
 		})
 	}
+	ownOrders(t, e)
 	return e, as(sigtest.CIToken(source+"/.github/workflows/ci.yml@refs/heads/main", ghIssuer, source, "refs/heads/main")), as(personToken("carol@acme.com"))
+}
+
+// ownOrders mounts an owner policy giving every repository of e's registry
+// to team platform, whose CI is github.com/acme/orders on main: a service
+// version is accepted only on its owner team's CI, never with the owner
+// unknown.
+func ownOrders(t *testing.T, e *canonEnv) {
+	t.Helper()
+	const source = "https://github.com/acme/orders"
+	p := filepath.Join(t.TempDir(), "owners.json")
+	body := `{"defaultApprovers":[],"teams":{"platform":[]},"teamRepositories":{"platform":["` + e.registry + `/*"]},` +
+		`"teamSourceRepositories":{"platform":[{"repository":"` + source + `","id":"` + sigtest.RepositoryID(source) + `","ref":"refs/heads/main"}]},"sourceOwnerId":"` + sigtest.OwnerID(source) + `"}`
+	if err := os.WriteFile(p, []byte(body), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	e.svc.OwnerPolicyPath = p
 }
 
 func ordersAt(version, extra string) map[string][]byte {
@@ -102,18 +119,19 @@ func TestEditRefusesARollbackTheRegistryHides(t *testing.T) {
 	}
 	// The mark is kept in a file a fresh process reads.
 	file := filepath.Join(t.TempDir(), "accepted-marks.json")
-	var a, b versionMarks
-	if got := a.raise(file, "Reg.Example:0443/x/orders", "1.1.0"); got != "" {
+	var a, b fleet.AcceptedMarks
+	a.Load(file)
+	b.Load(filepath.Join(t.TempDir(), "unread.json"))
+	if got := a.Raise("Reg.Example:0443/x/orders", "1.1.0"); got != "" {
 		t.Fatalf("a first mark: %q", got)
 	}
-	if got := b.raise(file, "reg.example/x/orders", "1.0.0"); got != "1.1.0" {
+	var c fleet.AcceptedMarks
+	c.Load(file)
+	if got := c.Raise("reg.example/x/orders", "1.0.0"); got != "1.1.0" {
 		t.Fatalf("a fresh process: %q", got)
 	}
-	if got := b.raise(file, "reg.example/x/orders", "1.1.0"); got != "" {
-		t.Fatalf("the mark itself: %q", got)
-	}
-	if got := b.raise(file, "reg.example/x/orders", "1.2.0"); got != "" || b.m["reg.example/x/orders"] != "1.2.0" {
-		t.Fatalf("a newer version: %q %v", got, b.m)
+	if got := b.Raise("reg.example/x/orders", "1.0.0"); got != "" {
+		t.Fatalf("another machine: %q", got)
 	}
 	s := &Service{}
 	if s.acceptedMarksFile() != "" {
@@ -131,7 +149,7 @@ func TestEditRefusesWhenTheViewIsUnreadable(t *testing.T) {
 	if err := e.svc.notRolledBack(ctx, e.registry+"/orders", &editBase{tag: "1.0.0"}); codeOf(err) != refusal.RegistryUnreadable || !strings.Contains(err.Error(), "could not be read") {
 		t.Fatalf("an unreadable view: %v", err)
 	}
-	ci := &fleet.BundleProvenance{Source: "oci", Signature: fleet.BundleSignature{Status: fleet.SignatureVerified, Source: "rule", Signer: "ci", SignerRepository: "https://github.com/acme/pg", SignerRepositoryID: "301", SignerRepositoryOwnerID: "1001", SignerRef: "refs/heads/main"}}
+	ci := &fleet.BundleProvenance{Source: "oci", Signature: fleet.BundleSignature{Status: fleet.SignatureVerified, Source: "rule", Signer: "ci", SignerRepository: "https://github.com/acme/pg", SignerWorkflow: "https://github.com/acme/pg/.github/workflows/release.yml@refs/heads/main", SignerTrigger: "push", SignerRepositoryID: "301", SignerRepositoryOwnerID: "1001", SignerRef: "refs/heads/main"}}
 	c := &contract.Contract{PactoVersion: "2.6", Service: contract.Service{Name: "pg", Version: "1.2.0", Offering: "postgresql"}}
 	d := "sha256:" + strings.Repeat("0", 64)
 	snap, err := fleet.Build(t.Context(), fleet.BuildOptions{DeclarationSigners: &fleet.DeclarationSignerPolicy{Teams: map[string][]fleet.TeamMember{}, TeamRepositories: map[string][]string{"platform": {"reg.example/offerings/*"}},
@@ -143,39 +161,6 @@ func TestEditRefusesWhenTheViewIsUnreadable(t *testing.T) {
 	}
 	if newer := newerAccepted(snap, "REG.example:443/offerings/pg", "1.1.0"); !slices.Equal(newer, []string{"1.2.0"}) {
 		t.Fatalf("another spelling: %v", newer)
-	}
-}
-
-// TestScopedPublisher (R7-editbase-kind-flip-to-planted,
-// R7-binding-base-rollback-residual): a base that is no offering is
-// accepted only on a publisher rule, policy or release signer, never a
-// Stage's pin, and, where the owner policy gives its repository to a team,
-// only on that team's own CI.
-func TestScopedPublisher(t *testing.T) {
-	sig := fleet.BundleSignature{Status: fleet.SignatureVerified, Source: "rule", SignerRepository: "https://github.com/acme/other", SignerRepositoryID: "9", SignerRepositoryOwnerID: "1001"}
-	owned := &fleet.DeclarationSignerPolicy{Teams: map[string][]fleet.TeamMember{}, TeamRepositories: map[string][]string{"platform": {"reg.example/x/*"}},
-		TeamSourceRepositories: map[string][]fleet.SourceRepository{"platform": {{Repository: "https://github.com/acme/orders", ID: "301"}}}, SourceOwnerID: "1001"}
-	pin := sig
-	pin.Source = delivery.PublisherSourcePin
-	for name, tc := range map[string]struct {
-		bp     *fleet.BundleProvenance
-		policy *fleet.DeclarationSignerPolicy
-		want   string
-	}{
-		"unchecked":              {nil, nil, "no publisher rule"},
-		"unverified":             {&fleet.BundleProvenance{Signature: fleet.BundleSignature{Status: fleet.SignatureUnsigned}}, nil, "no publisher rule"},
-		"a pin":                  {&fleet.BundleProvenance{Signature: pin}, nil, "pin"},
-		"another team's CI":      {&fleet.BundleProvenance{Signature: sig}, owned, "none of team platform's source repositories"},
-		"a rule, no owner team":  {&fleet.BundleProvenance{Signature: sig}, nil, ""},
-		"a rule, unclaimed repo": {&fleet.BundleProvenance{Signature: sig}, &fleet.DeclarationSignerPolicy{Teams: map[string][]fleet.TeamMember{}}, ""},
-	} {
-		how, why := scopedPublisher(tc.bp, tc.policy, "reg.example/x/orders")
-		if tc.want == "" && (how != fleet.AcceptancePublisher || why != "") || tc.want != "" && (how != "" || !strings.Contains(why, tc.want)) {
-			t.Errorf("%s: %q %q", name, how, why)
-		}
-	}
-	if owned.Owner("reg.example/x/orders") != "platform" || (*fleet.DeclarationSignerPolicy)(nil).Owner("x") != "" {
-		t.Error("Owner")
 	}
 }
 
@@ -234,10 +219,10 @@ func TestEditRefusesARollbackThroughTheSnapshotMark(t *testing.T) {
 	if base, err := e.svc.editBase(carol, e.reg, repo, false); err != nil || base.tag != "1.1.0" || len(base.unconfirmed) != 0 {
 		t.Fatalf("a base at the mark: %q %q %v", base.tag, base.unconfirmed, err)
 	}
-	if e.svc.acceptedMarks.m[contract.CanonicalOCIRepository(repo)] != "1.1.0" {
-		t.Fatalf("the snapshot's mark is not kept on this machine: %v", e.svc.acceptedMarks.m)
+	if e.svc.acceptedMarks.Marks()[contract.CanonicalOCIRepository(repo)] != "1.1.0" {
+		t.Fatalf("the snapshot's mark is not kept on this machine: %v", e.svc.acceptedMarks.Marks())
 	}
-	e.svc.acceptedMarks = versionMarks{} // a fresh machine
+	e.svc.acceptedMarks = fleet.AcceptedMarks{} // a fresh machine
 	e.pushFiles(t, repo, "1.1.0", ordersAt("1.1.0", "  summary: overwritten\n"), e.vendor)
 	if _, err := e.svc.editBase(carol, e.reg, repo, false); codeOf(err) != refusal.VersionConflict || !strings.Contains(err.Error(), "signed target snapshot holds version 1.1.0") {
 		t.Fatalf("a fresh machine and a lowered registry: %v", err)
@@ -251,6 +236,7 @@ func TestEditRefusesARollbackThroughTheSnapshotMark(t *testing.T) {
 // configured, the local mark is the floor and the plan says so.
 func TestEditRefusesWhenTheSnapshotIsUnreadable(t *testing.T) {
 	e, _, carol := ciServiceEnv(t)
+	owners := e.svc.OwnerPolicyPath // R8-marks-skip-offerings: a mounted policy reads the marks too
 	repo := e.registry + "/orders"
 	base := func() *editBase { return &editBase{tag: "1.0.0"} }
 	_, key, _ := ed25519.GenerateKey(rand.Reader)
@@ -261,15 +247,23 @@ func TestEditRefusesWhenTheSnapshotIsUnreadable(t *testing.T) {
 		"stale": func() string {
 			return markSnapshot(t, e, key, snapA, time.Now().Add(-time.Hour), map[string]string{contract.CanonicalOCIRepository(repo): "1.0.0"}, snapA)
 		},
+		// Before R8 only a reader with no mounted policy read the marks.
+		"none published, no owner policy mounted": func() string {
+			e.svc.OwnerPolicyPath = ""
+			return trustFile(t, k)
+		},
 	} {
+		e.svc.OwnerPolicyPath = owners
 		e.svc.TrustPath = setup()
 		if err := e.svc.notRolledBack(carol, repo, base()); codeOf(err) != refusal.RegistryUnreadable || !strings.Contains(err.Error(), "target snapshot that keeps the newest version") {
 			t.Errorf("%s: %v", name, err)
 		}
 	}
+	e.svc.OwnerPolicyPath = owners
 	// No snapshot configured: a trust config that scopes no key to a
-	// cluster, or an owner policy mounted on a server. A fleet view read in
-	// part counts what it read but never proves no newer version exists.
+	// cluster, with or without an owner policy mounted on a server. A fleet
+	// view read in part counts what it read but never proves no newer
+	// version exists.
 	partial := WithBlockCaller(carol, func() BlockCaller {
 		bc := BlockCallerOf(carol)
 		bc.Declare.Fleet = &fleet.FleetSnapshot{Completeness: fleet.CompletenessPartial}
@@ -278,7 +272,7 @@ func TestEditRefusesWhenTheSnapshotIsUnreadable(t *testing.T) {
 	for name, s := range map[string]func(){
 		"unscoped trust": func() { e.svc.TrustPath = trustFile(t, delivery.TrustedKey{Name: "rec", PublicKey: pemOf(t, key)}) },
 		"mounted policy": func() {
-			e.svc.TrustPath, e.svc.OwnerPolicyPath = trustFile(t, k), filepath.Join(t.TempDir(), "policy.json")
+			e.svc.TrustPath, e.svc.OwnerPolicyPath = trustFile(t, delivery.TrustedKey{Name: "rec", PublicKey: pemOf(t, key)}), filepath.Join(t.TempDir(), "policy.json")
 		},
 	} {
 		s()

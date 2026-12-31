@@ -54,6 +54,13 @@ type BundleSignature struct {
 	// choose. Not served.
 	SignerRepositoryID      string `json:"-"`
 	SignerRepositoryOwnerID string `json:"-"`
+	// SignerWorkflow and SignerTrigger are the workflow that signed (the
+	// certificate's Build Signer URI: GitHub's job_workflow_ref, a
+	// reusable workflow's own when one signed) and the event that ran it
+	// (Build Trigger: push, workflow_dispatch, pull_request_target): a CI
+	// publish's team scope binds both. Not served.
+	SignerWorkflow string `json:"-"`
+	SignerTrigger  string `json:"-"`
 	// ExpectedSigner and ExpectedIssuer are the rule or pin the signature was
 	// judged against when Status is unverified.
 	ExpectedSigner string `json:"expectedSigner,omitempty"`

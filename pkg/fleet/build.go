@@ -88,6 +88,10 @@ type BuildOptions struct {
 	// declared revision's cluster facts are shown only when its verified
 	// signer is a person it allows. Nil or unread shows none of them.
 	DeclarationSigners *DeclarationSignerPolicy
+	// AcceptedMarks, when set, is raised with every revision the snapshot
+	// judges accepted (RevisionAcceptance, the consumable list): the
+	// reader's floor of each repository's edits.
+	AcceptedMarks *AcceptedMarks
 	// DeclarationSignersFor, when set, is the installation signer policy
 	// an offering revision read at the registry repository repo is judged
 	// with: its owner policy (teams, their registry and source
@@ -137,6 +141,7 @@ func Build(ctx context.Context, opts BuildOptions, sources ...Source) (*FleetSna
 		Clusters:              clusters.records,
 		clusterKeyed:          clusters.multi,
 		declarationSigners:    opts.DeclarationSigners,
+		marks:                 opts.AcceptedMarks,
 	}
 
 	// Zero configured sources is NOT the same as "every source was available and
