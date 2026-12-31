@@ -3,13 +3,16 @@ package dashboard
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/trianalab/pacto/v5/internal/testutil"
 	"github.com/trianalab/pacto/v5/pkg/block"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
+	"github.com/trianalab/pacto/v5/pkg/refusal"
 )
 
 // TestFieldCheckRoute (R15-forms): POST /api/field-check answers the field
@@ -123,5 +126,39 @@ func TestFieldCheckNamesTheServerHolds(t *testing.T) {
 	observed := NewServer(Options{Fleet: fleetOf(fleet.NewQuery(&fleet.FleetSnapshot{}))})
 	if got := observed.heldNames(ctx, "offering"); got != nil {
 		t.Errorf("no offering: %v", got)
+	}
+}
+
+// TestFieldCheckRefusesAHeldServiceName (#706 B9): a new service's name the
+// fleet already holds is refused NameTaken, naming its owner and the service
+// (subject service:<name>, which a page opens), by one lookup of the name,
+// so a fleet past any list's first page still refuses it; a name no service
+// holds, and the same name on an edit (new unset), pass.
+func TestFieldCheckRefusesAHeldServiceName(t *testing.T) {
+	snap := fleet.NewQuery(testutil.CanonicalFleet(t)).SnapshotForSerialization()
+	for i := range 2000 { // a fleet whose name list never reaches zz-last within a page
+		k := fleet.ServiceKey(fmt.Sprintf("svc-%04d-%s", i, strings.Repeat("long", 12)))
+		snap.Services[k] = &fleet.ServiceRecord{Key: k, Name: string(k)}
+	}
+	snap.Services["zz-last"] = &fleet.ServiceRecord{Key: "zz-last", Name: "zz-last"}
+	q := fleet.NewQuery(snap)
+	base := startDeliveryWith(t, sampleCluster(), Options{Fleet: func(context.Context) (*fleet.Query, error) { return q, nil }}, true, nil)
+	check := func(value string, isNew bool) []refusal.Refusal {
+		var out FieldCheck
+		postJSON(t, base+"/api/field-check", map[string]any{"rule": "name", "what": "service", "value": value, "path": "name", "new": isNew}, http.StatusOK, &out)
+		return out.Refusals
+	}
+	if r := check("payments", true); len(r) != 1 || r[0].Code != refusal.NameTaken || r[0].Path != "name" || r[0].Subject != "service:payments" ||
+		r[0].Message != "The service payments already exists, owned by finance." {
+		t.Fatalf("a held name: %+v", r)
+	}
+	if r := check("zz-last", true); len(r) != 1 || r[0].Subject != "service:zz-last" || r[0].Message != "The service zz-last already exists." {
+		t.Fatalf("a held name past the first page, with no owner: %+v", r)
+	}
+	if r := check("payments-v2", true); len(r) != 0 {
+		t.Fatalf("a free name: %+v", r)
+	}
+	if r := check("payments", false); len(r) != 0 {
+		t.Fatalf("an edit's own name: %+v", r)
 	}
 }

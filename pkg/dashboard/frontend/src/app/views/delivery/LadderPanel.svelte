@@ -71,7 +71,7 @@
   const fc = new FieldCheck(() => {
     if (!M || !D || (!d && !gone)) return null;
     const jobs: PlanCheck[] = [mapRefusals(M, D)];
-    if (d && d.name !== pubL?.name) jobs.push(ruleCheck('name', 'ladder', d.name, '#name', { held: D.ladders.filter((o) => o.id !== id).map((o) => o.name) }));
+    if (d && d.name !== pubL?.name) jobs.push(ruleCheck('name', 'ladder', d.name, '#name', { held: D.ladders.filter((o) => o.id !== id).map((o) => o.name), new: true }));
     return () => Promise.all(jobs.map((j) => j())).then((r) => r.flat());
   }, (p) => (p === '#name' ? 'name' : p === `${at}.path` ? 'path' : p === at ? 'ladder' : ''));
   const step = (p: string[], focus?: string) => edit((x) => edLadderPath(x, id, p), focus);

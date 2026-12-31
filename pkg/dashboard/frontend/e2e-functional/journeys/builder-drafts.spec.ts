@@ -57,3 +57,26 @@ test.describe('UC-SERVICE-BUILD', () => {
     await expect(bar).toHaveAttribute('data-cb-bar', n!);
   });
 });
+
+// #706 B9 (spec 5.4 step 1): a new service named like one that exists is refused inline, in the refusal's own words with
+// open it (the existing service's page) and pick another name (back to the field, which keeps the focus), and nothing is
+// adopted: the draft keeps its own name until a free one is typed.
+test.describe('UC-SERVICE-BUILD', () => {
+  test('[UC-SERVICE-BUILD] a new service named like an existing one is refused inline with Open it and Pick another name, and nothing is adopted', async ({ page }) => {
+    await open(page, `#/build/service?env=${ENV}`);
+    await view(page).locator('[data-cb-start="scratch"]').click();
+    const name = view(page).locator('[name="svc.name"]');
+    const was = await name.inputValue();
+    await name.fill('payments-service'); await name.press('Tab');
+    const err = view(page).locator('[data-cb-name-err]');
+    await expect(err).toContainText('The service payments-service already exists'); await expect(err).toContainText('Open it or pick another name.');
+    await expect(err.locator('[data-cb-name-open]')).toHaveAttribute('href', '#/services/payments-service');
+    await expect(name, 'the field keeps the focus').toBeFocused();
+    await expect(view(page).locator('h1'), 'nothing is adopted').toHaveText(`New service ${was}`);
+    await err.locator('[data-cb-name-other]').click();
+    await expect(name).toBeFocused();
+    await name.fill('e2e-b9-free'); await name.press('Tab');
+    await expect(view(page).locator('h1')).toHaveText('New service e2e-b9-free');
+    await expect(err).toHaveCount(0);
+  });
+});

@@ -53,8 +53,9 @@ describe('one deliver step (#706 B8)', () => {
     expect(controls.length).toBeGreaterThan(0);
     for (const [p, s] of controls) {
       expect(s, p).toMatch(/readOnce\('deliveryPlan', deliverRequest\(/);
-      expect(s, p).toMatch(/send\('deliveryPropose', \{ \.\.\.deliverRequest\([^)]*\), intentDigest: plan\.intentDigest \}/);
-      expect(s, p).toMatch(/import \{ send \} from '\.\.\/\.\.\/data\/write\.ts'/);
+      // proposed through the one Undo-windowed propose (data/delivery deliverFirst), never a send of its own
+      expect(s, p).toMatch(/deliverFirst\(\{ \.\.\.deliverRequest\([^)]*\), intentDigest: plan\.intentDigest \}/);
+      expect(s, p).toMatch(/import \{[^}]*\bdeliverFirst\b[^}]*\} from '\.\.\/\.\.\/data\/delivery\.ts'/);
       expect(s, p).not.toMatch(/\bfetch\(|api\.deliveryPropose/);
       expect(s, p).toMatch(/DELIVER_TASK = \(TASKS/);
     }

@@ -15,6 +15,8 @@ export type Said = { served?: boolean; cause: string; next: Next };
 export type RefusalLike = { code?: string; message?: string; cli?: string; subject?: string; closest?: string; path?: string; allowed?: string[] };
 const svcOf = (subject?: string) => (subject?.startsWith('service:') ? subject.slice(8) : '');
 const svcHref = (r: RefusalLike, tail = '') => (svcOf(r.subject) ? `#/services/${encodeURIComponent(svcOf(r.subject))}${tail}` : '');
+// subjectHref: the page of the service a refusal names, '' when it names none
+export const subjectHref = (r: RefusalLike) => svcHref(r);
 // the address of each place the server says a next step leads to (pkg/refusal Page*, every one: the compiler holds it to
 // the served enum), the refused service's own page when the refusal names one
 const PAGE: Record<NonNullable<RefusalWord['page']>, (r: RefusalLike, find?: string) => string> = {

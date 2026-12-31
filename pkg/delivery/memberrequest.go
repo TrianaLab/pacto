@@ -640,7 +640,7 @@ func LocalRequest(req Request, stages []StageObject) (Request, error) {
 		for i, st := range found {
 			names[i] = st.Metadata.Namespace + "/" + st.Metadata.Name
 		}
-		return req, refusal.New(refusal.AmbiguousStage, "namespace", fmt.Sprintf("%d Stages of %s in %s: %s", len(found), req.Service, req.Environment, strings.Join(names, ", ")+": pass --namespace to name one"))
+		return req, refusal.New(refusal.AmbiguousStage, "namespace", fmt.Sprintf("This cluster has %d Stages of %s in %s (%s): %s to name one", len(found), req.Service, req.Environment, strings.Join(names, ", "), refusal.Arg("--namespace <namespace>")))
 	}
 	out := req
 	out.Namespace, out.Stage, out.Service, out.Environment = found[0].Metadata.Namespace, found[0].Metadata.Name, "", ""

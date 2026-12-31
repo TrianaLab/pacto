@@ -24,7 +24,7 @@
   const ic = new FieldCheck(() => (ref.trim() ? ruleCheck('ociRef', `the ${kind}`, ref, 'ref') : null));
   const refErr = $derived(ic.of('ref'));
   // a name typed (empty: its repository's) is judged by the server's name rule, as it is typed
-  const nc = new FieldCheck(() => (name.trim() ? ruleCheck('name', kind, name, 'name') : null));
+  const nc = new FieldCheck(() => (name.trim() ? ruleCheck('name', kind, name, 'name', { new: true }) : null));
   // the reference is present (required(), the one client rule) and the server's rules hold it and the name: what Review waits on
   const iv = $derived(validation([required('ref', ref, 'the OCI reference: paste it above'), ...ic.refused, ...nc.refused]));
   const flow = createBlockFlow(() => [$state.snapshot(change) as never]);

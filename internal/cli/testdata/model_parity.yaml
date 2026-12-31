@@ -314,6 +314,9 @@ crud:
         # the blank start, Build > A service > From scratch (#706 4.1: the one start of a new service)
         - dashboard: {route: "#/build/service", file: views/arrives/ServiceBuilder.svelte, marker: "function addService(start: Start, name: string"}
           journey: "e2e-functional/journeys/service-builder.spec.ts: [UC-SERVICE-BUILD] happy: a service created from scratch and published"
+        # #706 B9: a create refuses a name a service already holds, inline, with Open it and pick another name
+        - dashboard: {route: "#/build/service", file: views/arrives/ServiceBuilder.svelte, marker: "data-cb-name-open"}
+          journey: "e2e-functional/journeys/builder-drafts.spec.ts: [UC-SERVICE-BUILD] a new service named like an existing one is refused inline with Open it and Pick another name, and nothing is adopted"
     read:
       api: fleet-service-detail
       mcp: pacto_fleet_get
@@ -773,8 +776,8 @@ crud:
       also:
         # #706 B8: the first delivery of a published service no Stage delivers yet, from Delivery's Not delivered yet and
         # from the service page's one primary: the request pacto delivery propose --service --environment --to sends
-        - dashboard: {route: "#/delivery", file: views/delivery/DeliverFirst.svelte, marker: "send('deliveryPropose', { ...deliverRequest("}
-          journey: "e2e-functional/journeys/delivery.spec.ts: [UC-PROMOTE] happy: Not delivered yet: deliver to test plans, proposes and the Stage shows up moving on Delivery, each gate named (spec 5.4 step 4)"
+        - dashboard: {route: "#/delivery", file: views/delivery/DeliverFirst.svelte, marker: "deliverFirst({ ...deliverRequest("}
+          journey: "e2e-functional/journeys/delivery.spec.ts: [UC-PROMOTE] happy: Not delivered yet: deliver to test plans the request the CLI sends, each gate named, and only who may operate the service proposes it (spec 5.4 step 4)"
         - dashboard: {route: "#/services/<name>", file: views/entity/ViewService.svelte, marker: "<DeliverFirst svc={m.name}"}
           journey: "e2e-functional/journeys/delivery.spec.ts: [UC-PROMOTE] happy: a service Not delivered yet takes Deliver to its first environment as the one primary of its page"
     read:

@@ -92,7 +92,7 @@
   // R15-forms (RC05): a name, a team and a Runs on selector are judged by the server's field rules (POST /api/field-check)
   // as they are typed; whether an expiry is still ahead is the service plan's (Review), never a rule here
   const fc = new FieldCheck(() => {
-    const jobs = [opts.uniqueName && name.trim() ? ruleCheck('name', 'environment', name, 'name', { held: draft?.envs.map((e) => e.name) }) : null, !using && !cluster && !off.trim() && sel.trim() ? ruleCheck('selector', 'the clusters it runs on', sel, 'sel') : null, !using && !cluster && off.trim() ? ruleCheck('pinnedRef', 'the environment offering', off, 'off') : null, life === 'temporary' && team.trim() ? ruleCheck('name', 'team', team, 'tmp') : null].filter((j): j is PlanCheck => !!j);
+    const jobs = [opts.uniqueName && name.trim() ? ruleCheck('name', 'environment', name, 'name', { held: draft?.envs.map((e) => e.name), new: true }) : null, !using && !cluster && !off.trim() && sel.trim() ? ruleCheck('selector', 'the clusters it runs on', sel, 'sel') : null, !using && !cluster && off.trim() ? ruleCheck('pinnedRef', 'the environment offering', off, 'off') : null, life === 'temporary' && team.trim() ? ruleCheck('name', 'team', team, 'tmp', { new: false }) : null].filter((j): j is PlanCheck => !!j);
     return jobs.length ? () => Promise.all(jobs.map((j) => j())).then((r) => r.flat()) : null;
   });
   const nameRef = $derived(fc.at('name')[0]);

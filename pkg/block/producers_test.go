@@ -1,6 +1,7 @@
 package block
 
 import (
+	"fmt"
 	"errors"
 	"reflect"
 	"slices"
@@ -354,5 +355,50 @@ func TestRequirementCostStaysNoneForScalarNone(t *testing.T) {
 	reqs, err = ReadProducers([]byte("producers: {dev: r@sha256:d}\ncost: {classes: {default: {monthly: 5, currency: USD}}}\n"))
 	if err != nil || reqs[0].Cost != "" {
 		t.Fatalf("%v %+v", err, reqs)
+	}
+}
+
+// TestFreshStartRefusesHeldName (#706 B9): a start that writes a new block's
+// first draft from nothing the registry holds (scratch, a wrap, a golden
+// path) never lands on a repository that already holds a block,
+// of its own kind and name included: a create is never the next version of
+// someone's block. Every kind and fresh start a plan takes on an empty
+// repository is refused NameTaken on one that holds the block, for generated
+// names. A start the kind's row lists is the start tried.
+func TestFreshStartRefusesHeldName(t *testing.T) {
+	starts := map[string]*Start{
+		"scratch": {Scratch: &Scratch{}}, "wrap": {Wrap: &WrapSource{Kind: "objects"}}, "golden-path": {GoldenPath: &Ref{Repo: "reg.io/acme/gp", Digest: "sha256:gp"}},
+	}
+	tried := 0
+	for i, spec := range Kinds() {
+		for _, sn := range spec.Starts {
+			start, fresh := starts[sn]
+			if !fresh {
+				continue
+			}
+			name := fmt.Sprintf("n%d-%s", i, sn)
+			plan := func(reg Resolver) error {
+				k := NewKernel(Options{Planners: map[Kind]Planner{spec.Kind: &fakePlanner{files: observed}}, Registry: reg})
+				_, err := k.PlanChange(t.Context(), Change{Kind: spec.Kind, Name: name, Registry: "reg.io/acme", Start: start})
+				return err
+			}
+			if err := plan(&fakeRegistry{}); codeOf(err) == refusal.NameTaken {
+				t.Fatalf("%s %s: an empty repository refused the name", spec.Kind, sn)
+			} else if err != nil {
+				continue // the fake planner's draft is no document of this kind
+			}
+			held := spec.Kind
+			if held == KindEnvironmentOffering {
+				held = KindOffering
+			}
+			reg := (&fakeRegistry{}).add(Block{Ref: pinned(repoOf(spec.Kind, "reg.io/acme", name)), Kind: held, Name: name})
+			if err := plan(reg); codeOf(err) != refusal.NameTaken {
+				t.Fatalf("%s %s on a held name: %v", spec.Kind, sn, err)
+			}
+			tried++
+		}
+	}
+	if tried == 0 {
+		t.Fatal("no kind took a fresh start")
 	}
 }

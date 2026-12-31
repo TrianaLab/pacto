@@ -3,6 +3,7 @@ package dashboard
 import (
 	"context"
 	"net/http"
+	"strings"
 
 	"github.com/danielgtaylor/huma/v2"
 
@@ -22,7 +23,7 @@ type fieldCheckInput struct {
 		Value string               `json:"value" maxLength:"4096" doc:"The value as typed"`
 		Path  string               `json:"path,omitempty" maxLength:"200" doc:"The field the refusal names; value when empty"`
 		Held  []string             `json:"held,omitempty" maxItems:"1000" doc:"For name and label: the names a draft the person edits holds already, refused as taken (NameTaken)"`
-		New   bool                 `json:"new,omitempty" doc:"For name: the value names a new cluster, offering or golden-path, so a name Pacto reads for that kind (the hub's members, the declared offerings, the golden paths) is refused as taken (NameTaken)"`
+		New   bool                 `json:"new,omitempty" doc:"For name: the value names a new cluster, offering, golden-path or service, so a name Pacto reads for that kind (the hub's members, the declared offerings, the golden paths, the services) is refused as taken (NameTaken); a held service is the refusal's subject (service:<name>), to open"`
 	}
 }
 
@@ -51,6 +52,10 @@ func (s *Server) registerFieldCheck(api huma.API) {
 		}
 		held := b.Held
 		switch {
+		case b.Rule == validation.RuleName && b.New && b.What == "service":
+			if r := s.heldService(ctx, path, b.Value); r != nil {
+				return &fieldCheckOutput{Body: FieldCheck{Refusals: []refusal.Refusal{*r}}}, nil
+			}
 		case b.Rule == validation.RuleName && b.New:
 			held = append(held, s.heldNames(ctx, b.What)...)
 		case b.Rule == validation.RuleEntity:
@@ -89,6 +94,30 @@ func (s *Server) heldNames(ctx context.Context, what string) []string {
 		}
 	}
 	return out
+}
+
+// heldService refuses name, at path, as a new service's when a service the
+// fleet reads already holds it (#706 B9): NameTaken naming its owner, with
+// the service as its subject, so the form offers to open it. One lookup by
+// the exact name, so it holds at any fleet size; nil when the name is free,
+// invalid (its own rule says so) or the fleet unread.
+func (s *Server) heldService(ctx context.Context, path, name string) *refusal.Refusal {
+	name = strings.TrimSpace(name)
+	if name == "" || validation.NameRefusal(path, "service", name) != nil {
+		return nil
+	}
+	l, _ := s.fleetLabels(ctx, fleetEntitiesInput{Kinds: []string{"service"}, Name: name, Limit: 5})
+	for _, e := range l {
+		if !validation.SameName(e.Label, name) {
+			continue
+		}
+		who := ""
+		if e.Owner != "" && !strings.Contains(e.Owner, " ") { // ponytail: a team name has no space; "2 owners claim it" names no one
+			who = ", owned by " + e.Owner
+		}
+		return refusal.New(refusal.NameTaken, path, "The service "+e.Label+" already exists"+who+".").WithSubject("service:" + e.Label)
+	}
+	return nil
 }
 
 // entityFleetKind maps an entity field's kind to the fleet entity kind its list

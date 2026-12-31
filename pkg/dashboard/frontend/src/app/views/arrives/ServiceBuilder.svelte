@@ -1639,8 +1639,15 @@
   let renaming = $state<{ id: string; v: string; apply: boolean } | null>(null);
   // R15-forms (RC05): the server's name rule judges the new name, given the names the other blocks of this canvas hold
   // (refused as taken, NameTaken): never judged here
-  const rc = new FieldCheck(() => { const r = renaming; return r ? ruleCheck('name', 'service', r.v, 'name', { held: c.nodes.filter((x) => x.id !== r.id).map((x) => x.name) }) : null; });
+  const rc = new FieldCheck(() => { const r = renaming; return r ? ruleCheck('name', 'service', r.v, 'name', { held: c.nodes.filter((x) => x.id !== r.id).map((x) => x.name), new: c.nodes.some((x) => x.id === r.id && isNewN(x)) }) : null; });
   const nameErr = $derived(renaming ? rc.of('name') || rc.failed : '');
+  // #706 B9: a new service's name a service already holds is refused with that service's page (served subject): Open it
+  // leads there and pick another name back to the field, which takes the focus again, so a create never becomes an edit of
+  // someone's service
+  const nameOpen = $derived(renaming ? rc.openOf('name') : '');
+  const nameField = () => sideEl?.querySelector<HTMLInputElement>('[name="svc.name"]');
+  const pickOther = () => { const el = nameField(); el?.focus(); el?.select(); };
+  $effect(() => { if (nameOpen) untrack(() => void tick().then(() => nameField()?.focus())); });
   // a rename waits on the name check; Review waits with it (ChangeFlow blocked: the name check's own result), so it never opens over an edit
   // that lands after it and closes it
   const rename = (n: CNode, v: string) => { renaming = { id: n.id, v, apply: true }; };
@@ -1916,7 +1923,7 @@
           <!-- R12-15 (RC64): an empty owner is no owner: "Owned by team ." never shows; the one owner editor is OwnerEdit -->
           {@const pubOwner = pubOwnerOf(selN)}{#if !fresh}<p class="more" data-cb-owner>{pubOwner ? `Owned by team ${pubOwner}` : `No team owns ${selN.name} yet: take ownership of it for your team with`} <!-- R17-12 (RC101): the owner editor has one home, the service page's More > Change owner; the builder links there --><a href={svcHref(selN.name)} data-cb-owner-home>{W.changeOwner} on its page</a></p>{/if}
           {@const lost = ownerLossWords(selN.name, fresh ? '' : pubOwner, svcV.owner ?? '', (o: string) => canAct(teamRef(o), 'blockPublish'))}{#if lost}<p class="callout warn" role="note" data-cb-owner-lost>{lost}</p>{/if}
-          {#if nameErr}<p class="ferr" id="cb-name-err" role="alert" data-cb-name-err>{nameErr}</p><p class="more" data-cb-name-keeps>{selN.name} keeps its name until then.</p>{/if}
+          {#if nameErr}<p class="ferr" id="cb-name-err" role="alert" data-cb-name-err>{nameErr}{#if nameOpen}{' '}<a href={nameOpen} data-cb-name-open>Open it</a> or <button type="button" class="linkb" data-cb-name-other onclick={pickOther}>pick another name</button>.{/if}</p><p class="more" data-cb-name-keeps>{selN.name} keeps its name until then.</p>{/if}
           <div class="cb-startf" use:form={sbv}>
             {#if selN.start?.k === 'workload'}<label class="cb-f">Workload <input value={selN.start.workload} placeholder="namespace/kind/name" data-cb-workload aria-invalid={sbv.invalid('workload', startShown('workload'))} aria-describedby="cb-workload-err" oninput={(e) => edit(() => { leftStart('workload'); (selN.start as { workload: string }).workload = e.currentTarget.value.trim(); })} onchange={(e) => edit(() => { (selN.start as { workload: string }).workload = e.currentTarget.value.trim(); })} onblur={() => leftStart('workload')} /></label>{#if startShown('workload') && sbv.of('workload')}<p class="ferr" id="cb-workload-err" role="alert" data-cb-start-err="workload">{sbv.of('workload')}</p>{/if}{/if}
             <!-- R4-30 (RC09): a workload start picks from the workloads Pacto found, each opening the one declare flow seeded

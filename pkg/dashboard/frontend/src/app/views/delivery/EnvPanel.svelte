@@ -123,10 +123,10 @@
     const jobs: PlanCheck[] = [];
     if (id === 'temporary') { if (D && maxLife) jobs.push(ruleCheck('lifetime', 'the longest a temporary environment runs', maxLife, 'maxLifetime')); }
     else if (e && D) {
-      if (e.name !== pub?.name) jobs.push(ruleCheck('name', 'environment', e.name, 'name', { held: D.envs.filter((o) => o.id !== e.id).map((o) => o.name) }));
+      if (e.name !== pub?.name) jobs.push(ruleCheck('name', 'environment', e.name, 'name', { held: D.envs.filter((o) => o.id !== e.id).map((o) => o.name), new: true }));
       if (e.sel || e.off) jobs.push(ruleCheck('runsOn', 'where it runs', e.sel ?? e.off ?? '', 'sel'));
       // a placement's name (<environment>-<cluster>) by the name rule, the placements the environment holds taken
-      if (plcIn) jobs.push(ruleCheck('name', 'placement', plcName(e.name, plcIn), 'plc', { held: (e.place ?? []).map((q) => q.name) }));
+      if (plcIn) jobs.push(ruleCheck('name', 'placement', plcName(e.name, plcIn), 'plc', { held: (e.place ?? []).map((q) => q.name), new: true }));
       for (const [k, t] of LIMS) { const v = limitOf(lim, k); if (k !== 'ingress' && typeof v === 'string' && v) jobs.push(ruleCheck('quantity', t.toLowerCase(), v, `lim.${k}`)); }
     }
     return jobs.length ? () => Promise.all(jobs.map((j) => j())).then((r) => r.flat()) : null;

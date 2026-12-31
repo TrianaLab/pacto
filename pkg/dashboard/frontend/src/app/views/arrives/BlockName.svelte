@@ -7,7 +7,7 @@
   import { FieldCheck, ruleCheck } from '../../kit/fieldCheck.svelte.ts';
   let { name, held, onrename }: { name: string; held: string[]; onrename: (v: string) => void } = $props();
   let typed = $state<string | null>(null), left = $state(false);
-  const rc = new FieldCheck(() => (typed === null ? null : ruleCheck('name', 'block', typed, 'name', { held })));
+  const rc = new FieldCheck(() => (typed === null ? null : ruleCheck('name', 'block', typed, 'name', { held, new: false })));
   const err = $derived(typed === null ? '' : rc.of('name') || rc.failed);
   $effect(() => {
     if (!left || typed === null || rc.pending || err) return;

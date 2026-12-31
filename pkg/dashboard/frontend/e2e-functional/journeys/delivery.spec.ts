@@ -20,7 +20,7 @@ const field = (page: Page, label: string) => dialog(page).getByLabel(label).filt
 test.describe('UC-PROMOTE', () => {
   // #706 B8 (spec 5.4 step 4): a published service with no Stage shows one deliver step, the request the CLI sends, which a
   // person signs; the demo reads no hub, so the plan says so and still gives the command
-  test('[UC-PROMOTE] happy: Not delivered yet: deliver to test plans, proposes and the Stage shows up moving on Delivery, each gate named (spec 5.4 step 4)', async ({ page }) => {
+  test('[UC-PROMOTE] happy: Not delivered yet: deliver to test plans the request the CLI sends, each gate named, and only who may operate the service proposes it (spec 5.4 step 4)', async ({ page }) => {
     test.skip(LIVE, 'the demo\'s published services no Stage delivers yet');
     test.setTimeout(120_000);
     await open(page, '#/delivery?show=all');
@@ -42,13 +42,11 @@ test.describe('UC-PROMOTE', () => {
     const gates = d.locator('[data-deliver-checks] li');
     await expect(gates.first(), 'the plan names its gates').toBeVisible();
     for (const g of await gates.all()) expect(await g.getAttribute('data-gate'), 'each check names its gate').toBeTruthy();
-    await d.locator('[data-deliver-go]').click();
-    await expect(page.locator('#toast')).toContainText(`${svc} `, { timeout: 30_000 });
-    await expect(page.locator('#toast')).toContainText(`is on its way to ${env}`);
-    // it leaves Not delivered yet, and its Stage in the first environment is on Delivery
-    await expect(view(page).locator(`#dl-undelivered [data-undelivered="${svc}"]`)).toHaveCount(0, { timeout: 30_000 });
-    await open(page, `#/stages/${svc}/${env}`);
-    await expect(view(page).locator('h1')).toHaveText(new RegExp(`${svc} in ${env}`), { timeout: 20_000 });
+    // the one Act rule: the demo's one service a ladder places (campaign-service) is team growth's, which no demo persona is
+    // in, so the step names who delivers it and offers to ask them; the propose itself runs on live kind
+    // (e2e-live/delivery-journeys.spec.ts), where the signed-in person may operate it
+    await expect(d.locator('[data-deliver-go]')).toBeDisabled();
+    await expect(d.locator('[data-deliver-go]').locator('xpath=..')).toContainText(`can operate ${svc}`);
     await open(page, '#/delivery?show=all');
     await expect(view(page).locator('#me-queue, #todo-rail'), 'Delivery draws no list of decisions').toHaveCount(0);
   });

@@ -4,12 +4,14 @@
 // that failed and a name the server could not resolve block the confirm like any refusal: nothing unchecked reads ready.
 // Every editable form takes its field errors from here (fields.arch.test.ts); SchemaForm runs the same one.
 import { ApiError, refusalOf, whyText } from '../data/errors.ts';
+import { subjectHref } from '../data/refusal.ts';
 import type { FieldCheckBody } from '../../lib/api.ts';
 import { checkField } from '../data/flows/reads.ts';
 import { validation, CHECKING, type Rule, type Validation } from './validation.ts';
 import { holdCheck } from '../data/checks.ts';
 
-export type FieldRefusal = { code: string; path?: string; message: string };
+// subject: what the refusal is about (service:<name> on a new name a service holds already, #706 B9), which the form offers to open
+export type FieldRefusal = { code: string; path?: string; message: string; subject?: string };
 // the plan check of the values held now: the refusals it answers ([] when the values hold)
 export type PlanCheck = () => Promise<FieldRefusal[]>;
 export const CHECK_MS = 250;
@@ -68,6 +70,8 @@ export class FieldCheck {
   // the refusals at one field
   at(f: string): FieldRefusal[] { return refusalsAt(this.refusals ?? [], this.field, f); }
   of(f: string): string { return this.at(f)[0]?.message ?? ''; }
+  // openOf (#706 B9): the page of what the refusal at one field names (a new name a service already holds), '' for none
+  openOf(f: string): string { return subjectHref(this.at(f)[0] ?? {}); }
   invalid(f: string, shown = true): 'true' | undefined { return this.of(f) && shown ? 'true' : undefined; }
   // the form's one validation result: every refusal at its field, and a check still running or failed as the form's own
   get result(): Validation { return validation(this.rules); }

@@ -73,7 +73,7 @@
 
   // R15-forms (RC05): the name is judged by the server's name rule (POST /api/field-check) as it is typed, and the
   // identities are present (required(), the one client rule): the steps' one result, each reason at the step that sets it
-  const nfc = new FieldCheck(() => ruleCheck('name', 'agent access', nm, 'name'));
+  const nfc = new FieldCheck(() => ruleCheck('name', 'agent access', nm, 'name', { new: true }));
   const stepOf = (f: string) => (f === 'ids' ? 3 : 1);
   const kindWord = $derived(kind.replace(/-/g, ' '));
   let tried = $state<Record<number, boolean>>({});

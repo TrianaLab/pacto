@@ -997,7 +997,7 @@ func strayOverlay(c Change) bool {
 }
 
 // nameTaken refuses a new block whose repository already holds a block of
-// another kind or name; a change with no start, registry or name starts no
+// another kind or name, or any block when the start is fresh; a change with no start, registry or name starts no
 // new block here.
 func (k *Kernel) nameTaken(ctx context.Context, c Change) []refusal.Refusal {
 	if c.Start == nil || c.Registry == "" || c.Name == "" || k.o.Registry == nil {
@@ -1023,7 +1023,20 @@ func (k *Kernel) nameTaken(ctx context.Context, c Change) []refusal.Refusal {
 		return []refusal.Refusal{*refusal.New(refusal.NameTaken, "name", "The repository "+repo+" already holds the "+string(b.Kind)+" block "+b.Name+": a "+string(c.Kind)+
 			" block named "+c.Name+" cannot be published there")}
 	}
+	if c.Start.fresh() { // #706 B9: a create never becomes the next version of the block that holds the name
+		return []refusal.Refusal{*refusal.New(refusal.NameTaken, "name", "The "+string(b.Kind)+" "+c.Name+" already exists in "+repo+": open it or pick another name")}
+	}
 	return nil
+}
+
+// fresh says the start writes a new block's first draft from nothing the
+// registry holds (scratch, a wrap, a golden path), so the block is a create.
+// A workload or external start is a declare, whose engine plans a declared
+// workload against the service's published baseline (its next version, or
+// unchanged), and the other starts read a block the registry or a source
+// holds.
+func (s *Start) fresh() bool {
+	return s != nil && (s.Scratch != nil || s.Wrap != nil || s.GoldenPath != nil)
 }
 
 // producerRules is what a plan p checks of producers: what produces an

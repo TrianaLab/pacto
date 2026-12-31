@@ -754,6 +754,11 @@ export async function raisePlan(id: string, plan = api.deliveryPlan): Promise<Ac
   const gateSaid = (g: string) => (/autonomy/i.test(g) ? LEXICON.whoApproves[0] : `${cap(gateWords(g))} gate`);
   return { undo: true, refused: refusedTo || undefined, title: `Ask that ${step} ${doesWords(p.level)}`, owner: ownersSaid(pl.floor?.owners), plan: pl.next?.length ? pl.next : [`Predicted: ${pl.predicted}`], impact: pl.floor?.consumers?.length ? `How far it may go on its own is limited by ${pl.floor.consumers.join(', ')}.` : 'No consumer limits how far it may go on its own.', why: pl.question || 'Anyone who may create an operation in this namespace can request it; the cluster API decides.', signed: true, done: `Asked that ${step} ${doesWords(p.level)}`, facts: [...(pl.verdicts ?? []).map((v) => [gateSaid(v.gate), `${wordOf('verdict.result', v.result, v.result)}${v.message ? ': ' + humanText(v.message) : ''}`] as [string, string]), ...waveFacts(pl)] };
 }
+// #706 B8: Deliver to <first environment> proposes the reviewed request (the CLI's pacto delivery propose) after the 10 s
+// Undo window, as every Stage action is: Undo inside it writes nothing; once proposed, the request is withdrawn
+export const deliverFirst = (req: Record<string, unknown>, done: (r: Awaited<ReturnType<typeof api.deliveryPropose>>) => void, fail: (e: Error) => void): Done =>
+  windowed(() => send('deliveryPropose', req as never), {
+    undoWritten: async (r) => { const m = r.operation?.metadata; if (m?.name) await send('deliveryCancel', m.namespace || String(req.namespace ?? ''), m.name); }, done, fail });
 // Undo inside the window writes nothing; once proposed, the request is withdrawn (delivery-cancel)
 export const raiseConfirm = (id: string, propose: typeof api.deliveryPropose = (b) => send('deliveryPropose', b)): Done => {
   const p = parseP(id)!;

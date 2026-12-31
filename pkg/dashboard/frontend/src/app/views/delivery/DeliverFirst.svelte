@@ -12,8 +12,9 @@
 
 <script lang="ts">
   import Waiting from '../../kit/Waiting.svelte';
-  import { readOnce, type DeliveryPlan } from '../../data/delivery.ts';
-  import { send } from '../../data/write.ts';
+  import { readOnce, deliverFirst, type DeliveryPlan } from '../../data/delivery.ts';
+  import { toastAct } from '../../kit/acting.ts';
+  import Act from '../../kit/Act.svelte';
   import { whyText } from '../../data/errors.ts';
   import { opCheckLine } from '../../data/opCheck.ts';
   import { toneGlyph } from '../../kit/kit.ts';
@@ -22,25 +23,24 @@
   // svc, ver and env: the service, the version to deliver and its first environment (the served services.undelivered row);
   // digest: what to deliver, pinned; primary: the page's one primary (the service page's header), else a row's button
   let { svc, ver, env, digest, primary = false }: { svc: string; ver: string; env: string; digest: string; primary?: boolean } = $props();
-  // the plan of the request (null while it is read), why Pacto could not plan or propose it, and whether it is being sent
-  let plan = $state<DeliveryPlan | null>(null), why = $state(''), busy = $state(false);
+  // the plan of the request (null while it is read), and why Pacto could not plan it
+  let plan = $state<DeliveryPlan | null>(null), why = $state('');
   const hub = $derived(!!(plan as { members?: unknown } | null)?.members);
   function go() {
-    plan = null; why = ''; busy = false;
+    plan = null; why = '';
     openDialog({ kind: 'custom', label: `Deliver ${svc} ${ver} to ${env}`, body });
     readOnce('deliveryPlan', deliverRequest(svc, env, digest) as never).then((p) => { plan = p as DeliveryPlan; }, (e: unknown) => { why = whyText(e); });
   }
-  // the plan you reviewed is proposed with its intent digest: anything that moved since fails with PlanStale
-  async function deliver() {
+  // the plan you reviewed is proposed with its intent digest after the Undo window (data/api/delivery deliverFirst): anything
+  // that moved since fails with PlanStale, said in the toast
+  function deliver() {
     if (!plan?.intentDigest) return;
-    busy = true; why = '';
-    try {
-      const r = await send('deliveryPropose', { ...deliverRequest(svc, env, digest), intentDigest: plan.intentDigest } as never);
-      const st = (r as { operation?: { spec?: { stage?: string } } }).operation?.spec?.stage ?? svc;
-      closeDialog();
-      void refreshAttention(); window.dispatchEvent(new Event('pacto:refresh'));
+    closeDialog();
+    toastAct(`Deliver ${svc} ${ver} to ${env}`, `deliver:${svc}:${env}`, deliverFirst({ ...deliverRequest(svc, env, digest), intentDigest: plan.intentDigest }, (r) => {
+      const st = r.operation?.spec?.stage ?? svc;
+      void refreshAttention();
       toast(`${svc} ${ver} is on its way to ${env}: its Stage ${st} shows it moving on Delivery`, { act: ['Open Delivery', () => (location.hash = '#/delivery')] });
-    } catch (e) { why = whyText(e); busy = false; }
+    }, (e) => toast(`Not delivered: ${whyText(e)}`, { act: ['Dismiss', () => {}] })));
   }
 </script>
 
@@ -50,7 +50,7 @@
   {:else if plan}
     {#if plan.verdicts?.length}<ul class="rows" data-deliver-checks>{#each plan.verdicts as v, i (i)}{@const c = opCheckLine(v as never)}<li data-op-check={c.tone} data-gate={v.gate}><span class="g g-{c.tone}" aria-hidden="true">{toneGlyph(c.tone)}</span> <span class="t1">{c.text}</span></li>{/each}</ul>{/if}
     {#if plan.question}<p class="more" data-deliver-question>{plan.question}</p>{/if}
-    <p class="actions"><button type="button" class="btn primary" data-deliver-go disabled={busy || !plan.intentDigest || plan.predicted === 'Rejected'} onclick={deliver}>{busy ? 'Delivering…' : `Deliver ${ver} to ${env}`}</button></p>
+    <p class="actions"><Act action={{ op: 'deliveryPropose', ref: `service:${svc}`, what: svc, off: plan.predicted === 'Rejected' ? 'The plan refuses it: its checks are listed above.' : !plan.intentDigest ? 'Pacto planned nothing to propose.' : '' }} class="btn primary" data-deliver-go onclick={deliver}>Deliver {ver} to {env}</Act></p>
   {/if}
   {#if why}<p class="callout warn" role="alert" data-deliver-refused>{why}</p>{/if}
   <p class="more">From a terminal: <code class="mono" data-deliver-cmd>{deliverCli(svc, env, digest)}</code></p>
