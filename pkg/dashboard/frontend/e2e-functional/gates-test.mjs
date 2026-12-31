@@ -2,6 +2,7 @@ import * as ENV from './env.mjs';
 // Gates: every gate kind is a `gate` block with a closed schema (valid and invalid values), added on a step of Path to production,
 // reuse on two ladders, delete refused with BlockInUse naming the places, verdicts in the Audit log with Run again.
 const { memServe } = await import('./serve-mem.mjs'); /* the page from memory, no single-threaded server in the loop */
+const { stepGates } = await import('./map-gates.mjs');
 const NM = ENV.NM;
 const { chromium } = await import(NM + 'playwright/index.mjs'); const AxeBuilder = (await import(NM + '@axe-core/playwright/dist/index.mjs')).default;
 const BASE = ENV.PAGE + '?live=0';
@@ -16,8 +17,9 @@ await go('#/');
 // transition, so the product has no Run again: the verdicts are the events about the gate).
 if (ENV.REAL) {
   await go("#/delivery");
-  const G = await p.evaluate(() => { const X = lmModel(); const read = {}; for (const l of X?.L.ladders || []) for (const [k, gs] of Object.entries(l.gates)) gs.forEach((g) => (read[k] ||= new Set()).add(g.type));
-    const own = new Map(); const drawn = [...document.querySelectorAll('#lm-host [data-gate]')].map((e) => { const o = e.closest('.mt-gll, [data-mseg], .mt-st') || e; if (!own.has(o)) own.set(o, own.size); return [...e.dataset.gate.split('|'), own.get(o)]; }); return { model: !!X, read: Object.fromEntries(Object.entries(read).map(([k, v]) => [k, [...v]])), drawn }; });
+  const MG = (await stepGates(p, await p.evaluate(() => (window.lmModel()?.L.ladders || []).map((l) => ({ id: l.id, name: l.name, path: l.path }))))).gates;
+  const G = await p.evaluate((MG) => { const X = lmModel(); const read = {}; for (const l of X?.L.ladders || []) for (const [k, gs] of Object.entries(MG[l.id] || {})) gs.forEach((g) => (read[k] ||= new Set()).add(g.type));
+    const own = new Map(); const drawn = [...document.querySelectorAll('#lm-host [data-gate]')].map((e) => { const o = e.closest('.mt-gll, [data-mseg], .mt-st') || e; if (!own.has(o)) own.set(o, own.size); return [...e.dataset.gate.split('|'), own.get(o)]; }); return { model: !!X, read: Object.fromEntries(Object.entries(read).map(([k, v]) => [k, [...v]])), drawn }; }, MG);
   const CLOSED = ['check', 'impact', 'readiness', 'person', 'verify', 'soak', 'vuln', 'waves', 'budget']; // waves and the error budget hold (M15a)
   ok(G.model && G.drawn.length > 0, `the Delivery map draws the read's gates (${G.drawn.length} markers)`);
   ok(G.drawn.every(([, t]) => CLOSED.includes(t)), `every gate is one closed type (${[...new Set(G.drawn.map((x) => x[1]))].join(', ')})`);
@@ -37,18 +39,21 @@ if (ENV.REAL) {
   ok(!!step, `a step takes a progressive rollout check (${step || 'none of ' + segs.length})`);
   await setSel('.mt-card [data-gsel]', 'progressive'); await p.locator('.mt-card [data-gadd]').first().click(); await p.waitForTimeout(300);
   const wv = p.locator('.mt-card [data-grule="progressive"] input').first(); await wv.fill('50,10'); await p.waitForTimeout(300);
-  ok(/rising percentages/.test(await p.locator('.mt-card [data-grule-need]').innerText().catch(() => '')), 'an invalid rule value is refused at the rule, in words');
-  { const sv = p.locator('.mt-card [data-gr-save]'); ok((await sv.isDisabled()) && /rising percentages/.test((await sv.getAttribute('title')) || '') && !(await p.locator('.bk-bar').count()), 'adding it waits, disabled with the rule\'s reason, and the draft keeps nothing (prevent, do not report)'); }
+  // R15-09 (172cd9a36f): the rule is checked by the plan of the gate block it becomes, each refusal at its field once the
+  // person changed something (GateRule's .ferr), and Add to draft waits on it with the same words beside it
+  ok(/\brises\b/.test((await p.locator('.mt-card [data-grule="progressive"] .ferr').allInnerTexts()).join(' ')), 'an invalid rule value is refused at the rule, in words');
+  { const sv = p.locator('.mt-card [data-gr-save]'); const why = await sv.evaluate((b) => document.getElementById(b.getAttribute('aria-describedby') || '')?.innerText || ''); ok((await sv.isDisabled()) && /\brises\b/.test(why) && !(await p.locator('.bk-bar').count()), 'adding it waits, disabled with the rule\'s reason, and the draft keeps nothing (prevent, do not report)'); }
   await wv.fill('10,50,100'); await p.waitForTimeout(200); await p.locator('.mt-card [data-gr-save]').click(); await p.waitForTimeout(400);
   { const ct = await p.locator('.mt-card').innerText(); ok(/is set in this draft/.test(ct) && (await p.locator('.bk-bar').count()) === 1, `a valid rule value goes into the draft, and the unsaved changes bar counts it (${ct.replace(/\s+/g, ' ').slice(-120)})`); }
   await p.evaluate(() => sessionStorage.clear());
   // one gate block on several ladders: its zoom lists every place it guards
   await go('#/build/path?focus=gb:check'); const used = await p.locator('.mt-card .rows li').allInnerTexts(); const lads = new Set(used.map((u) => u.replace(/.* in ladder /, '').trim()));
   ok(lads.size >= 2, `one gate block sits on several ladders, and its zoom lists them (${used.length} places, ${lads.size} ladders)`);
-  // pat (team platform) may delete a gate block: refused with BlockInUse naming the place
-  await go('#/build/path?focus=gb:check'.replace('#', '&as=pat#'));
-  await p.click('.mt-card .actions button:has-text("Delete")'); await p.locator('#dlg-root .callout').first().waitFor({ timeout: 15000 }).catch(() => {});
-  { const c = await p.locator('#dlg-root .callout').first().evaluate((e) => e.innerText + ' ' + [e, ...e.querySelectorAll('[data-code]')].map((x) => x.getAttribute('data-code') || '').join(' ')).catch(() => ''); ok(/BlockInUse/.test(c) && /in use by ladders\./.test(c) && !(await p.locator('#dlg-root [data-act-del]').count()), `deleting a gate in use is refused with BlockInUse naming the place, and offers no delete (${c.slice(0, 90)})`); }
+  // pat (team platform) may delete a gate block in use: refused with BlockInUse naming the place. The contract check is no
+  // gate block a person deletes (R9: every promotion runs it, so it offers no Delete): a readiness gate block is
+  await go('#/build/path?focus=gb:readiness'.replace('#', '&as=pat#'));
+  await p.click('.mt-card button:has-text("Delete gate")'); await p.locator('#dlg-root [data-refusal], #dlg-root .callout').first().waitFor({ timeout: 15000 }).catch(() => {});
+  { const c = await p.locator('#dlg-root [data-refusal], #dlg-root .callout').first().evaluate((e) => e.innerText + ' ' + [e, ...e.querySelectorAll('[data-code]')].map((x) => x.getAttribute('data-code') || '').join(' ')).catch(() => ''); ok(/BlockInUse/.test(c) && /in use by ladders\./.test(c) && !(await p.locator('#dlg-root [data-act-del]').count()), `deleting a gate in use is refused with BlockInUse naming the place, and offers no delete (${c.slice(0, 90)})`); }
   await p.keyboard.press('Escape'); await p.waitForTimeout(200);
   // the gate's verdicts: the zoom's Audit log section, the events about the gate and the way to the Audit log
   await p.click('.mt-card .aud-fold summary'); await p.waitForTimeout(1500);

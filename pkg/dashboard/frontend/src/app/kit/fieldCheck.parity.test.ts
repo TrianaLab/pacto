@@ -548,7 +548,8 @@ async function adopt(_c: Case, answer: Case | null): Promise<Seen> {
   return { said: shownText(document.querySelector('[role=dialog] [data-adstep-err]')), invalid, confirmOff };
 }
 
-// Install a producer: its package, by the install plan's answer on Review (H4)
+// Install a producer: its package, by the install plan's answer as it is typed, said at the field while it holds Plan the
+// install (det3 rule; prod-test)
 async function producer(c: Case, answer: Case | null): Promise<Seen> {
   vi.spyOn(api, 'blockList').mockResolvedValue({ blocks: [] } as never);
   vi.spyOn(api, 'fleetClusters').mockResolvedValue({ hub: { uid: 'h', name: 'hub' }, clusters: [] } as never);
@@ -559,9 +560,7 @@ async function producer(c: Case, answer: Case | null): Promise<Seen> {
   apps.push(mount(Producers, { target: g })); await settle();
   const f = g.querySelector<HTMLInputElement>('[data-pi="ref"]')!;
   typeIn(f, String(c.input.ref)); await checked();
-  const invalid = f.getAttribute('aria-invalid') === 'true';
-  g.querySelector<HTMLButtonElement>('.prod-inst [data-cf-review]')!.click(); await settle();
-  return { said: refusalSaid(g.querySelector('.prod-inst')!), invalid, confirmOff: disabled(g.querySelector('.prod-inst [data-cf-publish]')) };
+  return { said: shownText(g.querySelector('.prod-inst [data-ferr="package"]')), invalid: f.getAttribute('aria-invalid') === 'true', confirmOff: disabled(g.querySelector('.prod-inst [data-cf-review]')) };
 }
 
 // the platform map as code: the typed declarations, by the map's plan as it is typed (H4); it has no confirm of its own
@@ -715,7 +714,7 @@ const FORMS: Record<string, Entry> = {
   fix: { file: 'app/kit/FixFlow.svelte', run: fixflow },
   catalog: { file: 'app/views/arrives/ImportCatalog.svelte', run: catalog },
   adopt: { file: 'app/views/ops/Adopt.svelte', run: adopt },
-  producer: { file: 'app/views/ops/Producers.svelte', run: producer, words: (c) => refusalLine(c) },
+  producer: { file: 'app/views/ops/Producers.svelte', run: producer },
   advanced: { file: 'app/views/arrives/BuildAdvanced.svelte', run: advanced },
   owner: { file: 'app/views/entity/OwnerEdit.svelte', run: ownerform },
   envpanel: { file: 'app/views/delivery/EnvPanel.svelte', run: envpanel, words: (c) => refusalLine(c) },

@@ -45,6 +45,7 @@ describe('latest (frontend-17)', () => {
     expect(r.value).toBe(1);
     served = 2; applyUpdates(); flushSync();
     expect(r.value, 'the old answer stays until the new one lands').toBe(1);
+    expect(r.loading, 'a refresh behind a drawn answer is not loading: no Waiting moves the page').toBe(false);
     await tick();
     expect(r.value).toBe(2);
     expect(reads).toBe(2);

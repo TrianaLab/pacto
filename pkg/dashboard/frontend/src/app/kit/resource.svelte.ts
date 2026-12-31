@@ -40,7 +40,9 @@ export function latest<T>(read: () => Promise<T> | null | undefined, key: () => 
     p.then((v) => { if (my === seq) { s.value = v; s.error = undefined; s.loading = false; } }, (e) => { if (my === seq) { if (s.value === undefined) s.error = e ?? new Error(''); s.loading = false; } });
   });
   return {
-    get value() { return s.value; }, get error() { return s.error; }, get loading() { return s.loading; },
+    // loading: no answer on screen yet. A live refresh re-reads behind the answer it keeps drawn, so it is never loading
+    // (no-remount-on-live-tick: the problems drill drew Waiting on every unchanged tick and moved under the reader)
+    get value() { return s.value; }, get error() { return s.error; }, get loading() { return s.loading && s.value === undefined; },
     get state(): ResState { return stateOf(s, o); },
     retry() { s.error = undefined; s.value = undefined; s.n++; },
   };

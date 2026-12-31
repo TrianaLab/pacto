@@ -167,7 +167,7 @@ test.describe('UC-ADD-CLUSTER', () => {
     await expect(page).toHaveURL(/#\/sources\/add-cluster/);
     await open(page, '#/build/catalog?import=producer');
     await expect(view(page).locator('li[data-bk-focus="1"][data-bk-ref-kind="producer"]')).toBeVisible();
-    await expect(view(page).locator('[data-bk-import="producer"] a')).toHaveAttribute('href', '#/sources?focus=src:crossplane&install=1');
+    await expect(view(page).locator('[data-bk-import="producer"] a')).toHaveAttribute('href', '#/build/catalog?open=producers&install=1');
     await open(page, '#/build/path');
     await view(page).locator('[data-bk-plane-go="cluster"]').click();
     await expect(page).toHaveURL(/#\/sources\/add-cluster/);

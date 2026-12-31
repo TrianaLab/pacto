@@ -16,7 +16,7 @@ export type Route = { path: string; seg: string[]; query: URLSearchParams };
 // acts as, the scale, the demo switches) and the shell's (SHELL_KEYS), which keep one meaning on every page. urlkeys.test.ts
 // fails a view that reads a key its area does not declare here, and a declared key that is a host or shell key.
 const P = {
-  arrives: ['accept', 'add', 'adopt', 'badges', 'bind', 'combine', 'cpage', 'cve', 'declare', 'do', 'draft', 'edit', 'env', 'exc', 'field', 'find', 'find-focus', 'focus', 'goal', 'gp', 'import', 'lq', 'lv', 'mode', 'name', 'new', 'open', 'owner', 'page', 'preview', 'q', 'set', 'share', 'step', 'tab', 'through', 'try', 'upgrade', 'use', 'uses', 'via', 'view', 'why'],
+  arrives: ['accept', 'add', 'adopt', 'badges', 'bind', 'combine', 'cpage', 'cve', 'declare', 'do', 'draft', 'edit', 'env', 'exc', 'field', 'find', 'find-focus', 'focus', 'goal', 'gp', 'import', 'install', 'lq', 'lv', 'mode', 'name', 'new', 'open', 'owner', 'page', 'preview', 'q', 'set', 'share', 'step', 'tab', 'through', 'try', 'upgrade', 'use', 'uses', 'via', 'view', 'why'],
   changes: ['a', 'b', 'ca', 'cb', 'compare', 'event', 'external', 'fb', 'fs', 'gx', 'hc', 'hl', 'hw', 'j', 'offering', 'proposal', 'rev', 'svc'],
   delivery: ['act', 'focus', 'ladder', 'op', 'page'],
   entity: ['accept', 'ask', 'cff', 'chg', 'compare', 'configuration', 'cpage', 'dep', 'dpage', 'dpf', 'drafts', 'edit', 'env', 'envf', 'focus', 'fpv', 'lcp', 'more', 'op', 'opi', 'opm', 'opq', 'page', 'sec', 'tab', 'tfg', 'tg', 'tgc', 'tgf', 'tq', 'ts'],
