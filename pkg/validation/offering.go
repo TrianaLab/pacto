@@ -16,6 +16,7 @@ import (
 
 	"github.com/trianalab/pacto/v5/pkg/contract"
 	"github.com/trianalab/pacto/v5/pkg/finding"
+	"github.com/trianalab/pacto/v5/pkg/producer"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
 	"github.com/trianalab/pacto/v5/pkg/schemax"
 	"github.com/trianalab/pacto/v5/pkg/words"
@@ -47,7 +48,28 @@ func offeringDoc(r ResolvedConfigRef) (doc any, ok bool, unverified string) {
 	if err != nil {
 		return nil, false, fmt.Sprintf("cannot read the schema %s of offering %s: %v", r.SchemaPath, p.Service.Name, err)
 	}
-	return doc, true, ""
+	return narrowedByOffering(doc, r.OfferingFS), true, ""
+}
+
+// narrowedByOffering is the schema doc narrowed by the overlay the
+// offering's producers file sets for every environment (D2), the one
+// reading every consumer's values goes through; doc itself when it sets
+// none. An environment's own overlay narrows further where the
+// environment is judged (block.Input EnvOverlays).
+func narrowedByOffering(doc any, fsys fs.FS) any {
+	m, _ := doc.(map[string]any)
+	if fsys == nil || m == nil {
+		return doc
+	}
+	raw, err := fs.ReadFile(fsys, producer.OfferingFile)
+	if err != nil {
+		return doc
+	}
+	b, err := producer.ParseBinding(raw)
+	if err != nil || b.Overlay == nil || schemax.Narrows(m, b.Overlay, ValueAccepted) != nil {
+		return doc // an overlay that does more than narrow is refused where it is planned, never applied
+	}
+	return schemax.Overlaid(m, b.Overlay)
 }
 
 // OfferingSchema is the schema document the values of the offering r

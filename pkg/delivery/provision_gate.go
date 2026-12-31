@@ -12,6 +12,7 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/contract"
 	"github.com/trianalab/pacto/v5/pkg/evidence"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
+	"github.com/trianalab/pacto/v5/pkg/producer"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
 	"github.com/trianalab/pacto/v5/pkg/schemax"
 	"github.com/trianalab/pacto/v5/pkg/validation"
@@ -377,6 +378,9 @@ func parameterNotes(r validation.ResolvedConfigRef, refs validation.ConfigRefs, 
 		Facts: block.Facts{Allowed: lists}, Refs: refs}
 	if values != nil {
 		input.Environments = map[string]map[string]any{env: values}
+	}
+	if b, err := producer.ReadBinding(r.OfferingFS); err == nil && b != nil && values != nil {
+		_, input.Block.EnvOverlays = block.OfferingOverlays(*b) // the overlay set once is in doc (validation.OfferingSchema)
 	}
 	refused, unchecked := block.Checked(context.Background(), input)
 	for _, f := range refused {

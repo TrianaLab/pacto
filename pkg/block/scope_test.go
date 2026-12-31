@@ -39,6 +39,12 @@ func TestEveryBindingPathChangesScope(t *testing.T) {
 			b.Adapters["prod"] = o
 		},
 		"allowedAccounts": func(b *producer.Binding) { b.AllowedAccounts = []string{"111"} },
+		"overlay":         func(b *producer.Binding) { b.Overlay = map[string]any{"properties": map[string]any{}} },
+		"adapters.<env>.overlay": func(b *producer.Binding) {
+			o := b.Adapters["prod"]
+			o.Overlay = map[string]any{"properties": map[string]any{}}
+			b.Adapters["prod"] = o
+		},
 	}
 	noScope := map[string]bool{"implements": true}
 	for _, path := range OfferingEditPaths {

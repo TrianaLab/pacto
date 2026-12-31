@@ -95,23 +95,38 @@ func Checked(_ context.Context, in Input) ([]refusal.Refusal, []Note) {
 	if r := acceptance(in); r != nil {
 		return []refusal.Refusal{*r}, nil
 	}
-	if in.Block.Overlay == nil {
-		return findings(in, in.Block.Params)
+	params := in.Block.Params
+	if in.Block.Overlay != nil {
+		if widens := CheckOverlay(in.Block); widens != nil {
+			return widens, nil
+		}
+		params = schemax.Overlaid(in.Block.Params, in.Block.Overlay)
 	}
-	if widens := CheckOverlay(in.Block); widens != nil {
-		return widens, nil
-	}
-	out, notes := findings(in, in.Block.Params)
-	more, moreNotes := findings(in, overlaid(in.Block.Params, in.Block.Overlay))
-	for _, r := range more {
-		if !slices.ContainsFunc(out, func(o refusal.Refusal) bool { return o.Path == r.Path }) {
-			out = append(out, r)
+	var out []refusal.Refusal
+	var notes []Note
+	judge := func(in Input, params schemax.Doc) {
+		more, moreNotes := findings(in, params)
+		for _, r := range more {
+			if !slices.ContainsFunc(out, func(o refusal.Refusal) bool { return o.Path == r.Path }) {
+				out = append(out, r)
+			}
+		}
+		for _, n := range moreNotes {
+			if !slices.Contains(notes, n) {
+				notes = append(notes, n)
+			}
 		}
 	}
-	for _, n := range moreNotes {
-		if !slices.Contains(notes, n) {
-			notes = append(notes, n)
-		}
+	judge(in, in.Block.Params)
+	if in.Block.Overlay != nil {
+		judge(in, params)
+	}
+	// values set once are judged in every environment an offering's
+	// overlay narrows (D2), each environment's with its own
+	for _, env := range slices.Sorted(maps.Keys(in.Block.EnvOverlays)) {
+		one := in
+		one.Environments = map[string]map[string]any{env: in.Environments[env]}
+		judge(one, schemax.Overlaid(params, in.Block.EnvOverlays[env]))
 	}
 	return out, notes
 }
@@ -148,50 +163,6 @@ func CheckOverlay(b Block) []refusal.Refusal {
 	for _, p := range schemax.Narrows(map[string]any(b.Params), map[string]any(b.Overlay), validation.ValueAccepted) {
 		at := "overlay" + strings.TrimPrefix(p, "schema")
 		out = append(out, *refusal.New(refusal.OverlayWidens, at, "The overlay field "+at+" would widen what "+b.Name+" accepts: an overlay only narrows it"))
-	}
-	return out
-}
-
-// overlaid is the publisher's parameters pub narrowed by the overlay ov:
-// each keyword the overlay sets replaces the publisher's at the same node,
-// properties and items are narrowed in turn, and required lists join.
-// Judged after pub itself, every keyword of both is applied: allOf. A
-// property only the overlay names is left out (CheckOverlay refused it).
-func overlaid(pub, ov map[string]any) map[string]any {
-	out := maps.Clone(pub)
-	if out == nil {
-		out = map[string]any{}
-	}
-	for k, v := range ov {
-		pubSub, _ := pub[k].(map[string]any)
-		ovSub, _ := v.(map[string]any)
-		switch {
-		case k == "properties" && pubSub != nil:
-			props := maps.Clone(pubSub)
-			for name, sub := range ovSub {
-				p, ok := pubSub[name].(map[string]any)
-				o, _ := sub.(map[string]any)
-				if ok {
-					props[name] = overlaid(p, o)
-				}
-			}
-			out[k] = props
-		case k == "items" && pubSub != nil && ovSub != nil:
-			out[k] = overlaid(pubSub, ovSub)
-		case k == "required":
-			req, _ := pub[k].([]any)
-			add, _ := v.([]any)
-			for _, r := range add {
-				if !slices.Contains(req, r) {
-					req = append(slices.Clone(req), r)
-				}
-			}
-			if req != nil {
-				out[k] = req
-			}
-		default:
-			out[k] = v
-		}
 	}
 	return out
 }

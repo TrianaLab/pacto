@@ -2,6 +2,7 @@ package schemax
 
 import (
 	"fmt"
+	"maps"
 	"slices"
 )
 
@@ -107,4 +108,49 @@ func (n *narrowing) additional(pub, ov map[string]any, fields []string, path str
 	if pubSet && pubAdd != true {
 		n.out = append(n.out, path+".additionalProperties")
 	}
+}
+
+// Overlaid is the publisher's parameters pub narrowed by the overlay ov:
+// each keyword the overlay sets replaces the publisher's at the same node,
+// properties and items are narrowed in turn, and required lists join.
+// Judged after pub itself, every keyword of both is applied: allOf. A
+// property only the overlay names is left out (Narrows refuses it). An
+// import overlay and an offering's overlay (D2) narrow through it alike.
+func Overlaid(pub, ov map[string]any) map[string]any {
+	out := maps.Clone(pub)
+	if out == nil {
+		out = map[string]any{}
+	}
+	for k, v := range ov {
+		pubSub, _ := pub[k].(map[string]any)
+		ovSub, _ := v.(map[string]any)
+		switch {
+		case k == "properties" && pubSub != nil:
+			props := maps.Clone(pubSub)
+			for name, sub := range ovSub {
+				p, ok := pubSub[name].(map[string]any)
+				o, _ := sub.(map[string]any)
+				if ok {
+					props[name] = Overlaid(p, o)
+				}
+			}
+			out[k] = props
+		case k == "items" && pubSub != nil && ovSub != nil:
+			out[k] = Overlaid(pubSub, ovSub)
+		case k == "required":
+			req, _ := pub[k].([]any)
+			add, _ := v.([]any)
+			for _, r := range add {
+				if !slices.Contains(req, r) {
+					req = append(slices.Clone(req), r)
+				}
+			}
+			if req != nil {
+				out[k] = req
+			}
+		default:
+			out[k] = v
+		}
+	}
+	return out
 }

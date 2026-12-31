@@ -225,11 +225,17 @@ const (
 	TierNotTunable            Code = "TierNotTunable"
 	OfferingAcceptanceUnknown Code = "OfferingAcceptanceUnknown"
 	ParameterRequired         Code = "ParameterRequired"
-	BlockSignatureUnverified  Code = "BlockSignatureUnverified"
-	BlockPublisherNotTrusted  Code = "BlockPublisherNotTrusted"
-	OfferingWithoutProducer   Code = "OfferingWithoutProducer"
-	ProducerNotFound          Code = "ProducerNotFound"
-	ProducerVersionMissing    Code = "ProducerVersionMissing"
+	// ParameterHidden: a value for a field the offering's overlay hides
+	// (x-pacto-hidden), or a hidden field with no default (D2).
+	ParameterHidden Code = "ParameterHidden"
+	// OfferingAvailableNowhere: an offering no environment of the path to
+	// production offers, so no team can claim it yet.
+	OfferingAvailableNowhere Code = "OfferingAvailableNowhere"
+	BlockSignatureUnverified Code = "BlockSignatureUnverified"
+	BlockPublisherNotTrusted Code = "BlockPublisherNotTrusted"
+	OfferingWithoutProducer  Code = "OfferingWithoutProducer"
+	ProducerNotFound         Code = "ProducerNotFound"
+	ProducerVersionMissing   Code = "ProducerVersionMissing"
 	// SchemaFileMissing: the package a block names holds no file for the
 	// schema its kind reads (R10-30: never ClusterUnreachable, nothing to retry).
 	SchemaFileMissing   Code = "SchemaFileMissing"
@@ -853,6 +859,7 @@ var catalog = []Entry{
 	{Code: HostsDisagree, Family: FamilyParameters, Meaning: "Pacto checked a route, the certificate it names and the DNS record beside it and their hosts differ", Next: "set the same host on the route, its certificate and its DNS record", MCP: "pacto_check"},
 	{Code: AttachmentNotAccepted, Family: FamilyParameters, Meaning: "Pacto checked the attachment against what the attachable's interface attaches to and the inputs of the target's interface and adapters, and the target does not accept it", Next: "attach it to a target that accepts it, or choose an adapter that consumes it in every environment", MCP: "pacto_block_plan"},
 	{Code: GatewayUnknown, Family: FamilyParameters, Meaning: "Pacto checked the registry for the gateway service a route names and it holds no such service, or one that owns no gateway", Next: "name a service that owns a gateway, or publish one from the shared-gateway golden path", MCP: "pacto_block_list"},
+	{Code: ParameterHidden, Family: FamilyParameters, Meaning: "Pacto checked the values against the offering's overlay and a field it hides (x-pacto-hidden) is set, or the overlay hides a field it gives no default", Next: "leave the field out: the offering sets it to its default; an offering's owner gives a hidden field a default", MCP: "pacto_check"},
 
 	// delivery
 	{Code: NoPrincipal, Family: FamilyDelivery, Meaning: "Pacto checked that an agent names the person it acts for and it names none", Next: "propose again with --on-behalf-of <person>", MCP: onBehalf, Person: true},
@@ -1032,6 +1039,7 @@ var catalog = []Entry{
 	{Code: ConformanceUnknown, Family: FamilyInfo, Warning: true, Meaning: "Pacto checked the conformance proofs of the adapter the change binds and could not read or verify them, so whether the adapter conforms is unknown", Next: "run pacto block test adapter/<name> with the trust list that reads its proofs (pacto block plan --trust-file, pacto mcp --trust-file), or a person on the platform team approves the binding", MCP: "pacto_block_test", Person: true, Sentence: "Conformance unknown: Pacto could not read or verify the adapter's conformance proofs, so it cannot say the adapter conforms until it reads them"},
 	{Code: LadderUnassigned, Family: FamilyInfo, Warning: true, Meaning: "Pacto checked the platform map's assignments and every ladder is ruled by one, with no default rule and no ladder named default, so a service no rule matches follows no ladder", Next: "mark one assignment default: true, or name one ladder default", MCP: "pacto_block_plan"},
 	{Code: NothingToUndo, Family: FamilyInfo, Meaning: "Pacto checked the operation and there is nothing to undo: it moved nothing, or the Stage no longer runs what it changed", Next: "pacto delivery status <stage>", MCP: status},
+	{Code: OfferingAvailableNowhere, Family: FamilyInfo, Meaning: "Pacto checked the path to production for the environments that offer the offering and found none, so no team can claim it yet", Next: "make the offering available in an environment: pacto block plan ladder/<name> --set 'environments.<env>.offerings=[\"<offering name>\"]'", MCP: "pacto_block_plan", Sentence: "No environment offers this yet, so no team can use it; pick where it is available"},
 }
 
 // A parameter refusal a caller fixes itself is answered, on every surface

@@ -1,6 +1,7 @@
 package mcp
 
 import (
+	"bytes"
 	"cmp"
 	"context"
 	"encoding/json"
@@ -44,6 +45,7 @@ var conformancePaths = map[string][]string{
 	"schema too large":                                         {"values"},
 	"offering reference not pinned":                            {"reg.example/offerings/postgresql:16.1.0"},
 	"overlay adds a property":                                  {"overlay.properties.backups"},
+	"a field the offering hides":                               {"values.storageGi"},
 	"overlay loosens a tier":                                   {"overlay.properties.engine.x-pacto-tier"},
 	"value inside the publisher range and outside the overlay": {"values.storageGi"},
 	"over budget":                                              {"budget"},
@@ -128,6 +130,11 @@ func conformanceBlock(t *testing.T, fixture string) block.Block {
 	if _, err := os.Stat(path); fixture == "" || err != nil {
 		path = filepath.Join(conformanceDir, "conformance/pg/schema.json")
 	}
+	// An offering folder with a producers file narrows its schema by its
+	// overlay (D2): read it as the kernel reads a pulled offering.
+	if offering, ok := overlaidOffering(t, fixture); ok {
+		return offering
+	}
 	raw, err := os.ReadFile(path)
 	if err != nil {
 		t.Fatal(err)
@@ -145,6 +152,38 @@ func conformanceBlock(t *testing.T, fixture string) block.Block {
 		}
 	}
 	return b
+}
+
+// overlaidOffering is the offering folder fixture's configuration refers
+// to, read through block.FromBundle, when that folder has a producers
+// file; false otherwise.
+func overlaidOffering(t *testing.T, fixture string) (block.Block, bool) {
+	t.Helper()
+	raw, err := os.ReadFile(filepath.Join(conformanceDir, "conformance", fixture, "pacto.yaml"))
+	if fixture == "" || err != nil {
+		return block.Block{}, false
+	}
+	var c struct {
+		Configurations []struct{ Ref string } `yaml:"configurations"`
+	}
+	if contract.DecodeYAML(raw, &c) != nil || len(c.Configurations) == 0 || !strings.HasPrefix(c.Configurations[0].Ref, "../") {
+		return block.Block{}, false
+	}
+	dir := filepath.Join(conformanceDir, "conformance", strings.TrimPrefix(c.Configurations[0].Ref, "../"))
+	if _, err := os.Stat(filepath.Join(dir, block.ProducersFile)); err != nil {
+		return block.Block{}, false
+	}
+	files := map[string][]byte{}
+	for _, name := range []string{"pacto.yaml", "schema.json", block.ProducersFile} {
+		if files[name], err = os.ReadFile(filepath.Join(dir, name)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	oc, err := contract.Parse(bytes.NewReader(files["pacto.yaml"]))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return block.FromBundle(block.ParseRef(conformanceRef), oc, files), true
 }
 
 // conformanceArgs are the values a fixture sets, as the block tools take

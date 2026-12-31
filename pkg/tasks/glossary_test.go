@@ -23,7 +23,7 @@ func TestTaskNamesUseTheGlossary(t *testing.T) {
 		t.Fatal(err)
 	}
 	// the lexicon's own synonyms, after the glossary's retired names it spreads first
-	m := regexp.MustCompile(`export const SYNONYMS: readonly string\[\] = \[\.\.\.NAMES\.synonyms, ([^\]]*)\]`).FindSubmatch(src)
+	m := regexp.MustCompile(`export const SYNONYMS: readonly string\[\] = \[\.\.\.(?:NAMES\.synonyms|NAME_SYNONYMS), ([^\]]*)\]`).FindSubmatch(src)
 	if m == nil {
 		t.Fatal("kit/vocab.ts names no SYNONYMS after the glossary's")
 	}

@@ -33,6 +33,7 @@ func FromBundle(r Ref, c *contract.Contract, files map[string][]byte) Block {
 	case c.Service.Offering != "":
 		out.Kind, out.Name = KindOffering, c.Service.Offering
 		out.Params, out.ParamsUnread = offeringParams(c.Configurations, files)
+		narrowByOverlay(&out, files)
 	case c.Service.Template != nil:
 		out.Kind, out.Params = KindGoldenPath, templateVariables(files)
 	case c.Interface != nil:
@@ -60,6 +61,27 @@ func FromBundle(r Ref, c *contract.Contract, files map[string][]byte) Block {
 		}
 	}
 	return out
+}
+
+// narrowByOverlay narrows an offering's parameters by the overlays its
+// producers file sets (D2): the overlay set once becomes part of its
+// parameters, so a value past it names its bound, and each environment's
+// is kept to judge values in that environment. An overlay that widens
+// leaves the parameters unread, never judged without it.
+func narrowByOverlay(b *Block, files map[string][]byte) {
+	pb, err := producer.ParseBinding(files[ProducersFile])
+	if err != nil || b.Params == nil {
+		return
+	}
+	all, envs := OfferingOverlays(pb)
+	if refused := CheckOfferingOverlays(b.Params, all, envs); refused != nil {
+		b.ParamsUnread = "the offering's overlay does more than narrow its interface at " + refused[0].Path
+		return
+	}
+	if all != nil {
+		b.Params = schemax.Overlaid(b.Params, all)
+	}
+	b.EnvOverlays = envs
 }
 
 // offeringParams is an offering's parameter space read from its one

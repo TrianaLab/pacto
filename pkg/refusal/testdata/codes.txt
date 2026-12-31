@@ -180,6 +180,7 @@ UseNotAllowed
 HostsDisagree
 AttachmentNotAccepted
 GatewayUnknown
+ParameterHidden
 NoPrincipal
 SelfPrincipal
 NotAPerson
@@ -350,3 +351,4 @@ DraftMoved
 ConformanceUnknown
 LadderUnassigned
 NothingToUndo
+OfferingAvailableNowhere

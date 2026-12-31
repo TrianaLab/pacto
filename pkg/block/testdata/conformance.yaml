@@ -1032,6 +1032,17 @@ rows:
     admission: n/a
     after_apply: n/a
     kind: OverlayWidens
+  - name: a field the offering hides
+    kinds: [offering]
+    fixture: hidden
+    input: "storageGi: 50 against an offering whose overlay hides storageGi (x-pacto-hidden), which takes 20"
+    form: n/a
+    mcp: ParameterHidden
+    check: ParameterHidden
+    plan: ParameterHidden
+    admission: n/a
+    after_apply: n/a
+    kind: n/a
   - name: overlay loosens a tier
     kinds: [offering]
     fixture: overlay-loosens-tier

@@ -10,9 +10,29 @@
     "goal": "offer"
   },
   {
+    "name": "Save as a golden path",
+    "door": "catalog",
+    "goal": "golden-path"
+  },
+  {
+    "name": "Import a catalog",
+    "door": "catalog",
+    "goal": "catalog"
+  },
+  {
     "name": "Combine blocks into one offering",
     "door": "catalog",
     "goal": "combine"
+  },
+  {
+    "name": "Add an interface",
+    "door": "catalog",
+    "goal": "interface"
+  },
+  {
+    "name": "Add an adapter",
+    "door": "catalog",
+    "goal": "adapter"
   },
   {
     "name": "Install a producer and limit its scope",

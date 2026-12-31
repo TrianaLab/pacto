@@ -184,19 +184,3 @@
   surface: dashboard
   owner: W5
   why: "no task of the registry grants agent access yet; Agents moves into Build > The platform (D13)"
-- goal: "golden-path"
-  surface: dashboard
-  owner: W3
-  why: "no task of the registry saves a golden path from the catalog door yet"
-- goal: "interface"
-  surface: dashboard
-  owner: W3
-  why: "no task of the registry imports an interface as published yet (Define an interface writes a new one)"
-- goal: "adapter"
-  surface: dashboard
-  owner: W3
-  why: "no task of the registry imports an adapter as published yet"
-- goal: "catalog"
-  surface: dashboard
-  owner: W3
-  why: "no task of the registry imports another installation's catalog yet"

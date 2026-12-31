@@ -10,11 +10,12 @@ import (
 
 // BindingScopeChanges is every place now binds otherwise than was, the one
 // rule every planner of an offering binding gates on (unified audit RC62):
-// "default" when the adapter, its platform values or its adapter per class
-// that every environment overriding nothing inherits change; each
+// "default" when the adapter, its platform values, its adapter per class
+// or its overlay (D2) that every environment overriding nothing inherits
+// change; each
 // environment (of envs, the environments the offering is available in, or
 // one either binding names) whose effective adapter per class, platform
-// values or producer change, inherited defaults included; and
+// values, overlay or producer change, inherited defaults included; and
 // "allowedAccounts" when the accounts its claims may reach change. None
 // when the two bind the same everywhere.
 func BindingScopeChanges(was, now producer.Binding, envs []string) []string {
@@ -47,7 +48,7 @@ func bindingDefaults(b producer.Binding) []any {
 	if len(byClass) == 0 {
 		byClass = nil
 	}
-	return []any{b.Adapter, values, byClass}
+	return []any{b.Adapter, values, byClass, b.Overlay}
 }
 
 // bindingClasses is every class either binding names an adapter for, and
@@ -76,7 +77,7 @@ func boundIn(b producer.Binding, env string, classes []string) []any {
 	if len(values) == 0 {
 		values = nil
 	}
-	return append(out, values)
+	return append(out, values, b.Adapters[env].Overlay)
 }
 
 // sortedSet is s sorted, without repeats.

@@ -156,6 +156,10 @@ func conformanceOffering(t *testing.T, dir string) (validation.ResolvedConfigRef
 	}
 	schema := string(readConformance(t, "conformance/"+dir+"/schema.json"))
 	fsys := fstest.MapFS{"schema.json": {Data: []byte(schema)}}
+	// an offering's producers file narrows its schema by its overlay (D2)
+	if raw, err := os.ReadFile(filepath.Join(conformanceDir, "conformance", dir, block.ProducersFile)); err == nil {
+		fsys[block.ProducersFile] = &fstest.MapFile{Data: raw}
+	}
 	r := validation.ResolvedConfigRef{Name: "database", Ref: "oci://reg.example/offerings/postgresql@sha256:pg", Provider: o, Offering: o,
 		OfferingFS: fsys, ProviderFS: fsys, SchemaPath: "schema.json", Schema: compileSchema(schema)}
 	doc, why := validation.OfferingSchema(r)
@@ -193,7 +197,11 @@ func gateFixture(t *testing.T, fixture, plan string, lists *validation.AllowedLi
 	if err != nil {
 		t.Fatal(err)
 	}
-	r, offering := conformanceOffering(t, "pg")
+	from := "pg" // the offering folder the fixture's configuration refers to
+	if len(c.Configurations) > 0 && strings.HasPrefix(c.Configurations[0].Ref, "../") {
+		from = strings.TrimPrefix(c.Configurations[0].Ref, "../")
+	}
+	r, offering := conformanceOffering(t, from)
 	if c.Service.Offering != "" {
 		r, offering = conformanceOffering(t, fixture)
 	} else {

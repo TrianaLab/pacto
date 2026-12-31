@@ -70,6 +70,10 @@ type Binding struct {
 	AdapterValues  map[string]any            `json:"adapterValues,omitempty" yaml:"adapterValues,omitempty" doc:"The platform-owned extension values of the default adapter"`
 	AdapterByClass map[string]string         `json:"adapterByClass,omitempty" yaml:"adapterByClass,omitempty" doc:"The adapter ref, pinned to a digest, per class of the interface"`
 	Adapters       map[string]AdapterBinding `json:"adapters,omitempty" yaml:"adapters,omitempty" doc:"The adapter, platform values and per-class adapters of one environment"`
+	// Overlay narrows the interface's core for the teams that claim the
+	// offering (D2): defaults, limits and hidden fields, a JSON Schema
+	// fragment that may only refuse more.
+	Overlay map[string]any `json:"overlay,omitempty" yaml:"overlay,omitempty" doc:"The defaults, limits and hidden fields (x-pacto-hidden) the offering sets on its interface's fields for every environment: a JSON Schema fragment over the core that may only narrow it"`
 
 	// An adapter names how it implements its interface (D10): its
 	// Crossplane package, the composite kind it writes, the Composition
@@ -87,6 +91,7 @@ type AdapterBinding struct {
 	Ref     string            `json:"ref,omitempty" yaml:"ref,omitempty" doc:"The adapter ref, pinned to a digest, this environment uses"`
 	Values  map[string]any    `json:"values,omitempty" yaml:"values,omitempty" doc:"The platform-owned extension values this environment sets"`
 	Classes map[string]string `json:"classes,omitempty" yaml:"classes,omitempty" doc:"The adapter ref, pinned to a digest, per class in this environment"`
+	Overlay map[string]any    `json:"overlay,omitempty" yaml:"overlay,omitempty" doc:"The defaults, limits and hidden fields this environment sets on the interface's fields, narrowing the offering's overlay further"`
 }
 
 // AdapterTarget is the composite kind an adapter writes.

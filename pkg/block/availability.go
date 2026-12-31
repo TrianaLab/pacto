@@ -117,3 +117,29 @@ func sortedLadders(av Availability) []string {
 	slices.SortFunc(names, strings.Compare)
 	return names
 }
+
+// availableNowhere is the note of an offering's plan when the path to
+// production lists the offerings of some environment and none lists the
+// offering (OfferingAvailableNowhere): no team can claim it yet. nil for
+// another kind or a removal, when an environment offers it, or when no
+// environment lists its offerings (unknown, never "nowhere").
+func availableNowhere(c Change, name string, m *PlatformMap) *Note {
+	if c.Kind != KindOffering || removes(c) || m == nil {
+		return nil
+	}
+	listed := false
+	for _, e := range m.Environments {
+		if e.Offerings == nil {
+			continue
+		}
+		if slices.Contains(e.Offerings, name) {
+			return nil
+		}
+		listed = true
+	}
+	if !listed {
+		return nil
+	}
+	e, _ := refusal.Lookup(refusal.OfferingAvailableNowhere)
+	return &Note{Code: refusal.OfferingAvailableNowhere, Path: "environments", Message: "no environment of the path to production offers " + name + " yet, so no team can claim it", Next: e.Next}
+}

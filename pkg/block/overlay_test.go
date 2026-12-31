@@ -87,14 +87,14 @@ func TestOverlaidNarrowsEveryPart(t *testing.T) {
 	pub := schemax.Doc{"type": "object", "required": []any{"a"}, "properties": map[string]any{
 		"a": map[string]any{"type": "string"},
 		"l": map[string]any{"type": "array", "items": map[string]any{"type": "integer", "maximum": 9}}}}
-	got := overlaid(pub, schemax.Doc{"required": []any{"a", "l"}, "properties": map[string]any{
+	got := schemax.Overlaid(pub, schemax.Doc{"required": []any{"a", "l"}, "properties": map[string]any{
 		"l": map[string]any{"items": map[string]any{"maximum": 3}}, "x": map[string]any{}}})
 	l := got["properties"].(map[string]any)["l"].(map[string]any)
 	if !slices.Equal(got["required"].([]any), []any{"a", "l"}) || l["items"].(map[string]any)["maximum"] != 3 ||
 		got["properties"].(map[string]any)["x"] != nil || pub["required"].([]any)[0] != "a" || len(pub["required"].([]any)) != 1 {
 		t.Fatalf("%+v", got)
 	}
-	bare := overlaid(nil, schemax.Doc{"properties": map[string]any{}, "items": false, "required": []any{}, "maximum": 1})
+	bare := schemax.Overlaid(nil, schemax.Doc{"properties": map[string]any{}, "items": false, "required": []any{}, "maximum": 1})
 	if bare["items"] != false || bare["maximum"] != 1 || bare["required"] != nil {
 		t.Fatalf("%+v", bare)
 	}

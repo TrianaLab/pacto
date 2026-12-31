@@ -51,9 +51,14 @@ const GateListCaveat = "the list replaces the step's: name each gate it keeps"
 // the interface's, one level down.
 const (
 	AdapterValuesCaveat = "an offering sets only the bound adapter's platform-owned fields, a default and limit for every service using it; " +
-		"the adapter's input schema lists them, and an adapter may have none; a field teams fill takes its default from the interface"
-	AdapterValuesCaveatMCP = "the adapter's platform-owned fields only, maybe none; teams' defaults are the interface's"
+		"the adapter's input schema lists them, and an adapter may have none; a field teams fill takes its default from the offering's overlay, else the interface"
+	AdapterValuesCaveatMCP = "the adapter's platform-owned fields only, maybe none; teams' defaults are the offering's overlay's, else the interface's"
 )
+
+// OverlayCaveat is the overlay task's caveat (D2): the overlay narrows the
+// interface's fields teams fill, so a wider limit, a default outside the
+// interface's or a field the interface lacks is refused.
+const OverlayCaveat = "the overlay only narrows the interface: a wider limit, a default outside it or a new field is refused (OverlayWidens), and a hidden field needs a default"
 
 // AdapterSwitchCaveat and AdapterSwitchCaveatMCP are the level 4 task's
 // caveat (unified audit R12-33, RC90): the binding names the adapter, per

@@ -14,6 +14,12 @@ import (
 // TierContract; JSON Schema validation ignores it.
 const TierKeyword = "x-pacto-tier"
 
+// HiddenKeyword, set true by an offering's overlay (D2) on a field, keeps
+// the field from the teams that claim the offering: it takes its default,
+// and a value set for it is refused (ParameterHidden). JSON Schema
+// validation ignores it.
+const HiddenKeyword = "x-pacto-hidden"
+
 // The tiers of an offering's configuration field.
 const (
 	TierContract = "contract" // set once for every environment

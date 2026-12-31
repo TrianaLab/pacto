@@ -155,6 +155,10 @@ type Block struct {
 	// Schema signed with the import's acceptance: values are checked
 	// against both, so it can only refuse more (see [Check]).
 	Overlay schemax.Doc
+	// EnvOverlays are an offering's overlays per environment (D2,
+	// producers.yaml adapters.<env>.overlay): values are judged in each
+	// against Params narrowed by it too.
+	EnvOverlays map[string]schemax.Doc
 }
 
 // Values is the declaration of an installation document a listing answers

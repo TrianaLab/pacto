@@ -3,6 +3,7 @@ package validation
 import (
 	"cmp"
 	"encoding/json"
+	"fmt"
 	"maps"
 	"slices"
 	"strconv"
@@ -195,6 +196,7 @@ func (c *valueCheck) check(prefix string, set map[string]any, perEnv bool) {
 	}
 	given := EffectiveValues(set, nil) // a JSON copy, the types the validator reads
 	refused := c.sensitive(prefix, set)
+	c.hidden(prefix, set, refused)
 	eachParameter(c.doc, c.schema, given, func(v *jsonschema.ValidationError) {
 		// Every keyword parameterCode leaves out (items, dependent schemas)
 		// still refuses.
@@ -222,6 +224,26 @@ func (c *valueCheck) check(prefix string, set map[string]any, perEnv bool) {
 				Message: fieldAt(prefix, at) + " is contract-tier in this offering, so it cannot change per environment: set it once in values, or ask the offering owner to mark it " + schemax.TierKeyword + ": " + schemax.TierTunable})
 		}
 	}
+}
+
+// hidden refuses each value set at a field the offering's overlay hides
+// (schemax.HiddenKeyword, D2) with ParameterHidden, its default as
+// closest: the field takes its default.
+func (c *valueCheck) hidden(prefix string, set map[string]any, refused map[string]bool) {
+	var walk func(at []string, v any)
+	walk = func(at []string, v any) {
+		if node := schemax.NodeAt(c.doc, at); len(at) > 0 && node[schemax.HiddenKeyword] == true {
+			c.add(refused, at, OfferingValueRefusal{Code: finding.Code(refusal.ParameterHidden), Field: fieldAt(prefix, at), Closest: node["default"],
+				Message: fieldAt(prefix, at) + " is set by the offering, which hides it from teams: leave it out, and it takes " + fmt.Sprint(node["default"])})
+			return
+		}
+		if m, ok := v.(map[string]any); ok {
+			for _, k := range slices.Sorted(maps.Keys(m)) {
+				walk(append(slices.Clone(at), k), m[k])
+			}
+		}
+	}
+	walk(nil, set)
 }
 
 // hiddenKeywords are the constraints a field set from a Secret reference

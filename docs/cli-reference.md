@@ -232,7 +232,17 @@ Building is choosing how deep to go: level 1, the service: the offerings it uses
 
   Set an offering's platform values (level 2, offering):
     pacto block plan offering/&lt;name&gt; --set adapterValues.<platform field>=&lt;value&gt; --set adapters.&lt;env&gt;.values.<platform field>=&lt;value&gt; --registry &lt;registry&gt;
-    Note: an offering sets only the bound adapter's platform-owned fields, a default and limit for every service using it; the adapter's input schema lists them, and an adapter may have none; a field teams fill takes its default from the interface.
+    Note: an offering sets only the bound adapter's platform-owned fields, a default and limit for every service using it; the adapter's input schema lists them, and an adapter may have none; a field teams fill takes its default from the offering's overlay, else the interface.
+
+  Set an offering's defaults and limits for teams (level 2, offering):
+    pacto block plan offering/&lt;name&gt; --set 'overlay={"properties":{"&lt;field&gt;":{"default":&lt;value&gt;,"maximum":&lt;limit&gt;}}}' --set 'adapters.&lt;env&gt;.overlay={"properties":{"&lt;field&gt;":{"x-pacto-hidden":true}}}' --registry &lt;registry&gt;
+    Note: the overlay only narrows the interface: a wider limit, a default outside it or a new field is refused (OverlayWidens), and a hidden field needs a default.
+
+  Save as a golden path (level 2, offering):
+    pacto block plan golden-path/&lt;name&gt; --start import:<golden path ref>@sha256:&lt;digest&gt; --registry &lt;registry&gt;
+
+  Import a catalog (level 2, offering):
+    pacto block plan catalog/&lt;name&gt; --values-json '{"ref":"<catalog ref>","identity":"<signer identity>"}' --registry &lt;registry&gt;
 
   Compose several offerings in one service (level 1, service):
     pacto block plan service/&lt;name&gt; --set 'add_configuration_refs=[{"name":"db","ref":"&lt;offering&gt;","values":{...}}]' --registry &lt;registry&gt;
@@ -251,6 +261,12 @@ Building is choosing how deep to go: level 1, the service: the offerings it uses
 
   Add a field teams fill to an interface, or change its default (level 3, interface):
     pacto block plan interface/&lt;name&gt; --set 'core.properties.&lt;field&gt;={"type":"integer","default":&lt;value&gt;,"x-pacto-tier":"tunable"}' --registry &lt;registry&gt;
+
+  Add an interface (level 3, interface):
+    pacto block plan interface/&lt;name&gt; --start import:<interface ref>@sha256:&lt;digest&gt; --registry &lt;registry&gt;
+
+  Add an adapter (level 4, adapter):
+    pacto block plan adapter/&lt;name&gt; --start import:<adapter ref>@sha256:&lt;digest&gt; --registry &lt;registry&gt;
 
   Switch an offering's adapter in an environment (level 4, adapter):
     pacto block plan offering/&lt;name&gt; --set adapters.&lt;env&gt;.ref=<adapter ref> --registry &lt;registry&gt;

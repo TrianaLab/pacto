@@ -969,6 +969,9 @@ func (k *Kernel) checkPlanned(ctx context.Context, spec KindSpec, planned *Plan)
 	if n := k.stateStillStateless(ctx, *planned); n != nil {
 		planned.Notes = append(planned.Notes, *n)
 	}
+	if n := availableNowhere(planned.Change, planned.Name, k.facts(ctx).Map); n != nil {
+		planned.Notes = append(planned.Notes, *n)
+	}
 	planned.Refusals = append(planned.Refusals, used.refusals...)
 	planned.Refusals = append(planned.Refusals, k.editedRefs(ctx, *planned)...)
 	k.planSlots(ctx, planned)

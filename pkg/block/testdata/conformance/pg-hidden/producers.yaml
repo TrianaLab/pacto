@@ -1,0 +1,5 @@
+# The offering hides storageGi from the teams that claim it (D2): it
+# takes 20.
+overlay:
+  properties:
+    storageGi: {default: 20, x-pacto-hidden: true}

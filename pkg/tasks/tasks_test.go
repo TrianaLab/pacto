@@ -121,9 +121,10 @@ func TestEveryOfferingPathIsInHelp(t *testing.T) {
 // TestLevelFourSwitchesTheBinding (unified audit R12-33): the level 4 task
 // switches the adapter an offering's binding names (adapters.<env>.ref) on
 // both surfaces; writing a new adapter is its caveat, never the task.
+// Importing an adapter exactly as published (Add an adapter) writes none.
 func TestLevelFourSwitchesTheBinding(t *testing.T) {
 	for _, task := range Tasks() {
-		if task.Level != 4 {
+		if task.Level != 4 || strings.Contains(task.CLI, "--start import:") {
 			continue
 		}
 		if !strings.Contains(task.CLI, "offering/<name> --set adapters.<env>.ref=") || !strings.Contains(task.MCP, `"adapters.<env>.ref"`) ||
