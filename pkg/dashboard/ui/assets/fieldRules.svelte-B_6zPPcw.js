@@ -1,0 +1,1 @@
+import{Gc as e,Wo as t,bo as n,kc as r,qc as i}from"./index-B2AM-Ywi.js";var a=i(null),o=null,s=()=>{if(!o){let n=t.fieldRules().then(t=>{o===n&&e(a,t,!0)},()=>{o===n&&(o=null)});o=n}return r(a)},c=(e,t)=>s()?.sourceFields?.[e]?.[t]?.title??t;n(t=>{t&&(e(a,null),o=null)});export{c as n,s as t};
