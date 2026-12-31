@@ -620,3 +620,32 @@ func TestWatchIgnoresAProbeOfAnEarlierServer(t *testing.T) {
 		t.Fatalf("verdict %+v", v)
 	}
 }
+
+// TestWatchMemoPerRepositoryAndExpires: a digest's signers are its
+// referrers at one repository, so the same digest at another repository is
+// read there; and a verified read is read again after signerRetry, so a
+// signature withdrawn at the registry stops counting.
+func TestWatchMemoPerRepositoryAndExpires(t *testing.T) {
+	w := newWatch(t, registryAt("-"))
+	d := w.push("1.0.0", acmeRepo, w.ci(acmeSubject, acmeRepo))
+	repo := w.host + "/payments"
+	if _, _, err := w.p.signersOf(t.Context(), w.reg, w.ss.Root, repo, d); err != nil {
+		t.Fatal(err)
+	}
+	reads := w.reg.referrers.Load()
+	_, _, _ = w.p.signersOf(t.Context(), w.reg, w.ss.Root, w.host+"/mirror", d)
+	if w.reg.referrers.Load() == reads {
+		t.Fatal("the digest at another repository was judged with the first repository's referrers")
+	}
+	reads = w.reg.referrers.Load()
+	w.e.now = w.e.now.Add(signerRetry - time.Second)
+	_, _, _ = w.p.signersOf(t.Context(), w.reg, w.ss.Root, repo, d)
+	if w.reg.referrers.Load() != reads {
+		t.Fatal("a verified read younger than signerRetry was read again")
+	}
+	w.e.now = w.e.now.Add(time.Second)
+	_, _, _ = w.p.signersOf(t.Context(), w.reg, w.ss.Root, repo, d)
+	if w.reg.referrers.Load() == reads {
+		t.Fatal("a verified read older than signerRetry was reused")
+	}
+}

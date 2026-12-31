@@ -342,6 +342,16 @@ func (p *DeclarationSignerPolicy) owner(repository string) (string, string) {
 	return owners[0], ""
 }
 
+// Owner is the one team p's owner policy gives repository to, "" when the
+// policy was not read or no team, or more than one, claims it.
+func (p *DeclarationSignerPolicy) Owner(repository string) string {
+	if p == nil {
+		return ""
+	}
+	team, _ := p.owner(repository)
+	return team
+}
+
 // CIPublishes is why the CI signer sig names (its certificate's source
 // repository, that repository's id and its owner's id) may not publish an
 // offering at the registry repository repository under p, "" when it

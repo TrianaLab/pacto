@@ -14,6 +14,8 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -367,5 +369,41 @@ func TestForOperatorWiresTheImpactRead(t *testing.T) {
 	a, ok := p.adoption(context.Background(), core.KindApplication, gatedApp(pactoPlugin, "2026-11-17T09:45:00Z"), nil, "x")
 	if !ok || a.Gate != core.GateVerdictClear {
 		t.Fatalf("%+v", a)
+	}
+}
+
+// The owner policy is read again from its mounted file on every publish: a
+// team member removed out of band leaves the next snapshot, and a file that
+// does not read publishes no policy, never the last one read.
+func TestTargetPublisherRereadsOwnerPolicyFile(t *testing.T) {
+	e := newTargetsEnv(t, fakeReader())
+	path := filepath.Join(t.TempDir(), "policy.json")
+	write := func(s string) {
+		if err := os.WriteFile(path, []byte(s), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	member := func(n string) string {
+		return `{"name":"` + n + `","issuer":"https://accounts.google.com","subject":"^` + n + `@acme\\.com$"}`
+	}
+	e.p.OwnerPolicyFile = path
+	publish := func() *core.OwnerPolicy {
+		if err := e.p.publish(context.Background()); err != nil {
+			t.Fatal(err)
+		}
+		s, _ := e.pushed(t)
+		return s.OwnerPolicy
+	}
+	write(`{"teams":{"payments":[` + member("bob") + `,` + member("eve") + `]}}`)
+	if p := publish(); p == nil || len(p.Teams["payments"]) != 2 {
+		t.Fatalf("first publish: %+v", p)
+	}
+	write(`{"teams":{"payments":[` + member("bob") + `]}}`)
+	if p := publish(); p == nil || len(p.Teams["payments"]) != 1 {
+		t.Fatalf("eve was removed from the file, still published: %+v", p)
+	}
+	write(`{"unknown":true}`)
+	if p := publish(); p != nil {
+		t.Fatalf("an unreadable owner policy published a policy: %+v", p)
 	}
 }

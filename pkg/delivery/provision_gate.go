@@ -134,9 +134,13 @@ func planProvisionOp(in PlanInput, p *Plan) {
 	}
 }
 
-// sameRef reports whether two contract references name one revision.
+// sameRef reports whether two contract references name one revision: one
+// repository, in its one form (contract.CanonicalRepositoryOf), and one tag
+// and digest.
 func sameRef(a, b string) bool {
-	return contract.TrimOCIScheme(a) == contract.TrimOCIScheme(b)
+	_, at, ad := contract.SplitOCIRef(contract.TrimOCIScheme(a))
+	_, bt, bd := contract.SplitOCIRef(contract.TrimOCIScheme(b))
+	return contract.CanonicalRepositoryOf(a) == contract.CanonicalRepositoryOf(b) && at == bt && ad == bd
 }
 
 // provisionTargetGate admits only the revision running in the Stage's
@@ -238,8 +242,41 @@ func offeringNotes(in PlanInput, r validation.ResolvedConfigRef) []note {
 				"offering " + slug + " of configuration " + r.Name + " is inferred, so nobody accepted its parameters"}}
 		}
 	}
-	out := acceptanceNotes(in, r, slug)
+	out := append(redirectNotes(in, r, slug), acceptanceNotes(in, r, slug)...)
 	return append(out, dependencyNotes(in, r, slug)...)
+}
+
+// redirects reports whether the bundle r pins (hop 0) is read at another
+// repository than the bundle that provides the offering (in one form).
+func redirects(r validation.ResolvedConfigRef) bool {
+	return contract.CanonicalRepositoryOf(r.Ref) != contract.CanonicalRepositoryOf(r.OfferingRef)
+}
+
+// redirectNotes judges hop 0 of a chain whose offering another repository
+// provides with the same acceptance rule (fleet.OfferingAcceptance) for the
+// repository it was read at and the service it names: the repository the
+// consumer pinned must itself be published by the team that owns it, so a
+// writer there never redirects a consumer to an offering accepted in
+// another team's scope (R7-hop0-redirect-still-unjudged). Later hops are
+// pinned by hop 0's digest.
+func redirectNotes(in PlanInput, r validation.ResolvedConfigRef, slug string) []note {
+	if !redirects(r) {
+		return nil
+	}
+	o := revisionAt(in, r.Ref)
+	var rec *contract.InferredRecord
+	if r.RefFS != nil {
+		rec, _ = contract.ReadInferredRecord(r.RefFS) // an unreadable record declares nothing a person accepted
+	}
+	_, _, reason, why, fix := fleet.OfferingAcceptance(o.Signature, rec, o.Declarers, fleet.DeclarationScope{Repository: contract.OCIRepository(r.Ref), Service: r.ProviderName})
+	subject := short(r.Ref) + ", which configuration " + r.Name + " pins and which leads to offering " + slug
+	switch reason {
+	case fleet.ConsumableExcludedNotAccepted:
+		return []note{{Fail, refusal.OfferingNotAccepted, "pin a bundle the team that owns its repository published", subject + ", is not accepted: " + why}}
+	case fleet.ConsumableExcludedAcceptanceUnknown:
+		return []note{{result: Unknown, next: fix, msg: "Pacto cannot tell whether " + subject + ", is accepted: " + why}}
+	}
+	return nil
 }
 
 // acceptanceNotes judges the offering r names with the consumable list's
@@ -279,7 +316,13 @@ func offeringAcceptance(in PlanInput, r validation.ResolvedConfigRef) (how, reas
 // nothing checked, when none was read): its signature and its declaration
 // are always one bundle's.
 func offeringRevision(in PlanInput, r validation.ResolvedConfigRef) OfferingRevision {
-	if i := slices.IndexFunc(in.Offerings, func(o OfferingRevision) bool { return r.OfferingRef != "" && sameRef(o.Ref, r.OfferingRef) }); i >= 0 {
+	return revisionAt(in, r.OfferingRef)
+}
+
+// revisionAt is the signature check of the bundle read at ref (the zero
+// revision when none was read).
+func revisionAt(in PlanInput, ref string) OfferingRevision {
+	if i := slices.IndexFunc(in.Offerings, func(o OfferingRevision) bool { return ref != "" && sameRef(o.Ref, ref) }); i >= 0 {
 		return in.Offerings[i]
 	}
 	return OfferingRevision{}
@@ -296,14 +339,17 @@ func offeringRevision(in PlanInput, r validation.ResolvedConfigRef) OfferingRevi
 // an earlier hop claims is read.
 func dependencyNotes(in PlanInput, r validation.ResolvedConfigRef, slug string) []note {
 	c := in.To.Bundle.Contract
-	hops := []string{contract.OCIRepository(r.OfferingRef), contract.OCIRepository(r.Ref)}
+	hops := []string{contract.CanonicalRepositoryOf(r.OfferingRef), contract.CanonicalRepositoryOf(r.Ref)}
 	for _, h := range r.Hops {
-		hops = append(hops, contract.OCIRepository(h))
+		hops = append(hops, contract.CanonicalRepositoryOf(h))
 	}
 	version := r.Offering.Service.Version
 	var out []note
 	for _, d := range c.Dependencies {
-		repo := contract.OCIRepository(d.Ref)
+		// Compared in one form: a dependency spelled with another host case,
+		// port or Docker Hub alias names the same repository and is judged
+		// (R7-dependency-name-rule-alias-bypass).
+		repo := contract.CanonicalRepositoryOf(d.Ref)
 		if d.Ref == "" || !slices.Contains(hops, repo) {
 			continue
 		}

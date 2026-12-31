@@ -26,7 +26,7 @@ func TestProvisionChainDependencyOnEveryHop(t *testing.T) {
 	}{
 		"out of range and lacking an interface": {contract.Dependency{Name: "pg-provider", Ref: chainA, Compatibility: "^99.0.0", Requires: []contract.Requirement{{Interface: "nope"}}},
 			Fail, []string{"outside the range ^99.0.0", "requires interface nope"}},
-		"naming another service": {contract.Dependency{Name: "billing-db", Ref: chainA}, Fail, []string{"dependency billing-db names reg.example/providers/pg-provider"}},
+		"naming another service": {contract.Dependency{Name: "billing-db", Ref: chainA}, Fail, []string{"dependency billing-db names reg.example/offerings/pg-provider"}},
 		"in range":               {contract.Dependency{Name: "pg-provider", Ref: chainA, Compatibility: "^1.0.0"}, Pass, nil},
 	} {
 		t.Run(name, func(t *testing.T) {

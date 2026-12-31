@@ -103,6 +103,14 @@ func TestOwnTeamRepositoryClaimedByTwoTeams(t *testing.T) {
 	if owners, why := ownersFrom(t, `{"teamRepositories":{"t":["reg.example/["]}}`); owners != nil || !strings.Contains(why, "no repository pattern") {
 		t.Errorf("a malformed pattern: %q", why)
 	}
+	// R7-L1: a claim that can never match (a scheme, a trailing slash, a
+	// tag, another spelling of its host) is refused when the policy is read,
+	// never left to give its repository to an overlapping team.
+	for _, claim := range []string{"oci://reg.example/offerings/payments", "reg.example/offerings/payments/", "reg.example/offerings/payments:1.0.0", "REG.example/offerings/payments", "reg.example:0443/offerings/payments"} {
+		if owners, why := ownersFrom(t, `{"teamRepositories":{"t":["reg.example/offerings/*"],"payments":["`+claim+`"]}}`); owners != nil || !strings.Contains(why, "would match no repository") {
+			t.Errorf("%s: owners %+v, why %q", claim, owners, why)
+		}
+	}
 }
 
 // TestOwnTeamOwnerPolicyUnread: with the owner policy unread, an entry with

@@ -59,6 +59,18 @@ type revisionDraft struct {
 	// checkout is the folder a checkout edit was planned on, "" for a
 	// published revision.
 	checkout string
+	// unaccepted says why the base is accepted by no rule (editBase).
+	unaccepted string
+}
+
+// unacceptedBase is the plan note that the base an edit starts from,
+// version, is accepted by no rule, and why ("" for an accepted base).
+func unacceptedBase(version, why string) []block.Note {
+	if why == "" {
+		return nil
+	}
+	return []block.Note{{Code: refusal.OfferingNotAccepted, Path: "name", Message: "the edit starts from " + version +
+		", the newest version published, which the installation accepts by no rule (" + why + "): the new version declares nothing and is accepted no more than its base"}}
 }
 
 // planRevisionEdit plans c, an edit of a published service revision, with
@@ -77,6 +89,7 @@ func planRevisionEdit(ctx context.Context, s *Service, c block.Change) (block.Pl
 	notes = append(notes, s.unplacedNotes(ctx, cmp.Or(c.Registry, BlockCallerOf(ctx).Declare.Registry), d)...)
 	notes = append(notes, s.unreadListNotes(ctx, d)...)
 	notes = append(notes, unattachedNotes(c)...)
+	notes = append(notes, unacceptedBase(d.from.Contract.Service.Version, d.unaccepted)...)
 	if d.checkout != "" {
 		notes = append(notes, block.Note{Code: refusal.PlannedOnCheckout, Path: "name", Message: "planned on the checkout " + d.checkout +
 			" at version " + d.version + ": a person's publish writes the change into the folder (an agent, a key or an ambient token writes a draft outside it); nothing is pushed until pacto publish " + d.checkout, Next: "pacto publish " + d.checkout})
@@ -603,7 +616,7 @@ func (s *Service) revisionDraftWith(ctx context.Context, c block.Change, edit fi
 		if base, err = s.editBase(ctx, reg, d.repo, false); err != nil {
 			return d, err
 		}
-		b = base.bundle
+		b, d.unaccepted = base.bundle, base.unaccepted
 	}
 	person := plannedDeclarer(ctx)
 	if pinned {

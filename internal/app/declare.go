@@ -33,6 +33,7 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/diff"
 	"github.com/trianalab/pacto/v5/pkg/externalid"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
+	"github.com/trianalab/pacto/v5/pkg/producer"
 	"github.com/trianalab/pacto/v5/pkg/publish"
 	"github.com/trianalab/pacto/v5/pkg/semver"
 	"github.com/trianalab/pacto/v5/pkg/signing"
@@ -914,6 +915,12 @@ func (pl *declarePlanner) checkBaseline(base *contract.Bundle) error {
 	if err := cmp.Or(pl.checkExternalBaseline(base), pl.checkOfferingBaseline(base)); err != nil {
 		return err
 	}
+	if svc := base.Contract.Service; svc.Offering != "" && !pl.offering && !pl.claiming && pl.req.Template == nil && pl.req.Create == nil {
+		// A workload's declaration over an offering would publish the
+		// offering's next version from files no offering path rebuilt.
+		return refusal.New(refusal.OfferingMismatch, "--registry", fmt.Sprintf("%s holds %s %s, which offers %s, and a service's declaration never publishes over an offering: declare into another registry path",
+			pl.repo(), svc.Name, svc.Version, svc.Offering))
+	}
 	if pub := base.Contract.Publish; pub != nil && publish.Repo(pub.Bundle) != pl.repo() {
 		return refusal.New(refusal.BundleRepoMismatch, "--registry", fmt.Sprintf("the baseline declares publish.bundle %s, not %s: declare with the registry it publishes to",
 			publish.Repo(pub.Bundle), pl.repo()))
@@ -1764,6 +1771,16 @@ func (s *Service) fromDraft(ctx context.Context, req DeclareRequest) (*DeclarePl
 	sub := req
 	sub.Dir, sub.FromDraft, sub.draft = dir, "", req.FromDraft
 	_, offer := req.offered()
+	_, claim := req.claimed()
+	if why := offeringOnly(dr.bundle); why != "" && !claim && !offer && req.Template == nil {
+		// A workload draft's files reach what the person signs: one that
+		// makes the service an offering, or binds a producer or an adapter,
+		// would be declared and accepted as the person's offering. An
+		// offering is accepted only from its verified contribution.
+		return nil, nil, refusal.New(refusal.FieldNotAcceptable, "--from-draft", "the draft "+req.FromDraft+" of "+req.Service+" "+why+
+			": a service's draft never makes it an offering, so accepting it is refused; an offering is accepted from its producer's contribution").
+			WithCLI(blockCommand("", "offering/<name>", "inferred:<contribution>", "--registry", cmp.Or(req.Registry, "<registry>")))
+	}
 	if offer || req.Template != nil {
 		// A golden path is drafted again from the template just read, and an
 		// offering from the contribution req.From names, verified as signed
@@ -1783,7 +1800,6 @@ func (s *Service) fromDraft(ctx context.Context, req DeclareRequest) (*DeclarePl
 	case plan.State != contract.DeclarationDeclared:
 		return plan, nil, refusal.New(refusal.SignerNotAllowed, "--sign-key", "accepting a draft takes a person's Sigstore login: "+plan.Signer.Why)
 	}
-	_, claim := req.claimed()
 	if !claim && !offer && req.Template == nil {
 		// A claim's folder is written from its name and owner alone, an
 		// offering's again from its verified contribution (never from the
@@ -1941,15 +1957,34 @@ func (dr *draftRead) notes(accept []string) []string {
 	return out
 }
 
+// offeringOnly is what of b, a service's draft, only an offering holds:
+// service.offering, service.implements (an adapter's target) or a producers
+// file binding adapters; "" when it holds none.
+func offeringOnly(b *contract.Bundle) string {
+	svc := b.Contract.Service
+	_, producers := fs.Stat(b.FS, producer.OfferingFile)
+	switch {
+	case svc.Offering != "":
+		return "sets service.offering " + svc.Offering
+	case svc.Implements != nil:
+		return "sets service.implements " + svc.Implements.Ref
+	case producers == nil:
+		return "carries " + producer.OfferingFile
+	}
+	return ""
+}
+
 // unbacked lists each declared change of final (path and value) that
 // neither the baseline, this run's cluster read nor an accepted range backs:
 // final compared with the declaration this run would make of object from the
-// cluster and the baseline alone. When that check cannot run, it lists
-// nothing and says why.
+// cluster and the baseline alone, and, in full, every file of final that
+// differs from that declaration's (or that it lacks or adds): the person
+// signs only what the plan shows. When that check cannot run, it lists every
+// file of final in full and says why.
 func (s *Service) unbacked(ctx context.Context, req DeclareRequest, object string, final *contract.Bundle) ([]string, string) {
 	scratch, err := s.env().mkdirTemp("", "pacto-declare-")
 	if err != nil {
-		return nil, err.Error()
+		return differingFiles(final.FS, nil), err.Error()
 	}
 	defer func() { _ = os.RemoveAll(scratch) }()
 	ref := req
@@ -1961,7 +1996,7 @@ func (s *Service) unbacked(ctx context.Context, req DeclareRequest, object strin
 		base, err = contract.Parse(bytes.NewReader(raw))
 	}
 	if err != nil {
-		return nil, err.Error()
+		return differingFiles(final.FS, nil), err.Error()
 	}
 	out := []string{}
 	for _, c := range diff.Compare(ctx, base, final.Contract, os.DirFS(pl.dir), final.FS).Changes {
@@ -1972,5 +2007,41 @@ func (s *Service) unbacked(ctx context.Context, req DeclareRequest, object strin
 	if !reflect.DeepEqual(base.Publish, final.Contract.Publish) {
 		out = append(out, "publish")
 	}
-	return out, ""
+	return append(out, differingFiles(final.FS, os.DirFS(pl.dir))...), ""
+}
+
+// differingFiles is every file of final but its contract and record (the
+// plan shows those) that backed (nil: nothing is known to back it) does not
+// hold byte for byte, as "file <path>:" and its content in full, then every
+// file backed holds that final drops; a cluster draft's manifests are never
+// bundled.
+func differingFiles(final, backed fs.FS) []string {
+	var out []string
+	skip := func(p string) bool {
+		return p == DefaultContractPath || p == contract.InferredRecordFile || p == manifestsFile
+	}
+	_ = fs.WalkDir(final, ".", func(p string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() || skip(p) {
+			return err
+		}
+		data, _ := fs.ReadFile(final, p) // walked just now
+		if backed != nil {
+			if was, rerr := fs.ReadFile(backed, p); rerr == nil && bytes.Equal(was, data) {
+				return nil
+			}
+		}
+		out = append(out, "file "+p+":\n"+string(data))
+		return nil
+	})
+	if backed != nil {
+		_ = fs.WalkDir(backed, ".", func(p string, d fs.DirEntry, err error) error {
+			if err == nil && !d.IsDir() && !skip(p) {
+				if _, serr := fs.Stat(final, p); serr != nil {
+					out = append(out, "file "+p+" dropped")
+				}
+			}
+			return err
+		})
+	}
+	return out
 }

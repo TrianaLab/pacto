@@ -34,8 +34,8 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/words"
 )
 
-// Bounds of the watch's memos: how long a failed signature read and a failed
-// root fetch are kept, how long a fetched root is used before it is fetched
+// Bounds of the watch's memos: how long a signature read and a failed root
+// fetch are kept, how long a fetched root is used before it is fetched
 // again (Sigstore rotates and adds keys through TUF) and how many digests'
 // signers are kept.
 const (
@@ -120,8 +120,9 @@ type watchedTag struct {
 	err                     error
 }
 
-// signersRead is who signed one digest, read once: a digest with a verified
-// signer keeps it, a failed read is read again after signerRetry and a digest
+// signersRead is who signed one digest at one repository: a read, verified
+// or failed, is read again after signerRetry, so a signature withdrawn at the
+// registry stops counting then, and a digest
 // with no signature yet (publish.ErrNoSignature) on the next pass, so a
 // signature a release attaches after the watch first saw its tag is accepted
 // then rather than signerRetry later.
@@ -195,15 +196,17 @@ func heads(ctx context.Context, reg publish.Registry, repo string, versions []st
 }
 
 // signersOf reads who signed repo@digest and what each one's certificate
-// attests, once per digest (signersRead).
+// attests, memoised per repo@digest (signersRead): the referrers are the
+// repository's, so a digest read at one repository says nothing at another.
 func (p *Publishers) signersOf(ctx context.Context, reg publish.Registry, tm root.TrustedMaterial, repo, digest string) ([]delivery.PublisherIdentity, []signing.SourceFacts, error) {
 	now := p.Now()
 	p.mu.Lock()
-	s, ok := p.signers[digest]
+	key := repo + "@" + digest
+	s, ok := p.signers[key]
 	p.mu.Unlock()
 	// ponytail: an unsigned tag costs one referrers read per pass, up to
 	// MaxWatchedTags; back it off like a failed read if a registry rate-limits.
-	if ok && (s.err == nil || (!errors.Is(s.err, publish.ErrNoSignature) && now.Sub(s.at) < signerRetry)) {
+	if ok && !errors.Is(s.err, publish.ErrNoSignature) && now.Sub(s.at) < signerRetry {
 		return s.signers, s.facts, s.err
 	}
 	signers, facts, err := publish.SignersAndFactsOf(ctx, reg, tm, len(tm.RekorLogs()) > 0, repo, digest)
@@ -213,7 +216,7 @@ func (p *Publishers) signersOf(ctx context.Context, reg publish.Registry, tm roo
 		// digests once; an LRU if a promoter watches that many.
 		p.signers = map[string]signersRead{}
 	}
-	p.signers[digest] = signersRead{at: now, signers: signers, facts: facts, err: err}
+	p.signers[key] = signersRead{at: now, signers: signers, facts: facts, err: err}
 	p.mu.Unlock()
 	return signers, facts, err
 }

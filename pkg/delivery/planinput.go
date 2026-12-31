@@ -369,6 +369,9 @@ func offeringRefs(revs ...Revision) []string {
 		for _, r := range rev.ConfigRefs {
 			if r.Offering != nil && r.Err == nil {
 				out = appendNew(out, r.OfferingRef)
+				if redirects(r) {
+					out = appendNew(out, r.Ref) // judged too: a redirect lends no scope
+				}
 			}
 		}
 	}

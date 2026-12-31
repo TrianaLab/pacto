@@ -1749,9 +1749,9 @@ func addTargetSnapshot(mgr ctrl.Manager, o *options, namespace string, ident kub
 		ClusterName: ident.Name, ClusterNameSource: ident.NameSource,
 		Namespace: namespace, ServiceAccount: os.Getenv("OPERATOR_SERVICE_ACCOUNT"), EvidenceURL: evidenceURL,
 		Watched: o.namespaces, Key: key, Keychain: kc, Insecure: oci.EnvInsecureRegistries(), Reader: mgr.GetAPIReader(),
-		OnPush:      func(r detect.PushResult) { recordPush(r); closeFirstPush() },
-		OwnerPolicy: readOwnerPolicy(o.ownerPolicy),
-		Linked:      linked, Requests: requests, RecorderKey: recorderKey, StreamsRepository: o.memberStreamsRepository,
+		OnPush:          func(r detect.PushResult) { recordPush(r); closeFirstPush() },
+		OwnerPolicyFile: o.ownerPolicy,
+		Linked:          linked, Requests: requests, RecorderKey: recorderKey, StreamsRepository: o.memberStreamsRepository,
 		Scope: declared, Wake: wake,
 		Judge: judgeWith(mgr.GetAPIReader()), FluxGate: o.fluxGateState(), Refresher: refresher(mgr, o),
 		// ponytail: the dashboard's delivery namespace, else the default; a
@@ -1838,21 +1838,6 @@ func readRecorderKey(path string) (*core.TrustedKey, error) {
 	k := t.Keys[0]
 	k.Streams = nil
 	return &k, nil
-}
-
-// readOwnerPolicy reads the mounted owner policy once at start: the ConfigMap
-// is immutable and content-named, so a chart change rolls the pod. A policy
-// that does not read is logged and none is published, so readers see no policy
-// (unknown) rather than an empty one.
-func readOwnerPolicy(path string) *core.OwnerPolicy {
-	if path == "" {
-		return nil
-	}
-	p, why := core.ReadOwnerPolicy(path)
-	if p == nil {
-		setupLog.Error(errors.New(why), "The owner policy is not published")
-	}
-	return p
 }
 
 // ownerCheck is what OwnerVerified judges a running bundle's owner change

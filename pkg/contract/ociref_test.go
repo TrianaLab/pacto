@@ -346,9 +346,48 @@ func TestCanonicalOCIRepository(t *testing.T) {
 		"index.docker.io/library/nginx":      "docker.io/library/nginx",
 		"registry-1.docker.io/library/nginx": "docker.io/library/nginx",
 		"Localhost:443":                      "localhost",
+		// R7-oci-alias-port-leading-zero: a port is read as a number, and a
+		// Docker Hub repository of one segment is under library/.
+		"registry.acme.io:0443/payments/legacy":  "registry.acme.io/payments/legacy",
+		"registry.acme.io:00443/payments/legacy": "registry.acme.io/payments/legacy",
+		"registry.acme.io:05000/x":               "registry.acme.io:5000/x",
+		"registry.acme.io:port/x":                "registry.acme.io:port/x",
+		"docker.io/nginx":                        "docker.io/library/nginx",
+		"index.docker.io/nginx":                  "docker.io/library/nginx",
 	} {
 		if got := contract.CanonicalOCIRepository(in); got != want {
 			t.Errorf("%s: %s, want %s", in, got, want)
 		}
+	}
+}
+
+// TestNonCanonicalRepository (R7-L1, R7-oci-alias-port-leading-zero): a
+// repository or pattern not written host/path in its one form says why.
+func TestNonCanonicalRepository(t *testing.T) {
+	for _, p := range []string{"ghcr.io/acme/payments", "ghcr.io/acme/*", "*/payments/legacy", "localhost:5000/x"} {
+		if why := contract.NonCanonicalRepository(p); why != "" {
+			t.Errorf("%s: %s", p, why)
+		}
+	}
+	for p, want := range map[string]string{
+		"oci://ghcr.io/acme/payments":     "scheme",
+		"ghcr.io/acme/payments:1.0.0":     "tag or digest",
+		"ghcr.io/acme/payments@sha256:00": "tag or digest",
+		"ghcr.io/acme/payments/":          "no host/path",
+		"ghcr.io":                         "no host/path",
+		"ghcr.io/acme//payments":          "no host/path",
+		"GHCR.io/acme/payments":           "one form",
+		"ghcr.io:0443/acme/payments":      "one form",
+		"docker.io/nginx":                 "one form",
+	} {
+		if why := contract.NonCanonicalRepository(p); !strings.Contains(why, want) {
+			t.Errorf("%s: %q, want %q", p, why, want)
+		}
+	}
+	if _, err := contract.ParseOCIReference("registry.acme.io:0443/payments/legacy:1.0.0"); err == nil {
+		t.Error("a port with a leading zero parses")
+	}
+	if _, err := contract.ParseOCIReference("registry.acme.io:0/payments/legacy:1.0.0"); err != nil {
+		t.Errorf("port 0: %v", err)
 	}
 }

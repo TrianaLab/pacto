@@ -21,6 +21,7 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/impact"
 	"github.com/trianalab/pacto/v5/pkg/oci"
 	"github.com/trianalab/pacto/v5/pkg/ocireferrer"
+	"github.com/trianalab/pacto/v5/pkg/semver"
 	"github.com/trianalab/pacto/v5/pkg/signing"
 )
 
@@ -113,6 +114,58 @@ func (a *asOfMarks) see(cluster string, asOf time.Time) (time.Time, bool) {
 		_ = os.WriteFile(a.file, raw, 0o600)
 	}
 	return asOf, true
+}
+
+// versionMarks is, per repository (in its one form), the newest final
+// version an edit's base read accepted, kept beside the bundle cache like
+// asOfMarks: a registry writer who deletes, overwrites or hides that tag
+// never lowers it (R7-2, R7-binding-base-rollback-residual).
+type versionMarks struct {
+	mu   sync.Mutex
+	m    map[string]string
+	file string
+	read bool
+}
+
+// raise records version for repo when it is newer than the mark, and
+// returns the mark when it is newer than version ("" otherwise). A file that cannot be read or
+// written keeps the marks in memory alone.
+func (v *versionMarks) raise(file, repo, version string) string {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	if !v.read {
+		v.read, v.file = true, file
+		if raw, err := os.ReadFile(file); err == nil {
+			_ = json.Unmarshal(raw, &v.m) // a corrupt file is no mark
+		}
+	}
+	key := contract.CanonicalOCIRepository(repo)
+	switch was := v.m[key]; {
+	case was != "" && semver.Compare(version, was) < 0:
+		return was
+	case was == version:
+		return ""
+	}
+	if v.m == nil {
+		v.m = map[string]string{}
+	}
+	v.m[key] = version
+	if v.file != "" {
+		// ponytail: last writer wins between concurrent processes, as
+		// asOfMarks; a lost mark is the fleet view's check alone.
+		raw, _ := json.Marshal(v.m)
+		_ = os.WriteFile(v.file, raw, 0o600)
+	}
+	return ""
+}
+
+// acceptedMarksFile is where s keeps its versionMarks, beside the owner
+// policy's marks; "" keeps them in memory.
+func (s *Service) acceptedMarksFile() string {
+	if f := s.policyMarksFile(); f != "" {
+		return filepath.Join(filepath.Dir(f), "accepted-marks.json")
+	}
+	return ""
 }
 
 // policyMarksFile is where s keeps its asOfMarks: beside its bundle cache

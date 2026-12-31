@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 )
 
@@ -186,7 +187,7 @@ func ParseOCIReference(s string) (OCIReference, error) {
 	if ref.Repository == "" {
 		return OCIReference{}, fmt.Errorf("invalid OCI reference: empty repository")
 	}
-	if !ociRegistryRe.MatchString(ref.Registry) {
+	if _, port, _ := strings.Cut(ref.Registry, ":"); !ociRegistryRe.MatchString(ref.Registry) || len(port) > 1 && port[0] == '0' {
 		return OCIReference{}, fmt.Errorf("invalid OCI reference: malformed registry %q", ref.Registry)
 	}
 	if !ociRepoRe.MatchString(ref.Repository) {
@@ -244,19 +245,55 @@ func OCIRepository(ref string) string {
 }
 
 // CanonicalOCIRepository is repo with its host in the one form a registry
-// client resolves it to: lowercased, a default :443 port dropped, and
-// index.docker.io and registry-1.docker.io folded into docker.io. Two
+// client resolves it to: lowercased, its port read as a number (a default
+// 443, however written, dropped; 05000 is 5000), index.docker.io and
+// registry-1.docker.io folded into docker.io, and a Docker Hub repository
+// of one segment under library/ (docker.io/x is docker.io/library/x). Two
 // spellings of one physical repository are then one string.
 func CanonicalOCIRepository(repo string) string {
 	host, rest, found := strings.Cut(repo, "/")
-	host = strings.TrimSuffix(strings.ToLower(host), ":443")
+	host = strings.ToLower(host)
+	if name, port, ok := strings.Cut(host, ":"); ok {
+		if n, err := strconv.Atoi(port); err == nil {
+			host = name + ":" + strconv.Itoa(n)
+		}
+		host = strings.TrimSuffix(host, ":443")
+	}
 	if host == "index.docker.io" || host == "registry-1.docker.io" {
 		host = "docker.io"
 	}
 	if !found {
 		return host
 	}
+	if host == "docker.io" && rest != "" && !strings.Contains(rest, "/") {
+		rest = "library/" + rest
+	}
 	return host + "/" + rest
+}
+
+// CanonicalRepositoryOf is the repository ref names, in
+// [CanonicalOCIRepository]'s one form: every equality of two references'
+// repositories compares these, so no spelling of one escapes the other.
+func CanonicalRepositoryOf(ref string) string { return CanonicalOCIRepository(OCIRepository(ref)) }
+
+// NonCanonicalRepository is why the repository or repository pattern p is
+// not written in [CanonicalOCIRepository]'s one form as host/path, "" when
+// it is: a scheme, a tag or digest, a trailing slash or any other spelling
+// of a repository never matches the repositories a reader reads, so a scope
+// written that way is refused rather than matching nothing in silence.
+func NonCanonicalRepository(p string) string {
+	_, rest, _ := strings.Cut(p, "/")
+	switch {
+	case strings.Contains(p, "://"):
+		return p + " carries a scheme: write host/path"
+	case strings.ContainsAny(p, "@") || strings.Contains(rest, ":"):
+		return p + " carries a tag or digest: write the repository alone"
+	case rest == "" || strings.HasSuffix(p, "/") || strings.Contains(rest, "//"):
+		return p + " is no host/path repository"
+	case CanonicalOCIRepository(p) != p:
+		return p + " is written " + CanonicalOCIRepository(p) + " in its one form"
+	}
+	return ""
 }
 
 // OCIDomain returns the domain a reference's service lives under: the

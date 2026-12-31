@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -171,6 +172,7 @@ func TestRevisionEditShrinkNeedsPerson(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
+		p.Notes = withoutBaseNote(p.Notes)
 		return p
 	}
 	p := plan("5")
@@ -395,6 +397,7 @@ func TestRevisionEditUnplacedTemporaryEnvironmentNoted(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
+		p.Notes = withoutBaseNote(p.Notes)
 		return p
 	}
 	p := plan(nil)
@@ -842,4 +845,10 @@ func TestServiceEditMixedWithLifecycle(t *testing.T) {
 	if r, ok := refusal.As(err); !ok || r.Code != refusal.ArgumentInvalid || r.Path != "edit.service.summary" || !strings.Contains(r.Message, "drop the revision start") {
 		t.Errorf("a revision start: %v", err)
 	}
+}
+
+// withoutBaseNote is notes without the note that an unsigned test
+// registry's base is accepted by no rule (unacceptedBase).
+func withoutBaseNote(notes []block.Note) []block.Note {
+	return slices.DeleteFunc(notes, func(n block.Note) bool { return n.Code == refusal.OfferingNotAccepted && n.Path == "name" })
 }

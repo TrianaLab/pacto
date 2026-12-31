@@ -168,7 +168,9 @@ const (
 // its owner team and the service name the bundle gives itself).
 //
 // A bundle whose service name is not the last segment of the repository it
-// was read at is never accepted (scope.misnamed), whatever signed it. A
+// was read at is never accepted (scope.misnamed), whatever signed it, nor
+// one read at a repository spelled other than in
+// contract.CanonicalOCIRepository's one form. A
 // revision whose record carries a declaration is judged by the declaration
 // rule ([DeclarationAccepted]): a person whose verified signature names the
 // declaration's asker and whose entry covers scope
@@ -184,6 +186,12 @@ const (
 // with it ([OfferingAcceptance]).
 func acceptance(p *BundleProvenance, rec *contract.InferredRecord, policy *DeclarationSignerPolicy, scope DeclarationScope) (how, publisher string, ex exclusion) {
 	how, publisher, ex = judgeAcceptance(p, rec, policy, scope)
+	if c := contract.CanonicalOCIRepository(scope.Repository); c != scope.Repository {
+		// Every scope is matched in one form: a spelling a pattern does not
+		// name (a host's case, a port written with leading zeros) never
+		// picks another owner team (R7-oci-alias-port-leading-zero).
+		return "", "", exclusion{reason: ConsumableExcludedNotAccepted, why: "it is read at " + scope.Repository + ", another spelling of " + c + ", and a revision is judged only at the one form of the repository it was read at"}
+	}
 	if why := scope.misnamed(); why != "" {
 		return "", "", exclusion{reason: ConsumableExcludedNotAccepted, why: why}
 	}
@@ -280,7 +288,7 @@ func (s *FleetSnapshot) DeclarationSignersFor(repo string) *DeclarationSignerPol
 	if s.signersByRepo == nil {
 		return s.declarationSigners
 	}
-	if p, ok := s.signersByRepo[repo]; ok {
+	if p, ok := s.signersByRepo[contract.CanonicalOCIRepository(repo)]; ok {
 		return p
 	}
 	if s.declarationSigners == nil {

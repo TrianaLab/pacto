@@ -537,8 +537,9 @@ func TestFromDraftUnbackedUnchecked(t *testing.T) {
 	req := e.fromDraft("draft-1")
 	req.Dynamic = nil
 	p, _, err := e.svc.PlanDeclare(t.Context(), req)
-	// A check that did not run counts no unbacked change.
-	if err != nil || len(p.Unbacked) != 0 || p.UnbackedUnchecked == "" {
+	// A check that did not run backs nothing: every file but the contract
+	// and the record is listed in full (R7-1).
+	if err != nil || !slices.ContainsFunc(p.Unbacked, func(u string) bool { return strings.HasPrefix(u, "file configuration/schema.json:\n{") }) || p.UnbackedUnchecked == "" {
 		t.Fatalf("%v %q %q", err, p.Unbacked, p.UnbackedUnchecked)
 	}
 	// No scratch folder for the check.
@@ -549,7 +550,7 @@ func TestFromDraftUnbackedUnchecked(t *testing.T) {
 		}
 		return t.TempDir(), nil
 	}
-	if p, _, err = e.svc.PlanDeclare(t.Context(), e.fromDraft("draft-1")); err != nil || len(p.Unbacked) != 0 || p.UnbackedUnchecked != "disk full" {
+	if p, _, err = e.svc.PlanDeclare(t.Context(), e.fromDraft("draft-1")); err != nil || len(p.Unbacked) == 0 || p.UnbackedUnchecked != "disk full" {
 		t.Fatalf("%v %q %q", err, p.Unbacked, p.UnbackedUnchecked)
 	}
 }

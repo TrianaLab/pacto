@@ -233,13 +233,17 @@ var oracleRepos = []struct{ repo, holds string }{
 	{"other.example/offerings/postgresql", "postgresql"},
 }
 
+// hop0Repo is the repository of a chain's first hop (chainA), which holds
+// pg-provider.
+const hop0Repo = "reg.example/offerings/pg-provider"
+
 // oracleMatches is, for each repository pattern the generator draws, the
 // oracle repositories it matches, written out by hand (no path.Match).
 var oracleMatches = map[string][]string{
-	"reg.example/offerings/*":   {offeringsRepo, "reg.example/offerings/teamb-x"},
+	"reg.example/offerings/*":   {offeringsRepo, "reg.example/offerings/teamb-x", hop0Repo},
 	"reg.example/billing/*":     {"reg.example/billing/postgresql"},
 	"other.example/offerings/*": {"other.example/offerings/postgresql"},
-	"reg.example/*/*":           {offeringsRepo, "reg.example/billing/postgresql", "reg.example/offerings/teamb-x"},
+	"reg.example/*/*":           {offeringsRepo, "reg.example/billing/postgresql", "reg.example/offerings/teamb-x", hop0Repo},
 	"reg.example/*/postgresql":  {offeringsRepo, "reg.example/billing/postgresql"},
 }
 
@@ -299,7 +303,26 @@ var oracleTeam = map[string]string{"t": "t", "Team T": "t", "teams/t": "t", "tea
 //   - Otherwise: an asker who did not sign is refused; an unread policy, or
 //     unread team rules an entry needs, is unknown; anything else refused.
 func acceptanceOracle(t *testing.T, repo, holds string, p *fleet.BundleProvenance, rec *contract.InferredRecord, policy *fleet.DeclarationSignerPolicy) Result {
-	if holds != "postgresql" {
+	return bundleOracle(t, repo, holds, "postgresql", p, rec, policy)
+}
+
+// worst is the verdict of a gate that folds a and b: Fail over Unknown over
+// Pass.
+func worst(a, b Result) Result {
+	for _, r := range []Result{Fail, Unknown} {
+		if a == r || b == r {
+			return r
+		}
+	}
+	return Pass
+}
+
+// bundleOracle is acceptanceOracle of a bundle named name, the rule for
+// any bundle a gate judges: the offering, and a chain's first hop read at
+// another repository, which must itself be published as the rule says (a
+// redirect lends no scope).
+func bundleOracle(t *testing.T, repo, holds, name string, p *fleet.BundleProvenance, rec *contract.InferredRecord, policy *fleet.DeclarationSignerPolicy) Result {
+	if holds != name {
 		return Fail
 	}
 	publisher := p != nil && p.Signature.Status == fleet.SignatureVerified &&
@@ -469,7 +492,7 @@ type chainDependency struct {
 // the offering bundle outside its range. A dependency on any hop is judged
 // on the offering the chain leads to, never skipped.
 func chainDependencies(offering string) []chainDependency {
-	hop0 := "oci://reg.example/providers/pg-provider"
+	hop0 := "oci://reg.example/offerings/pg-provider"
 	return []chainDependency{
 		{"none", nil, false},
 		{"first hop in range", &contract.Dependency{Name: "pg-provider", Ref: hop0, Compatibility: "^1.0.0"}, false},
@@ -592,7 +615,10 @@ func TestOfferingAcceptanceAgainstTheOracle(t *testing.T) {
 							dep := deps[turn%len(deps)]
 							want := acceptanceOracle(t, at.repo, at.holds, p, rec, pol.v)
 							seen[want]++
-							chainedWant := want
+							// The first hop, carol's declared provider at
+							// hop0Repo, is judged by the same rule.
+							hop0Rec, _ := contract.ReadInferredRecord(declaredFS(contract.DeclarationDeclared, carol))
+							chainedWant := worst(want, bundleOracle(t, hop0Repo, "pg-provider", "pg-provider", byCarol, hop0Rec, pol.v))
 							if dep.fail {
 								chainedWant = Fail
 							}
@@ -724,6 +750,18 @@ func TestProvisionOfferingNamedByItsRepository(t *testing.T) {
 	if v := verdictOf(t, planOf(in), GateOffering); v.Result != Pass {
 		t.Fatalf("a derived dependency name: %+v", v)
 	}
+	// R7-dependency-name-rule-alias-bypass, F3: a dependency spelling the
+	// repository with another host case or an explicit default port names
+	// the same repository, so the name rule, the range and the guarantees
+	// are judged on it, never skipped.
+	host, rest, _ := strings.Cut(offeringsRepo, "/")
+	for _, alias := range []string{strings.ToUpper(host) + "/" + rest, host + ":443/" + rest, host + ":0443/" + rest} {
+		in = declaredIn(declaredFS(contract.DeclarationDeclared, carol), personSigned(carolSubject, contract.SignerClassHuman), carolPolicy())
+		in.To.Bundle.Contract.Dependencies = []contract.Dependency{{Name: "billing-db", Ref: "oci://" + alias + ":^9", Compatibility: "^9.0.0", Required: true}}
+		if v := verdictOf(t, planOf(in), GateOffering); v.Result != Fail || !strings.Contains(v.Message, "dependency billing-db names "+offeringsRepo) {
+			t.Fatalf("%s: a dependency naming another service through an alias: %+v", alias, v)
+		}
+	}
 }
 
 // TestTeamRuleAlternationIsWhole (R6-ALT-1): a team rule ^a|b$ passes the
@@ -759,9 +797,17 @@ func TestRepositoryAliasMeetsEveryPattern(t *testing.T) {
 	}
 	pol := DeclarationSigners(ClassPolicy{Signers: []PersonSigner{{Issuer: "https://idp", Subjects: `.*@acme\.com`}}}, &op, "", "")
 	mallory := contract.InferredSigner{Issuer: "https://idp", Subject: "mallory@acme.com"}
-	for _, repo := range []string{"registry.acme.io/payments/legacy", "Registry.acme.io/payments/legacy", "registry.acme.io:443/payments/legacy", "REGISTRY.ACME.IO:443/payments/legacy"} {
+	for _, repo := range []string{"registry.acme.io/payments/legacy", "Registry.acme.io/payments/legacy", "registry.acme.io:443/payments/legacy", "REGISTRY.ACME.IO:443/payments/legacy",
+		"registry.acme.io:0443/payments/legacy", "registry.acme.io:00443/payments/legacy"} {
 		if why := pol.Covers(mallory, fleet.DeclarationScope{Repository: repo, Service: "legacy"}); why == "" {
 			t.Errorf("%s: covered, want refused (two teams claim it)", repo)
+		}
+		// R7-oci-alias-port-leading-zero: the shared acceptance entry judges
+		// a revision only at the one form of the repository it was read at.
+		rec := &contract.InferredRecord{Declaration: &contract.InferredDeclaration{State: contract.DeclarationDeclared, Asker: mallory}}
+		prov := &fleet.BundleProvenance{Signature: fleet.BundleSignature{Status: fleet.SignatureVerified}, Signers: []fleet.VerifiedSigner{{Subject: mallory.Subject, Issuer: mallory.Issuer, Class: contract.SignerClassHuman}}}
+		if how, _, _, why, _ := fleet.OfferingAcceptance(prov, rec, pol, fleet.DeclarationScope{Repository: repo, Service: "legacy"}); how != "" || repo != contract.CanonicalOCIRepository(repo) && !strings.Contains(why, "another spelling") {
+			t.Errorf("%s: accepted %q (%s)", repo, how, why)
 		}
 	}
 	// A pattern naming the host in another case still covers its repository.

@@ -18,6 +18,7 @@ import (
 	"crypto/x509"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -97,6 +98,11 @@ type TargetPublisher struct {
 	// OwnerPolicy, when set, is published as the snapshot's ownerPolicy: who
 	// may set a service owner, signed with the installation key.
 	OwnerPolicy *core.OwnerPolicy
+	// OwnerPolicyFile, when set, is the mounted owner policy, read again on
+	// every publish in place of OwnerPolicy: a team member removed out of
+	// band leaves the next snapshot, and a file that does not read publishes
+	// no policy, never the last one read.
+	OwnerPolicyFile string
 	// Linked, when set, is the linker's last result: its targets ride in
 	// Pactos (a released reader reads them as Pacto targets) and its
 	// completeness marks the Pacto section.
@@ -204,7 +210,7 @@ func (p *TargetPublisher) publish(ctx context.Context) error {
 	asOf := now.Format(time.RFC3339)
 	s := core.TargetSnapshot{Cluster: p.ClusterID, AsOf: asOf, Completeness: fleet.CompletenessComplete,
 		RegistryMode: p.Mode(ctx), Publisher: p.Publisher, Pactos: []core.PactoView{}, Workloads: []fleet.RawInferredService{},
-		OwnerPolicy: p.OwnerPolicy, Ladder: p.ladder(ctx)}
+		OwnerPolicy: p.ownerPolicy(), Ladder: p.ladder(ctx)}
 	pactos := core.SnapshotSource{Kind: fleet.SourceKindKubernetes, AsOf: asOf, Completeness: fleet.CompletenessComplete}
 	items, err := p.list(ctx, gvkPactoList)
 	if err == nil {
@@ -255,6 +261,19 @@ func (p *TargetPublisher) publish(ctx context.Context) error {
 	p.Log.V(1).Info("target snapshot published", "digest", desc.Digest.String(), "pactos", len(s.Pactos),
 		"workloads", len(s.Workloads), "evidence", len(s.Evidence) > 0, "completeness", s.Completeness)
 	return nil
+}
+
+// ownerPolicy is the policy this snapshot publishes: OwnerPolicyFile read
+// again when set (nil, logged, when it does not read), else OwnerPolicy.
+func (p *TargetPublisher) ownerPolicy() *core.OwnerPolicy {
+	if p.OwnerPolicyFile == "" {
+		return p.OwnerPolicy
+	}
+	pol, why := core.ReadOwnerPolicy(p.OwnerPolicyFile)
+	if pol == nil {
+		p.Log.Error(errors.New(why), "The owner policy is not published")
+	}
+	return pol
 }
 
 // ladder is the installation ladder the promoter publishes in

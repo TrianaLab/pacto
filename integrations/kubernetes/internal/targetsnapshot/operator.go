@@ -64,6 +64,9 @@ type Config struct {
 	// OwnerPolicy is the chart's declare block (--owner-policy); nil publishes
 	// none.
 	OwnerPolicy *core.OwnerPolicy
+	// OwnerPolicyFile is the mounted owner policy (--owner-policy), read
+	// again on every publish in place of OwnerPolicy.
+	OwnerPolicyFile string
 	// Linked is the linker's last result; nil carries no linked targets.
 	Linked func() core.LinkedTargets
 	// Requests is what the join block says about member requests; nil says
@@ -121,7 +124,7 @@ func ForOperator(cfg Config) (manager.Runnable, error) {
 		// The publisher claim, inlined: the operator never links the delivery packages.
 		Publisher:  "system:serviceaccount:" + cfg.Namespace + ":" + cfg.ServiceAccount,
 		Namespaces: cfg.Watched, OnPush: cfg.OnPush, Mode: targetsMode(referrersProbe(repo, cfg.ClusterID)),
-		EvidenceURL: cfg.EvidenceURL, OwnerPolicy: cfg.OwnerPolicy, Linked: cfg.Linked, Requests: cfg.Requests, Wake: cfg.Wake,
+		EvidenceURL: cfg.EvidenceURL, OwnerPolicy: cfg.OwnerPolicy, OwnerPolicyFile: cfg.OwnerPolicyFile, Linked: cfg.Linked, Requests: cfg.Requests, Wake: cfg.Wake,
 		RecorderKey: cfg.RecorderKey, StreamsRepository: cfg.StreamsRepository,
 		DeliveryNamespace: cfg.DeliveryNamespace, HTTP: &http.Client{Timeout: 10 * time.Second},
 		Judge: cfg.Judge, FluxGate: cfg.FluxGate, Refresher: cfg.Refresher, Scope: cfg.Scope,

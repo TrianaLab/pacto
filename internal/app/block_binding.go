@@ -20,6 +20,7 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/adapterkit"
 	"github.com/trianalab/pacto/v5/pkg/block"
 	"github.com/trianalab/pacto/v5/pkg/contract"
+	"github.com/trianalab/pacto/v5/pkg/delivery"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
 	"github.com/trianalab/pacto/v5/pkg/oci"
 	"github.com/trianalab/pacto/v5/pkg/producer"
@@ -348,6 +349,42 @@ type editBase struct {
 	files   map[string][]byte
 	how     string
 	vouched []string
+	// unaccepted says why none of the repository's versions is accepted,
+	// when the base is the newest published instead: a plan names it.
+	unaccepted string
+}
+
+// notRolledBack refuses base when it is older than a version of repo known
+// accepted: the newest an earlier edit's base read accepted (versionMarks,
+// which no registry writer lowers), or one the caller's fleet view knows
+// accepted (newerAccepted). The registry's tags are anyone's with push or
+// tag delete, so a base below either would roll back what that version
+// changed. A view that cannot be read is no mark but a refusal: whether a
+// newer version was accepted is unknown (R7-2). A view read in part (a
+// registry with no organization index) still counts what it read; the
+// persisted mark is what no writer lowers.
+// ponytail: an operator-signed high-water mark per repository in the
+// target snapshot would carry the mark to a fresh machine too.
+func (s *Service) notRolledBack(ctx context.Context, repo string, base editBase) error {
+	restore := func(newest, from string) error {
+		return refusal.New(refusal.VersionConflict, "version", from+" version "+newest+" of "+repo+" accepted, newer than "+base.tag+
+			", the newest version the registry lists as accepted: a newer tag was deleted, overwritten or hidden, so an edit from "+base.tag+
+			" would roll back what it changed. Restore the tag of "+newest+" and plan again")
+	}
+	if base.how != "" {
+		if mark := s.acceptedMarks.raise(s.acceptedMarksFile(), repo, base.tag); mark != "" {
+			return restore(mark, "an earlier edit read")
+		}
+	}
+	snap, err := s.useView(ctx, repo)
+	if err != nil {
+		return refusal.New(refusal.RegistryUnreadable, repo, "the fleet view that keeps the versions of "+repo+" known accepted could not be read ("+
+			refusal.Cause(ctx, err)+"), so whether a version newer than "+base.tag+" was accepted is unknown. Plan again once it reads")
+	}
+	if newer := newerAccepted(snap, repo, base.tag); len(newer) > 0 {
+		return restore(strings.Join(newer, ", "), "the fleet knows")
+	}
+	return nil
 }
 
 // editBase is the one base of every edit of a published version, of any
@@ -367,6 +404,10 @@ func (s *Service) editBase(ctx context.Context, reg publish.Registry, repo strin
 	var err error
 	out.tag, out.digest, out.bundle, out.how, err = s.newestAccepted(ctx, reg, repo)
 	if r, ok := refusal.As(err); ok && r.Code == refusal.OfferingNotAccepted && !strict {
+		// None of repo's versions is accepted under any kind's rule: the
+		// edit starts from the newest published, declares nothing, and the
+		// plan says its base is accepted by no rule (Unaccepted).
+		out.unaccepted = r.Message
 		out.tag, out.digest, out.bundle, err = newestPublished(ctx, reg, repo, AcceptOptions{})
 	}
 	if _, ok := refusal.As(err); err != nil && !ok {
@@ -375,16 +416,13 @@ func (s *Service) editBase(ctx context.Context, reg publish.Registry, repo strin
 	if err != nil {
 		return out, err
 	}
-	// The registry's tags are anyone's with tag delete: a base older than a
-	// version the caller's fleet view knows accepted rolls back what that
-	// version changed, so the edit is refused until the tag is back. A view
-	// that cannot be read knows no mark.
-	if snap, verr := s.useView(ctx, repo); verr == nil {
-		if newer := newerAccepted(snap, repo, out.tag); len(newer) > 0 {
-			return out, refusal.New(refusal.VersionConflict, "version", "the fleet knows version "+strings.Join(newer, ", ")+" of "+repo+
-				" accepted, newer than "+out.tag+", the newest version the registry lists as accepted: a newer tag was deleted or hidden, so an edit from "+
-				out.tag+" would roll back what it changed. Restore the tag of "+newer[len(newer)-1]+" and plan again")
-		}
+	if strict && out.bundle.Contract.Service.Offering == "" {
+		// The kind is the accepted versions': a binding binds an offering.
+		return out, refusal.New(refusal.OfferingNotAccepted, "name", "a binding starts from the newest accepted version of "+repo+", and "+out.tag+
+			", the newest accepted, is no offering: none of its accepted versions is one")
+	}
+	if err := s.notRolledBack(ctx, repo, out); err != nil {
+		return out, err
 	}
 	out.files = baseFiles(out.bundle)
 	if rec, _ := contract.ReadInferredRecord(out.bundle.FS); out.how == fleet.AcceptanceDeclaration && rec != nil {
@@ -438,11 +476,15 @@ func (s *Service) newestAccepted(ctx context.Context, reg publish.Registry, repo
 		// ponytail: pulls every final version of a repository whose base is
 		// no offering; a kind index (the manifest's io.pacto.kind) would
 		// read heads alone.
-		anyOffering := func(_, _ string, o *contract.Bundle) string {
+		// The kind is decided by accepted versions alone: an offering tag
+		// nobody accepted, which a registry writer may push, never flips a
+		// service's repository to an offering's (R7-editbase-kind-flip-to-planted).
+		anyOffering := func(_, digest string, o *contract.Bundle) string {
 			if o.Contract.Service.Offering == "" {
 				return "is no offering"
 			}
-			return ""
+			_, why := accepted(digest, o)
+			return why
 		}
 		var t string
 		if t, _, _, _, err = newestFinal(ctx, reg, repo, AcceptOptions{}, anyOffering); err == nil && t != "" {
@@ -484,10 +526,7 @@ func (s *Service) acceptedAt(ctx context.Context, reg publish.Registry, repo str
 	return func(digest string, b *contract.Bundle) (string, string) {
 		bp := prov.Check(ctx, "oci", contract.OCIScheme+repo+"@"+digest, b.Contract)
 		if b.Contract.Service.Offering == "" {
-			if bp != nil && bp.Signature.Status == fleet.SignatureVerified {
-				return fleet.AcceptancePublisher, ""
-			}
-			return "", "is not accepted: no publisher rule, pin, policy or release signer the installation trusts verified its signer"
+			return scopedPublisher(bp, prov.DeclarationSigners(ctx, repo), repo)
 		}
 		rec, _ := contract.ReadInferredRecord(b.FS) // an unreadable record declares nothing a person accepted
 		how, _, _, why, _ := fleet.OfferingAcceptance(bp, rec, prov.DeclarationSigners(ctx, repo),
@@ -497,6 +536,28 @@ func (s *Service) acceptedAt(ctx context.Context, reg publish.Registry, repo str
 		}
 		return "", "is not accepted: " + why
 	}
+}
+
+// scopedPublisher is how a bundle of repo that is no offering is accepted
+// as an edit's base, on its signature check bp, else why it is not: a
+// publisher rule, policy or release signer verified it (a Stage's pin
+// covers the services it delivers, never the base a person's edit signs
+// over), and when the owner policy gives repo to a team, its CI
+// certificate is that team's (policy.CIPublishes): an unscoped CI
+// signature never stands in for the team's own.
+func scopedPublisher(bp *fleet.BundleProvenance, policy *fleet.DeclarationSignerPolicy, repo string) (string, string) {
+	switch {
+	case bp == nil || bp.Signature.Status != fleet.SignatureVerified:
+		return "", "is not accepted: no publisher rule, policy or release signer the installation trusts verified its signer"
+	case bp.Signature.Source == delivery.PublisherSourcePin:
+		return "", "is not accepted: only a Stage's pin covers its signer, and a pin never accepts the base a person's edit signs over"
+	}
+	if policy.Owner(repo) != "" {
+		if why, _ := policy.CIPublishes(bp.Signature, repo); why != "" {
+			return "", "is not accepted: " + why
+		}
+	}
+	return fleet.AcceptancePublisher, ""
 }
 
 // installationRoot is the Sigstore trusted root the installation signer
@@ -697,7 +758,7 @@ func newerAccepted(snap *fleet.FleetSnapshot, repo, from string) []string {
 	var newer []string
 	for _, rev := range snap.Revisions {
 		v, err := semver.NewVersion(rev.Version)
-		if err != nil || contract.OCIRepository(rev.ResolvedRef) != repo || v.Prerelease() != "" || !v.GreaterThan(f) || slices.Contains(newer, rev.Version) {
+		if err != nil || contract.CanonicalRepositoryOf(rev.ResolvedRef) != contract.CanonicalOCIRepository(repo) || v.Prerelease() != "" || !v.GreaterThan(f) || slices.Contains(newer, rev.Version) {
 			continue
 		}
 		if how, _, _, _, _ := snap.RevisionAcceptance(rev); how != "" {

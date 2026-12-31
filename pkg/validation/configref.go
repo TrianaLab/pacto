@@ -45,6 +45,10 @@ type ResolvedConfigRef struct {
 	// swaps what a pinned first hop leads to.
 	OfferingRef string
 	Hops        []string
+	// RefFS is the files of the bundle hop 0 (Ref) was read at: when a
+	// later hop provides the offering, a gate judges hop 0 as published by
+	// the team that owns its repository too, so a redirect lends no scope.
+	RefFS fs.FS
 	// Interface is the canonical interface an implementing offering
 	// implements, read whole at the ref it pins, and Adapters the adapters
 	// its producers file binds, each read by its ref; both nil for an
@@ -229,7 +233,7 @@ func resolveConfigRef(ctx context.Context, version string, cfg contract.Configur
 func (r *ResolvedConfigRef) note(hop int, ref string, bundle *contract.Bundle) {
 	p := bundle.Contract
 	if hop == 0 {
-		r.Provider, r.ProviderName, r.ProviderVersion = p, p.Service.Name, p.Service.Version
+		r.Provider, r.ProviderName, r.ProviderVersion, r.RefFS = p, p.Service.Name, p.Service.Version, bundle.FS
 	}
 	if r.Offering == nil && p.Service.Offering != "" {
 		r.Offering, r.OfferingFS, r.OfferingRef = p, bundle.FS, ref

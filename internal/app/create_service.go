@@ -107,7 +107,9 @@ type CreateOffering struct {
 
 // provides says repo is one of o's consumable providers.
 func (o CreateOffering) provides(repo string) bool {
-	return slices.ContainsFunc(append([]string{o.Repository}, o.Repositories...), func(r string) bool { return contract.TrimOCIScheme(r) == repo })
+	return slices.ContainsFunc(append([]string{o.Repository}, o.Repositories...), func(r string) bool {
+		return contract.CanonicalRepositoryOf(r) == contract.CanonicalOCIRepository(repo)
+	})
 }
 
 // CreateRefusal is one refused input of a create: its code, what happened,
@@ -631,7 +633,11 @@ func (d *createDoc) check(refs validation.ConfigRefs, initCLI string) {
 		name := r.Offering.Service.Offering
 		o, accepted := d.c.Consumable[name]
 		switch schema, err := refSchema(r); {
-		case accepted && r.Provider == r.Offering && !o.provides(repo):
+		case accepted && !o.provides(contract.OCIRepository(r.OfferingRef)):
+			// The bundle the chain reaches is judged, never the slug: an
+			// unaccepted bundle reusing an accepted offering's name, reached
+			// through a hop of its own, is no provider you may consume
+			// (create-path-chain-slug-acceptance).
 			refuse(d.notConsumable(name))
 		case accepted && err != nil:
 			refuse(*refusal.New(refusal.OfferingAcceptanceUnknown, "configurations["+cfgName+"]", "Pacto could not read the schema configuration "+cfgName+" selects in offering "+name+", so its values are not checked: try again"))

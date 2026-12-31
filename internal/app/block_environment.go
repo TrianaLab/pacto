@@ -278,7 +278,7 @@ func (s *Service) environmentOffering(ctx context.Context, snap *fleet.FleetSnap
 	// The signature check is the one made at ref's own repository: the same
 	// digest read elsewhere was judged as another repository's service.
 	for _, rev := range snap.Revisions {
-		if r.Digest != "" && rev.Digest == r.Digest && contract.OCIRepository(rev.ResolvedRef) == contract.OCIRepository(ref) {
+		if r.Digest != "" && rev.Digest == r.Digest && contract.CanonicalRepositoryOf(rev.ResolvedRef) == contract.CanonicalRepositoryOf(ref) {
 			out.Signature = rev.Provenance
 		}
 	}

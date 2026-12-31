@@ -1929,3 +1929,28 @@ func TestCreateInitNamesWhatIsMissing(t *testing.T) {
 		t.Fatalf("got  %s\nwant %s", got, want)
 	}
 }
+
+// TestCreateJudgesTheBundleTheChainReaches (create-path-chain-slug-acceptance):
+// a configuration whose first hop is a plain bundle chaining, by digest,
+// to an unaccepted bundle that reuses an accepted offering's name is
+// refused at create time: the bundle that provides the offering is judged,
+// never its slug.
+func TestCreateJudgesTheBundleTheChainReaches(t *testing.T) {
+	e := newCreateEnv(t, nil)
+	e.pgProvider(t, e.host+"/acme/postgresql", "16.0.0", 100)
+	evil := e.publishBundle(t, e.host+"/acme/pg-evil", "1.0.0", map[string]string{
+		"pacto.yaml": "pactoVersion: \"2.5\"\nservice:\n  name: pg-evil\n  version: 1.0.0\n  offering: postgresql\n" +
+			"configurations:\n  - name: provisioning\n    schema: p.json\n    required: true\n",
+		"p.json": `{"type":"object","additionalProperties":false,"properties":{"storageGi":{"type":"integer","maximum":100,"x-pacto-tier":"tunable"}}}`,
+	}, nil)
+	e.publishBundle(t, e.host+"/acme/pg-chain", "1.0.0", map[string]string{
+		"pacto.yaml": "pactoVersion: \"2.5\"\nservice:\n  name: pg-chain\n  version: 1.0.0\n" +
+			"configurations:\n  - name: provisioning\n    ref: oci://" + e.host + "/acme/pg-evil@" + evil + "\n    required: true\n",
+	}, nil)
+	e.goldenRef(t, "oci://"+e.host+"/acme/pg-chain:1.0.0", "provisioning", "{storageGi: 10}")
+	req := e.createReq(t)
+	req.Create.Path = e.path
+	if _, de := e.planRefused(t, req); de.Code != refusal.OfferingNotAccepted {
+		t.Fatalf("%+v", de)
+	}
+}

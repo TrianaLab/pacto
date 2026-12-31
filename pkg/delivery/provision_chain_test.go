@@ -24,7 +24,7 @@ func (m chainResolver) ResolveBundle(_ context.Context, ref string) (*contract.B
 }
 
 const (
-	chainA = "oci://reg.example/providers/pg-provider@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+	chainA = "oci://reg.example/offerings/pg-provider@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
 	chainB = "oci://reg.example/offerings/postgresql@sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
 )
 
@@ -36,7 +36,9 @@ const (
 // (validation.ResolveConfigRefs, offeringRefs).
 func chainIn(t *testing.T, next string, offeringFS fstest.MapFS, signed map[string]*fleet.BundleProvenance, policy *fleet.DeclarationSignerPolicy) PlanInput {
 	t.Helper()
-	provider := &contract.Bundle{FS: fstest.MapFS{}, Contract: &contract.Contract{PactoVersion: "2.6",
+	// Hop 0 carries carol's declaration: a chain's first hop is judged as
+	// published by the team that owns its repository too (redirectNotes).
+	provider := &contract.Bundle{FS: declaredFS(contract.DeclarationDeclared, carol), Contract: &contract.Contract{PactoVersion: "2.6",
 		Service:        contract.Service{Name: "pg-provider", Version: "1.0.0", Owner: contract.Owner{Team: "t"}},
 		Configurations: []contract.Configuration{{Name: "database", Ref: next}}}}
 	fsys := fstest.MapFS{"configuration/schema.json": {Data: []byte(pgSchema)}}
@@ -68,7 +70,7 @@ func chainIn(t *testing.T, next string, offeringFS fstest.MapFS, signed map[stri
 // person's signature on the first hop never accepts an unsigned offering
 // bundle that claims a declaration by that person (attack: a registry
 // writer reuses carol's signature on another digest), and an offering
-// carol signed is accepted however the first hop is signed.
+// carol signed is accepted through a first hop carol published too.
 func TestProvisionChainJudgesTheOfferingBundle(t *testing.T) {
 	unsigned := &fleet.BundleProvenance{Signature: fleet.BundleSignature{Status: fleet.SignatureUnsigned, Source: "rule"}}
 	byCarol := personSigned(carolSubject, contract.SignerClassHuman)
@@ -77,9 +79,20 @@ func TestProvisionChainJudgesTheOfferingBundle(t *testing.T) {
 	if v.Result != Fail || v.Citation["code"] != string(refusal.OfferingNotAccepted) {
 		t.Fatalf("carol's signature on the first hop accepted an unsigned offering bundle: %+v", v)
 	}
-	v = verdictOf(t, planOf(chainIn(t, chainB, declared, map[string]*fleet.BundleProvenance{chainA: unsigned, chainB: byCarol}, carolPolicy())), GateOffering)
+	v = verdictOf(t, planOf(chainIn(t, chainB, declared, map[string]*fleet.BundleProvenance{chainA: byCarol, chainB: byCarol}, carolPolicy())), GateOffering)
 	if v.Result != Pass {
 		t.Fatalf("an offering bundle carol signed and declared: %+v", v)
+	}
+	// R7-hop0-redirect-still-unjudged: the bundle the consumer pinned is
+	// judged too, so an unsigned first hop never redirects a consumer to an
+	// offering accepted in someone's scope, and an unchecked one is unknown.
+	v = verdictOf(t, planOf(chainIn(t, chainB, declared, map[string]*fleet.BundleProvenance{chainA: unsigned, chainB: byCarol}, carolPolicy())), GateOffering)
+	if v.Result != Fail || !strings.Contains(v.Message, "leads to offering postgresql, is not accepted") {
+		t.Fatalf("an unsigned first hop redirecting to carol's offering: %+v", v)
+	}
+	v = verdictOf(t, planOf(chainIn(t, chainB, declared, map[string]*fleet.BundleProvenance{chainB: byCarol}, carolPolicy())), GateOffering)
+	if v.Result != Unknown || !strings.Contains(v.Message, "leads to offering postgresql, is accepted") {
+		t.Fatalf("an unchecked first hop: %+v", v)
 	}
 }
 
@@ -101,9 +114,8 @@ func TestProvisionChainHopMustPinADigest(t *testing.T) {
 // configuration chains to an accepted offering, and adds a schema and a
 // producers file of its own the adapter would render).
 func TestProvisionChainRendersTheJudgedBundle(t *testing.T) {
-	unsigned := &fleet.BundleProvenance{Signature: fleet.BundleSignature{Status: fleet.SignatureUnsigned, Source: "rule"}}
 	byCarol := personSigned(carolSubject, contract.SignerClassHuman)
-	p := planOf(chainIn(t, chainB, declaredFS(contract.DeclarationDeclared, carol), map[string]*fleet.BundleProvenance{chainA: unsigned, chainB: byCarol}, carolPolicy()))
+	p := planOf(chainIn(t, chainB, declaredFS(contract.DeclarationDeclared, carol), map[string]*fleet.BundleProvenance{chainA: byCarol, chainB: byCarol}, carolPolicy()))
 	if v := verdictOf(t, p, GateOffering); v.Result != Pass {
 		t.Fatalf("an offering carol signed and declared: %+v", v)
 	}

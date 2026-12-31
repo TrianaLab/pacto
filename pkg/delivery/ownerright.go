@@ -90,8 +90,10 @@ func (p OwnerPolicy) Check() error {
 	return nil
 }
 
-// checkTeamRepositories refuses an empty or malformed repository pattern
-// and a repository two teams claim: the same pattern, or one pattern that
+// checkTeamRepositories refuses an empty or malformed repository pattern,
+// one not written host/path in contract.CanonicalOCIRepository's one form
+// (contract.NonCanonicalRepository: the form owner matches), and a
+// repository two teams claim: the same pattern, or one pattern that
 // matches the other as written. Patterns that only overlap past that (for
 // example */api and payments/*) are not caught here; the signer policy then
 // finds two owners and covers nothing there.
@@ -101,6 +103,11 @@ func checkTeamRepositories(repos map[string][]string) error {
 		for _, pa := range repos[a] {
 			if _, err := path.Match(pa, ""); pa == "" || err != nil {
 				return fmt.Errorf("teamRepositories of team %s: %q is no repository pattern", a, pa)
+			}
+			if why := contract.NonCanonicalRepository(pa); why != "" {
+				// A claim that can never match leaves its repository to an
+				// overlapping team: refused, never silent.
+				return fmt.Errorf("teamRepositories of team %s: %s, so it would match no repository a reader reads", a, why)
 			}
 			for _, b := range teams[i+1:] {
 				for _, pb := range repos[b] {

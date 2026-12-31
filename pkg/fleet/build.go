@@ -4291,8 +4291,8 @@ func signersByRepo(snap *FleetSnapshot, signersFor func(string) *DeclarationSign
 	out := map[string]*DeclarationSignerPolicy{}
 	for _, r := range snap.Revisions {
 		repo := RevisionScope(r).Repository
-		if _, ok := out[repo]; !ok && repo != "" {
-			out[repo] = signersFor(repo)
+		if _, ok := out[contract.CanonicalOCIRepository(repo)]; !ok && repo != "" {
+			out[contract.CanonicalOCIRepository(repo)] = signersFor(repo)
 		}
 	}
 	return out
