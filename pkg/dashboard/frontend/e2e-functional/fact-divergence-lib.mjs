@@ -199,12 +199,12 @@ export const COLLECT = () => {
   const once = [...document.querySelectorAll('[role=dialog][aria-modal=true], dialog[open]')].find(vis) ?? root;
   const seenT = new Map(); const seenA = new Map(); const repeats = [];
   for (const x of once.querySelectorAll('p, .callout, [role=status], [role=note], small, [data-act-why]')) {
-    if (!vis(x) || x.closest('li, tr, [role=row], code, pre, .cm-editor, nav, #side') || x.querySelector('p, .callout')) continue;
+    if (!vis(x) || x.closest('li, [role=listitem], tr, [role=row], code, pre, .cm-editor, nav, #side') || x.querySelector('p, .callout')) continue;
     // its first sentence: the same fact said with another tail is still said twice
     const t = T(x); const k = t.split(/(?<=[.:;])\s/)[0].toLowerCase(); if (k.length < 30) continue; if (seenT.has(k)) { if (seenT.get(k) === 1) repeats.push({ kind: 'fact', text: t.slice(0, 120), where: head(x) }); seenT.set(k, 2); } else seenT.set(k, 1);
   }
   for (const b of once.querySelectorAll('a[href].btn, button.btn, a.btn')) {
-    if (!vis(b) || b.closest('li, tr, [role=row], nav, #side, .pager')) continue;
+    if (!vis(b) || b.closest('li, [role=listitem], tr, [role=row], nav, #side, .pager')) continue;
     const k = ((b.getAttribute('aria-label') || T(b)) + '|' + (b.getAttribute('href') || b.dataset.mayAsk || '')).toLowerCase(); if (!T(b)) continue;
     if (seenA.has(k)) { if (seenA.get(k) === 1) repeats.push({ kind: 'action', text: (b.getAttribute('aria-label') || T(b)).slice(0, 80), where: head(b) }); seenA.set(k, 2); } else seenA.set(k, 1);
   }
