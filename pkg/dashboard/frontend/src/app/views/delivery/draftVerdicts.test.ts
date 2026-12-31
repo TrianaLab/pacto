@@ -106,7 +106,7 @@ describe('the platform map panels show the server\'s verdict at the field', () =
 
   it('a deleted ladder stays drawn with the plan\'s refusal of the delete while services follow it', async () => {
     const m = mapOf(ENV as never);
-    api.blockPlan.mockImplementation(async (c: { values: { ladders: { name: string }[] } }) => plan(c.values.ladders.some((l) => l.name === 'web') ? [] : [{ code: 'LadderInUse', path: 'ladders.web', message: 'ladder web is followed by orders and billing: assign them another ladder first' }]));
+    api.blockPlan.mockImplementation(async (c: { values: { ladders: { name: string }[] } }) => plan(c.values.ladders.some((l) => l.name === 'web') ? [] : [{ code: 'LadderInUse', path: 'ladders.web', message: 'ladder web: orders and billing would lose their binding to it; bind them to another ladder first' }]));
     app = mount(LadderPanel, { target: document.body, props: { id: 'web', map: m, first: 'definition' } });
     flushSync();
     document.body.querySelector<HTMLButtonElement>('[data-ld-del="web"]')!.click();

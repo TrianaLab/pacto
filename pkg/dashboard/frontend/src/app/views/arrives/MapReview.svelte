@@ -88,14 +88,15 @@
   // that counts the map's change counts what this drawer lists
   $effect(() => setMapPlans(flow.plans));
   // R6-12 (RC50), R11-07: whom the change reaches (data/builder/mapReview.ts mapReach), each figure a served fact: a ladder
-  // whose path changed reaches the services with a Stage on it (pkg/facts ladders.services, each once); a gate on a step
+  // whose path changed reaches the services that follow it (pkg/facts ladders.followers, each once: the legend's and Who
+  // follows it's one figure); a gate on a step
   // reaches the services with a Stage in the environment the step moves into (services.staged, the gate panel's own
   // figure), one line per environment, never the whole ladder's nor a sum drawn here
   const reach = $derived(map && G && d ? mapReach(map, G, d) : { paths: [], steps: [] });
-  const held = $derived(reach.paths.length ? fact('ladders.services', { object: reach.paths.join(',') }) : null);
+  const held = $derived(reach.paths.length ? fact('ladders.followers', { object: reach.paths.join(',') }) : null);
   const stepHeld = $derived(reach.steps.map((id) => ({ name: G?.rungs.find((r) => r.id === id)?.name ?? id, f: fact('services.staged', { ...homeScope(), object: id }) })));
   const holds = $derived([
-    ...(held ? [`It applies to ${factSaid(held)} on the ${reach.paths.join(', ')} ${reach.paths.length === 1 ? 'ladder' : 'ladders'}: each of their Stages checks it.`] : []),
+    ...(held ? [`It applies to ${factSaid(held)} that follow the ${reach.paths.join(', ')} ${reach.paths.length === 1 ? 'ladder' : 'ladders'}: each of their Stages checks it.`] : []),
     ...stepHeld.map((x) => `It holds every promotion into ${x.name} of ${factSaid(x.f)}: each of their Stages there checks it.`),
   ].join(' '));
   // R6-10 (RC46): Discard is the one removal of a draft (data/facts removeDraft): 10 s Undo puts the draft back whole, and

@@ -350,12 +350,18 @@ const mayRow = (r) => { const q = new URLSearchParams(String(r ?? '')); return {
 
 // judge(pages, ctx): every violation of the six rules over one fixture and persona's pages ([{route, obs, served}]).
 // ctx: { failed: the fixture fails reads, empty: the fixture is the empty organization, viewOnly: the persona may change nothing }
+// WORDED (rule 8, maintainer 2026-12-31): a figure its own sentence or heading words as one population reads that
+// population's one key: "Who follows it" drew the services with a Stage on the ladder's environments (ladders.services)
+// while LadderInUse named the services its rules place on it, two "followers" figures for one ladder
+export const WORDED = [[/\bfollow(s|ers?)?\b/i, 'ladders.followers']];
+export const wordedKey = (f) => WORDED.find(([re]) => re.test(f.sent || '') || re.test(f.where || ''))?.[1] ?? null;
 export function judge(pages, ctx = {}) {
   const V = []; const add = (a, route, key, seen, where) => V.push({ a, route, key, seen, where });
   const byFact = new Map(); const byEnt = new Map();
   for (const { route, obs, served } of pages) {
     // 1 (and 5 for the To do): one number per fact and scope, and the served one
     for (const f of obs.figs) {
+      { const w = wordedKey(f); if (w && f.key !== w) add(8, route, f.key, `is worded as ${w}'s population ("${(f.sent || f.where || '').slice(0, 60)}") but draws ${f.key}`, `${f.comp} "${f.where}"`); }
       const h = f.at ? served[f.key + '|' + norm(f.at)] : null;
       if (f.n != null) { const k = f.key + ' ' + scopeOf(f, route); (byFact.get(k) || byFact.set(k, []).get(k)).push({ n: f.n, route, comp: f.comp, where: f.where, held: !!h?.known && h.total === f.n }); }
       if (f.n != null && f.val !== '' && Number(f.val) !== f.n && !MEASURE.test(f.text)) add(f.key.startsWith('todo.') ? 5 : 1, route, f.key, `draws ${f.n}, its own fact value ${f.val}`, `${f.comp} "${f.where}"`);
