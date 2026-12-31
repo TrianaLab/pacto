@@ -43,3 +43,22 @@ export function unwrap(e: ts.Expression): ts.Expression {
     else return e;
   }
 }
+// openTags: every opening tag <name ...> in a Svelte source, whole. A tag ends at the first > outside an attribute's
+// value: a {...} expression (an arrow's => inside onblur={() => ...}) or a quoted string never ends it, so a scan that
+// judges a tag's attributes reads all of them (a <tag[^>]*> regex stopped at the first =>).
+export function openTags(src: string, name: string): string[] {
+  const out: string[] = [];
+  for (const m of src.matchAll(new RegExp(`<(?:${name})\\b`, 'g'))) {
+    let depth = 0, q = '', i = m.index! + m[0].length;
+    for (; i < src.length; i++) {
+      const c = src[i];
+      if (q) { if (c === '\\') i++; else if (c === q) q = ''; }
+      else if (c === '"' || (depth && (c === "'" || c === '`'))) q = c;
+      else if (c === '{') depth++;
+      else if (c === '}') depth--;
+      else if (c === '>' && !depth) break;
+    }
+    out.push(src.slice(m.index!, i + 1));
+  }
+  return out;
+}

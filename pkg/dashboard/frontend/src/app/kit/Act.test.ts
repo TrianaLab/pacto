@@ -2,6 +2,7 @@
 import { describe, it, expect, afterEach } from 'vitest';
 import { mount, unmount, flushSync, createRawSnippet } from 'svelte';
 import Act from './Act.svelte';
+import { openTags } from '../arch.testkit.ts';
 import { offWhy } from './kit.ts';
 import { CHECKING } from './fieldCheck.svelte.ts';
 import { session } from '../../lib/session.svelte.ts';
@@ -138,7 +139,7 @@ describe('kit Act: a shared reason is never a dangling reference (R7-12)', () =>
     const { readFileSync, readdirSync, statSync } = await import('node:fs');
     const { join } = await import('node:path');
     const walk = (d: string): string[] => readdirSync(d).flatMap((f) => { const p = join(d, f); return statSync(p).isDirectory() ? walk(p) : f.endsWith('.svelte') ? [p] : []; });
-    const bad = walk(join(__dirname, '..')).flatMap((f) => [...readFileSync(f, 'utf8').matchAll(/<Act\b[^>]*\bwhyShared=[^>]*>/g)].filter((m) => !/\bwhyId=/.test(m[0])).map(() => f));
+    const bad = walk(join(__dirname, '..')).flatMap((f) => openTags(readFileSync(f, 'utf8'), 'Act').filter((t) => /\bwhyShared=/.test(t) && !/\bwhyId=/.test(t)).map(() => f));
     expect(bad).toEqual([]);
   });
 });
