@@ -65,8 +65,9 @@ type Dashboard struct {
 	signer *Signer
 	// static reports whether a path is a file of the served UI; nil: none is.
 	static func(path string) bool
-	// limit counts refused sign-ins per client address: the token form and
-	// the OIDC callback, the two that ask the cluster or the identity
+	// limit counts refused credentials per client address: the token form,
+	// the OIDC callback, a bearer read and every route outside sign-in that
+	// takes a bearer (Limit), the ones that ask the cluster or the identity
 	// provider. /auth/login only redirects.
 	limit signInLimit
 }
@@ -128,17 +129,17 @@ func (d *Dashboard) Routes() http.Handler {
 	mux := http.NewServeMux()
 	if d.oidc != nil {
 		mux.HandleFunc("GET /auth/login", d.oidc.Login)
-		mux.HandleFunc("GET /auth/callback", d.limit.wrap(func(w http.ResponseWriter, r *http.Request) {
+		mux.Handle("GET /auth/callback", d.limit.wrap("dashboard refused a sign-in", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			d.endToken(r) // an identity provider sign-in replaces a token session
 			d.oidc.Callback(w, r)
-		}))
+		})))
 	}
 	if d.signer != nil {
 		mux.HandleFunc("GET /auth/sign", d.signer.Start)
 		mux.HandleFunc("GET /auth/sign/callback", d.signer.Callback)
 	}
 	if d.tokens != nil {
-		mux.HandleFunc("POST /auth/token", d.limit.wrap(d.tokens.Login))
+		mux.Handle("POST /auth/token", d.limit.wrap("dashboard refused a sign-in", http.HandlerFunc(d.tokens.Login)))
 	}
 	if d.SignsIn() {
 		mux.HandleFunc("POST /auth/logout", func(w http.ResponseWriter, r *http.Request) {
@@ -257,11 +258,17 @@ func delivery(path string) bool {
 // with the fleet-read token this installation minted for it.
 const federationPath = "/api/fleet/federation"
 
-// bearerPath reports whether a path takes a bearer reader: under
-// /api/backstage/ or the federation route, and already clean, so no ".."
-// walks it to another route before the router cleans it.
+// BearerPaths are the paths a server-side reader sends a bearer to: one
+// ending in / takes every path under it.
+var BearerPaths = []string{"/api/backstage/", federationPath}
+
+// bearerPath reports whether a path takes a bearer reader: one of
+// BearerPaths, and already clean, so no ".." walks it to another route
+// before the router cleans it.
 func bearerPath(p string) bool {
-	return (strings.HasPrefix(p, "/api/backstage/") || p == federationPath) && path.Clean(p) == p
+	return path.Clean(p) == p && slices.ContainsFunc(BearerPaths, func(b string) bool {
+		return p == b || strings.HasSuffix(b, "/") && strings.HasPrefix(p, b)
+	})
 }
 
 func (d *Dashboard) local(w http.ResponseWriter, r *http.Request) (State, bool) {
@@ -407,8 +414,12 @@ func (d *Dashboard) bearer(w http.ResponseWriter, r *http.Request) (st State, ok
 		writeRefusal401(w, refusal.New(refusal.BearerRefused, "Authorization", "this dashboard checks no bearer tokens: bearer readers need token sign-in and a cluster to check tokens against"))
 		return State{}, false, true
 	}
+	addr, ok := d.limit.admit(w, r, "dashboard refused a bearer reader")
+	if !ok {
+		return State{}, false, true
+	}
 	rv, err := d.bearerReview(r.Context(), token)
-	if err != nil || rv.Person.User == "" {
+	if err != nil || rv.Person.User == "" { // the refused credential keeps its token spent
 		// The same cause token sign-in names (a missing tokenreviews grant
 		// included), never the token itself.
 		ref := refusal.New(refusal.BearerRefused, "Authorization", refuseReviewed(rv, err, false).String())
@@ -420,6 +431,7 @@ func (d *Dashboard) bearer(w http.ResponseWriter, r *http.Request) (st State, ok
 		writeRefusal401(w, ref)
 		return State{}, false, true
 	}
+	d.limit.give(addr)
 	st = State{SignedIn: true, Person: rv.Person, Method: "bearer"}
 	if rv.Bearer { // a link (audience) review leaves Token empty: that token is no credential and never reaches the apiserver
 		st.Token = token

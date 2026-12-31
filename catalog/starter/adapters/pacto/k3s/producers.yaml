@@ -18,7 +18,8 @@ creates:
 # and 12 GB (half the 4 OCPUs and 24 GB it gave before). hetzner: one CPX22 in HEL1, billed in EUR, so a USD budget
 # counts it as an unknown cost. generic runs on a host you already have,
 # which no page prices: an unknown cost. aws, gcp and azure each run one
-# node that needs 8 GB (A0 measured the solo profile past 4 GB): an AWS
+# 8 GB node (the solo profile needs 4 GB: its working set measured 2960
+# MiB on a 4 GB node): an AWS
 # m7i-flex.large paid from the Free plan's credits, a GCP e2-standard-2
 # behind the zonal cluster fee GKE's credit covers and an Azure
 # Standard_B2s_v2 under the AKS Free tier. None of the pages read prices

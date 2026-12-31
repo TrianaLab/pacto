@@ -21,7 +21,8 @@ func outsideServer(t *testing.T, guarded *int) string {
 		})
 	}
 	outside := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte("outside")) })
-	return serveOptions(t, Options{Fleet: fleetOf(viewQuery(t)), Auth: &Auth{Routes: http.NotFoundHandler(), Middleware: guard},
+	limit := func(h http.Handler) http.Handler { return h }
+	return serveOptions(t, Options{Fleet: fleetOf(viewQuery(t)), Auth: &Auth{Routes: http.NotFoundHandler(), Middleware: guard, Limit: limit},
 		Outside: map[string]OutsideRoute{"/agents": {Handler: outside, Access: Bearer}}})
 }
 
@@ -79,5 +80,38 @@ func TestOutsideRouteClaimingNoAccessIsRefused(t *testing.T) {
 	err = NewServer(Options{UI: testUI(), Outside: map[string]OutsideRoute{"/agents": {Handler: http.NotFoundHandler()}}}).ServeOnListener(context.Background(), ln)
 	if err == nil || !strings.Contains(err.Error(), "/agents claims no access") {
 		t.Fatalf("serve: %v", err)
+	}
+}
+
+// TestBearerOutsideRouteGoesThroughTheLimiter: a Bearer route outside
+// sign-in is served only behind the identity layer's limiter, and the
+// server refuses to mount one when the identity layer has none.
+func TestBearerOutsideRouteGoesThroughTheLimiter(t *testing.T) {
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	bearer := map[string]OutsideRoute{"/agents": {Handler: http.NotFoundHandler(), Access: Bearer}}
+	err = NewServer(Options{UI: testUI(), Auth: &Auth{Routes: http.NotFoundHandler(), Middleware: func(h http.Handler) http.Handler { return h }},
+		Outside: bearer}).ServeOnListener(context.Background(), ln)
+	if err == nil || !strings.Contains(err.Error(), "/agents takes a bearer") {
+		t.Fatalf("serve without a limiter: %v", err)
+	}
+	limited := 0
+	limit := func(http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			limited++
+			w.WriteHeader(http.StatusTooManyRequests)
+		})
+	}
+	base := serveOptions(t, Options{Fleet: fleetOf(viewQuery(t)), Auth: &Auth{Routes: http.NotFoundHandler(), Middleware: func(h http.Handler) http.Handler { return h }, Limit: limit},
+		Outside: bearer})
+	resp, err := http.Get(base + "/agents")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = resp.Body.Close()
+	if resp.StatusCode != http.StatusTooManyRequests || limited != 1 {
+		t.Fatalf("a Bearer route outside sign-in skips the limiter: %d, limited %d", resp.StatusCode, limited)
 	}
 }

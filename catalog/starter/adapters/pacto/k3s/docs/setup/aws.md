@@ -2,7 +2,7 @@
 
 One Amazon EC2 m7i-flex.large instance (2 vCPU, 8 GB) running k3s and the
 Pacto chart with the solo profile, paid from the credits of the AWS Free
-plan. The solo profile needs 8 GB, so the 2 GB free-tier shapes such as
+plan. The solo profile needs 4 GB (its working set measured 2960 MiB on a 4 GB node), so the 2 GB free-tier shapes such as
 t4g.small are too small. People reach the dashboard at your domain through
 Cloudflare Tunnel; the instance opens no port but SSH from this machine's
 address.
@@ -14,6 +14,7 @@ Prices and plans read on 2026-12-20; commands from:
 - Account suspension after the Free plan: https://aws.amazon.com/free/free-tier-faqs/
 - Ubuntu images by SSM parameter: https://documentation.ubuntu.com/aws/aws-how-to/instances/find-ubuntu-images/
 - k3s quick start: https://docs.k3s.io/quick-start
+- k3s v1.37.4+k3s1, its binaries' sha256 and install.sh at that tag: https://github.com/k3s-io/k3s/releases/tag/v1.37.4%2Bk3s1
 - A remotely managed tunnel: https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/get-started/create-remote-tunnel/
 - cloudflared on Kubernetes: https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/deployment-guides/kubernetes/
 -->
@@ -80,7 +81,15 @@ Prices and plans read on 2026-12-20; commands from:
    cat > "$S/cloud-init.yaml" <<'EOF'
    #cloud-config
    runcmd:
-     - curl -sfL https://get.k3s.io | sh -s - --write-kubeconfig-mode 600
+     - |
+       cd /root &&
+       case "$(uname -m)" in x86_64) bin=k3s sum='ad6b0a993104a25431e33689048daa021c446e0dbe084da22ab3efe4cea65107  k3s' ;; aarch64) bin=k3s-arm64 sum='01b36617b995c4f796072a711c52eb82631cb7340e0de07884b80ff6125118f0  k3s' ;; *) false ;; esac &&
+       curl -sfL -o k3s "https://github.com/k3s-io/k3s/releases/download/v1.37.4%2Bk3s1/$bin" &&
+       echo "$sum" | sha256sum -c &&
+       curl -sfL -o install.sh https://raw.githubusercontent.com/k3s-io/k3s/v1.37.4%2Bk3s1/install.sh &&
+       echo 'ed01f89fd977bf20ac1516bbebf8370bf3ddbaa55dac8aba610956a4c78cc00b  install.sh' | sha256sum -c &&
+       install -m 755 k3s /usr/local/bin/k3s &&
+       INSTALL_K3S_SKIP_DOWNLOAD=true INSTALL_K3S_VERSION=v1.37.4+k3s1 sh install.sh --write-kubeconfig-mode 600
    EOF
    id=$(aws ec2 run-instances --image-id "$ami" --instance-type m7i-flex.large --key-name pacto --security-group-ids "$SG" \
      --block-device-mappings 'DeviceName=/dev/sda1,Ebs={VolumeSize=30,VolumeType=gp3}' --user-data "file://$S/cloud-init.yaml" \
@@ -115,7 +124,11 @@ Prices and plans read on 2026-12-20; commands from:
    export KUBECONFIG="$S/kubeconfig"
    kubectl get --raw /readyz >/dev/null 2>&1 || ssh -fN -o ExitOnForwardFailure=yes -L 16443:127.0.0.1:6443 "$HOSTUSER@$IP"
    rm -rf "$S/pacto-operator"
-   helm pull oci://ghcr.io/trianalab/pacto/charts/pacto-operator --untar --untardir "$S"
+   out=$(helm pull oci://ghcr.io/trianalab/pacto/charts/pacto-operator --version 6.6.0 --untar --untardir "$S" 2>&1)
+   case "$out" in
+     *"Digest: sha256:94372d08d795e09e62513f9021ea2ff9debd58df78839c07d91db670536f5a68"*) ;;
+     *) printf '%s\n' "$out" >&2; echo "refusing to install: the pulled pacto-operator 6.6.0 chart is not sha256:94372d08d795e09e62513f9021ea2ff9debd58df78839c07d91db670536f5a68, the one the catalog pins" >&2; exit 1 ;;
+   esac
    helm upgrade --install pacto-operator "$S/pacto-operator" -n pacto-operator-system --create-namespace \
      -f "$S/pacto-operator/values-solo.yaml" --set fullnameOverride=pacto-operator \
      --set registry=pacto-zot.pacto-operator-system.svc:5000/pacto --wait --timeout 900s
@@ -156,7 +169,7 @@ Prices and plans read on 2026-12-20; commands from:
        spec:
          containers:
            - name: cloudflared
-             image: cloudflare/cloudflared:2026.12.2
+             image: cloudflare/cloudflared:2026.12.2@sha256:1984c699f48667554b8249e4f4953bf3d217ec20a9f6974a3770fb79712087e4
              args: [tunnel, --no-autoupdate, run]
              env:
                - {name: TUNNEL_TOKEN, valueFrom: {secretKeyRef: {name: cloudflared-token, key: token}}}
@@ -211,14 +224,14 @@ Prices and plans read on 2026-12-20; commands from:
              restartPolicy: OnFailure
              initContainers:
                - name: pg-dump
-                 image: postgres:18-alpine
+                 image: postgres:18-alpine@sha256:8b91ad9fee480dd9c050dd82285299bd6922db2a7cf19afb00fdb936ec561ce5
                  command: [sh, -c, 'if [ -n "$DATABASE_URL" ]; then pg_dump "$DATABASE_URL" > /backup/service.sql; fi']
                  env:
                    - {name: DATABASE_URL, valueFrom: {secretKeyRef: {name: pacto-backup-db, key: uri, optional: true}}}
                  volumeMounts: [{name: backup, mountPath: /backup}]
              containers:
                - name: upload
-                 image: amazon/aws-cli:2.44.8
+                 image: amazon/aws-cli:2.44.8@sha256:907b541299a1205cec6fb80ac7c4aec3c7bff7159b1cf5e2241a03fe253e60a1
                  command: [sh, -c, 'd=$(date +%F); aws s3 sync /var/lib/registry "s3://${backupBucket}/$d/registry" --endpoint-url "${backupS3Endpoint}" && if [ -f /backup/service.sql ]; then aws s3 cp /backup/service.sql "s3://${backupBucket}/$d/service.sql" --endpoint-url "${backupS3Endpoint}"; fi']
                  env:
                    - {name: AWS_REGION, value: auto}
@@ -243,7 +256,7 @@ Prices and plans read on 2026-12-20; commands from:
 ## Risks
 
 - The AWS Free plan lasts up to 6 months or until the credits run out. Then AWS suspends the account, keeps its data for 90 days and erases it: upgrade to the paid plan before then, and keep the nightly backup in a bucket outside this account.
-- The instance needs 8 GB and is paid from your credits; no page this recipe cites prices m7i-flex.large, so the estimate counts it as an unknown cost.
+- The 8 GB instance is paid from your credits; no page this recipe cites prices m7i-flex.large, so the estimate counts it as an unknown cost.
 - RDS on the Free plan offers one db.t4g.micro or db.t3.micro for a service database through the postgresql aws-rds adapter, inside the same 6 months.
 - A region can have no capacity for the instance type; the recipe stops at that step and resumes with --from.
 - Back up off the host: the recipe schedules a nightly backup to the bucket you name.

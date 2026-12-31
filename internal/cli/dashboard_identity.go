@@ -140,7 +140,7 @@ func baseDashboardIdentity(cluster *rest.Config, d deps, trust *delivery.TrustCo
 // options are the dashboard options this identity fills in.
 func (id *dashboardIdentity) options(o *dashboard.Options) {
 	o.Auth = &dashboard.Auth{Local: id.auth.Local(), Login: id.auth.Login(), LoginName: id.loginName, TokenLogin: id.auth.TokenLogin(),
-		Routes: id.auth.Routes(), Middleware: id.auth.Middleware, Static: func(f func(string) bool) { id.auth.WithStatic(f) },
+		Routes: id.auth.Routes(), Middleware: id.auth.Middleware, Limit: id.auth.Limit, Static: func(f func(string) bool) { id.auth.WithStatic(f) },
 		State: func(r *http.Request) dashboard.AuthState {
 			st := id.state(r.Context())
 			if st.SignedIn && id.auth.Local() {

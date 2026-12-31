@@ -420,13 +420,26 @@ func (s *Server) reauth() func(http.Handler) http.Handler {
 	return nil
 }
 
+// checkOutside refuses an Outside route that claims no access, and a Bearer
+// one the identity layer does not limit: every credential check on the
+// listener goes through the one per-address limiter.
+func (s *Server) checkOutside() error {
+	for pattern, o := range s.opts.Outside {
+		switch {
+		case o.Access != Bearer && o.Access != Public:
+			return fmt.Errorf("outside route %s claims no access: name Bearer or Public", pattern)
+		case o.Access == Bearer && (s.opts.Auth == nil || s.opts.Auth.Limit == nil):
+			return fmt.Errorf("outside route %s takes a bearer, and the identity layer limits no refused credentials (Auth.Limit)", pattern)
+		}
+	}
+	return nil
+}
+
 // ServeOnListener starts the HTTP server on an existing listener.
 func (s *Server) ServeOnListener(ctx context.Context, ln net.Listener) error {
-	for pattern, o := range s.opts.Outside {
-		if o.Access != Bearer && o.Access != Public {
-			_ = ln.Close()
-			return fmt.Errorf("outside route %s claims no access: name Bearer or Public", pattern)
-		}
+	if err := s.checkOutside(); err != nil {
+		_ = ln.Close()
+		return err
 	}
 	mux := http.NewServeMux()
 
@@ -446,7 +459,11 @@ func (s *Server) ServeOnListener(ctx context.Context, ln net.Listener) error {
 	if len(s.opts.Outside) > 0 {
 		top := http.NewServeMux()
 		for pattern, o := range s.opts.Outside {
-			top.Handle(pattern, o.Handler)
+			h := o.Handler
+			if o.Access == Bearer {
+				h = s.opts.Auth.Limit(h)
+			}
+			top.Handle(pattern, h)
 		}
 		top.Handle("/", handler)
 		handler = top

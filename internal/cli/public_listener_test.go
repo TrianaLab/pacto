@@ -3,6 +3,7 @@ package cli
 import (
 	"context"
 	"crypto"
+	"fmt"
 	"io"
 	"io/fs"
 	"maps"
@@ -17,6 +18,7 @@ import (
 
 	"gopkg.in/yaml.v3"
 
+	"github.com/trianalab/pacto/v5/internal/authn"
 	"github.com/trianalab/pacto/v5/pkg/dashboard"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
 	"github.com/trianalab/pacto/v5/pkg/memberlink"
@@ -50,7 +52,15 @@ func publicWorld(t *testing.T, q *fleet.Query) (string, map[string]dashboard.Out
 // public Host, through the TLS proxy, with no cookie and the given bearer.
 func publicGet(t *testing.T, base, method, path, bearer string) (int, string, string) {
 	t.Helper()
-	r, err := http.NewRequest(method, base+path, strings.NewReader("{}"))
+	return publicSend(t, base, method, path, bearer, "{}", "")
+}
+
+// publicSend is publicGet with a body and, unless from is empty, from a
+// client address (the hop the cluster's proxy appends to X-Forwarded-For) on
+// the dashboard's own page (its Origin).
+func publicSend(t *testing.T, base, method, path, bearer, body, from string) (int, string, string) {
+	t.Helper()
+	r, err := http.NewRequest(method, base+path, strings.NewReader(body))
 	expect(t, err == nil, "%s %s: %v", method, path, err)
 	r.Host = publicHost
 	r.Header.Set("X-Forwarded-Proto", "https")
@@ -58,11 +68,15 @@ func publicGet(t *testing.T, base, method, path, bearer string) (int, string, st
 	if bearer != "" {
 		r.Header.Set("Authorization", "Bearer "+bearer)
 	}
+	if from != "" {
+		r.Header.Set("X-Forwarded-For", from)
+		r.Header.Set("Origin", "https://"+publicHost)
+	}
 	resp, err := (&http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}).Do(r)
 	expect(t, err == nil, "%s %s: %v", method, path, err)
 	defer func() { _ = resp.Body.Close() }()
-	body, _ := io.ReadAll(resp.Body)
-	return resp.StatusCode, resp.Header.Get("Location"), string(body)
+	answer, _ := io.ReadAll(resp.Body)
+	return resp.StatusCode, resp.Header.Get("Location"), string(answer)
 }
 
 // TestPublicListenerAnswersNoDataWithoutAuth: on the public listener, every
@@ -108,6 +122,55 @@ func TestPublicListenerAnswersNoDataWithoutAuth(t *testing.T) {
 	expect(t, bearers == 2 && len(outside) == 5, "the outside routes: %v", slices.Collect(maps.Keys(outside)))
 }
 
+// TestPublicListenerLimitsEveryCredentialCheck: on the public listener,
+// every route that checks a credential (each Bearer outside route, each
+// bearer reader path and the token sign-in) answers a flood of bad
+// credentials from one address with 429 within the limiter's burst and one,
+// each route from its own address. The routes come from the listener's own
+// outside set and authn.BearerPaths, so a new one joins the flood.
+func TestPublicListenerLimitsEveryCredentialCheck(t *testing.T) {
+	base, outside := publicWorld(t, viewFleet(t))
+	type check struct{ method, path, body string }
+	checks := []check{{http.MethodPost, "/auth/token", `{"token":"not-a-token"}`}}
+	for _, p := range authn.BearerPaths {
+		if strings.HasSuffix(p, "/") {
+			p += "x"
+		}
+		checks = append(checks, check{http.MethodGet, p, "{}"})
+	}
+	bearers := 0
+	for pattern, o := range outside {
+		if o.Access != dashboard.Bearer {
+			continue
+		}
+		bearers++
+		method, path, ok := strings.Cut(pattern, " ")
+		if !ok {
+			method, path = http.MethodGet, pattern
+		}
+		checks = append(checks, check{method, path, "{}"})
+		if !ok {
+			checks = append(checks, check{http.MethodPost, path, "{}"})
+		}
+	}
+	expect(t, bearers > 0, "the routes that check a credential: %v", checks)
+	for i, c := range checks {
+		from := fmt.Sprintf("198.51.100.%d", 100+i)
+		limited := false
+		var last string
+		for range 6 { // the burst and one
+			code, _, body := publicSend(t, base, c.method, c.path, "not-a-token", c.body, from)
+			if limited = code == http.StatusTooManyRequests; limited {
+				break
+			}
+			last = fmt.Sprintf("%d %.120q", code, body)
+		}
+		if !limited {
+			t.Errorf("%s %s answers a flood of bad credentials from one address without 429: last %s", c.method, c.path, last)
+		}
+	}
+}
+
 // publicPaths is every path a signed-out caller may reach: /, the
 // signed-out paths and each file of the UI.
 func publicPaths(t *testing.T) map[string]bool {
@@ -141,9 +204,10 @@ func checkOutsideRoute(t *testing.T, base, emptyBase, pattern string, access das
 		emptyCode, _, emptyBody := publicGet(t, emptyBase, method, path, "")
 		expect(t, code == emptyCode && body == emptyBody, "Public %s reads the fleet: %d %.120q, over an empty fleet %d %.120q", pattern, code, body, emptyCode, emptyBody)
 	case dashboard.Bearer:
-		for _, m := range []string{http.MethodGet, http.MethodPost} {
-			for _, bearer := range []string{"", "not-a-token"} {
-				code, _, body := publicGet(t, base, m, path, bearer)
+		for i, m := range []string{http.MethodGet, http.MethodPost} {
+			for j, bearer := range []string{"", "not-a-token"} {
+				// each from its own address: the limiter answers 429 once one has its burst refused
+				code, _, body := publicSend(t, base, m, path, bearer, "{}", fmt.Sprintf("198.51.100.%d", 10+2*i+j))
 				expect(t, code == http.StatusUnauthorized, "Bearer %s %s with bearer %q: %d %.120q", m, pattern, bearer, code, body)
 			}
 		}

@@ -27,7 +27,7 @@ cost:
       currency: USD
       allowance:
         provider: cloudflare
-        metric: r2-gb-months
+        metric: R2 Standard storage GB-months
         limit: 10
         uses: 10
         source: https://developers.cloudflare.com/r2/pricing/

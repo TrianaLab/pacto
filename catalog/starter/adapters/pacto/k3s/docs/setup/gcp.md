@@ -2,7 +2,7 @@
 
 One zonal GKE Standard cluster with one e2-standard-2 node (2 vCPU, 8 GB)
 running the Pacto chart with the solo profile. The solo profile
-needs 8 GB, so e2-micro is too small. GKE's monthly credit covers the fee
+needs 4 GB (its working set measured 2960 MiB on a 4 GB node), so e2-micro is too small. GKE's monthly credit covers the fee
 of one zonal cluster; the node is paid. People reach the dashboard at your domain
 through Cloudflare Tunnel, and the cluster's API answers only this
 machine's address.
@@ -67,7 +67,11 @@ Prices and plans read on 2026-12-20; commands from:
    S="$HOME/.pacto/bootstrap/${domain}"
    export KUBECONFIG="$S/kubeconfig"
    rm -rf "$S/pacto-operator"
-   helm pull oci://ghcr.io/trianalab/pacto/charts/pacto-operator --untar --untardir "$S"
+   out=$(helm pull oci://ghcr.io/trianalab/pacto/charts/pacto-operator --version 6.6.0 --untar --untardir "$S" 2>&1)
+   case "$out" in
+     *"Digest: sha256:94372d08d795e09e62513f9021ea2ff9debd58df78839c07d91db670536f5a68"*) ;;
+     *) printf '%s\n' "$out" >&2; echo "refusing to install: the pulled pacto-operator 6.6.0 chart is not sha256:94372d08d795e09e62513f9021ea2ff9debd58df78839c07d91db670536f5a68, the one the catalog pins" >&2; exit 1 ;;
+   esac
    helm upgrade --install pacto-operator "$S/pacto-operator" -n pacto-operator-system --create-namespace \
      -f "$S/pacto-operator/values-solo.yaml" --set fullnameOverride=pacto-operator \
      --set registry=pacto-zot.pacto-operator-system.svc:5000/pacto --wait --timeout 900s
@@ -104,7 +108,7 @@ Prices and plans read on 2026-12-20; commands from:
        spec:
          containers:
            - name: cloudflared
-             image: cloudflare/cloudflared:2026.12.2
+             image: cloudflare/cloudflared:2026.12.2@sha256:1984c699f48667554b8249e4f4953bf3d217ec20a9f6974a3770fb79712087e4
              args: [tunnel, --no-autoupdate, run]
              env:
                - {name: TUNNEL_TOKEN, valueFrom: {secretKeyRef: {name: cloudflared-token, key: token}}}
@@ -155,14 +159,14 @@ Prices and plans read on 2026-12-20; commands from:
              restartPolicy: OnFailure
              initContainers:
                - name: pg-dump
-                 image: postgres:18-alpine
+                 image: postgres:18-alpine@sha256:8b91ad9fee480dd9c050dd82285299bd6922db2a7cf19afb00fdb936ec561ce5
                  command: [sh, -c, 'if [ -n "$DATABASE_URL" ]; then pg_dump "$DATABASE_URL" > /backup/service.sql; fi']
                  env:
                    - {name: DATABASE_URL, valueFrom: {secretKeyRef: {name: pacto-backup-db, key: uri, optional: true}}}
                  volumeMounts: [{name: backup, mountPath: /backup}]
              containers:
                - name: upload
-                 image: amazon/aws-cli:2.44.8
+                 image: amazon/aws-cli:2.44.8@sha256:907b541299a1205cec6fb80ac7c4aec3c7bff7159b1cf5e2241a03fe253e60a1
                  command: [sh, -c, 'd=$(date +%F); aws s3 sync /var/lib/registry "s3://${backupBucket}/$d/registry" --endpoint-url "${backupS3Endpoint}" && if [ -f /backup/service.sql ]; then aws s3 cp /backup/service.sql "s3://${backupBucket}/$d/service.sql" --endpoint-url "${backupS3Endpoint}"; fi']
                  env:
                    - {name: AWS_REGION, value: auto}

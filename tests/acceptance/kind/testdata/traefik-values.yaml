@@ -5,6 +5,12 @@ ingressRoute:
   dashboard:
     enabled: false
 ports:
+  web:
+    proxyProtocol:
+      trustedIPs: [10.0.0.0/16, 10.42.0.0/16]
+  websecure:
+    proxyProtocol:
+      trustedIPs: [10.0.0.0/16, 10.42.0.0/16]
   traefik:
     expose:
       default: false

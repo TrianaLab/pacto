@@ -39,6 +39,24 @@
       "x-pacto-tier": "contract",
       "x-pacto-owner": "platform"
     },
+    "existingGuardrails": {
+      "type": "string",
+      "default": "",
+      "description": "Optional on oracle: the name of the free-tier quota policy and budget the tenancy already carries and you manage, such as pacto-free-tier. With it the recipe sets none; without it the recipe sets the quota policy pacto-free-tier and a budget on the compartment, which need a tenancy administrator.",
+      "pattern": "^([A-Za-z0-9][-_.A-Za-z0-9]{0,99})?$",
+      "maxLength": 100,
+      "x-pacto-tier": "contract",
+      "x-pacto-owner": "platform"
+    },
+    "alertEmail": {
+      "type": "string",
+      "default": "",
+      "description": "Optional on oracle: the address the budget's alert mails when spend in the compartment passes 0.01 USD. Without it the alert rules exist and mail no one.",
+      "pattern": "^([A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,})?$",
+      "maxLength": 254,
+      "x-pacto-tier": "contract",
+      "x-pacto-owner": "platform"
+    },
     "sshPublicKey": {
       "type": "string",
       "description": "The OpenSSH public key the host takes for its default user, such as the content of ~/.ssh/id_ed25519.pub. The oracle target makes a key for each installation and reads none.",

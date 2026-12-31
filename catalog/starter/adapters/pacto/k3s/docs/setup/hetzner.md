@@ -10,6 +10,7 @@ Commands read on 2026-12-20 from:
 - hcloud CLI reference: https://github.com/hetznercloud/cli/tree/main/docs/reference/manual
 - Prices: https://www.hetzner.com/cloud/regular-performance/
 - k3s quick start: https://docs.k3s.io/quick-start
+- k3s v1.37.4+k3s1, its binaries' sha256 and install.sh at that tag: https://github.com/k3s-io/k3s/releases/tag/v1.37.4%2Bk3s1
 - A remotely managed tunnel: https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/get-started/create-remote-tunnel/
 - cloudflared on Kubernetes: https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/deployment-guides/kubernetes/
 -->
@@ -61,7 +62,15 @@ Commands read on 2026-12-20 from:
    cat > "$S/cloud-init.yaml" <<'EOF'
    #cloud-config
    runcmd:
-     - curl -sfL https://get.k3s.io | sh -s - --write-kubeconfig-mode 600
+     - |
+       cd /root &&
+       case "$(uname -m)" in x86_64) bin=k3s sum='ad6b0a993104a25431e33689048daa021c446e0dbe084da22ab3efe4cea65107  k3s' ;; aarch64) bin=k3s-arm64 sum='01b36617b995c4f796072a711c52eb82631cb7340e0de07884b80ff6125118f0  k3s' ;; *) false ;; esac &&
+       curl -sfL -o k3s "https://github.com/k3s-io/k3s/releases/download/v1.37.4%2Bk3s1/$bin" &&
+       echo "$sum" | sha256sum -c &&
+       curl -sfL -o install.sh https://raw.githubusercontent.com/k3s-io/k3s/v1.37.4%2Bk3s1/install.sh &&
+       echo 'ed01f89fd977bf20ac1516bbebf8370bf3ddbaa55dac8aba610956a4c78cc00b  install.sh' | sha256sum -c &&
+       install -m 755 k3s /usr/local/bin/k3s &&
+       INSTALL_K3S_SKIP_DOWNLOAD=true INSTALL_K3S_VERSION=v1.37.4+k3s1 sh install.sh --write-kubeconfig-mode 600
    EOF
    hcloud server create --name pacto --type cpx22 --image ubuntu-24.04 --location ${region} --ssh-key pacto \
      --firewall pacto --user-data-from-file "$S/cloud-init.yaml"
@@ -92,7 +101,11 @@ Commands read on 2026-12-20 from:
    export KUBECONFIG="$S/kubeconfig"
    kubectl get --raw /readyz >/dev/null 2>&1 || ssh -fN -o ExitOnForwardFailure=yes -L 16443:127.0.0.1:6443 "$HOSTUSER@$IP"
    rm -rf "$S/pacto-operator"
-   helm pull oci://ghcr.io/trianalab/pacto/charts/pacto-operator --untar --untardir "$S"
+   out=$(helm pull oci://ghcr.io/trianalab/pacto/charts/pacto-operator --version 6.6.0 --untar --untardir "$S" 2>&1)
+   case "$out" in
+     *"Digest: sha256:94372d08d795e09e62513f9021ea2ff9debd58df78839c07d91db670536f5a68"*) ;;
+     *) printf '%s\n' "$out" >&2; echo "refusing to install: the pulled pacto-operator 6.6.0 chart is not sha256:94372d08d795e09e62513f9021ea2ff9debd58df78839c07d91db670536f5a68, the one the catalog pins" >&2; exit 1 ;;
+   esac
    helm upgrade --install pacto-operator "$S/pacto-operator" -n pacto-operator-system --create-namespace \
      -f "$S/pacto-operator/values-solo.yaml" --set fullnameOverride=pacto-operator \
      --set registry=pacto-zot.pacto-operator-system.svc:5000/pacto --wait --timeout 900s
@@ -133,7 +146,7 @@ Commands read on 2026-12-20 from:
        spec:
          containers:
            - name: cloudflared
-             image: cloudflare/cloudflared:2026.12.2
+             image: cloudflare/cloudflared:2026.12.2@sha256:1984c699f48667554b8249e4f4953bf3d217ec20a9f6974a3770fb79712087e4
              args: [tunnel, --no-autoupdate, run]
              env:
                - {name: TUNNEL_TOKEN, valueFrom: {secretKeyRef: {name: cloudflared-token, key: token}}}
@@ -188,14 +201,14 @@ Commands read on 2026-12-20 from:
              restartPolicy: OnFailure
              initContainers:
                - name: pg-dump
-                 image: postgres:18-alpine
+                 image: postgres:18-alpine@sha256:8b91ad9fee480dd9c050dd82285299bd6922db2a7cf19afb00fdb936ec561ce5
                  command: [sh, -c, 'if [ -n "$DATABASE_URL" ]; then pg_dump "$DATABASE_URL" > /backup/service.sql; fi']
                  env:
                    - {name: DATABASE_URL, valueFrom: {secretKeyRef: {name: pacto-backup-db, key: uri, optional: true}}}
                  volumeMounts: [{name: backup, mountPath: /backup}]
              containers:
                - name: upload
-                 image: amazon/aws-cli:2.44.8
+                 image: amazon/aws-cli:2.44.8@sha256:907b541299a1205cec6fb80ac7c4aec3c7bff7159b1cf5e2241a03fe253e60a1
                  command: [sh, -c, 'd=$(date +%F); aws s3 sync /var/lib/registry "s3://${backupBucket}/$d/registry" --endpoint-url "${backupS3Endpoint}" && if [ -f /backup/service.sql ]; then aws s3 cp /backup/service.sql "s3://${backupBucket}/$d/service.sql" --endpoint-url "${backupS3Endpoint}"; fi']
                  env:
                    - {name: AWS_REGION, value: auto}

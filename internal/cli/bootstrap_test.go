@@ -286,8 +286,8 @@ func TestPactoK3sRecipeParses(t *testing.T) {
 	}
 }
 
-// TestPactoK3sCloudNodesAreUnknownCost: the node AWS, GCP and Azure each
-// run needs 8 GB, and no page the recipe cites prices that shape, so each
+// TestPactoK3sCloudNodesAreUnknownCost: the 8 GB node AWS, GCP and Azure
+// each run is more than the 4 GB the solo profile needs, and no page the recipe cites prices that shape, so each
 // is an unknown cost, never 0.
 func TestPactoK3sCloudNodesAreUnknownCost(t *testing.T) {
 	b := pactoK3s(t)
@@ -297,8 +297,8 @@ func TestPactoK3sCloudNodesAreUnknownCost(t *testing.T) {
 			t.Errorf("%s: %+v", target, e)
 		}
 		doc, err := block.Setup(b, target)
-		if err != nil || !strings.Contains(doc.Steps, "needs 8 GB") {
-			t.Errorf("%s: %v, the steps never say the node needs 8 GB", target, err)
+		if err != nil || !strings.Contains(doc.Steps, "needs 4 GB") {
+			t.Errorf("%s: %v, the steps never say the node needs 4 GB", target, err)
 		}
 	}
 }
@@ -455,6 +455,12 @@ func TestOracleTraefikSeesTheCaller(t *testing.T) {
 	if !planHas(p, "kind: HelmChartConfig", "name: traefik", "externalTrafficPolicy: Local") {
 		t.Fatal("the default path's Traefik Service does not keep the client address (externalTrafficPolicy: Local)")
 	}
+	// The load balancer hands the caller over in PROXY protocol v2, which
+	// Traefik reads on both entry points from inside the VCN and the pod
+	// network only (W14-SCAN-3), so ServiceLB's own address never counts.
+	if !planHas(p, `\"isPpv2Enabled\":true`) || strings.Count(heredoc(t, p, "kind: HelmChartConfig"), "proxyProtocol:\n          trustedIPs: [10.0.0.0/16, 10.42.0.0/16]") != 2 {
+		t.Fatal("Traefik does not read the caller from the load balancer's PROXY protocol header on web and websecure")
+	}
 	if planHas(p, "node-external-ip") {
 		t.Fatal("a step sets k3s node-external-ip, which breaks externalTrafficPolicy: Local behind NAT")
 	}
@@ -493,8 +499,12 @@ var hostURL = regexp.MustCompile(`https?://[^\s"'#)]+|\bhosts?: \S+|- hosts: \S+
 
 // fixedHosts are the third-party addresses a step may name: they never
 // name the installation.
-var fixedHosts = []string{"https://api.ipify.org", "https://get.k3s.io", "https://acme-v02.api.letsencrypt.org/directory",
+var fixedHosts = []string{"https://acme-v02.api.letsencrypt.org/directory", "https://docs.oracle.com/en-us/iaas/Content/FreeTier/freetier_topic-Always_Free_Resources.htm",
 	"https://127.0.0.1:6443", "https://127.0.0.1:16443", "http://127.0.0.1:15000", "http://pacto-dashboard.pacto-operator-system.svc:3000"}
+
+// k3sRelease and k3sSource are where the pinned k3s binary and its
+// installer come from, each checked by its SHA-256.
+const k3sRelease, k3sSource = "https://github.com/k3s-io/k3s/releases/download/", "https://raw.githubusercontent.com/k3s-io/k3s/"
 
 // TestOracleRecipeHostHasOneSource: on both paths, every host-bearing value
 // in a kept step is $HOST or a fixed third-party address, and the domain
@@ -505,14 +515,14 @@ func TestOracleRecipeHostHasOneSource(t *testing.T) {
 		writes := 0
 		for _, s := range p.Steps {
 			for _, line := range strings.Split(s.Command, "\n") {
-				if strings.Contains(line, "'HOST=%s") {
+				if strings.Contains(line, "'HOST=%q") {
 					writes++
 				}
-				if strings.Contains(line, "pacto.example.com") && !strings.Contains(line, "'HOST=%s") {
+				if strings.Contains(line, "pacto.example.com") && !strings.Contains(line, "'HOST=%q") {
 					t.Errorf("step %d names the domain outside the HOST line: %s", s.N, line)
 				}
 				for _, m := range hostURL.FindAllString(line, -1) {
-					if !strings.Contains(m, "$HOST") && !slices.Contains(fixedHosts, strings.TrimSuffix(m, "/")) &&
+					if !strings.Contains(m, "$HOST") && !slices.Contains(fixedHosts, strings.TrimSuffix(m, "/")) && !strings.HasPrefix(m, k3sRelease) && !strings.HasPrefix(m, k3sSource) &&
 						!strings.HasPrefix(m, "- hosts: [$HOST]") {
 						t.Errorf("step %d names a host that is not $HOST: %q in %s", s.N, m, line)
 					}
@@ -542,35 +552,6 @@ func TestOracleLaunchRetryIsBounded(t *testing.T) {
 	}
 	if regexp.MustCompile(`while\s+(true|:)|until\s+false`).MatchString(cmd) {
 		t.Error("the launch step loops without end")
-	}
-}
-
-// TestOracleRecipeStaysFree: the oracle target creates only the Always
-// Free shape and size, checks the free totals before it creates anything
-// and reads no long-lived key.
-func TestOracleRecipeStaysFree(t *testing.T) {
-	p := oraclePlan(t, nil)
-	first := slices.IndexFunc(p.Steps, func(s recipe.Step) bool { return strings.Contains(s.Command, " create ") })
-	pre := slices.IndexFunc(p.Steps, func(s recipe.Step) bool { return strings.Contains(s.Command, "FreeTierA1InUse") })
-	if pre < 0 || first < 0 || pre >= first {
-		t.Fatalf("the free-tier preflight (%d) does not run before the first create (%d)", pre, first)
-	}
-	all := ""
-	for _, s := range p.Steps {
-		all += s.Command + "\n"
-	}
-	for _, shape := range regexp.MustCompile(`--shape \S+`).FindAllString(all, -1) {
-		if shape != "--shape VM.Standard.A1.Flex" {
-			t.Errorf("a shape outside Always Free: %s", shape)
-		}
-	}
-	for _, bad := range []string{"customer-secret-key", "api-key", "oci setup config", "load-balancer", "--shape-config '{\"ocpus\":4"} {
-		if strings.Contains(all, bad) {
-			t.Errorf("the oracle recipe holds %q", bad)
-		}
-	}
-	if !strings.Contains(all, `--shape-config '{"ocpus":2,"memoryInGBs":12}'`) || !strings.Contains(all, "--boot-volume-size-in-gbs 50") {
-		t.Error("the A1 VM is not the free 2 OCPU, 12 GB, 50 GB shape")
 	}
 }
 
@@ -653,7 +634,7 @@ func checkSignsInThroughOCILogin(t *testing.T, extra map[string]string) {
 		if strings.Contains(s.Command, `> "$S/oci-login"`) {
 			writes++
 		}
-		calls := regexp.MustCompile(`(?m)^\s*(\S+=\$\()?oci (compute|network|iam|os|search|bv) `).MatchString(s.Command)
+		calls := regexp.MustCompile(`(?m)^\s*(\S+=\$\()?oci (compute|network|iam|os|search|bv|nlb|bastion|limits|budgets) `).MatchString(s.Command)
 		if calls && !strings.Contains(s.Command, `. "$HOME/.pacto/bootstrap/oracle-eu-frankfurt-1/oci-login"`) {
 			t.Errorf("%v: step %d calls Oracle without signing in through oci-login", extra, s.N)
 		}
@@ -698,7 +679,8 @@ func TestOracleTeardownRemovesWhatTheRecipeMakes(t *testing.T) {
 	td := oracleTeardown(t)
 	for _, want := range []string{`. "$S/oci-login"`, "oci compute instance terminate", "oci network subnet delete", "oci network route-table delete",
 		"oci network internet-gateway delete", "oci network security-list delete", "oci network vcn delete", "oci os object bulk-delete",
-		"oci os bucket delete", "oci iam policy delete", "oci iam dynamic-group delete", "--display-name pacto", "exit 1"} {
+		"oci os bucket delete", "oci iam policy delete", "oci iam dynamic-group delete", "oci nlb network-load-balancer delete",
+		"oci bastion bastion delete", "--display-name pacto", "exit 1"} {
 		if !strings.Contains(td, want) {
 			t.Errorf("the tear down misses %q", want)
 		}
@@ -707,7 +689,11 @@ func TestOracleTeardownRemovesWhatTheRecipeMakes(t *testing.T) {
 	for _, s := range oraclePlan(t, nil).Steps {
 		all += s.Command
 	}
-	for _, made := range regexp.MustCompile(`oci (\S+ \S+) create`).FindAllStringSubmatch(all, -1) {
+	for _, made := range createRE.FindAllStringSubmatch(all, -1) {
+		if how := alwaysFree[createKey(made)]; how == "kept" || how == "parent" {
+			continue // a free guardrail outlives the install; a session goes with its bastion
+		}
+		made := []string{"", strings.TrimSpace(made[1])}
 		if !strings.Contains(td, "oci "+made[1]+" delete") && !strings.Contains(td, "oci "+strings.Replace(made[1], "instance", "instance terminate", 1)) {
 			t.Errorf("the recipe creates %s and the tear down never deletes one", made[1])
 		}

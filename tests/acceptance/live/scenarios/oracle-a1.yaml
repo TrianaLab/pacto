@@ -15,10 +15,16 @@
 #      Encrypt certificate (staging on the nightly run, production on the
 #      release's call), and the installation holds the solo profile's 0 USD
 #      budget;
-#   4. the internet scanner (tests/acceptance/live/scan) plays its actor:
-#      the public-listener walk by name, by raw IP, by forged Host and with
-#      forged X-Forwarded-* answers no data, plain HTTP redirects, a
-#      sign-in flood is slowed and only 22, 80 and 443 answer.
+#   4. the internet scanner (tests/acceptance/live/scan) plays its actor
+#      on the Network Load Balancer, the only public entry: the
+#      public-listener walk by name, by raw IP, by forged Host and with
+#      forged X-Forwarded-* answers no data, plain HTTP redirects, sign-in
+#      and bearer floods are slowed and only 80 and 443 answer;
+#   5. the dashboard's own log shows the refusals counted against a public
+#      address, the runner's, never the proxy's or ServiceLB's (W14-SCAN-3),
+#      so each internet caller has its own sign-in budget;
+#   6. the VM's own public IP answers on no port: SSH goes through OCI
+#      Bastion only.
 name: oracle-a1
 summary: pacto bootstrap oracle runs the signed starter recipe on an Always Free A1 VM, and the public dashboard answers only behind sign-in
 budget: 45m
@@ -71,7 +77,10 @@ steps:
         because: the recipe wrote the one host name
       - run: [bash, -c, '. "$$1/host.env"; printf %s "$$IP"', _, "${STATE}"]
         save: IP
-        because: the recipe wrote the VM's public address
+        because: the recipe wrote the public entry's address, the Network Load Balancer's
+      - run: [bash, -c, '. "$$1/host.env"; printf %s "$$VMIP"', _, "${STATE}"]
+        save: VMIP
+        because: the recipe wrote the VM's own public address
       - wait:
           timeout: 600s
           check:
@@ -85,5 +94,11 @@ steps:
       - run: ["${SCAN}", -host, "${HOST}", -ip, "${IP}"]
         timeout: 15m
         expect: {contains: ["ok:"]}
-        because: the internet scanner wins nothing on the public IP
+        because: the internet scanner wins nothing on the public entry, and only 80 and 443 answer there
+      - run: [bash, -c, 'KUBECONFIG="$$1/kubeconfig" kubectl -n pacto-operator-system logs deploy/pacto-dashboard --since=30m > "$$2/dashboard.log" && exec "$$3" -judge-log "$$2/dashboard.log"', _, "${STATE}", "${WORK}", "${SCAN}"]
+        expect: {contains: ["ok:"]}
+        because: the dashboard counted the flood's refusals against the caller's public address, never a proxy's
+      - run: [bash, -c, 'for p in 22 80 443 6443 10250; do if timeout 5 bash -c "exec 3<>/dev/tcp/$$1/$$p" 2>/dev/null; then echo "port $$p is open on the VM"; exit 1; fi; done; echo "ok: the VM answers on no port"', _, "${VMIP}"]
+        expect: {contains: ["ok: the VM answers on no port"]}
+        because: the VM takes nothing from the internet; SSH goes through OCI Bastion
       - pass: pacto bootstrap oracle serves the dashboard at ${HOST} behind sign-in

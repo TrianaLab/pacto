@@ -33,6 +33,11 @@ type Auth struct {
 	// serves (UIFile over Options.UI), the files the middleware may answer
 	// without a session. Unset: no UI file is public.
 	Static func(isFile func(path string) bool)
+	// Limit wraps every Outside route whose Access is Bearer in the identity
+	// layer's per-address limiter, the one its sign-ins spend, so a flood of
+	// guessed credentials is answered 429 before it reaches a check. The
+	// server refuses to mount a Bearer route without it.
+	Limit func(http.Handler) http.Handler
 }
 
 // AuthState is one request's caller as the identity layer sees it.

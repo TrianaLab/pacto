@@ -82,3 +82,37 @@ func TestTunnelCreateAndDelete(t *testing.T) {
 		t.Fatal("a refused token passes")
 	}
 }
+
+// TestTeardownSweepsWithoutTheStateFolder: a run whose state folder is
+// missing (it stopped early, or its path does not match) still signs in
+// through the plan's own step and runs the recipe's name-based Tear down,
+// so nothing it launched stays up; only a run with neither state nor plan
+// created nothing.
+func TestTeardownSweepsWithoutTheStateFolder(t *testing.T) {
+	d := t.TempDir()
+	t.Setenv("D", d)
+	bin := filepath.Join(d, "bin")
+	if err := os.MkdirAll(bin, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	setup := "#!/bin/sh\ncat <<'EOF'\n# r\n\n## Tear down\n\n```bash\n. \"$D/s/oci-login\"\necho \"$REGION\" > \"$D/swept\"\n```\nEOF\n"
+	if err := os.WriteFile(filepath.Join(bin, "pacto"), []byte(setup), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	planFile := filepath.Join(d, "plan.json")
+	p := `{"block":"b","digest":"sha256:1","provider":"oracle","inputs":{"region":"eu-madrid-1"},"steps":[` +
+		`{"n":1,"command":"true"},{"n":3,"command":"S=\"$D/s\"; mkdir -p \"$S\"; echo : > \"$S/oci-login\""}]}`
+	if err := os.WriteFile(planFile, []byte(p), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := teardown(filepath.Join(d, "no-state"), planFile); err != nil {
+		t.Fatal(err)
+	}
+	if b, err := os.ReadFile(filepath.Join(d, "swept")); err != nil || strings.TrimSpace(string(b)) != "eu-madrid-1" {
+		t.Fatalf("a missing state folder skipped the recipe's sweep: %q %v", b, err)
+	}
+	if err := teardown(filepath.Join(d, "no-state"), filepath.Join(d, "no-plan.json")); err != nil {
+		t.Fatalf("a run with neither state nor plan created nothing, and teardown failed: %v", err)
+	}
+}

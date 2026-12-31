@@ -77,8 +77,10 @@ flowchart LR
 
 ## The A1 VM
 
-- One A1 VM with 2 OCPUs, 12 GB, a 50 GB boot volume and a public IPv4.
-- A VCN with an internet gateway, a route table, a subnet and a security list: 443 and 80 for everyone, SSH for your address only.
+- One A1 VM with 2 OCPUs, 12 GB and a 50 GB boot volume. It takes nothing from the internet.
+- A VCN with an internet gateway, a route table and two subnets. The Always Free Network Load Balancer is the only public entry, on 443 and on 80 for the certificate challenge.
+- An OCI Bastion for admin access. No port 22 is open to the internet.
+- Before each step creates something, it checks that it stays in your home region and inside the Always Free totals. Unless you pass `--input existingGuardrails=`, the recipe also sets the quota policy and budget `pacto-free-tier` on the compartment; `--input alertEmail=` gets the budget's alert.
 - A private Object Storage bucket, `pacto-backup`, for the nightly backup, and the dynamic group and policy that let the VM write to it.
 - On your machine, `~/.pacto/bootstrap/oracle-<region>` holds the SSH key and the cluster's kubeconfig.
 
@@ -87,7 +89,7 @@ flowchart LR
 
 ## The dashboard on 443
 
-- The VM gets a name from its public IP, such as `1-2-3-4.sslip.io`, and a [Let's Encrypt](https://letsencrypt.org/docs/rate-limits/) certificate issued in the cluster.
+- The dashboard gets a name from the load balancer's public IP, such as `1-2-3-4.sslip.io`, and a [Let's Encrypt](https://letsencrypt.org/docs/rate-limits/) certificate issued in the cluster.
 - The plan ends with the setup check, and `--apply` prints it again when the last step is done. It prints the dashboard's address and a sign-in link that lasts 10 minutes and reads the fleet as `pacto-viewer`.
 - To act as yourself, such as to approve a change, run `pacto dashboard` on your machine with `KUBECONFIG=~/.pacto/bootstrap/oracle-<region>/kubeconfig`. [Token sign-in](integrations/kubernetes/access-and-security.md#token-sign-in) covers the link.
 - [sslip.io](https://sslip.io) is meant for development and can lose a name to a takedown notice: use a domain for production.

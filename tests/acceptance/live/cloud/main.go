@@ -6,9 +6,12 @@
 //
 // teardown reads the signed recipe the plan names (pacto block get REF
 // --setup PROVIDER) and runs the bash fence under "## Tear down" with the
-// plan's inputs as REGION, COMPARTMENT, BUCKET and DOMAIN. With no state
-// folder the run created nothing, since every recipe makes it before it
-// creates anything.
+// plan's inputs as REGION, COMPARTMENT, BUCKET and DOMAIN. The Tear down
+// finds what it deletes by name, so it runs even when the state folder is
+// missing (a run that stopped early, or a state path that does not match):
+// it first runs the plan's own sign-in step again, which writes the
+// oci-login the Tear down reads. With no plan the run created nothing,
+// since the plan is written before any step runs.
 //
 // tunnel create makes a remotely managed tunnel named after HOST's first
 // label, routes HOST to the dashboard Service and adds the proxied CNAME,
@@ -52,20 +55,33 @@ func main() {
 type plan struct {
 	Block, Digest, Provider string
 	Inputs                  map[string]string
+	Steps                   []struct {
+		N       int
+		Command string
+	}
 }
 
 func teardown(state, planFile string) error {
-	if _, err := os.Stat(state); errors.Is(err, os.ErrNotExist) {
-		fmt.Printf("nothing to tear down: %s does not exist, so the run created nothing\n", state)
+	_, statErr := os.Stat(state)
+	missing := errors.Is(statErr, os.ErrNotExist)
+	raw, err := os.ReadFile(planFile)
+	if errors.Is(err, os.ErrNotExist) && missing {
+		fmt.Printf("nothing to tear down: neither %s nor the plan %s exists, so the run created nothing\n", state, planFile)
 		return nil
 	}
-	raw, err := os.ReadFile(planFile)
 	if err != nil {
 		return fmt.Errorf("the state folder exists but the plan does not: %w", err)
 	}
 	var p plan
 	if err := json.Unmarshal(raw, &p); err != nil {
 		return err
+	}
+	env := append(os.Environ(), "REGION="+p.Inputs["region"], "COMPARTMENT="+p.Inputs["compartment"], "BUCKET="+p.Inputs["backupBucket"], "DOMAIN="+p.Inputs["domain"])
+	if missing {
+		fmt.Printf("%s does not exist: signing in again through the plan's own step, then sweeping by name\n", state)
+		if err := signIn(p, env); err != nil {
+			return err
+		}
 	}
 	setup, err := exec.Command("pacto", "block", "get", p.Block+"@"+p.Digest, "--setup", p.Provider).Output()
 	if err != nil {
@@ -75,9 +91,27 @@ func teardown(state, planFile string) error {
 	if err != nil {
 		return fmt.Errorf("the recipe %s@%s: %w", p.Block, p.Digest, err)
 	}
+	return bash(script, env)
+}
+
+// signIn runs the plan's steps that write the oci-login file the Oracle
+// Tear down sources, as bootstrap --apply ran them; a provider whose CLI
+// reads its token from the environment (hcloud) has none.
+func signIn(p plan, env []string) error {
+	for _, s := range p.Steps {
+		if strings.Contains(s.Command, `> "$S/oci-login"`) {
+			if err := bash(s.Command, env); err != nil {
+				return fmt.Errorf("the plan's sign-in step %d: %w", s.N, err)
+			}
+		}
+	}
+	return nil
+}
+
+func bash(script string, env []string) error {
 	cmd := exec.Command("bash", "-euo", "pipefail", "-c", script)
 	cmd.Stdout, cmd.Stderr = os.Stdout, os.Stderr
-	cmd.Env = append(os.Environ(), "REGION="+p.Inputs["region"], "COMPARTMENT="+p.Inputs["compartment"], "BUCKET="+p.Inputs["backupBucket"], "DOMAIN="+p.Inputs["domain"])
+	cmd.Env = env
 	return cmd.Run()
 }
 

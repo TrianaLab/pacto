@@ -5,23 +5,50 @@ name: Live cloud
 # uses (tests/acceptance/live/scenarios/), then tears them down through the
 # recipe's own Tear down (tests/acceptance/live/cloud teardown). From main
 # only: nightly and on dispatch with Let's Encrypt staging, and after each
-# release (release.yml dispatches it on main) with production Let's Encrypt. It gates
-# nothing and never runs on a pull request.
+# release (release.yml dispatches it on main) with production Let's Encrypt.
+# It gates nothing and never runs on a pull request. The nightly and the
+# release's run stay on the free tier: the paid hetzner job runs only when
+# a maintainer dispatches it with hetzner: true.
+#
+# The guard is the live-cloud environment: it deploys only from branch main
+# (no reviewers, so the nightly runs unattended). The first step of every
+# job reads that policy from the public API and fails unless the only
+# deployment branch is main, before any step sees a secret. Each secret is
+# set only in the env of the steps that use it, never on a job, and no step
+# that holds one runs a third-party action.
 #
 # Keyless: the Oracle jobs exchange their GitHub Actions OIDC token for a
 # 60-minute OCI session inside the recipe (the oidcDomainUrl input). The
 # identity domain's trust matches one sub: this workflow on main in
 # environment live-cloud, by the immutable repository and owner ids. The
-# only stored values are the identity domain URL and the OAuth client id and
-# secret; the secret cannot call Oracle without a token the trust takes. The
-# tenancy's free-tier quotas cap what a stolen secret could create at the
-# Always Free A1 shape. The SSH key each recipe uses is made on the runner
-# for the run.
+# identity domain URL, client id, tenancy, region and compartment are
+# environment variables (vars.PACTO_E2E_OCI_*; a secret of the same name is
+# read while it is not moved). The tenancy's free-tier quotas cap what a
+# stolen secret could create at the Always Free A1 shape. The SSH key each
+# recipe uses is made on the runner for the run.
 #
-# Each job skips cleanly, green, when its secrets are not set: the default
-# oracle job needs only PACTO_E2E_OCI_*; oracle-cloudflare runs only with
-# PACTO_E2E_CF_*; hetzner (paid, capped) only with PACTO_E2E_HCLOUD_TOKEN,
-# PACTO_E2E_CF_* and the backup bucket's PACTO_E2E_BACKUP_*.
+# The secrets that are not keyless, and how each is limited:
+# - PACTO_E2E_OCI_CLIENT_SECRET: the OAuth client's secret. It cannot call
+#   Oracle without an OIDC token from this workflow on main, which the trust
+#   takes; the app has no admin role and is rotated at every release.
+# - PACTO_E2E_CF_API_TOKEN (with PACTO_E2E_CF_ACCOUNT_ID, PACTO_E2E_CF_ZONE_ID
+#   and PACTO_E2E_CF_ZONE): a Cloudflare API token scoped to the one test
+#   zone, with Cloudflare Tunnel:Edit and DNS:Edit only. Cloudflare offers no
+#   OIDC exchange for GitHub Actions.
+# - PACTO_E2E_HCLOUD_TOKEN: a Hetzner Cloud project token. Hetzner is paid
+#   and offers no OIDC exchange, so the token is read only by the hetzner
+#   job, which runs only on a maintainer's dispatch with hetzner: true.
+# - PACTO_E2E_BACKUP_ACCESS_KEY_ID and PACTO_E2E_BACKUP_SECRET_ACCESS_KEY
+#   (with PACTO_E2E_BACKUP_S3_ENDPOINT and PACTO_E2E_BACKUP_BUCKET): S3 keys
+#   that reach only the backup bucket, read only by the hetzner job.
+#
+# Each job skips cleanly, green, when its values are not set: oracle needs
+# the PACTO_E2E_OCI_* values; oracle-cloudflare also PACTO_E2E_CF_*; hetzner
+# PACTO_E2E_HCLOUD_TOKEN, PACTO_E2E_CF_* and PACTO_E2E_BACKUP_*.
+#
+# Time: every step is timed, so setup, the run and the teardown fit the
+# job's timeout; pacto and the teardown are built before the run, so the
+# teardown compiles nothing.
 
 on:
   schedule:
@@ -32,6 +59,11 @@ on:
         description: 'ACME directory the Oracle recipe issues from (staging by default, so reinstalls never spend the weekly limit).'
         required: false
         default: https://acme-staging-v02.api.letsencrypt.org/directory
+      hetzner:
+        description: 'Also run the paid hetzner job (CPX22, billed by the hour).'
+        type: boolean
+        required: false
+        default: false
 
 permissions: {}
 
@@ -46,53 +78,91 @@ jobs:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     environment: live-cloud
-    timeout-minutes: 75
+    timeout-minutes: 100
     permissions:
       contents: read
       id-token: write # the recipe exchanges this job's OIDC token for an OCI session
     env:
-      PACTO_E2E_OCI_TENANCY_OCID: ${{ secrets.PACTO_E2E_OCI_TENANCY_OCID }}
-      PACTO_E2E_OCI_REGION: ${{ secrets.PACTO_E2E_OCI_REGION }}
-      PACTO_E2E_OCI_COMPARTMENT_OCID: ${{ secrets.PACTO_E2E_OCI_COMPARTMENT_OCID }}
-      PACTO_E2E_OCI_DOMAIN_URL: ${{ secrets.PACTO_E2E_OCI_DOMAIN_URL }}
-      PACTO_E2E_OCI_CLIENT_ID: ${{ secrets.PACTO_E2E_OCI_CLIENT_ID }}
-      oidcClientSecret: ${{ secrets.PACTO_E2E_OCI_CLIENT_SECRET }}
       LIVE_ACME_SERVER: ${{ inputs.acmeServer || 'https://acme-staging-v02.api.letsencrypt.org/directory' }}
-      LIVE_STATE: /home/runner/.pacto/bootstrap/oracle-${{ secrets.PACTO_E2E_OCI_REGION }}
       LIVE_PLAN: /home/runner/work/_temp/oracle-a1-plan.json
     steps:
+      - name: The environment deploys only from main
+        id: environment
+        timeout-minutes: 2
+        run: |
+          api="https://api.github.com/repos/$GITHUB_REPOSITORY/environments/live-cloud"
+          e=$(curl -fsSL --retry 3 "$api")
+          p=$(curl -fsSL --retry 3 "$api/deployment-branch-policies")
+          if ! jq -e '.deployment_branch_policy.custom_branch_policies == true' <<<"$e" >/dev/null ||
+             ! jq -e '[.branch_policies[] | {name, type}] == [{"name": "main", "type": "branch"}]' <<<"$p" >/dev/null; then
+            echo "::error::environment live-cloud must deploy only from branch main"
+            exit 1
+          fi
       - name: Secrets
         id: secrets
+        timeout-minutes: 1
+        env:
+          PACTO_E2E_OCI_TENANCY_OCID: ${{ vars.PACTO_E2E_OCI_TENANCY_OCID || secrets.PACTO_E2E_OCI_TENANCY_OCID }}
+          PACTO_E2E_OCI_REGION: ${{ vars.PACTO_E2E_OCI_REGION || secrets.PACTO_E2E_OCI_REGION }}
+          PACTO_E2E_OCI_COMPARTMENT_OCID: ${{ vars.PACTO_E2E_OCI_COMPARTMENT_OCID || secrets.PACTO_E2E_OCI_COMPARTMENT_OCID }}
+          PACTO_E2E_OCI_DOMAIN_URL: ${{ vars.PACTO_E2E_OCI_DOMAIN_URL || secrets.PACTO_E2E_OCI_DOMAIN_URL }}
+          PACTO_E2E_OCI_CLIENT_ID: ${{ vars.PACTO_E2E_OCI_CLIENT_ID || secrets.PACTO_E2E_OCI_CLIENT_ID }}
+          oidcClientSecret: ${{ secrets.PACTO_E2E_OCI_CLIENT_SECRET }}
         run: |
-          if [ -z "$PACTO_E2E_OCI_TENANCY_OCID" ] || [ -z "$PACTO_E2E_OCI_DOMAIN_URL" ]; then
-            echo "live-cloud secrets not set; skipped" >> "$GITHUB_STEP_SUMMARY"
-            echo "run=false" >> "$GITHUB_OUTPUT"
-          else
-            echo "run=true" >> "$GITHUB_OUTPUT"
-          fi
+          for v in PACTO_E2E_OCI_TENANCY_OCID PACTO_E2E_OCI_REGION PACTO_E2E_OCI_COMPARTMENT_OCID PACTO_E2E_OCI_DOMAIN_URL PACTO_E2E_OCI_CLIENT_ID oidcClientSecret; do
+            if [ -z "${!v}" ]; then
+              echo "live-cloud value $v not set; skipped" >> "$GITHUB_STEP_SUMMARY"
+              echo "run=false" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+          done
+          echo "run=true" >> "$GITHUB_OUTPUT"
       - if: steps.secrets.outputs.run == 'true'
+        timeout-minutes: 3
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - if: steps.secrets.outputs.run == 'true'
+        timeout-minutes: 5
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
         with:
           go-version-file: go.mod
       - if: steps.secrets.outputs.run == 'true'
         name: Install Helm
+        timeout-minutes: 3
         uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5
-      # The recipe's first step: the OCI CLI, kubectl, Helm and pacto (built
-      # by the scenario from this commit).
+      # The recipe's first step: the OCI CLI, kubectl, Helm and pacto. The
+      # OCI CLI and every package it pulls in are pinned by hash.
       - if: steps.secrets.outputs.run == 'true'
         name: Install the OCI CLI
-        run: pipx install oci-cli==3.99.1
+        timeout-minutes: 5
+        run: |
+          python3 -m venv "$RUNNER_TEMP/oci-cli"
+          "$RUNNER_TEMP/oci-cli/bin/pip" install --require-hashes --no-deps --only-binary :all: -r tests/acceptance/live/oci-cli-requirements.txt
+          echo "$RUNNER_TEMP/oci-cli/bin" >> "$GITHUB_PATH"
+      - if: steps.secrets.outputs.run == 'true'
+        name: Build pacto and the teardown
+        timeout-minutes: 10
+        run: |
+          go build -o "$RUNNER_TEMP/bin/pacto" ./cmd/pacto
+          go build -o "$RUNNER_TEMP/bin/cloud" ./tests/acceptance/live/cloud
       - if: steps.secrets.outputs.run == 'true'
         id: run
         name: oracle-a1
-        timeout-minutes: 50
+        timeout-minutes: 45
+        env:
+          PACTO_E2E_OCI_TENANCY_OCID: ${{ vars.PACTO_E2E_OCI_TENANCY_OCID || secrets.PACTO_E2E_OCI_TENANCY_OCID }}
+          PACTO_E2E_OCI_REGION: ${{ vars.PACTO_E2E_OCI_REGION || secrets.PACTO_E2E_OCI_REGION }}
+          PACTO_E2E_OCI_COMPARTMENT_OCID: ${{ vars.PACTO_E2E_OCI_COMPARTMENT_OCID || secrets.PACTO_E2E_OCI_COMPARTMENT_OCID }}
+          PACTO_E2E_OCI_DOMAIN_URL: ${{ vars.PACTO_E2E_OCI_DOMAIN_URL || secrets.PACTO_E2E_OCI_DOMAIN_URL }}
+          PACTO_E2E_OCI_CLIENT_ID: ${{ vars.PACTO_E2E_OCI_CLIENT_ID || secrets.PACTO_E2E_OCI_CLIENT_ID }}
+          oidcClientSecret: ${{ secrets.PACTO_E2E_OCI_CLIENT_SECRET }}
         run: |
           set -o pipefail
           go run ./tests/acceptance/kind/scenario run tests/acceptance/live/scenarios/oracle-a1.yaml 2>&1 | tee "$RUNNER_TEMP/oracle-a1.log"
       - if: failure() && steps.run.outcome == 'failure'
         name: Name a capacity refusal
+        timeout-minutes: 1
+        env:
+          PACTO_E2E_OCI_REGION: ${{ vars.PACTO_E2E_OCI_REGION || secrets.PACTO_E2E_OCI_REGION }}
         run: |
           if grep -q 'no A1 capacity' "$RUNNER_TEMP/oracle-a1.log"; then
             echo "no A1 capacity in $PACTO_E2E_OCI_REGION; nothing launched" >> "$GITHUB_STEP_SUMMARY"
@@ -100,9 +170,11 @@ jobs:
       - if: always() && steps.secrets.outputs.run == 'true'
         name: Tear down through the recipe
         timeout-minutes: 20
+        env:
+          PACTO_E2E_OCI_REGION: ${{ vars.PACTO_E2E_OCI_REGION || secrets.PACTO_E2E_OCI_REGION }}
+          oidcClientSecret: ${{ secrets.PACTO_E2E_OCI_CLIENT_SECRET }}
         run: |
-          go build -o "$RUNNER_TEMP/bin/pacto" ./cmd/pacto
-          PATH="$RUNNER_TEMP/bin:$PATH" go run ./tests/acceptance/live/cloud teardown "$LIVE_STATE" "$LIVE_PLAN"
+          PATH="$RUNNER_TEMP/bin:$PATH" "$RUNNER_TEMP/bin/cloud" teardown "$HOME/.pacto/bootstrap/oracle-$PACTO_E2E_OCI_REGION" "$LIVE_PLAN"
 
   oracle-cloudflare:
     name: oracle (A1, domain behind Cloudflare Tunnel)
@@ -110,55 +182,96 @@ jobs:
     if: always() && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     environment: live-cloud
-    timeout-minutes: 75
+    timeout-minutes: 100
     permissions:
       contents: read
       id-token: write # the recipe exchanges this job's OIDC token for an OCI session
     env:
-      PACTO_E2E_OCI_TENANCY_OCID: ${{ secrets.PACTO_E2E_OCI_TENANCY_OCID }}
-      PACTO_E2E_OCI_REGION: ${{ secrets.PACTO_E2E_OCI_REGION }}
-      PACTO_E2E_OCI_COMPARTMENT_OCID: ${{ secrets.PACTO_E2E_OCI_COMPARTMENT_OCID }}
-      PACTO_E2E_OCI_DOMAIN_URL: ${{ secrets.PACTO_E2E_OCI_DOMAIN_URL }}
-      PACTO_E2E_OCI_CLIENT_ID: ${{ secrets.PACTO_E2E_OCI_CLIENT_ID }}
-      oidcClientSecret: ${{ secrets.PACTO_E2E_OCI_CLIENT_SECRET }}
-      CF_API_TOKEN: ${{ secrets.PACTO_E2E_CF_API_TOKEN }}
-      CF_ACCOUNT_ID: ${{ secrets.PACTO_E2E_CF_ACCOUNT_ID }}
-      CF_ZONE_ID: ${{ secrets.PACTO_E2E_CF_ZONE_ID }}
-      CF_ZONE: ${{ secrets.PACTO_E2E_CF_ZONE }}
-      LIVE_DOMAIN: oracle-${{ github.run_id }}.${{ secrets.PACTO_E2E_CF_ZONE }}
-      LIVE_STATE: /home/runner/.pacto/bootstrap/oracle-${{ secrets.PACTO_E2E_OCI_REGION }}
       LIVE_PLAN: /home/runner/work/_temp/oracle-a1-cloudflare-plan.json
     steps:
+      - name: The environment deploys only from main
+        id: environment
+        timeout-minutes: 2
+        run: |
+          api="https://api.github.com/repos/$GITHUB_REPOSITORY/environments/live-cloud"
+          e=$(curl -fsSL --retry 3 "$api")
+          p=$(curl -fsSL --retry 3 "$api/deployment-branch-policies")
+          if ! jq -e '.deployment_branch_policy.custom_branch_policies == true' <<<"$e" >/dev/null ||
+             ! jq -e '[.branch_policies[] | {name, type}] == [{"name": "main", "type": "branch"}]' <<<"$p" >/dev/null; then
+            echo "::error::environment live-cloud must deploy only from branch main"
+            exit 1
+          fi
       - name: Secrets
         id: secrets
+        timeout-minutes: 1
+        env:
+          PACTO_E2E_OCI_TENANCY_OCID: ${{ vars.PACTO_E2E_OCI_TENANCY_OCID || secrets.PACTO_E2E_OCI_TENANCY_OCID }}
+          PACTO_E2E_OCI_REGION: ${{ vars.PACTO_E2E_OCI_REGION || secrets.PACTO_E2E_OCI_REGION }}
+          PACTO_E2E_OCI_COMPARTMENT_OCID: ${{ vars.PACTO_E2E_OCI_COMPARTMENT_OCID || secrets.PACTO_E2E_OCI_COMPARTMENT_OCID }}
+          PACTO_E2E_OCI_DOMAIN_URL: ${{ vars.PACTO_E2E_OCI_DOMAIN_URL || secrets.PACTO_E2E_OCI_DOMAIN_URL }}
+          PACTO_E2E_OCI_CLIENT_ID: ${{ vars.PACTO_E2E_OCI_CLIENT_ID || secrets.PACTO_E2E_OCI_CLIENT_ID }}
+          oidcClientSecret: ${{ secrets.PACTO_E2E_OCI_CLIENT_SECRET }}
+          CF_API_TOKEN: ${{ secrets.PACTO_E2E_CF_API_TOKEN }}
+          CF_ACCOUNT_ID: ${{ vars.PACTO_E2E_CF_ACCOUNT_ID || secrets.PACTO_E2E_CF_ACCOUNT_ID }}
+          CF_ZONE_ID: ${{ vars.PACTO_E2E_CF_ZONE_ID || secrets.PACTO_E2E_CF_ZONE_ID }}
+          CF_ZONE: ${{ vars.PACTO_E2E_CF_ZONE || secrets.PACTO_E2E_CF_ZONE }}
         run: |
-          if [ -z "$PACTO_E2E_OCI_TENANCY_OCID" ] || [ -z "$PACTO_E2E_OCI_DOMAIN_URL" ] || [ -z "$CF_API_TOKEN" ] || [ -z "$CF_ZONE" ]; then
-            echo "live-cloud Cloudflare secrets not set; skipped" >> "$GITHUB_STEP_SUMMARY"
-            echo "run=false" >> "$GITHUB_OUTPUT"
-          else
-            echo "run=true" >> "$GITHUB_OUTPUT"
-          fi
+          for v in PACTO_E2E_OCI_TENANCY_OCID PACTO_E2E_OCI_REGION PACTO_E2E_OCI_COMPARTMENT_OCID PACTO_E2E_OCI_DOMAIN_URL PACTO_E2E_OCI_CLIENT_ID oidcClientSecret CF_API_TOKEN CF_ACCOUNT_ID CF_ZONE_ID CF_ZONE; do
+            if [ -z "${!v}" ]; then
+              echo "live-cloud value $v not set; skipped" >> "$GITHUB_STEP_SUMMARY"
+              echo "run=false" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+          done
+          echo "LIVE_DOMAIN=oracle-$GITHUB_RUN_ID.$CF_ZONE" >> "$GITHUB_ENV"
+          echo "run=true" >> "$GITHUB_OUTPUT"
       - if: steps.secrets.outputs.run == 'true'
+        timeout-minutes: 3
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - if: steps.secrets.outputs.run == 'true'
+        timeout-minutes: 5
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
         with:
           go-version-file: go.mod
       - if: steps.secrets.outputs.run == 'true'
         name: Install Helm
+        timeout-minutes: 3
         uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5
       - if: steps.secrets.outputs.run == 'true'
         name: Install the OCI CLI
-        run: pipx install oci-cli==3.99.1
+        timeout-minutes: 5
+        run: |
+          python3 -m venv "$RUNNER_TEMP/oci-cli"
+          "$RUNNER_TEMP/oci-cli/bin/pip" install --require-hashes --no-deps --only-binary :all: -r tests/acceptance/live/oci-cli-requirements.txt
+          echo "$RUNNER_TEMP/oci-cli/bin" >> "$GITHUB_PATH"
+      - if: steps.secrets.outputs.run == 'true'
+        name: Build pacto and the teardown
+        timeout-minutes: 10
+        run: |
+          go build -o "$RUNNER_TEMP/bin/pacto" ./cmd/pacto
+          go build -o "$RUNNER_TEMP/bin/cloud" ./tests/acceptance/live/cloud
       # The recipe's manual step (create the tunnel in the Cloudflare
       # dashboard) is what a person does by hand: this run does it through
       # the same Cloudflare API, then hands the token to the recipe.
       - if: steps.secrets.outputs.run == 'true'
         name: Create the tunnel, as the recipe's manual step asks
-        run: go run ./tests/acceptance/live/cloud tunnel create "$LIVE_DOMAIN"
+        timeout-minutes: 2
+        env:
+          CF_API_TOKEN: ${{ secrets.PACTO_E2E_CF_API_TOKEN }}
+          CF_ACCOUNT_ID: ${{ vars.PACTO_E2E_CF_ACCOUNT_ID || secrets.PACTO_E2E_CF_ACCOUNT_ID }}
+          CF_ZONE_ID: ${{ vars.PACTO_E2E_CF_ZONE_ID || secrets.PACTO_E2E_CF_ZONE_ID }}
+        run: |
+          "$RUNNER_TEMP/bin/cloud" tunnel create "$LIVE_DOMAIN"
       - if: steps.secrets.outputs.run == 'true'
         name: oracle-a1-cloudflare
-        timeout-minutes: 50
+        timeout-minutes: 45
+        env:
+          PACTO_E2E_OCI_TENANCY_OCID: ${{ vars.PACTO_E2E_OCI_TENANCY_OCID || secrets.PACTO_E2E_OCI_TENANCY_OCID }}
+          PACTO_E2E_OCI_REGION: ${{ vars.PACTO_E2E_OCI_REGION || secrets.PACTO_E2E_OCI_REGION }}
+          PACTO_E2E_OCI_COMPARTMENT_OCID: ${{ vars.PACTO_E2E_OCI_COMPARTMENT_OCID || secrets.PACTO_E2E_OCI_COMPARTMENT_OCID }}
+          PACTO_E2E_OCI_DOMAIN_URL: ${{ vars.PACTO_E2E_OCI_DOMAIN_URL || secrets.PACTO_E2E_OCI_DOMAIN_URL }}
+          PACTO_E2E_OCI_CLIENT_ID: ${{ vars.PACTO_E2E_OCI_CLIENT_ID || secrets.PACTO_E2E_OCI_CLIENT_ID }}
+          oidcClientSecret: ${{ secrets.PACTO_E2E_OCI_CLIENT_SECRET }}
         run: |
           tunnelToken=$(cat "$RUNNER_TEMP/tunnel/token")
           export tunnelToken
@@ -166,77 +279,121 @@ jobs:
       - if: always() && steps.secrets.outputs.run == 'true'
         name: Tear down through the recipe
         timeout-minutes: 20
+        env:
+          PACTO_E2E_OCI_REGION: ${{ vars.PACTO_E2E_OCI_REGION || secrets.PACTO_E2E_OCI_REGION }}
+          oidcClientSecret: ${{ secrets.PACTO_E2E_OCI_CLIENT_SECRET }}
+          CF_API_TOKEN: ${{ secrets.PACTO_E2E_CF_API_TOKEN }}
+          CF_ACCOUNT_ID: ${{ vars.PACTO_E2E_CF_ACCOUNT_ID || secrets.PACTO_E2E_CF_ACCOUNT_ID }}
+          CF_ZONE_ID: ${{ vars.PACTO_E2E_CF_ZONE_ID || secrets.PACTO_E2E_CF_ZONE_ID }}
         run: |
-          go run ./tests/acceptance/live/cloud tunnel delete "$LIVE_DOMAIN" || true
-          go build -o "$RUNNER_TEMP/bin/pacto" ./cmd/pacto
-          PATH="$RUNNER_TEMP/bin:$PATH" go run ./tests/acceptance/live/cloud teardown "$LIVE_STATE" "$LIVE_PLAN"
+          "$RUNNER_TEMP/bin/cloud" tunnel delete "$LIVE_DOMAIN" || true
+          PATH="$RUNNER_TEMP/bin:$PATH" "$RUNNER_TEMP/bin/cloud" teardown "$HOME/.pacto/bootstrap/oracle-$PACTO_E2E_OCI_REGION" "$LIVE_PLAN"
 
   hetzner:
     name: hetzner (CPX22, domain behind Cloudflare Tunnel)
     needs: oracle-cloudflare
-    if: always() && github.ref == 'refs/heads/main'
+    # Paid: only on a maintainer's dispatch with hetzner: true, never on the
+    # nightly or the release's run.
+    if: always() && github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && inputs.hetzner
     runs-on: ubuntu-latest
     environment: live-cloud
-    timeout-minutes: 75
+    timeout-minutes: 100
     permissions:
       contents: read
     env:
-      HCLOUD_TOKEN: ${{ secrets.PACTO_E2E_HCLOUD_TOKEN }}
-      CF_API_TOKEN: ${{ secrets.PACTO_E2E_CF_API_TOKEN }}
-      CF_ACCOUNT_ID: ${{ secrets.PACTO_E2E_CF_ACCOUNT_ID }}
-      CF_ZONE_ID: ${{ secrets.PACTO_E2E_CF_ZONE_ID }}
-      CF_ZONE: ${{ secrets.PACTO_E2E_CF_ZONE }}
-      PACTO_E2E_BACKUP_S3_ENDPOINT: ${{ secrets.PACTO_E2E_BACKUP_S3_ENDPOINT }}
-      PACTO_E2E_BACKUP_BUCKET: ${{ secrets.PACTO_E2E_BACKUP_BUCKET }}
-      backupAccessKeyID: ${{ secrets.PACTO_E2E_BACKUP_ACCESS_KEY_ID }}
-      backupSecretAccessKey: ${{ secrets.PACTO_E2E_BACKUP_SECRET_ACCESS_KEY }}
-      LIVE_DOMAIN: hetzner-${{ github.run_id }}.${{ secrets.PACTO_E2E_CF_ZONE }}
-      LIVE_STATE: /home/runner/.pacto/bootstrap/hetzner-${{ github.run_id }}.${{ secrets.PACTO_E2E_CF_ZONE }}
       LIVE_PLAN: /home/runner/work/_temp/hetzner-cpx22-plan.json
     steps:
+      - name: The environment deploys only from main
+        id: environment
+        timeout-minutes: 2
+        run: |
+          api="https://api.github.com/repos/$GITHUB_REPOSITORY/environments/live-cloud"
+          e=$(curl -fsSL --retry 3 "$api")
+          p=$(curl -fsSL --retry 3 "$api/deployment-branch-policies")
+          if ! jq -e '.deployment_branch_policy.custom_branch_policies == true' <<<"$e" >/dev/null ||
+             ! jq -e '[.branch_policies[] | {name, type}] == [{"name": "main", "type": "branch"}]' <<<"$p" >/dev/null; then
+            echo "::error::environment live-cloud must deploy only from branch main"
+            exit 1
+          fi
       - name: Secrets
         id: secrets
+        timeout-minutes: 1
+        env:
+          HCLOUD_TOKEN: ${{ secrets.PACTO_E2E_HCLOUD_TOKEN }}
+          CF_API_TOKEN: ${{ secrets.PACTO_E2E_CF_API_TOKEN }}
+          CF_ACCOUNT_ID: ${{ vars.PACTO_E2E_CF_ACCOUNT_ID || secrets.PACTO_E2E_CF_ACCOUNT_ID }}
+          CF_ZONE_ID: ${{ vars.PACTO_E2E_CF_ZONE_ID || secrets.PACTO_E2E_CF_ZONE_ID }}
+          CF_ZONE: ${{ vars.PACTO_E2E_CF_ZONE || secrets.PACTO_E2E_CF_ZONE }}
+          PACTO_E2E_BACKUP_S3_ENDPOINT: ${{ vars.PACTO_E2E_BACKUP_S3_ENDPOINT || secrets.PACTO_E2E_BACKUP_S3_ENDPOINT }}
+          PACTO_E2E_BACKUP_BUCKET: ${{ vars.PACTO_E2E_BACKUP_BUCKET || secrets.PACTO_E2E_BACKUP_BUCKET }}
+          backupAccessKeyID: ${{ secrets.PACTO_E2E_BACKUP_ACCESS_KEY_ID }}
+          backupSecretAccessKey: ${{ secrets.PACTO_E2E_BACKUP_SECRET_ACCESS_KEY }}
         run: |
-          if [ -z "$HCLOUD_TOKEN" ] || [ -z "$CF_API_TOKEN" ] || [ -z "$CF_ZONE" ] || [ -z "$PACTO_E2E_BACKUP_S3_ENDPOINT" ] || [ -z "$backupSecretAccessKey" ]; then
-            echo "live-cloud Hetzner secrets not set; skipped" >> "$GITHUB_STEP_SUMMARY"
-            echo "run=false" >> "$GITHUB_OUTPUT"
-          else
-            echo "run=true" >> "$GITHUB_OUTPUT"
-          fi
+          for v in HCLOUD_TOKEN CF_API_TOKEN CF_ACCOUNT_ID CF_ZONE_ID CF_ZONE PACTO_E2E_BACKUP_S3_ENDPOINT PACTO_E2E_BACKUP_BUCKET backupAccessKeyID backupSecretAccessKey; do
+            if [ -z "${!v}" ]; then
+              echo "live-cloud value $v not set; skipped" >> "$GITHUB_STEP_SUMMARY"
+              echo "run=false" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+          done
+          echo "LIVE_DOMAIN=hetzner-$GITHUB_RUN_ID.$CF_ZONE" >> "$GITHUB_ENV"
+          echo "run=true" >> "$GITHUB_OUTPUT"
       - if: steps.secrets.outputs.run == 'true'
+        timeout-minutes: 3
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - if: steps.secrets.outputs.run == 'true'
+        timeout-minutes: 5
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
         with:
           go-version-file: go.mod
       - if: steps.secrets.outputs.run == 'true'
         name: Install Helm
+        timeout-minutes: 3
         uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5
-      # The recipe's first step: the hcloud CLI (checked against its
-      # release's checksums), kubectl, Helm and pacto. hcloud reads
-      # HCLOUD_TOKEN, so the recipe's context step is not needed.
+      # The recipe's first step: the hcloud CLI (checked against the sha256
+      # pinned here, read once from the v1.72.1 release's checksums.txt),
+      # kubectl, Helm and pacto. hcloud reads HCLOUD_TOKEN, so the recipe's
+      # context step is not needed.
       - if: steps.secrets.outputs.run == 'true'
         name: Install the Hetzner Cloud CLI
+        timeout-minutes: 3
         run: |
           d=$(mktemp -d)
-          base=https://github.com/hetznercloud/cli/releases/download/v1.72.1
-          curl -fsSL -o "$d/hcloud-linux-amd64.tar.gz" "$base/hcloud-linux-amd64.tar.gz"
-          curl -fsSL -o "$d/checksums.txt" "$base/checksums.txt"
-          (cd "$d" && grep ' hcloud-linux-amd64.tar.gz$' checksums.txt | sha256sum -c -)
+          curl -fsSL -o "$d/hcloud-linux-amd64.tar.gz" https://github.com/hetznercloud/cli/releases/download/v1.72.1/hcloud-linux-amd64.tar.gz
+          echo "5b2fa697a333166b316444524d0e3763c9f94240d079acdef9519666c6a74a10  $d/hcloud-linux-amd64.tar.gz" | sha256sum -c -
           tar -xzf "$d/hcloud-linux-amd64.tar.gz" -C "$d"
           sudo install -m 755 "$d/hcloud" /usr/local/bin/
       # The SSH key the recipe adds to the server, made for this run.
       - if: steps.secrets.outputs.run == 'true'
         name: Make the run's SSH key
+        timeout-minutes: 1
         run: |
           ssh-keygen -q -t ed25519 -N '' -C pacto-live -f ~/.ssh/id_ed25519
           echo "LIVE_SSH_PUBLIC_KEY=$(cat ~/.ssh/id_ed25519.pub)" >> "$GITHUB_ENV"
       - if: steps.secrets.outputs.run == 'true'
+        name: Build pacto and the teardown
+        timeout-minutes: 10
+        run: |
+          go build -o "$RUNNER_TEMP/bin/pacto" ./cmd/pacto
+          go build -o "$RUNNER_TEMP/bin/cloud" ./tests/acceptance/live/cloud
+      - if: steps.secrets.outputs.run == 'true'
         name: Create the tunnel, as the recipe's manual step asks
-        run: go run ./tests/acceptance/live/cloud tunnel create "$LIVE_DOMAIN"
+        timeout-minutes: 2
+        env:
+          CF_API_TOKEN: ${{ secrets.PACTO_E2E_CF_API_TOKEN }}
+          CF_ACCOUNT_ID: ${{ vars.PACTO_E2E_CF_ACCOUNT_ID || secrets.PACTO_E2E_CF_ACCOUNT_ID }}
+          CF_ZONE_ID: ${{ vars.PACTO_E2E_CF_ZONE_ID || secrets.PACTO_E2E_CF_ZONE_ID }}
+        run: |
+          "$RUNNER_TEMP/bin/cloud" tunnel create "$LIVE_DOMAIN"
       - if: steps.secrets.outputs.run == 'true'
         name: hetzner-cpx22
-        timeout-minutes: 50
+        timeout-minutes: 45
+        env:
+          HCLOUD_TOKEN: ${{ secrets.PACTO_E2E_HCLOUD_TOKEN }}
+          PACTO_E2E_BACKUP_S3_ENDPOINT: ${{ vars.PACTO_E2E_BACKUP_S3_ENDPOINT || secrets.PACTO_E2E_BACKUP_S3_ENDPOINT }}
+          PACTO_E2E_BACKUP_BUCKET: ${{ vars.PACTO_E2E_BACKUP_BUCKET || secrets.PACTO_E2E_BACKUP_BUCKET }}
+          backupAccessKeyID: ${{ secrets.PACTO_E2E_BACKUP_ACCESS_KEY_ID }}
+          backupSecretAccessKey: ${{ secrets.PACTO_E2E_BACKUP_SECRET_ACCESS_KEY }}
         run: |
           tunnelToken=$(cat "$RUNNER_TEMP/tunnel/token")
           export tunnelToken
@@ -244,7 +401,11 @@ jobs:
       - if: always() && steps.secrets.outputs.run == 'true'
         name: Tear down through the recipe
         timeout-minutes: 20
+        env:
+          HCLOUD_TOKEN: ${{ secrets.PACTO_E2E_HCLOUD_TOKEN }}
+          CF_API_TOKEN: ${{ secrets.PACTO_E2E_CF_API_TOKEN }}
+          CF_ACCOUNT_ID: ${{ vars.PACTO_E2E_CF_ACCOUNT_ID || secrets.PACTO_E2E_CF_ACCOUNT_ID }}
+          CF_ZONE_ID: ${{ vars.PACTO_E2E_CF_ZONE_ID || secrets.PACTO_E2E_CF_ZONE_ID }}
         run: |
-          go run ./tests/acceptance/live/cloud tunnel delete "$LIVE_DOMAIN" || true
-          go build -o "$RUNNER_TEMP/bin/pacto" ./cmd/pacto
-          PATH="$RUNNER_TEMP/bin:$PATH" go run ./tests/acceptance/live/cloud teardown "$LIVE_STATE" "$LIVE_PLAN"
+          "$RUNNER_TEMP/bin/cloud" tunnel delete "$LIVE_DOMAIN" || true
+          PATH="$RUNNER_TEMP/bin:$PATH" "$RUNNER_TEMP/bin/cloud" teardown "$HOME/.pacto/bootstrap/$LIVE_DOMAIN" "$LIVE_PLAN"

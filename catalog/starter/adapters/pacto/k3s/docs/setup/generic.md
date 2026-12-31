@@ -7,6 +7,7 @@ and no page prices the host, so the estimate counts it as an unknown cost.
 <!--
 Commands read on 2026-12-20 from:
 - k3s quick start: https://docs.k3s.io/quick-start
+- k3s v1.37.4+k3s1, its binaries' sha256 and install.sh at that tag: https://github.com/k3s-io/k3s/releases/tag/v1.37.4%2Bk3s1
 - Helm OCI charts: https://helm.sh/docs/topics/registries/
 -->
 
@@ -14,7 +15,14 @@ Commands read on 2026-12-20 from:
    it. Skip this step when your kube context already names a cluster.
 
    ```bash no-run
-   curl -sfL https://get.k3s.io | sh -
+   cd "$(mktemp -d)"
+   case "$(uname -m)" in x86_64) bin=k3s sum='ad6b0a993104a25431e33689048daa021c446e0dbe084da22ab3efe4cea65107  k3s' ;; aarch64) bin=k3s-arm64 sum='01b36617b995c4f796072a711c52eb82631cb7340e0de07884b80ff6125118f0  k3s' ;; *) false ;; esac &&
+   curl -sfL -o k3s "https://github.com/k3s-io/k3s/releases/download/v1.37.4%2Bk3s1/$bin" &&
+   echo "$sum" | sha256sum -c &&
+   curl -sfL -o install.sh https://raw.githubusercontent.com/k3s-io/k3s/v1.37.4%2Bk3s1/install.sh &&
+   echo 'ed01f89fd977bf20ac1516bbebf8370bf3ddbaa55dac8aba610956a4c78cc00b  install.sh' | sha256sum -c &&
+   sudo install -m 755 k3s /usr/local/bin/k3s &&
+   sudo INSTALL_K3S_SKIP_DOWNLOAD=true INSTALL_K3S_VERSION=v1.37.4+k3s1 sh install.sh
    export KUBECONFIG=/etc/rancher/k3s/k3s.yaml
    ```
 
@@ -31,7 +39,11 @@ Commands read on 2026-12-20 from:
 
    ```bash
    d=$(mktemp -d)
-   helm pull oci://ghcr.io/trianalab/pacto/charts/pacto-operator --untar --untardir "$d"
+   out=$(helm pull oci://ghcr.io/trianalab/pacto/charts/pacto-operator --version 6.6.0 --untar --untardir "$d" 2>&1)
+   case "$out" in
+     *"Digest: sha256:94372d08d795e09e62513f9021ea2ff9debd58df78839c07d91db670536f5a68"*) ;;
+     *) printf '%s\n' "$out" >&2; echo "refusing to install: the pulled pacto-operator 6.6.0 chart is not sha256:94372d08d795e09e62513f9021ea2ff9debd58df78839c07d91db670536f5a68, the one the catalog pins" >&2; exit 1 ;;
+   esac
    helm upgrade --install pacto-operator "$d/pacto-operator" -n pacto-operator-system --create-namespace \
      -f "$d/pacto-operator/values-solo.yaml" --set fullnameOverride=pacto-operator \
      --set registry=pacto-zot.pacto-operator-system.svc:5000/pacto --wait --timeout 900s

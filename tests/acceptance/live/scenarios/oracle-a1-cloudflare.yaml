@@ -1,6 +1,6 @@
 # The live-cloud run's optional domain leg: pacto bootstrap oracle with
 # --input domain=, the same signed recipe a person who owns a Cloudflare
-# zone runs. The VM opens no port but SSH and Cloudflare Tunnel serves the
+# zone runs. The VM opens no port (admin goes through OCI Bastion) and Cloudflare Tunnel serves the
 # dashboard at the domain. .github/workflows/live-cloud.yml runs it only
 # when the PACTO_E2E_CF_* secrets are set, after it has made the tunnel the
 # recipe's manual step asks for (tests/acceptance/live/cloud tunnel create).
@@ -10,8 +10,8 @@
 #   2. pacto bootstrap --apply on a pseudo-terminal answers y and runs every
 #      step, cloudflared included;
 #   3. the dashboard answers /health at the domain through Cloudflare;
-#   4. the internet scanner walks the domain with no credential and finds
-#      no port on the VM but SSH.
+#   4. the internet scanner walks the domain with no credential, and the
+#      VM's own public IP answers on no port.
 name: oracle-a1-cloudflare
 summary: pacto bootstrap oracle with a domain serves the dashboard through Cloudflare Tunnel, and the VM opens no port but SSH
 budget: 45m
@@ -57,10 +57,10 @@ steps:
         because: the confirmed run creates the VM, installs Pacto and runs cloudflared
 
   - name: public
-    title: the dashboard answers at the domain through Cloudflare, and the VM opens no port but SSH
+    title: the dashboard answers at the domain through Cloudflare, and the VM opens no port
     do:
-      - run: [bash, -c, '. "$$1/host.env"; printf %s "$$IP"', _, "${STATE}"]
-        save: IP
+      - run: [bash, -c, '. "$$1/host.env"; printf %s "$$VMIP"', _, "${STATE}"]
+        save: VMIP
         because: the recipe wrote the VM's public address
       - wait:
           timeout: 600s
@@ -68,8 +68,12 @@ steps:
             run: [curl, -sS, -o, /dev/null, -w, "%{http_code}", "https://${DOMAIN}/health"]
             expect: {matches: ['^200$']}
             because: the dashboard answers /health with 200 at the domain
-      - run: ["${SCAN}", -host, "${DOMAIN}", -ip, "${IP}", -open, "22", -plain=false, -issuer, ""]
+      # Cloudflare's edge answers the domain on its own HTTP and HTTPS ports.
+      - run: ["${SCAN}", -host, "${DOMAIN}", -open, "80,443,2052,2053,2082,2083,2086,2087,2095,2096,8080,8443,8880", -plain=false, -issuer, ""]
         timeout: 15m
         expect: {contains: ["ok:"]}
-        because: no route answers data without sign-in and only SSH answers on the VM
+        because: no route answers data without sign-in through Cloudflare
+      - run: [bash, -c, 'for p in 22 80 443 6443 10250; do if timeout 5 bash -c "exec 3<>/dev/tcp/$$1/$$p" 2>/dev/null; then echo "port $$p is open on the VM"; exit 1; fi; done; echo "ok: the VM answers on no port"', _, "${VMIP}"]
+        expect: {contains: ["ok: the VM answers on no port"]}
+        because: the VM takes nothing from the internet; SSH goes through OCI Bastion
       - pass: pacto bootstrap oracle serves the dashboard at ${DOMAIN} through Cloudflare Tunnel

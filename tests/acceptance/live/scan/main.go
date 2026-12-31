@@ -4,6 +4,7 @@
 //
 //	scan -host 1-2-3-4.sslip.io -ip 1.2.3.4 -issuer "Let's Encrypt"
 //	scan -host pacto.example.com -ip 1.2.3.4 -open 22 -plain=false -issuer ""
+//	scan -judge-log dashboard.log
 //
 // It checks:
 //   - the certificate's issuer and name;
@@ -16,21 +17,30 @@
 //     answers a redirect to HTTPS or the solver's 404, never data (a
 //     challenge path is served only while a challenge is pending);
 //   - a flood of token sign-ins from one address, each with a forged
-//     X-Forwarded-For, is slowed with 429 and never signs in;
-//   - no TCP port on -ip answers beside -open.
+//     X-Forwarded-For, is slowed with 429 and never signs in, and so is a
+//     flood of guessed bearers on each route that checks one (/mcp,
+//     /api/backstage/, /api/fleet/federation);
+//   - no TCP port on -ip answers beside -open (80 and 443: SSH is reached
+//     through the cloud's bastion, never from the internet).
+//
+// With -judge-log it judges a dashboard log instead (kubectl logs): at
+// least one limiter refusal line, and every one names a public client
+// address, so the proxy chain hands the dashboard the real caller.
 //
 // Behind Cloudflare Tunnel the name is Cloudflare's: -ip names the VM, whose
-// only open port is SSH, and Cloudflare answers plain HTTP.
+// only open port is SSH (-open 22), and Cloudflare answers plain HTTP.
 package main
 
 import (
 	"context"
 	"crypto/tls"
+	"encoding/json"
 	"flag"
 	"fmt"
 	"io"
 	"net"
 	"net/http"
+	"net/netip"
 	"os"
 	"slices"
 	"strconv"
@@ -67,10 +77,14 @@ func main() {
 	flag.StringVar(&t.host, "host", "", "the public host name, such as 1-2-3-4.sslip.io")
 	flag.StringVar(&t.issuer, "issuer", "Let's Encrypt", "a word the certificate's issuer organization holds; empty checks none")
 	flag.StringVar(&t.ip, "ip", "", "the VM's address the ports are probed on (default: the host)")
-	openList := flag.String("open", "22,80,443", "the ports the recipe opens: SSH from the caller only, HTTP for ACME and the redirect, HTTPS")
+	openList := flag.String("open", "80,443", "the ports the recipe opens: HTTP for ACME and the redirect, HTTPS")
 	flag.BoolVar(&t.plain, "plain", true, "check that plain HTTP redirects to HTTPS and the ACME challenge path answers no data")
-	flag.IntVar(&t.floods, "floods", 30, "token sign-ins the flood sends")
+	flag.IntVar(&t.floods, "floods", 30, "guessed credentials the flood sends to each route that checks one")
+	judge := flag.String("judge-log", "", "judge this dashboard log file instead of scanning: every limiter refusal names a public client address")
 	flag.Parse()
+	if *judge != "" {
+		os.Exit(judgeLogFile(*judge))
+	}
 	var open []int
 	for _, f := range strings.Split(*openList, ",") {
 		if p, err := strconv.Atoi(strings.TrimSpace(f)); err == nil {
@@ -97,7 +111,7 @@ func main() {
 	if len(failures) > 0 {
 		os.Exit(1)
 	}
-	fmt.Printf("ok: %s a caller with no credential by name, by address and with forged headers, the sign-in flood is slowed and only ports %v answer\n", words.Count(routes, "route", "routes", "refuses", "refuse"), open)
+	fmt.Printf("ok: %s a caller with no credential by name, by address and with forged headers, every credential flood is slowed and only ports %v answer\n", words.Count(routes, "route", "routes", "refuses", "refuse"), open)
 }
 
 // scan runs every HTTP check and returns the failures and the walk's size.
@@ -189,26 +203,142 @@ func (t target) scan() ([]string, int) {
 	return failures, len(routes)
 }
 
-// flood sends token sign-ins with a wrong token from this one address, each
-// claiming another address in X-Forwarded-For: the dashboard counts the
-// caller by the address its proxy saw, so the flood is slowed with 429 and
-// never signs in.
+// floodRoutes are the routes that check a credential: the token sign-in and
+// each route that takes a bearer.
+var floodRoutes = []struct{ method, path string }{
+	{http.MethodPost, "/auth/token"}, {http.MethodPost, "/mcp"}, {http.MethodGet, "/mcp"},
+	{http.MethodGet, "/api/backstage/x"}, {http.MethodGet, "/api/fleet/federation"},
+}
+
+// flood sends each of floodRoutes a guessed credential from this one
+// address, each claiming another address in X-Forwarded-For: the dashboard
+// counts the caller by the address its proxy saw, so every flood is slowed
+// with 429 and none is let in.
 func (t target) flood(c *http.Client, fail func(string, ...any)) {
+	headers := func(i int) map[string]string {
+		return map[string]string{"Origin": "https://" + t.host, "X-Forwarded-For": fmt.Sprintf("203.0.113.%d", i%250+1), "Authorization": "Bearer scanner-guess"}
+	}
+	for _, r := range floodRoutes {
+		t.floodOne(c, r.method, r.path, headers, fail)
+	}
+}
+
+func (t target) floodOne(c *http.Client, method, path string, headers func(int) map[string]string, fail func(string, ...any)) {
 	for i := range t.floods {
-		code, _, body, err := sendBody(c, http.MethodPost, "https://"+t.host+"/auth/token", t.host,
-			map[string]string{"Origin": "https://" + t.host, "X-Forwarded-For": fmt.Sprintf("203.0.113.%d", i+1)}, `{"token":"scanner-guess"}`)
+		code, _, body, err := sendBody(c, method, "https://"+t.host+path, t.host, headers(i), `{"token":"scanner-guess"}`)
 		switch {
 		case err != nil:
-			fail("sign-in %d: %v", i+1, err)
+			fail("%s %s %d: %v", method, path, i+1, err)
 			return
 		case code >= 200 && code < 300:
-			fail("a sign-in with a guessed token answered %d: %.120q", code, body)
+			fail("%s %s with a guessed credential answered %d: %.120q", method, path, code, body)
 			return
 		case code == http.StatusTooManyRequests:
 			return
 		}
 	}
-	fail("%d sign-ins with a guessed token from one address were never slowed with 429", t.floods)
+	fail("%d guessed credentials to %s %s from one address were never slowed with 429", t.floods, method, path)
+}
+
+// limitRefusal is the reason the dashboard's limiter logs a refusal with
+// (authn.LimitRefusal), and clientKey the field naming the address counted.
+const (
+	limitRefusal = "too many refused credentials from this address"
+	clientKey    = "client_addr"
+)
+
+// judgeLogFile judges the dashboard log at path, prints the verdict and
+// returns the exit code.
+func judgeLogFile(path string) int {
+	b, err := os.ReadFile(path)
+	if err != nil {
+		fmt.Println("FAIL", err)
+		return 1
+	}
+	n, failures := judgeLog(string(b))
+	for _, f := range failures {
+		fmt.Println("FAIL", f)
+	}
+	if len(failures) > 0 {
+		return 1
+	}
+	fmt.Printf("ok: %s, each naming a public client address\n", words.Count(n, "limiter refusal", "limiter refusals"))
+	return 0
+}
+
+// judgeLog finds the limiter refusal lines in a dashboard log, as slog's
+// text or JSON handler writes them, and says what is wrong: none at all,
+// or one naming no client address or a client address the internet does
+// not route (private, loopback, link-local, CGNAT, unspecified), which
+// means a proxy hid the caller and every caller shares one bucket.
+func judgeLog(log string) (int, []string) {
+	var failures []string
+	n := 0
+	for i, line := range strings.Split(log, "\n") {
+		f := logFields(line)
+		if f["reason"] != limitRefusal {
+			continue
+		}
+		n++
+		if !publicAddr(f[clientKey]) {
+			failures = append(failures, fmt.Sprintf("line %d: the limiter counted %s=%q, no public client address: %.200s", i+1, clientKey, f[clientKey], line))
+		}
+	}
+	if n == 0 {
+		failures = append(failures, "the log holds no limiter refusal (reason=\""+limitRefusal+"\"): the flood never reached the limiter")
+	}
+	return n, failures
+}
+
+// logFields is one log line's string fields: a JSON object, or slog's
+// text form (key=value, the value quoted when it holds a space).
+func logFields(line string) map[string]string {
+	line = strings.TrimSpace(line)
+	out := map[string]string{}
+	if strings.HasPrefix(line, "{") {
+		var m map[string]any
+		_ = json.Unmarshal([]byte(line), &m)
+		for k, v := range m {
+			if s, ok := v.(string); ok {
+				out[k] = s
+			}
+		}
+		return out
+	}
+	for line != "" {
+		k, rest, ok := strings.Cut(line, "=")
+		if !ok {
+			break
+		}
+		v := rest
+		if q, err := strconv.QuotedPrefix(rest); err == nil {
+			v, _ = strconv.Unquote(q)
+			rest = rest[len(q):]
+		} else {
+			v, rest, _ = strings.Cut(rest, " ")
+		}
+		out[k] = v
+		line = strings.TrimLeft(rest, " ")
+	}
+	return out
+}
+
+// cgnat is the carrier-grade NAT block (RFC 6598), which no public caller
+// holds.
+var cgnat = netip.MustParsePrefix("100.64.0.0/10")
+
+// publicAddr reports whether s, an address or the /64 an IPv6 caller is
+// counted by, is one the internet routes to a caller.
+func publicAddr(s string) bool {
+	a, err := netip.ParseAddr(s)
+	if p, perr := netip.ParsePrefix(s); perr == nil {
+		a, err = p.Addr(), nil
+	}
+	if err != nil {
+		return false
+	}
+	a = a.Unmap()
+	return !a.IsPrivate() && !a.IsLoopback() && !a.IsLinkLocalUnicast() && !a.IsLinkLocalMulticast() && !a.IsUnspecified() && !a.IsMulticast() && !cgnat.Contains(a)
 }
 
 // send makes one request with no credential to url, with Host host, and

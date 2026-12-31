@@ -1352,9 +1352,11 @@ done and the --from that resumes it.
 
 oracle, the free way in, needs --input region= (your home region: Always
 Free A1 runs only there) and --input compartment= (a compartment OCID; the
-root compartment's is your tenancy OCID). The host gets a public IP, opens
-443 and is named after its IP through sslip.io; with --input domain= it
-opens no public port and people reach it through Cloudflare Tunnel.
+root compartment's is your tenancy OCID). Each step that creates something
+first checks it stays inside Always Free. The Always Free Network Load
+Balancer is the host's only public entry, on 443, named after its IP
+through sslip.io, and admin goes through OCI Bastion; with --input domain=
+there is no public entry and people reach it through Cloudflare Tunnel.
 
 Secrets are never inputs: a recipe reads them from the environment when it
 runs.
