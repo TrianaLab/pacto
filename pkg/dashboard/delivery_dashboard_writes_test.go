@@ -75,6 +75,16 @@ func TestLadderConfirmSignsExactlyTheProposalRead(t *testing.T) {
 	if code, _ := confirm(nil, Options{}, digest); code < 400 {
 		t.Errorf("no client: %d", code)
 	}
+	unread := signed()
+	unread.ladder.LadderUnread = "the ladder records: 503"
+	if code, out := confirm(unread, Options{}, digest); code != http.StatusConflict || out["code"] != "PlanStale" || len(unread.confirmed) != 0 {
+		t.Errorf("ladder records read in part: %d %v", code, out)
+	}
+	failing := signed()
+	failing.signErr = errors.New("the signer is down")
+	if code, out := confirm(failing, Options{}, digest); code < 500 {
+		t.Errorf("a signer that fails confirms: %d %v", code, out)
+	}
 	off := startDeliveryAPI(t, signed(), Options{Fleet: platformFleet(t), Auth: (&authed{state: offTeam}).auth(false, true)})
 	if code, out := call(t, http.MethodPost, off+"/api/delivery/ladder/confirmation", map[string]string{"proposalDigest": digest}); code != http.StatusForbidden || out["code"] != "NotPermitted" {
 		t.Errorf("a person off the ladder's team confirms: %d %v", code, out)

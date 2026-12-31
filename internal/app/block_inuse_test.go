@@ -349,3 +349,16 @@ func TestLadderUsesOfAFleetReadInPart(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// TestLadderUsesAskedForANextMap: asked for the map a ladder plan proposes,
+// a ladder's uses are only the followers next takes off it; a next that
+// keeps the ladder takes none.
+func TestLadderUsesAskedForANextMap(t *testing.T) {
+	m := &block.PlatformMap{Ladders: []block.MapLadder{{Name: "data"}}}
+	ctx := withLadderNext(WithBlockCaller(t.Context(), BlockCaller{Map: m,
+		Declare: DeclareRequest{Fleet: &fleet.FleetSnapshot{Completeness: fleet.CompletenessComplete}}}), m)
+	uses, err := NewService(nil, nil).blockUses(ctx, block.KindLadder, block.Ref{Repo: "reg.io/acme/data"})
+	if err != nil || len(uses) != 0 {
+		t.Fatal(uses, err)
+	}
+}
