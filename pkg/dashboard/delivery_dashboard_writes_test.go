@@ -55,9 +55,9 @@ func TestLadderConfirmSignsExactlyTheProposalRead(t *testing.T) {
 		f.ladder.ProposalDigest = digest
 		return &signingDelivery{fakeDelivery: f}
 	}
-	auth := (&authed{state: AuthState{SignedIn: true}}).auth(false, true)
+	auth := (&authed{state: ladderOwner}).auth(false, true)
 	confirm := func(api DeliveryAPI, o Options, d string) (int, map[string]any) {
-		o.Fleet, o.Auth = ownedFleet(t), auth
+		o.Fleet, o.Auth = platformFleet(t), auth
 		return call(t, http.MethodPost, startDeliveryAPI(t, api, o)+"/api/delivery/ladder/confirmation", map[string]string{"proposalDigest": d})
 	}
 	d := signed()
@@ -74,6 +74,10 @@ func TestLadderConfirmSignsExactlyTheProposalRead(t *testing.T) {
 	}
 	if code, _ := confirm(nil, Options{}, digest); code < 400 {
 		t.Errorf("no client: %d", code)
+	}
+	off := startDeliveryAPI(t, signed(), Options{Fleet: platformFleet(t), Auth: (&authed{state: offTeam}).auth(false, true)})
+	if code, out := call(t, http.MethodPost, off+"/api/delivery/ladder/confirmation", map[string]string{"proposalDigest": digest}); code != http.StatusForbidden || out["code"] != "NotPermitted" {
+		t.Errorf("a person off the ladder's team confirms: %d %v", code, out)
 	}
 	local := (&authed{state: AuthState{SignedIn: true}}).auth(true, false)
 	base := startDeliveryAPI(t, d, Options{Fleet: ownedFleet(t), Auth: local})
