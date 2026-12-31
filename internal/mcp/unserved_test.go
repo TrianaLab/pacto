@@ -2,6 +2,7 @@ package mcp
 
 import (
 	"context"
+	"encoding/json"
 	"regexp"
 	"slices"
 	"strings"
@@ -104,9 +105,12 @@ func TestMergedToolAnswersItsSuccessor(t *testing.T) {
 		if !takesArg(tools[m.MCPNew], arg) {
 			t.Errorf("%s takes no %s, the argument that answers as %s", m.MCPNew, arg, m.MCPOld)
 		}
-		res, err := session.CallTool(context.Background(), &mcpsdk.CallToolParams{Name: m.MCPOld, Arguments: map[string]any{}})
-		if r := structuredRefusal(t, res); err != nil || r == nil || r.Code != refusal.ToolMerged || r.MCP != mergedCall(m) {
-			t.Errorf("%s answers %+v %v, want ToolMerged with %s", m.MCPOld, r, err, mergedCall(m))
+		// the next step carries the caller's arguments, so it answers the
+		// same question
+		sent := json.RawMessage(`{"service":"orders"}`)
+		res, err := session.CallTool(context.Background(), &mcpsdk.CallToolParams{Name: m.MCPOld, Arguments: sent})
+		if r := structuredRefusal(t, res); err != nil || r == nil || r.Code != refusal.ToolMerged || r.MCP != mergedCall(m, sent) || !strings.Contains(r.MCP, `"service":"orders"`) {
+			t.Errorf("%s answers %+v %v, want ToolMerged with %s", m.MCPOld, r, err, mergedCall(m, sent))
 		}
 	}
 	for call, args := range map[string]map[string]any{
@@ -201,7 +205,7 @@ func TestNoAgentTextNamesAMergedTool(t *testing.T) {
 	for what, text := range texts {
 		for _, m := range mcpMerges() {
 			if regexp.MustCompile(`\b` + m.MCPOld + `\b`).MatchString(text) {
-				t.Errorf("%s names %s: write %s", what, m.MCPOld, mergedCall(m))
+				t.Errorf("%s names %s: write %s", what, m.MCPOld, mergedCall(m, nil))
 			}
 		}
 	}

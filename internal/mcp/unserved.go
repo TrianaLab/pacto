@@ -146,11 +146,16 @@ func mergedArg(m tasks.Merge) (string, any) {
 	return name, v
 }
 
-// mergedCall is the call that replaces merge m's old tool.
-func mergedCall(m tasks.Merge) string {
+// mergedCall is the call that replaces merge m's old tool called with
+// args (JSON, nil for none): the caller's arguments with the one that
+// selects the old tool's answer, so the call answers the same question.
+func mergedCall(m tasks.Merge, args json.RawMessage) string {
+	call := map[string]any{}
+	_ = json.Unmarshal(args, &call) // arguments that do not read are left out
 	name, v := mergedArg(m)
-	args, _ := json.Marshal(map[string]any{name: v}) //nolint:errchkjson // a string, bool or number
-	return m.MCPNew + " " + string(args)
+	call[name] = v
+	out, _ := json.Marshal(call) //nolint:errchkjson // JSON the caller sent, plus a string, bool or number
+	return m.MCPNew + " " + string(out)
 }
 
 // mcpMerges are the tasks.Merges rows with an MCP twin.
@@ -178,8 +183,9 @@ func mergedTools(next mcpsdk.MethodHandler) mcpsdk.MethodHandler {
 		case *mcpsdk.CallToolRequest:
 			for _, m := range mcpMerges() {
 				if r.Params.Name == m.MCPOld {
-					return refusalResult(refusal.New(refusal.ToolMerged, m.MCPOld, "The tool "+m.MCPOld+" is now "+mergedCall(m)+"; the old name is removed in the next release.").
-						WithMCP(mergedCall(m)), nil), nil
+					call := mergedCall(m, r.Params.Arguments)
+					return refusalResult(refusal.New(refusal.ToolMerged, m.MCPOld, "The tool "+m.MCPOld+" is now "+mergedCall(m, nil)+"; the old name is removed in the next release.").
+						WithMCP(call), nil), nil
 				}
 			}
 			if c, ok := routed(ctx, next, r); ok {
