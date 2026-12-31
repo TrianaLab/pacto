@@ -31,9 +31,10 @@
   import MapReview from './MapReview.svelte';
   import { ladderScene } from '../../iso/scenes.ts';
   import { byGroup } from '../../data/delivery.ts';
-  import { plural, withQ, pathOf } from '../../kit/kit.ts';
+  import { plural, withQ, pathOf, glossaryEntry } from '../../kit/kit.ts';
   import { promptOf } from '../../kit/prompts.ts';
-  import { LEXICON, doorOf, BUILD_GOALS } from '../../kit/vocab.ts';
+  import { docsAt } from '../../kit/docs.ts';
+  import { LEXICON, doorOf, BUILD_GOALS, gateShort } from '../../kit/vocab.ts';
   import { mFocus, mFHref, mUp } from '../delivery/delivery.ts';
   import { edLoad, edSave, edGraph, edNewLadder, availIn as availOf, edAvail, type EdDraft, type PlatformMap, type Catalog, ladderHrefOf, type Ladder, type MapLadder, type Rung, type DeliveryInbox } from '../../data/flows/reads.ts';
   import type { Route } from '../../router.ts';
@@ -130,7 +131,10 @@
     {:else if l}<LadderPanel id={l.id} place="card" {map} draft={d} {onedit} first="definition" />
     {:else}<h3 class="h4 mt-ch" id="mtc-h" tabindex="-1">No environment or ladder called {f.a.replace(/^[a-z]+:/, '')}</h3><p class="more">It is not on the platform map Pacto read. <a href={mFHref('')}>Back to the map</a></p>{/if}</section>{/snippet}
   <h2 class="visually-hidden">Environments and ladders</h2>
-  <p class="more bk-leg">'+' inserts an environment there. ◆ N counts the gates the platform map declares on that step, ◇ N the gates services add on their own Stages there. Open a ladder to reorder its steps.</p>
+  <p class="more bk-leg">'+' inserts an environment there. ◆ marks a step with gates the platform map declares, ◇ a step where services add gates on their own Stages; open a step to read its gates. Open a ladder to reorder its steps.</p>
+  <!-- cold test W8: every gate word the map uses is said once, from the glossary's one definition of its type -->
+  {#if map.gates.length}<dl class="more bk-gatekey" data-bk-gatekey>{#each [...new Map(map.gates.map((g) => [gateShort(g.type), g.type])).entries()] as [w, t] (w)}<dt>{w}</dt><dd>{glossaryEntry(t)?.d ?? glossaryEntry(w)?.d ?? 'A gate a change passes on this step.'}</dd>{/each}</dl>{/if}
+  <p class="more" data-bk-starter>A fresh install starts from the starter catalog's ladder default: staging, then production, with the impact, readiness and approval gates on the step into production. An installation that already has a path to production keeps its own. <a href={docsAt('contract-reference/index.md', 'what-a-fresh-install-holds')} target="_blank" rel="noopener">What a fresh install holds</a></p>
   <MetroCore G={{ rungs: M.rungs, lads: M.ladders }} {F} mode="edit" root="Path to production" {station} {marker} {card} {legendFig} iso={(lid) => { const l = M?.ladders.find((x) => x.id === lid); return l && M ? { label: `Ladder ${lid}`, build: () => ladderScene(l, M.rungs, offered, map?.ladders.find((x) => x.id === lid) ?? null) } : null; }} listMeta={(r, ls) => ls.map((l) => l.name).join(', ') || 'no ladder'} />
   {#if M.ladders.length}<details class="card lm-card" data-bk-lg="1" ontoggle={(e) => (lgOpen = e.currentTarget.open)}><summary class="h4">Every ladder as one graph <span class="more">every published ladder and environment, drawn together</span></summary>{#if lgOpen}<div class="lm"><LgMap X={X!} lad={null} ladder="" ongate={lgGate} ontok={() => {}} onenv={lgEnv} /></div>{/if}</details>{/if}
 {/if}

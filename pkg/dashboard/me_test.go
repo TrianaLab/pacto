@@ -57,7 +57,8 @@ func teamKeys(m MeAnswer) map[string][]string {
 
 // TestMeTeamsFromRealSources: the teams come from the contracts (DRI), the
 // owner policy (a signer rule) and a session group named like a team, each
-// with why and provenance; a group alone is inferred.
+// with why and provenance; a group alone is inferred. A team that owns a
+// service comes first (ownsFirst): growth owns none, so a is "your team".
 func TestMeTeamsFromRealSources(t *testing.T) {
 	base := mapServer(t, Options{Fleet: fleetOf(teamsQuery(t)), Auth: &Auth{State: carol}, OwnerPolicy: growthPolicy})
 	var me MeAnswer
@@ -68,7 +69,7 @@ func TestMeTeamsFromRealSources(t *testing.T) {
 		"team:team-b": {fleet.WhySessionGroup, "inferred"},
 	}
 	if !me.SignedIn || me.Identity != (MeIdentity{Login: "carol", Email: "carol@x.io", Subject: "carol@x.io", Issuer: "https://idp"}) ||
-		!reflect.DeepEqual(teamKeys(me), want) || len(me.Limitations) != 0 || me.Teams[0].Label != "growth" || me.Teams[0].AsOf.IsZero() {
+		!reflect.DeepEqual(teamKeys(me), want) || len(me.Limitations) != 0 || me.Teams[0].Label != "a" || me.Teams[0].AsOf.IsZero() {
 		t.Errorf("me = %+v", me)
 	}
 }

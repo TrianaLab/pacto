@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/danielgtaylor/huma/v2"
@@ -129,8 +130,32 @@ func (s *Server) personSelf(ctx context.Context, q *fleet.Query) self {
 		}
 		me.Teams = append(me.Teams, t)
 	}
+	ownsFirst(me.Teams, q)
 	me.Owner = ownerDefault(verifiedTeams, allTeams)
 	return out
+}
+
+// ownsFirst orders teams so the ones that own a service in q come first,
+// each group in the order it had: the first team is the one every page
+// calls "your team" (Home's scope, its headline and the To do badge read
+// it), so a person on several teams is never shown a team that owns
+// nothing while another of theirs owns the fleet's services. q nil keeps
+// the order.
+func ownsFirst(teams []MeTeam, q *fleet.Query) {
+	if q == nil || len(teams) < 2 {
+		return
+	}
+	owning := owningTeams(q.Snapshot())
+	owns := func(t MeTeam) bool { n, ok := contract.TeamOfKey(t.OwnerKey); return ok && owning[n] }
+	slices.SortStableFunc(teams, func(a, b MeTeam) int {
+		switch oa, ob := owns(a), owns(b); {
+		case oa && !ob:
+			return -1
+		case ob && !oa:
+			return 1
+		}
+		return 0
+	})
 }
 
 // ownerDefault is the one owner default (MeAnswer.Owner): the single
@@ -309,4 +334,30 @@ func (s *Server) fleetQueryIf(ctx context.Context) (*fleet.Query, error) {
 		return nil, nil
 	}
 	return s.fleetQuery(ctx)
+}
+
+// owningTeamsMemo holds owningTeams for the one snapshot the dashboard
+// serves now: every request reads who is looking, and a fleet of thousands
+// of services is walked once per published snapshot, never per request.
+var owningTeamsMemo struct {
+	sync.Mutex
+	snap *fleet.FleetSnapshot
+	set  map[string]bool
+}
+
+// owningTeams is the set of teams that own a service in snap, in
+// TeamName's one form (contract.SameOwnerKey's rule).
+func owningTeams(snap *fleet.FleetSnapshot) map[string]bool {
+	m := &owningTeamsMemo
+	m.Lock()
+	defer m.Unlock()
+	if m.snap != snap || m.set == nil {
+		m.snap, m.set = snap, map[string]bool{}
+		for _, svc := range snap.Services {
+			if t, ok := contract.TeamOfKey(svc.Owner.KeyString()); ok {
+				m.set[t] = true
+			}
+		}
+	}
+	return m.set
 }

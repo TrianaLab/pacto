@@ -13,7 +13,9 @@ import (
 	"github.com/trianalab/pacto/v5/catalog/starter"
 	"github.com/trianalab/pacto/v5/pkg/block"
 	"github.com/trianalab/pacto/v5/pkg/contract"
+	"github.com/trianalab/pacto/v5/pkg/delivery"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
+	"github.com/trianalab/pacto/v5/pkg/oci"
 )
 
 // The small fleet (?fleet=small, boot.js hands it to the engine as
@@ -28,6 +30,40 @@ import (
 
 // smallFleetParam is the ?fleet= value that opens the small fleet.
 const smallFleetParam = "small"
+
+// smallWorld is whether this boot is the small fleet's, set once per boot
+// as scale is: the declarations the tab's registry seeds (demoGateBlocks,
+// demoPlatformMap and the rest) are then the small team's own, the starter
+// gates and the starter ladder its starter import published, never the
+// enterprise world's map and gates.
+var smallWorld bool
+
+// smallGateBlocks are the starter gates as the small team's gate blocks,
+// published by its starter import under the installation's gates
+// repository (block_import_gate.go writes the same documents).
+func smallGateBlocks() []block.Block {
+	entries, _ := fs.ReadDir(starter.FS, "gates") // embedded: it reads
+	var out []block.Block
+	for _, e := range entries {
+		raw, _ := starter.FS.ReadFile("gates/" + e.Name() + "/gate.yaml")
+		tag := e.Name() + "-1"
+		out = append(out, block.Block{Ref: block.Ref{Repo: demoProducerRegistry + "/" + oci.GatesRepository, Version: tag, Digest: makerDigest("gate " + tag)},
+			Kind: block.KindPolicy, Name: e.Name(), Version: tag, Files: map[string][]byte{"policy.yaml": raw},
+			Provenance: block.Provenance{Signer: "oidc:" + smallTeam() + "@example.com"}})
+	}
+	return out
+}
+
+// smallPlatformMap is the starter ladder as the small team's published
+// platform map: the document its starter import published, since it had
+// none of its own.
+func smallPlatformMap() block.Block {
+	raw, _ := starter.FS.ReadFile("ladders/default/ladder.yaml") // embedded: it reads
+	tag := delivery.LadderTagPrefix + "1"
+	return block.Block{Ref: block.Ref{Repo: demoProducerRegistry + "/" + oci.LadderRepository, Version: tag, Digest: makerDigest("ladder small " + tag)},
+		Kind: block.KindLadder, Name: "platform-map", Version: tag, Files: map[string][]byte{"ladder.yaml": raw},
+		Provenance: block.Provenance{Signer: "oidc:" + smallTeam() + "@example.com"}}
+}
 
 // smallServices are the small fleet's services, each by the starter golden
 // path it was created from.

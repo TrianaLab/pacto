@@ -106,6 +106,7 @@ func bootDemo(in bootInput) (*demoBoot, error) {
 	// ?scale= grows the story's collections (source_scale.go).
 	scale = parseScale(in.Scale)
 	small := in.Fleet == smallFleetParam // ?fleet=small: the small team's fleet, with none of the enterprise world's delivery or story
+	smallWorld = small                   // and its own published declarations: the starter gates and ladder (source_small.go)
 	snap, byRef, err := buildDemoFleet(src, partners)
 	if small {
 		snap, byRef, err = buildSmallFleet()
@@ -195,7 +196,9 @@ func bootDemo(in bootInput) (*demoBoot, error) {
 	// A claim of an external system is signed with the simulated sign-in and
 	// refolds the narrative fleet with every claimed revision of the tab.
 	declarer := newDemoDeclarer(func(r *http.Request) string { return d.State(r).User })
-	declarer.seedDrafts()
+	if !small {
+		declarer.seedDrafts() // the enterprise world's legacy-billing drafts
+	}
 	declarer.bundle = func(ref string) *contract.Bundle { return byRef[ref] } // every fold adds its revisions (demoFolder.fold)
 	opts.Declare = declarer
 	// The agent's world (source_story.go) over the narrative fleet: its
@@ -228,9 +231,12 @@ func bootDemo(in bootInput) (*demoBoot, error) {
 	opts.Blocks = demoTabKernel(byRef, cur.Load, tab)
 	writer := demoBlockWriter{opts.Blocks, func(r *http.Request) string { return d.State(r).User }, func(r *http.Request) []string { return d.State(r).Groups }, tab}
 	opts.BlockWrites = writer
-	drafts := newDemoDrafts(writer)
-	drafts.seedAccess(writer, byRef)       // refunds asks obs-platform for access (source_obs_stacks.go)
-	drafts.seedRequest(writer, cur.Load()) // pay-agent asks to add cache to payments-api (source_drafts.go)
+	drafts := &demoDrafts{tab: writer.tab} // the small fleet's team has no draft waiting: every seeded one is the enterprise world's
+	if !small {
+		drafts = newDemoDrafts(writer)
+		drafts.seedAccess(writer, byRef)       // refunds asks obs-platform for access (source_obs_stacks.go)
+		drafts.seedRequest(writer, cur.Load()) // pay-agent asks to add cache to payments-api (source_drafts.go)
+	}
 	opts.Drafts = drafts
 	// a person's ask is planned under the registry the writer plans in, so it records the revision it changes (cold test 12 B4, B5)
 	opts.BlockRegistry = demoDeclareRegistry

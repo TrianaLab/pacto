@@ -11,12 +11,16 @@ import (
 // RegisterRawRoutes registers the routes huma cannot describe: GET
 // /api/backstage/entities, multi-document YAML for a Backstage catalog
 // location, the opted-in SVG badges under /badge/ and the refusal of the
-// offline-only contract-view reads. They are absent from the OpenAPI document
+// offline-only contract-view reads, and, on a dashboard that serves no
+// delivery, the DeliveryAbsent refusal of every delivery route. They are absent from the OpenAPI document
 // on purpose.
 func (s *Server) RegisterRawRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/services", offlineOnlyRead)
 	mux.HandleFunc("GET /api/services/", offlineOnlyRead)
 	mux.HandleFunc("/api/block/", s.unservedBlockRoute)
+	if s.opts.Delivery == nil {
+		mux.HandleFunc("/api/delivery/", unservedDeliveryRoute)
+	}
 	if s.opts.Fleet == nil {
 		return
 	}

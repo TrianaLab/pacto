@@ -81,6 +81,9 @@ var demoSourceInstances = []block.Source{
 // demoSourceBlocks are demoSourceInstances as GET /api/block/list?kind=source
 // answers them.
 func demoSourceBlocks() []block.Block {
+	if smallWorld {
+		return nil // the small team connected no data source
+	}
 	out := make([]block.Block, len(demoSourceInstances))
 	for i, s := range demoSourceInstances {
 		doc, _ := json.Marshal(s.Doc) // plain data

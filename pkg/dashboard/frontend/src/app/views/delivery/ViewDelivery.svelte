@@ -11,8 +11,14 @@
   import { readTeams } from '../../data/delivery.ts';
   import { loadIso } from '../../data/delivery.ts';
   import type { Route } from '../../router.ts';
+  import { deliveryAbsent } from '../../data/errors.ts';
 
+  // A dashboard that serves no delivery (profile observe, delivery.enabled=false) answers every read with the
+  // DeliveryAbsent refusal: the page says so, and how to turn it on, never "This page could not load"
   export async function load(r: Route): Promise<Record<string, unknown>> {
+    try { return await read(r); } catch (e) { if (deliveryAbsent(e)) return { sub: 'absent', why: e.message }; throw e; }
+  }
+  async function read(r: Route): Promise<Record<string, unknown>> {
     const sub = r.seg[1] ?? '';
     if (sub === 'decisions') {
       // the owner line names the service's team: a decision's model carries none, so the service is read beside it
@@ -40,7 +46,9 @@
   import DlvHistoryView from './DlvHistoryView.svelte';
   import DlvPublished from './DlvPublished.svelte';
   import DlvDecision from './DlvDecision.svelte';
+  import PageHeader from '../../PageHeader.svelte';
+  import Empty from '../../kit/Empty.svelte';
   let props: Record<string, any> = $props();
 </script>
 
-{#if props.sub === 'decisions'}<DlvDecision D={props.D} id={props.id} team={props.team} />{:else if props.sub === 'history'}<DlvHistoryView page={props.page} asOf={props.asOf} code={props.code} route={props.route} teams={props.teams} />{:else if props.sub === 'published'}<DlvPublished P={props.P} refused={props.refused} code={props.code} route={props.route} teams={props.teams} />{:else}<DlvNow M={props.M} missing={props.missing} route={props.route} teams={props.teams} />{/if}
+{#if props.sub === 'absent'}<PageHeader title="Delivery" /><Empty title="Delivery is off on this installation" why="Pacto reads and checks here, and promotes nothing. {props.why}" act={null} data-delivery-absent="1" />{:else if props.sub === 'decisions'}<DlvDecision D={props.D} id={props.id} team={props.team} />{:else if props.sub === 'history'}<DlvHistoryView page={props.page} asOf={props.asOf} code={props.code} route={props.route} teams={props.teams} />{:else if props.sub === 'published'}<DlvPublished P={props.P} refused={props.refused} code={props.code} route={props.route} teams={props.teams} />{:else}<DlvNow M={props.M} missing={props.missing} route={props.route} teams={props.teams} />{/if}

@@ -81,7 +81,7 @@ func bootFixture(t *testing.T, f demoFixture) *demoBoot {
 	f.in.After = func(time.Duration, func()) {}
 	f.in.Dispatch = func(string) {}
 	f.in.Report = func(s string) { t.Error(s) }
-	t.Cleanup(func() { scale = nil })
+	t.Cleanup(func() { scale, smallWorld = nil, false })
 	start, wall := cpuTime(t), time.Now()
 	b, err := bootDemo(f.in)
 	if err != nil {

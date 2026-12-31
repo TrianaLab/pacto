@@ -72,6 +72,9 @@ var demoVclusterOffering = demoProducerRegistry + "/offerings/vcluster@" + maker
 // the edge cluster runs a virtual cluster per request, created from
 // demoVclusterOffering.
 func demoPlacements() []block.Block {
+	if smallWorld {
+		return nil // the small team places no environment of its own
+	}
 	tag := "edge-cluster-staging-1"
 	return []block.Block{{Ref: block.Ref{Repo: demoProducerRegistry + "/" + oci.PlacementsRepository, Version: tag, Digest: makerDigest("placement " + tag)},
 		Kind: block.KindPlacement, Name: "edge-cluster-staging", Version: tag, Files: map[string][]byte{"placement.yaml": []byte("environment: edge-cluster/staging\ntarget:\n  offering: " + demoVclusterOffering + "\n")},

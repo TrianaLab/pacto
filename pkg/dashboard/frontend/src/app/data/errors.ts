@@ -44,6 +44,11 @@ export const refusalOf = (e: unknown): Refusal => browserFault(e) ? { code: PAGE
   // anything else never reached the server (a dropped call, a thrown value): it carries no code, since none was served (R15-fields)
   : e && typeof e === 'object' && 'code' in e && 'message' in e ? { code: String(e.code), message: String(e.message) } : { code: '', message: messageOf(e) };
 
+// deliveryAbsent: a call refused because the dashboard serves no delivery (refusal.DeliveryAbsent, code
+// DeliveryNotInstalled: profile observe, or delivery.enabled=false). What delivery would add is none, never unknown: the
+// platform map still reads from its published document, and Delivery says how to turn it on.
+export const deliveryAbsent = (e: unknown): e is ApiError => e instanceof ApiError && e.code === 'DeliveryNotInstalled';
+
 // personLine is what only a person clears in a plan, as every page says it: the refusal catalog's words for its codes
 // (needsPersonWhy, one source in Go), never the codes themselves (cold test 5, C13). Empty when a plan needs no person.
 export const personLine = (p?: { needsPerson?: string[] | null; needsPersonWhy?: string } | null): string =>

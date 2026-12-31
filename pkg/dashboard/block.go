@@ -564,6 +564,18 @@ func (s *Server) unservedBlockRoute(w http.ResponseWriter, r *http.Request) {
 	_ = json.NewEncoder(w).Encode(e) // ponytail: a write error has no one left to tell
 }
 
+// unservedDeliveryRoute answers every delivery route of a dashboard that
+// serves no delivery (Options.Delivery unset: profile observe, the browser
+// demo's observing fleets) with the DeliveryAbsent refusal, the sentence
+// every surface says it in, never a bare "404 page not found" a page could
+// only show as a failed load.
+func unservedDeliveryRoute(w http.ResponseWriter, r *http.Request) {
+	e := FromRefusal(http.StatusNotFound, refusal.DeliveryAbsent(RequestPath))
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(e.Status)
+	_ = json.NewEncoder(w).Encode(e) // ponytail: a write error has no one left to tell
+}
+
 // registerBlockWrites registers the block plan and publish routes: an
 // identified caller only, each a thin call to the host's writer.
 func (s *Server) registerBlockWrites(api huma.API, w BlockWriter) {

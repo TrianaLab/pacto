@@ -212,7 +212,7 @@ describe('the Delivery data layer', () => {
     expect(gateLabel('readiness', { minScore: 70, maxScore: 90 })).toBe('readiness 70–90');
     expect(gateLabel('soak', { window: '2h' })).toBe('soak 2h');
     expect(gateLabel('person')).toBe('approval');
-    expect(gateLabel('vuln', { severity: 'critical' })).toBe('vulnerabilities');
+    expect(gateLabel('vuln', { severity: 'critical' })).toBe('vulnerability'); // the gate block type the docs and the platform map name it by (vocab gateShort)
     expect(gateLabel('waves', { waves: 3 })).toBe('rollout');
     expect(gateLabel('budget', { budgetMin: 25 })).toBe('rollout');
     // a vulnerability gate keeps the state the server judged from the signed scans

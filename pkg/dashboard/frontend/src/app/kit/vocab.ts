@@ -57,6 +57,9 @@ export const GATE_NAMES: Readonly<Record<string, string>> = GK.names;
 export const drawnAs = (t: string): string => GK.drawnAs[t] ?? t;
 export const gateGroup = (t: string): string => GK.groups[drawnAs(t)] ?? drawnAs(t);
 export const gateName = (t: string): string => GK.names[gateGroup(t)] ?? t;
+// gateShort: a gate's short word, the gate block type a platform map and the docs name it by (approval, vulnerability),
+// else its group (check, impact, rollout): the inverse of drawnAs, so no page keeps a second table of short words
+export const gateShort = (t: string): string => { const g = gateGroup(t); return Object.keys(GK.drawnAs).find((k) => GK.drawnAs[k] === g && gateGroup(k) === g) ?? g; };
 // gateLabel: a gate of type t as a sentence names it, the server's one wording (GateKinds labels, facts.GateLabel of a
 // name a form made): what a gate a draft adds reads before a published block serves its own label
 export const gateLabel = (t: string): string => GK.labels[gateGroup(t)] ?? `the ${t} gate`;

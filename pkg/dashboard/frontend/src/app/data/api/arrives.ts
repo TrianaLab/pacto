@@ -6,7 +6,7 @@ import { servicesQ } from '../population.ts';
 import { PLATFORM } from '../../../lib/session.svelte.ts';
 import { possessive } from '../../kit/words.ts';
 import { W } from '../../kit/words.ts';
-import { refusalOf } from '../errors.ts';
+import { refusalOf, deliveryAbsent } from '../errors.ts';
 import { refusalLine } from '../refusal.ts';
 import { sigOf, drawnAs, NEW_LADDER, gateName, gateLabel, publishedSaid, BUILD_GOALS, GATE_DRAFT, GATE_ASKED, isDrafted } from '../../kit/vocab.ts';
 import { api, isServiceDetail, ApiError, type BlockPlan } from '../../../lib/api.ts';
@@ -380,7 +380,9 @@ export function mapOf(env: Parameters<typeof graphOf>[0], hub = '', doc?: Record
   // tiers: the tier the server reads in each environment's name (environmentTiers; prod is delivery.ProductionEnvironment, R15-fields)
   return { rungs, tiers: env.environmentTiers ?? {}, ladders, gates: [...gates.values()], gateHolds: gateHoldsOf(env), asOf: env.asOf };
 }
-const readEnv = () => readEnvironments({});
+// With no delivery served (deliveryAbsent) the map holds no Stage: its environments and ladders are the published
+// platform map's alone (mapOf reads them from the document), never "the map is unknown"
+const readEnv = () => readEnvironments({}).catch((e: unknown) => (deliveryAbsent(e) ? ({ environments: [], ladders: [], asOf: new Date().toISOString(), completeness: 'complete' } as unknown as Awaited<ReturnType<typeof readEnvironments>>) : Promise.reject(e)));
 // soft outside the cache: a read that failed is asked again next time, never remembered as unknown
 export const readMap = (): Promise<PlatformMap> => soft(cached('arr:map', async () => { const [env, pm, j, pol] = await Promise.all([readEnv(), soft(Promise.resolve().then(() => api.blockList({ kind: 'ladder', pageSize: 10 }))), soft(Promise.resolve().then(() => readClusters())), soft(Promise.resolve().then(() => api.blockList({ kind: 'policy', pageSize: 200 })))]); const doc = pm?.blocks?.find((b) => b.name === 'platform-map')?.values; return { ...mapOf(env, j?.hub?.name ?? '', doc, gateBlocksOf(pol?.blocks ?? null)), avail: availOf(pm?.blocks ?? null), rules: rulesOf(pm?.blocks ?? null), blocks: gateBlocksOf(pol?.blocks ?? null), labels: Object.fromEntries((pol?.blocks ?? []).filter((b) => b.label).reverse().map((b) => [b.name, b.label!])), doc, bvals: Object.fromEntries((pol?.blocks ?? []).filter((b) => b.values).reverse().map((b) => [b.name, b.values!])) }; }));
 // The rule each ladder of the newest published platform map is assigned by (its assignments: default, a domain, a team

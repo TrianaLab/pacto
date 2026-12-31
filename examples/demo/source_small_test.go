@@ -1,6 +1,10 @@
 package main
 
 import (
+	"fmt"
+	"maps"
+	"net/http"
+	"net/http/httptest"
 	"slices"
 	"strings"
 	"testing"
@@ -80,5 +84,83 @@ func TestDemoSmallFleet(t *testing.T) {
 				}
 			}
 		}
+	}
+}
+
+// TestDemoSmallFleetServesItsOwnWorld: the small fleet's tab answers with
+// the small team's own world, never the enterprise one's: its registry
+// lists the starter ladder as its platform map and the starter gates as its
+// gate blocks, no draft waits but its own, its person's first team (the one
+// Home and the To do badge call "your team") is the team that owns its
+// services, every to-do names one of its services, and Delivery answers
+// the DeliveryAbsent refusal, never a bare 404 (cold test W8).
+func TestDemoSmallFleetServesItsOwnWorld(t *testing.T) {
+	var f demoFixture
+	for _, x := range demoFixtures() {
+		if x.in.Fleet == smallFleetParam {
+			f = x
+		}
+	}
+	b := bootFixture(t, f)
+	if err := b.Delivery.SetPersona("pat", true); err != nil {
+		t.Fatal(err)
+	}
+	get := func(path string, out any) { t.Helper(); getJSON(t, b.Handler, path, out) }
+	team := smallTeam()
+	var blocks struct {
+		Blocks []struct {
+			Name   string         `json:"name"`
+			Values map[string]any `json:"values"`
+		} `json:"blocks"`
+	}
+	get("/api/block/list?kind=ladder", &blocks)
+	if len(blocks.Blocks) != 1 || blocks.Blocks[0].Name != "platform-map" || !strings.Contains(fmt.Sprint(blocks.Blocks[0].Values["ladders"]), "default") {
+		t.Errorf("the platform map is %+v, want the starter ladder default", blocks.Blocks)
+	}
+	gates, err := smallGates()
+	if err != nil {
+		t.Fatal(err)
+	}
+	get("/api/block/list?kind=policy", &blocks)
+	var names []string
+	for _, g := range blocks.Blocks {
+		names = append(names, g.Name)
+	}
+	if want := slices.Sorted(maps.Keys(gates)); !slices.Equal(slices.Sorted(slices.Values(names)), want) {
+		t.Errorf("gate blocks %v, want the starter gates %v", names, want)
+	}
+	var drafts struct {
+		Drafts []any `json:"drafts"`
+	}
+	get("/api/block/drafts", &drafts)
+	if len(drafts.Drafts) != 0 {
+		t.Errorf("drafts %v wait in the small fleet, which seeded none", drafts.Drafts)
+	}
+	var me struct {
+		Teams []struct {
+			Label string `json:"label"`
+		} `json:"teams"`
+	}
+	get("/api/me", &me)
+	if len(me.Teams) == 0 || me.Teams[0].Label != team {
+		t.Errorf("pat's first team is %+v, want %s, the team that owns the small fleet", me.Teams, team)
+	}
+	var todo struct {
+		Facts []struct {
+			Rows []string `json:"rows"`
+		} `json:"facts"`
+	}
+	get("/api/facts?keys=todo.own", &todo)
+	for _, f := range todo.Facts {
+		for _, r := range f.Rows {
+			if !slices.ContainsFunc(smallServices, func(s struct{ name, goldenPath, summary string }) bool { return strings.Contains(r, s.name) }) {
+				t.Errorf("to-do %q names none of the small fleet's services", r)
+			}
+		}
+	}
+	rec := httptest.NewRecorder()
+	b.Handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/delivery/environments", nil))
+	if rec.Code != http.StatusNotFound || !strings.Contains(rec.Body.String(), "DeliveryNotInstalled") {
+		t.Errorf("Delivery answers %d %s, want the DeliveryAbsent refusal", rec.Code, rec.Body)
 	}
 }

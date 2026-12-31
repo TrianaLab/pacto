@@ -67,6 +67,9 @@ func demoSettingsHistory() []block.Block {
 // answers them. Settings lists each with its Revoke, which plans the
 // document's removal through the kernel.
 func demoAgentAccess() []block.Block {
+	if smallWorld {
+		return nil // the small team grants no agent access
+	}
 	docs := []struct{ name, doc string }{
 		{"read-only", "identities: [agent:claude@example.com, agent:copilot@example.com]\ntools: [pacto_block_list, pacto_block_get, pacto_fleet_search]\nnamespaces: [\"*\"]\n"},
 		{"authoring", "identities: [agent:claude@example.com]\ntools: [pacto_block_list, pacto_block_get, pacto_block_plan, pacto_fleet_search]\nnamespaces: [payments]\n"},
@@ -86,6 +89,9 @@ func demoAgentAccess() []block.Block {
 // offerings each environment of the Stages offers, which the Build map counts
 // on its stations. An environment it does not list stays unknown there.
 func demoPlatformMap() block.Block {
+	if smallWorld {
+		return smallPlatformMap()
+	}
 	return block.Block{Ref: block.Ref{Repo: demoProducerRegistry + "/" + oci.LadderRepository, Version: demoPlatformMapTag, Digest: makerDigest("ladder " + demoPlatformMapTag)},
 		Kind: block.KindLadder, Name: "platform-map", Version: demoPlatformMapTag, Files: map[string][]byte{"ladder.yaml": []byte(demoPlatformMapDoc)},
 		Provenance: block.Provenance{Signer: "oidc:alice@example.com"}}
@@ -94,6 +100,10 @@ func demoPlatformMap() block.Block {
 // demoPlatformMapFacts is the platform map the tab's kernel reads, so a gate
 // it places on a step is in use there (BlockInUse) as an installation's is.
 func demoPlatformMapFacts() *block.PlatformMap {
+	if smallWorld {
+		m, _ := smallLadder() // embedded: it decodes (TestDemoSmallFleet)
+		return m
+	}
 	var v map[string]any
 	_ = yaml.Unmarshal([]byte(demoPlatformMapDoc), &v) // the demo's own document decodes
 	m, _ := block.ParsePlatformMap(v)
@@ -116,9 +126,13 @@ func demoCatalogBlocks() []block.Block {
 			Kind: block.KindCatalog, Name: name, Version: tag, Files: map[string][]byte{"catalog.yaml": []byte(doc)},
 			Provenance: block.Provenance{Signer: "oidc:alice@example.com"}}
 	}
+	starterBlock := cat(starterCatalog, "ghcr.io/trianalab/pacto/starter-catalog:"+selfVersion, "https://github.com/trianalab/pacto/.github/workflows/release.yml@refs/heads/main")
+	if smallWorld {
+		return []block.Block{starterBlock} // the small team imported the starter catalog alone
+	}
 	return []block.Block{
 		cat(demoImportCatalog, "registry.acme-platform.example/catalogs/platform:1.4.0", "https://github.com/acme-platform/catalog/.github/workflows/release.yml@refs/heads/main"),
-		cat(starterCatalog, "ghcr.io/trianalab/pacto/starter-catalog:"+selfVersion, "https://github.com/trianalab/pacto/.github/workflows/release.yml@refs/heads/main"),
+		starterBlock,
 	}
 }
 
@@ -134,6 +148,9 @@ const demoRolloutTag = "rollout-1"
 // The approval gate block person asks a person of team payments-leads
 // (gateApprovers).
 func demoGateBlocks() []block.Block {
+	if smallWorld {
+		return smallGateBlocks()
+	}
 	doc := "type: progressive\nwaves: 3\nsizes: [\"10%\", \"50%\"]\nwait: 10m\nbudget: 20\n"
 	gate := func(name, tag, doc string) block.Block {
 		return block.Block{Ref: block.Ref{Repo: demoProducerRegistry + "/" + oci.GatesRepository, Version: tag, Digest: makerDigest("gate " + tag)},
