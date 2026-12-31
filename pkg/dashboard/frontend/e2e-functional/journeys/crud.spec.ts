@@ -49,7 +49,7 @@ test.describe('CRUD: offerings and golden paths', () => {
     await open(page, `#/build/offer/${OFFER}`, { as: 'pat' }); // team platform owns it (builder round 10 C23: one ownership rule)
     await inMore(page, `[data-owedit="offering:${OFFER}"]`);
     const d = dlg(page);
-    await expect(d).toContainText(`Change owner ${OFFER}`);
+    await expect(d).toContainText(`Change owner, summary and contact routes ${OFFER}`) // named for every field it edits (R14-18, d6e8df5fb6);
     await expect(d.locator('[data-cf-review]'), 'nothing changed yet').toBeDisabled();
     await d.locator('[data-owf="summary"]').fill('Managed PostgreSQL, edited by e2e');
     await d.locator('[data-cf-review]').click();
@@ -88,7 +88,7 @@ test.describe('CRUD: offerings and golden paths', () => {
     await open(page, `#/build/golden-paths/${GP}`, { as: 'pat' });
     await inMore(page, `[data-owedit="golden-path:${GP}"]`);
     const d = dlg(page);
-    await expect(d).toContainText(`Change owner ${GP}`);
+    await expect(d).toContainText(`Change owner, summary and contact routes ${GP}`) // named for every field it edits (R14-18, d6e8df5fb6);
     const t = await otherTeam(d);
     await d.locator('[data-cf-review]').click();
     await planShows(d, t);
@@ -222,7 +222,7 @@ test.describe('CRUD: a service owner and its contact routes', () => {
   const openOwner = async (page: Page) => {
     await open(page, `#/services/${SVC}`);
     await inMore(page, `[data-owedit="service:${SVC}"]`);
-    await expect(dlg(page)).toContainText(`Change owner ${SVC}`);
+    await expect(dlg(page)).toContainText(`Change owner, summary, domain and contact routes ${SVC}`) // named for every field it edits (R14-18, d6e8df5fb6);
     return dlg(page);
   };
   test('[UC-OWNERS] happy: Edit owner reassigns the team and plans the service\'s next version', async ({ page }) => {
