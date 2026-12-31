@@ -968,7 +968,7 @@ describe('the arrives-with routes (M10)', () => {
     flushSync();
     expect(document.body.querySelector('[data-bk-import="adapter"] [data-icopen="adapter"]')).not.toBeNull();
     expect(document.body.querySelector('[data-bk-import="catalog"] [data-catopen]')).not.toBeNull();
-    expect(document.body.querySelector('[data-bk-import="producer"] a')?.getAttribute('href')).toBe('#/sources?focus=src:crossplane&install=1');
+    expect(document.body.querySelector('[data-bk-import="producer"] a')?.getAttribute('href')).toBe('#/build/catalog?open=producers&install=1');
     expect([...document.body.querySelectorAll('[data-bk-ref-kind]')].map((x) => x.getAttribute('data-bk-ref-kind'))).toEqual(['interface', 'adapter', 'producer', 'catalog']);
     // cold test 11 C24: Interfaces and adapters lists each interface with what builds it and what uses it
     expect(document.body.querySelector('[data-bk-iface="queue"]')?.textContent).toContain('no adapter builds it yet · used by no offering yet');

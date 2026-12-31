@@ -92,11 +92,11 @@ export const BUILD_GOALS: Record<string, [door: Door, href: string]> = {
   // a producer is the catalog's level 5: it starts behind the catalog door, on its level-5 row, where Install a producer
   // goes on to Sources (BuildCatalog, unified audit round 1, U42: a goal never leaves its door before the person acts)
   // R5-26 (plan D15): the producer goal (Build ?goal=producer) is Add a cluster, its one home; installing one Crossplane
-  // package on clusters already connected is Data sources' install flow (INSTALL_PRODUCER), which the catalog's level-5 row
-  // and the palette open
+  // package on clusters already connected is the producers' install flow in their one home, Build > The catalog (8869af20e6;
+  // INSTALL_PRODUCER), which the catalog's level-5 row and the palette open: Data sources draws no producer to install
   producer: ['platform', '#/sources/add-cluster'], catalog: ['catalog', '#/build/catalog?import=catalog'],
 };
-export const INSTALL_PRODUCER = '#/sources?focus=src:crossplane&install=1';
+export const INSTALL_PRODUCER = '#/build/catalog?open=producers&install=1';
 export const doorOf = (id: Door) => BUILD_DOORS.find((d) => d.id === id)!;
 // The levels of abstraction, highest first: what each one lets you change. Every Build screen names its level (BuildLevel).
 export const BUILD_LEVELS: [name: string, changes: string][] = [
