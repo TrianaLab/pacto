@@ -2,7 +2,7 @@ import * as ENV from './env.mjs';
 // Provenance on the Delivery map at org=large: Why? panels, per-edge gate rules and target reasons. The ladder editor is Path to
 // production (#/build/path), walked by crud.spec.ts and platform.spec.ts.
 const { memServe } = await import('./serve-mem.mjs'); /* the page from memory, no single-threaded server in the loop */
-const { mapGates } = await import('./map-gates.mjs');
+const { stepGates } = await import('./map-gates.mjs');
 const NM = ENV.NM;
 const { chromium } = await import(NM + 'playwright/index.mjs');
 const BASE = ENV.PAGE + '?live=0&org=large';
@@ -11,7 +11,7 @@ const b = await chromium.launch(); const pick = (p, sel, v) => p.evaluate(([s, v
 const X = (p) => p.evaluate(() => { const X = window.lmModel(); return X && { rungs: X.envs.map((r) => ({ id: r.id, name: r.name, envs: r.envs.map((e) => ({ name: e.name, place: e.place })) })), ladders: X.L.ladders.map((l) => ({ id: l.id, name: l.name, path: l.path, source: l.source })) }; });
 for (const [w, h] of ENV.REAL ? [[1440, 900], [390, 844]] : []) {
   const p = await (await (async () => { const c = await b.newContext({ viewport: { width: w, height: h } }); await memServe(c); return c; })()).newPage(); const errs = []; p.on('pageerror', (e) => errs.push(e.message));
-  await p.goto(BASE + '#/delivery?show=all'); await ENV.loaded(p).catch(() => {}); await p.waitForTimeout(900); const M = await X(p); { const G = await mapGates(p); for (const l of M.ladders) l.gates = G?.[l.id] ?? {}; }
+  await p.goto(BASE + '#/delivery?show=all'); await ENV.loaded(p).catch(() => {}); await p.waitForTimeout(900); const M = await X(p); { const G = (await stepGates(p, M.ladders)).gates; for (const l of M.ladders) l.gates = G[l.id] ?? {}; }
   const def = await p.textContent('.lm-def'); ok(/Edit ladders in Build/.test(def) && !/sha256:/.test(def) && !/\bv\d+\b/.test(def + (await p.textContent('.lm-card'))), `${w} the map says in plain words what a ladder is and where it is edited: ${def}`);
   ok(!/\brung/i.test(await p.textContent('#app')), `${w} no "rung" on the page`);
   await p.goto(BASE + '#/delivery?show=all&focus=env:integration'); await ENV.loaded(p).catch(() => {}); await p.waitForTimeout(700); await p.click('#lm-host .mt-card .lm-why summary'); let d = await p.textContent('#lm-host .mt-card');

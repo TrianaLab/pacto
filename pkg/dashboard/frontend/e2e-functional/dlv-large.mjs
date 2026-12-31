@@ -2,7 +2,7 @@ import * as ENV from './env.mjs';
 // ?org=large on the map: environments from data in order, prod dots grouped, wave progress, held/unknown targets, details panel with
 // 60 grouped targets and a filter, temporary as one box, Code shows the ladder, fits without horizontal scroll at 1440 and 390, flat has no arrows.
 const { memServe } = await import('./serve-mem.mjs'); /* the page from memory, no single-threaded server in the loop */
-const { mapGates } = await import('./map-gates.mjs');
+const { stepGates } = await import('./map-gates.mjs');
 const NM = ENV.NM;
 const { chromium } = await import(NM + 'playwright/index.mjs');
 const BASE = ENV.PAGE + '?live=0&org=large';
@@ -39,7 +39,7 @@ for (const [w, h] of ENV.REAL ? [] : [[1440, 900], [390, 844]]) {
 const X = (p) => p.evaluate(() => { const X = window.lmModel(); return X && { rungs: X.envs.map((r) => ({ id: r.id, name: r.name, prov: r.prov, envs: r.envs })), ladders: X.L.ladders.map((l) => ({ id: l.id, name: l.name, path: l.path })), temp: X.L.temp.length, toks: X.toks.map((t) => ({ k: t.k, at: t.at, prog: t.prog })) }; });
 for (const [w, h] of ENV.REAL ? [[1440, 900], [390, 844]] : []) {
   const p = await (await (async () => { const c = await b.newContext({ viewport: { width: w, height: h } }); await memServe(c); return c; })()).newPage(); const errs = []; p.on('pageerror', (e) => errs.push(e.message));
-  await p.goto(BASE + '#/delivery?show=all'); await ENV.loaded(p).catch(() => {}); await p.waitForTimeout(900); const M = await X(p); { const G = await mapGates(p); for (const l of M.ladders) l.gates = G?.[l.id] ?? {}; }
+  await p.goto(BASE + '#/delivery?show=all'); await ENV.loaded(p).catch(() => {}); await p.waitForTimeout(900); const M = await X(p); { const G = (await stepGates(p, M.ladders)).gates; for (const l of M.ladders) l.gates = G[l.id] ?? {}; }
   const names = await p.$$eval(w > 700 ? '#lm-host .lm-nb:not(.inf .lm-nb)' : '#lm-host .mt-list .mt-sb b, #lm-host .lm-nb[data-envd]', (x) => x.map((e) => e.textContent)); // a proposed environment (dashed, inferred) is no station of the read
   const want = M.rungs.map((r) => r.name).concat(M.temp ? ['Temporary'] : []); const inOrder = M.ladders.every((l) => l.path.every((v, i) => !i || names.indexOf(l.path[i - 1]) < names.indexOf(v)));
   ok(names.slice().sort().join() === want.slice().sort().join() && ['build', 'integration', 'pre-prod', 'prod-canary', 'batch-soak', 'partner-uat'].every((n) => names.includes(n)) && inOrder, `${w} environments from data, stations in promotion order: ${names}`);
@@ -50,7 +50,8 @@ for (const [w, h] of ENV.REAL ? [[1440, 900], [390, 844]] : []) {
   ok(await noX(p), `${w} no horizontal scroll anywhere`);
   const R = M.rungs.find((r) => r.id === 'prod'); const prod = p.locator('#lm-host [data-env="prod"]'); const n = (st) => R.envs.filter((e) => e.st === st).length;
   if (w > 700) { const lab = await prod.locator('.lm-dots').getAttribute('aria-label');
-    ok(new RegExp(`^${R.envs.length} targets?: `).test(lab) && ['current', 'held', 'unknown'].every((st) => !n(st) || lab.includes(`${n(st)} ${st}`)), `${w} prod dots summarise the read: ${lab}`);
+    // the targets are counted once, by their fact; each state the read has is named in words, never counted again (envSummary)
+    ok(new RegExp(`^${R.envs.length} targets?: `).test(lab) && ['current', 'held', 'unknown'].every((st) => !n(st) || lab.includes(st)), `${w} prod dots summarise the read: ${lab}`);
     ok(await prod.locator('.lmd').count() === R.envs.length && await prod.locator('.lmd-held').count() === n('held') && await prod.locator('.lmd-unknown').count() === n('unknown'), `${w} one dot per target, held and unknown marked (${R.envs.length}, ${n('held')} held, ${n('unknown')} unknown)`);
     const lead = M.toks.find((t) => t.k === M.rungs.indexOf(R) && t.at === 'n' && t.prog && t.prog.total === R.envs.length); ok(await prod.locator('.lmd-got').count() === (lead ? lead.prog.done : 0), `${w} rollout progress: ${lead ? lead.prog.done : 0} dots filled`);
     const gates = await p.locator('#lm-host .lm-port[data-edge="prod-canary>prod"]:not(.mt-sfold)').first().locator('.lm-g').allTextContents(); const lg = M.ladders.find((l) => l.gates['prod-canary>prod']).gates['prod-canary>prod'].map((g) => g.label);
