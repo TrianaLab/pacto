@@ -20,24 +20,58 @@ const field = (page: Page, label: string) => dialog(page).getByLabel(label).filt
 test.describe('UC-PROMOTE', () => {
   // #706 B8 (spec 5.4 step 4): a published service with no Stage shows one deliver step, the request the CLI sends, which a
   // person signs; the demo reads no hub, so the plan says so and still gives the command
-  test('[UC-PROMOTE] happy: Not delivered yet: deliver to its first environment plans the request a person signs, in the CLI\'s words', async ({ page }) => {
-    test.skip(LIVE, 'the demo\'s published services with no Stage');
+  test('[UC-PROMOTE] happy: Not delivered yet: deliver to test plans, proposes and the Stage shows up moving on Delivery, each gate named (spec 5.4 step 4)', async ({ page }) => {
+    test.skip(LIVE, 'the demo\'s published services no Stage delivers yet');
+    test.setTimeout(120_000);
     await open(page, '#/delivery?show=all');
     const rows = view(page).locator('#dl-undelivered [data-undelivered]');
     await expect(rows.first()).toBeVisible({ timeout: 20_000 });
     await expect(rows.first().locator('.chip'), 'one line plus one chip').toHaveCount(1);
+    // a published service its ladder names a first environment for: the demo holds some (a service running outside Pacto,
+    // its labels read, takes the default ladder)
     const row = rows.filter({ has: page.locator('[data-deliver]') }).first();
-    if (!(await row.count())) {
-      // the demo's ladders hold a label rule, and a service no Stage runs carries no label Pacto reads: no ladder
-      // places it yet, so the row says who places it, on the Path to production
-      await expect(rows.first().locator('[data-place]')).toHaveAttribute('href', /#\/build\/path$/);
-    } else {
-      const svc = (await row.getAttribute('data-undelivered'))!;
-      const env = (await row.locator('[data-deliver]').getAttribute('data-deliver-env'))!;
-      await row.locator('[data-deliver]').click();
-      await expect(dialog(page).locator('[data-deliver-cli]')).toContainText(`pacto delivery propose --service ${svc} --environment ${env} --to sha256:`, { timeout: 20_000 });
-    }
+    await expect(row, 'a row with its one deliver step').toBeVisible({ timeout: 20_000 });
+    const svc = (await row.getAttribute('data-undelivered'))!;
+    const env = (await row.locator('[data-deliver]').getAttribute('data-deliver-env'))!;
+    await expect(row.locator('[data-deliver]')).toHaveText(`Deliver to ${env}`);
+    await row.locator('[data-deliver]').click();
+    const d = dialog(page);
+    // the plan of the CLI's own request: each gate it judges named, and the command that sends the same request
+    await expect(d.locator('[data-deliver-go]')).toBeVisible({ timeout: 20_000 });
+    await expect(d.locator('[data-deliver-cmd]')).toContainText(`pacto delivery propose --service ${svc} --environment ${env} --to sha256:`);
+    const gates = d.locator('[data-deliver-checks] li');
+    await expect(gates.first(), 'the plan names its gates').toBeVisible();
+    for (const g of await gates.all()) expect(await g.getAttribute('data-gate'), 'each check names its gate').toBeTruthy();
+    await d.locator('[data-deliver-go]').click();
+    await expect(page.locator('#toast')).toContainText(`${svc} `, { timeout: 30_000 });
+    await expect(page.locator('#toast')).toContainText(`is on its way to ${env}`);
+    // it leaves Not delivered yet, and its Stage in the first environment is on Delivery
+    await expect(view(page).locator(`#dl-undelivered [data-undelivered="${svc}"]`)).toHaveCount(0, { timeout: 30_000 });
+    await open(page, `#/stages/${svc}/${env}`);
+    await expect(view(page).locator('h1')).toHaveText(new RegExp(`${svc} in ${env}`), { timeout: 20_000 });
+    await open(page, '#/delivery?show=all');
     await expect(view(page).locator('#me-queue, #todo-rail'), 'Delivery draws no list of decisions').toHaveCount(0);
+  });
+  test('[UC-PROMOTE] happy: a service Not delivered yet takes Deliver to its first environment as the one primary of its page', async ({ page }) => {
+    test.skip(LIVE, 'the demo\'s published services no Stage delivers yet');
+    await open(page, '#/delivery?show=all');
+    const rows = view(page).locator('#dl-undelivered [data-undelivered]').filter({ has: page.locator('[data-deliver]') });
+    await expect(rows.first()).toBeVisible({ timeout: 20_000 });
+    const pick = await rows.evaluateAll((els) => els.slice(0, 8).map((e) => [e.getAttribute('data-undelivered')!, e.querySelector('[data-deliver]')!.getAttribute('data-deliver-env')!]));
+    let seen = 0;
+    for (const [svc, env] of pick) {
+      await open(page, `#/services/${svc}`);
+      await expect(view(page).locator('h1')).toHaveText(svc, { timeout: 20_000 });
+      // a decision or a fix comes first when there is one (#706 4.1 rule 5): the deliver step is the primary once neither is
+      if (await view(page).locator('.ph [data-svc-decide], .ph .btn.primary:not([data-deliver])').count()) continue;
+      const btn = view(page).locator('.ph [data-deliver]');
+      await expect(btn, 'shown once').toHaveCount(1);
+      await expect(btn).toHaveClass(/\bprimary\b/);
+      await expect(btn).toHaveText(`Deliver to ${env}`);
+      seen++;
+      break;
+    }
+    expect(seen, 'a service page whose one primary is its deliver step').toBe(1);
   });
   // an environment never borrows a moving change's service for Operations (#600 M15l): each Stage holds its own
   test('[UC-PROMOTE] edge: the environment zoom lists its Stages and borrows no service for Operations', async ({ page }) => {

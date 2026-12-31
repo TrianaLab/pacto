@@ -232,12 +232,13 @@ func Build() []Task {
 			CLI:  "pacto delivery plan --stage <stage> --to <version>",
 			MCP:  "pacto_delivery_operation_plan, then pacto_delivery_operation_propose {namespace, stage, to, reason, on_behalf_of}",
 			Tool: "pacto_delivery_operation_plan"},
-		// #706 B8: a published service with no Stage yet; the dashboard's Not delivered yet plans the same request, and a
-		// person signs it with this command (a member request is signed by a person, never by an agent or the dashboard)
+		// #706 B8: a published service no Stage delivers yet; the dashboard's Not delivered yet sends the same request. On a
+		// cluster that reads no members it proposes on the cluster's one Stage of it (delivery.LocalRequest); on a hub a
+		// person confirms it to sign one request per member, never an agent or the dashboard
 		{Name: "Deliver a published service to its first environment", Level: 1, Group: "deliver", Page: "#/delivery", Docs: "developers.md#step-6-of-6-ship-through-stages",
 			CLI:  "pacto delivery propose --service <service> --environment <first environment> --to <sha256 digest>",
 			MCP:  "pacto_delivery_operation_plan {service, environment, to}",
-			Tool: "pacto_delivery_operation_plan", Caveat: "It prints the plan; a person confirms it to sign the request in their browser, never an agent", CaveatMCP: "It plans the request; a person signs it from the CLI, never an agent"},
+			Tool: "pacto_delivery_operation_plan", Caveat: "On one cluster it proposes on the Stage its ladder placed; on a hub a person names the hub registry and confirms it, signing one request per member", CaveatMCP: "It plans the request; a person proposes it from the dashboard or the CLI, never an agent"},
 		{Name: "Run a day-2 operation, such as a restart", Level: 1, Group: "deliver",
 			CLI:  "pacto delivery propose --type restart --stage <stage> --reason <why>",
 			MCP:  "pacto_delivery_operation_propose {namespace, stage, type: restart, reason, on_behalf_of}",

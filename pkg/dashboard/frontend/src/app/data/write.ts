@@ -73,7 +73,7 @@ export async function opUntil(ns: string, name: string, done: (s: OpStatus | und
   return false;
 }
 type OpStatus = { phase?: string; approvals?: unknown[] | null; plan?: { floor?: { owners?: string[] | null } | null } | null };
-const opStatus = (r: unknown) => ((r as { operation?: { status?: OpStatus; metadata?: { name?: string } } })?.operation ?? null);
+const opStatus = (r: unknown) => ((r as { operation?: { status?: OpStatus; metadata?: { name?: string; namespace?: string } } })?.operation ?? null);
 // R8-15 (RC51): a backup names its backup configuration (nightly), never the data box it backs up (database): the box's
 // page says which configuration backs it up (boxOf), so a backup asked there is pending on that box too, as its record is
 const boxes = new Map<string, string>();
@@ -235,10 +235,11 @@ export const WRITE = {
     // R6-11 (RC51): a backup or restore asked on a Stage names no service, so its data box is read from the Stage the one
     // environments read names: the request is then pending on the data box too, in its page and its Audit section
     prep: async ([b]) => { const conf = b.restore?.configuration ?? ''; if (!conf || (b as { service?: string }).service) return null; const e = await ask('deliveryEnvironments', {}); const r = (e.environments ?? []).find((x) => x.namespace === b.namespace && x.stage === b.stage); return r?.service ? reqObj({ ...b, service: r.service }) : null; },
-    readBack: async ([b], r) => { const n = opStatus(r)?.metadata?.name; return !n || !!(await opRead(b.namespace, n)); },
+    // #706 B8: a request that names its service and environment, not its Stage, is read back where its operation was made
+    readBack: async ([b], r) => { const m = opStatus(r)?.metadata; return !m?.name || !!(await opRead(m.namespace || b.namespace, m.name)); },
     // R6-11 (RC51): an operation not concluded is part of its object until its record concludes: one a person decides waits
     // for its owners, one that runs on its own is running, so the object's page, counts and Audit section show it pending
-    pending: ([b], r) => { const s = opStatus(r)?.status; const owners = s?.plan?.floor?.owners ?? []; const n = opStatus(r)?.metadata?.name; if (!s || opConcluded(s)) return null; const oper = n ? { oper: `${b.namespace}/${n}` } : {}; return opHeld(s) && owners.length ? { who: owners.join(', '), ...oper } : { who: '', running: true, ...oper }; },
+    pending: ([b], r) => { const s = opStatus(r)?.status; const owners = s?.plan?.floor?.owners ?? []; const n = opStatus(r)?.metadata?.name; if (!s || opConcluded(s)) return null; const oper = n ? { oper: `${opStatus(r)?.metadata?.namespace || b.namespace}/${n}` } : {}; return opHeld(s) && owners.length ? { who: owners.join(', '), ...oper } : { who: '', running: true, ...oper }; },
   },
   deliveryDecide: {
     obj: ([ns, name]) => o('operation', decisionKey(ns, name)),

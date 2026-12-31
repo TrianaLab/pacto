@@ -80,19 +80,28 @@ func TestDashDeliveryPlanMemberMode(t *testing.T) {
 	}
 }
 
-// TestDashDeliveryMembersWithoutMembers: a host that reads no members says
-// so to a member request and answers no member plans; members that cannot
-// be read answer one partial plan saying why.
+// TestDashDeliveryMembersWithoutMembers: a host that reads no members is its
+// own only member: a member request plans on its one Stage of the service
+// and environment (NoStage with none placed) and answers no member plans;
+// members that cannot be read answer one partial plan saying why, and a
+// host that reads members leaves a member request for a person to sign.
 func TestDashDeliveryMembersWithoutMembers(t *testing.T) {
 	ctx := t.Context()
 	req := delivery.Request{Service: "billing", Environment: "production", To: memberDigest}
-	for _, none := range []dashDelivery{{}, {id: &dashboardIdentity{}}} {
-		if _, err := none.Plan(ctx, req); code(err) != "NoMembers" {
-			t.Errorf("no members: %v", err)
+	act := &app.Delivery{Dynamic: fakeDelivery()}
+	for _, none := range []dashDelivery{{act: act}, {act: act, id: &dashboardIdentity{}}} {
+		if _, err := none.Plan(ctx, req); code(err) != "NoStage" {
+			t.Errorf("no members, no Stage: %v", err)
+		}
+		if _, _, err := none.Propose(ctx, req); code(err) != "NoStage" {
+			t.Errorf("no members, no Stage, propose: %v", err)
 		}
 		if none.Members(ctx, "billing", nil) != nil {
 			t.Error("no members, no plans")
 		}
+	}
+	if _, _, err := (dashDelivery{id: &dashboardIdentity{members: failingMembers(nil)}}).Propose(ctx, req); code(err) != "MemberRequestNeedsPerson" {
+		t.Errorf("members, propose: %v", err)
 	}
 	if _, err := (dashDelivery{id: &dashboardIdentity{members: failingMembers(nil)}}).Plan(ctx, req); err == nil || !strings.Contains(err.Error(), refusal.Sentence(errNoMemberRegistry.Error()).String()) {
 		t.Errorf("no registry: %v", err)

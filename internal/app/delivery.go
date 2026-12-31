@@ -476,8 +476,27 @@ func (e *PrincipalError) Unwrap() error { return e.Refusal }
 // Plan builds the operation a request describes and plans it, with what the
 // plan means for the caller.
 func (d *Delivery) Plan(ctx context.Context, req delivery.Request) (delivery.PlanAnswer, delivery.OperationSpec, error) {
+	req, err := d.local(ctx, req)
+	if err != nil {
+		return delivery.PlanAnswer{}, delivery.OperationSpec{}, err
+	}
 	plan, spec, _, _, err := d.plan(ctx, req)
 	return plan, spec, err
+}
+
+// local is req on this cluster: a member request (delivery.LocalRequest)
+// promotes this cluster's one Stage of its service and environment, the
+// cluster its own only member; any other request is unchanged. Callers
+// that read a hub's members plan member requests over them instead.
+func (d *Delivery) local(ctx context.Context, req delivery.Request) (delivery.Request, error) {
+	if !req.MemberMode() {
+		return req, nil
+	}
+	stages, err := d.Stages(ctx, req.Namespace)
+	if err != nil {
+		return req, err
+	}
+	return delivery.LocalRequest(req, stages)
 }
 
 // plan is Plan, plus the Stage it planned against and the caller it planned
@@ -1185,6 +1204,10 @@ func (d *Delivery) kustomizations(ctx context.Context) ([]delivery.Kustomization
 // plan predicted to be rejected is still proposed: the promoter's refusal is a
 // decision too, and it leaves a record.
 func (d *Delivery) Propose(ctx context.Context, req delivery.Request) (*delivery.OperationObject, delivery.PlanAnswer, error) {
+	req, err := d.local(ctx, req)
+	if err != nil {
+		return nil, delivery.PlanAnswer{}, err
+	}
 	plan, spec, stage, caller, err := d.plan(ctx, req)
 	if err != nil {
 		return nil, plan, err

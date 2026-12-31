@@ -192,3 +192,24 @@ test('Metrics: a signed-in reader sees the story\'s records', async ({ page }) =
   await expect(view(page)).toContainText('payments', { timeout: T });
   await axe(page, 'metrics');
 });
+
+// #706 B8, spec 5.4 step 4: a published service no Stage delivers yet goes to its first environment through the request
+// `pacto delivery propose --service --environment --to` sends: on this single cluster, its own only member, it is proposed on
+// the Stage the ladder placed, and the service leaves Not delivered yet. A cluster whose every service already ran says so
+// by skipping, never by passing.
+test('B8: alice delivers a service Not delivered yet to its first environment, each gate named', async ({ page }) => {
+  await signIn(page, 'alice', '#/delivery?show=all');
+  const row = view(page).locator('#dl-undelivered [data-undelivered]').filter({ has: page.locator('[data-deliver]') }).first();
+  const has = await row.waitFor({ timeout: T }).then(() => true, () => false);
+  test.skip(!has, 'the live demo holds no published service no Stage delivers yet');
+  const svc = (await row.getAttribute('data-undelivered'))!;
+  const env = (await row.locator('[data-deliver]').getAttribute('data-deliver-env'))!;
+  await row.locator('[data-deliver]').click();
+  const d = page.locator('[role=dialog]:visible, dialog[open]').last();
+  await expect(d.locator('[data-deliver-go], [data-deliver-refused]').first()).toBeVisible({ timeout: T });
+  await expect(d.locator('[data-deliver-refused]'), 'the plan answers on a single cluster').toHaveCount(0);
+  for (const g of await d.locator('[data-deliver-checks] li').all()) expect(await g.getAttribute('data-gate'), 'each check names its gate').toBeTruthy();
+  await d.locator('[data-deliver-go]').click();
+  await expect(page.locator('#toast')).toContainText(`is on its way to ${env}`, { timeout: T });
+  await expect(view(page).locator(`#dl-undelivered [data-undelivered="${svc}"]`)).toHaveCount(0, { timeout: T });
+});

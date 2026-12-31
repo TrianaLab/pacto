@@ -405,6 +405,9 @@ type dashDelivery struct {
 	access func(ctx context.Context, ns string, w delivery.WorkloadRef) delivery.WorkloadAccess
 }
 
+// readsMembers reports whether a's host reads a hub's members.
+func (a dashDelivery) readsMembers() bool { return a.id != nil && a.id.members != nil }
+
 func deliveryRefusalOf(err error) error {
 	var stale *app.PlanStaleError
 	if errors.As(err, &stale) {
@@ -543,15 +546,24 @@ func (a dashDelivery) History(ctx context.Context, ns, stage string, listed *del
 	return h, deliveryRefusalOf(err)
 }
 
+// Plan plans req: a member request over the hub's members when this host
+// reads members, else on this cluster's one Stage of it (app.Delivery, the
+// cluster its own only member), as pacto delivery plan does.
 func (a dashDelivery) Plan(ctx context.Context, req delivery.Request) (delivery.PlanAnswer, error) {
-	if memberRequest(req) {
+	if memberRequest(req) && a.readsMembers() {
 		return a.memberPlan(ctx, req)
 	}
 	p, _, err := a.act.Plan(ctx, req)
 	return p, deliveryRefusalOf(err)
 }
 
+// Propose proposes req; a member request on a host that reads members is a
+// person's to sign (MemberRequestNeedsPerson with the command), and on one
+// that reads none it proposes on this cluster's one Stage of it.
 func (a dashDelivery) Propose(ctx context.Context, req delivery.Request) (*delivery.OperationObject, delivery.PlanAnswer, error) {
+	if req.MemberMode() && a.readsMembers() {
+		return nil, delivery.PlanAnswer{}, deliveryRefusalOf(delivery.HubRefusal(refusal.MemberRequestNeedsPerson, "a member request is signed by a person, in a terminal", req, ""))
+	}
 	o, p, err := a.act.Propose(ctx, req)
 	return o, p, deliveryRefusalOf(err)
 }

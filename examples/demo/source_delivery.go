@@ -84,6 +84,11 @@ type stream struct {
 }
 
 type demoDelivery struct {
+	// fleet is the dashboard's fleet read (wire), where a member request finds the published revision it delivers
+	fleet func(context.Context) (*fleet.Query, error)
+	// placed are the services whose Stages a member request placed (local): their published revisions plan as the
+	// organization's do, over the revision the fleet read
+	placed map[string]bool
 	mu    sync.Mutex
 	now   func() time.Time
 	later func(func()) // runs the promoter's next step
@@ -1025,7 +1030,7 @@ func (d *demoDelivery) spec(req delivery.Request, st *delivery.StageObject, acto
 		}
 		spec.Params = delivery.Params{From: cited.Status.Pointer.After, To: cited.Status.Pointer.Before, Undoes: cited.Metadata.UID}
 	case t.Facet == delivery.FacetPointer:
-		if versionOf(req.Stage, req.To) == "" && simVersions[req.To][0] != req.Stage {
+		if versionOf(req.Stage, req.To) == "" && simVersions[req.To][0] != req.Stage && !(d.placed[st.Spec.Service.Name] && d.locked[req.To].Bundle != nil) {
 			return spec, dashboard.Refuse(http.StatusBadRequest, refusal.UnknownVersion, "The version "+req.To+" is not one of "+req.Stage+" in this demo")
 		}
 		spec.Params = delivery.Params{From: cmpOr(req.From, st.Status.Pointer), To: req.To}
@@ -1069,6 +1074,7 @@ func (d *demoDelivery) plan(req delivery.Request, actor story.Persona) (delivery
 	// story's, so the promoter's plan judges it from the revisions Describe reads (its readiness gate among the rest)
 	_, org := orgByName(req.Stage)
 	org = org || req.Stage == wavesService || req.Stage == budgetService // their revisions are synthetic too (source_delivery_waves.go)
+	org = org || d.placed[st.Spec.Service.Name] // a Stage a member request placed: its revision is the fleet's (local)
 	if org && (spec.Type == delivery.TypePromote || spec.Type == delivery.TypeAutonomy) {
 		return d.orgPlan(req, spec, st, actor), spec, nil
 	}
@@ -1769,10 +1775,60 @@ func (d *demoDelivery) Undo(ctx context.Context, ns, name, _ string) (*delivery.
 	return u, nil
 }
 
+// local is req on the demo's one cluster, its own only member (delivery.LocalRequest). A real promoter places a
+// published service's Stages from its ladder as soon as it is published; the demo places the one a member request asks
+// for when it is first asked (in the environment's namespace, from the registry), so a service Delivery lists as Not
+// delivered yet delivers to its first environment through the same request the CLI sends. The caller holds the lock.
+func (d *demoDelivery) local(req delivery.Request) (delivery.Request, error) {
+	if !req.MemberMode() {
+		return req, nil
+	}
+	if rev, ok := d.publishedRevision(req.Service, req.To); ok && !slices.ContainsFunc(d.stages, func(st *delivery.StageObject) bool {
+		return st.Spec.Service.Name == req.Service && delivery.SameEnvironment(st.Spec.Environment, req.Environment)
+	}) {
+		if d.locked == nil {
+			d.locked = map[string]delivery.Revision{}
+		}
+		if d.placed == nil {
+			d.placed = map[string]bool{}
+		}
+		d.locked[rev.Digest], d.placed[req.Service] = rev, true
+		st := d.registryStage(req.Service, req.Environment, req.Environment)
+		delivery.Publish(&st.Status, rev.Digest)
+		d.stages = append(d.stages, st)
+	}
+	stages := make([]delivery.StageObject, len(d.stages))
+	for i, st := range d.stages {
+		stages[i] = *st
+	}
+	return delivery.LocalRequest(req, stages)
+}
+
+// publishedRevision is the revision of service published at digest, as the fleet reads it; false when none is.
+func (d *demoDelivery) publishedRevision(service, digest string) (delivery.Revision, bool) {
+	if d.fleet == nil || digest == "" {
+		return delivery.Revision{}, false
+	}
+	q, err := d.fleet(context.Background())
+	if err != nil || q == nil {
+		return delivery.Revision{}, false
+	}
+	for _, r := range q.SnapshotForSerialization().Revisions {
+		if r.Digest == digest && r.Contract != nil && r.Contract.Service.Name == service {
+			return delivery.Revision{Digest: digest, ContractRef: r.ResolvedRef, Bundle: &contract.Bundle{Contract: r.Contract}}, true
+		}
+	}
+	return delivery.Revision{}, false
+}
+
 func (d *demoDelivery) Plan(_ context.Context, req delivery.Request) (delivery.PlanAnswer, error) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	actor := personas[d.persona]
+	req, err := d.local(req)
+	if err != nil {
+		return delivery.PlanAnswer{}, err
+	}
 	p, _, err := d.plan(req, actor)
 	if err != nil {
 		return delivery.PlanAnswer{Plan: p}, err
@@ -1784,6 +1840,10 @@ func (d *demoDelivery) Propose(_ context.Context, req delivery.Request) (*delive
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	actor := personas[d.persona]
+	req, err := d.local(req)
+	if err != nil {
+		return nil, delivery.PlanAnswer{}, err
+	}
 	o, p, err := d.propose(req, actor)
 	d.changed()
 	if err != nil {
@@ -1977,6 +2037,7 @@ func (d *demoDelivery) PublishRefusals(context.Context, string) (*dashboard.Publ
 // service accounts are agents).
 func (d *demoDelivery) wire(opts *dashboard.Options) {
 	opts.Delivery = func(*http.Request) (dashboard.DeliveryAPI, error) { return d, nil }
+	d.fleet = opts.Fleet
 	opts.Auth = &dashboard.Auth{Login: true, State: d.State}
 	opts.Adoptions = d.adoptions(true)
 	opts.SelfNamespace = selfNamespace

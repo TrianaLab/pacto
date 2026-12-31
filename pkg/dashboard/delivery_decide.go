@@ -21,7 +21,7 @@ type planOutput struct {
 }
 
 func (s *Server) deliveryPlan(ctx context.Context, in *planInput) (*planOutput, error) {
-	if err := s.inScope(in.Body.Namespace); err != nil {
+	if err := s.inScope(s.requestNamespace(&in.Body)); err != nil {
 		return nil, err
 	}
 	api, err := s.deliveryFor(ctx)
@@ -38,6 +38,15 @@ func (s *Server) deliveryPlan(ctx context.Context, in *planInput) (*planOutput, 
 	return &planOutput{Body: p}, nil
 }
 
+// requestNamespace is req's namespace: a member request that names none
+// looks for its Stage in this dashboard's one namespace when it shows only one.
+func (s *Server) requestNamespace(req *delivery.Request) string {
+	if req.MemberMode() && req.Namespace == "" {
+		req.Namespace = s.opts.DeliveryNamespace
+	}
+	return req.Namespace
+}
+
 type proposeOutput struct {
 	Body struct {
 		Operation *delivery.OperationObject `json:"operation"`
@@ -49,7 +58,7 @@ func (s *Server) deliveryPropose(ctx context.Context, in *planInput) (*proposeOu
 	if in.Body.Type == delivery.TypeOverride {
 		return nil, Refuse(http.StatusBadRequest, refusal.OverrideFromCLI, "an override is break-glass: raise it with `pacto delivery propose --type override`")
 	}
-	if err := s.inScope(in.Body.Namespace); err != nil {
+	if err := s.inScope(s.requestNamespace(&in.Body)); err != nil {
 		return nil, err
 	}
 	api, err := s.deliveryFor(ctx)

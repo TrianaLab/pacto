@@ -613,3 +613,36 @@ func HubRefusal(code refusal.Code, why string, req Request, registry string) err
 	}[code]
 	return &HubRefusalError{Code: code, Why: why, Next: next}
 }
+
+// LocalRequest is req, a member request, on a host that reads no members:
+// the local cluster is its own only member, so the request promotes the one
+// Stage among stages (this cluster's) of its service and environment, as a
+// member's intake resolves it, and plans and proposes there like a --stage
+// request. It refuses NoStage when no such Stage is placed (the ladder places
+// it), AmbiguousStage when several are and NotAMember when req names members.
+func LocalRequest(req Request, stages []StageObject) (Request, error) {
+	if len(req.Members) > 0 {
+		return req, HubRefusal(refusal.NotAMember, "this cluster reads no members, so "+strings.Join(req.Members, ", ")+" is none of them", req, "")
+	}
+	var found []StageObject
+	for _, st := range stages {
+		if st.Spec.Service.Name == req.Service && SameEnvironment(st.Spec.Environment, req.Environment) &&
+			(req.Namespace == "" || st.Metadata.Namespace == req.Namespace) {
+			found = append(found, st)
+		}
+	}
+	switch len(found) {
+	case 0:
+		return req, refusal.New(refusal.NoStage, "service", "this cluster has no Stage of "+req.Service+" in "+req.Environment)
+	case 1:
+	default:
+		names := make([]string, len(found))
+		for i, st := range found {
+			names[i] = st.Metadata.Namespace + "/" + st.Metadata.Name
+		}
+		return req, refusal.New(refusal.AmbiguousStage, "namespace", fmt.Sprintf("%d Stages of %s in %s: %s", len(found), req.Service, req.Environment, strings.Join(names, ", ")+": pass --namespace to name one"))
+	}
+	out := req
+	out.Namespace, out.Stage, out.Service, out.Environment = found[0].Metadata.Namespace, found[0].Metadata.Name, "", ""
+	return out, nil
+}

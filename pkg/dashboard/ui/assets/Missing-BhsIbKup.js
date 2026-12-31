@@ -1,0 +1,1 @@
+import{As as e,Nt as t,Qc as n,fu as r,oa as i,pu as a}from"./index-DiXGsCW7.js";function o(o,s){a(s,!0);let c=n(s,`what`,3,`the counts that depend on it`);t(o,{state:`partial`,get missing(){return s.missing},get what(){return c()},retry:()=>{e(),i()}}),r()}export{o as t};

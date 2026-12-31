@@ -310,7 +310,7 @@ func addRequestFlags(cmd *cobra.Command) {
 	cmd.Flags().String("on-behalf-of", "", "the person an agent acts for, as the Kubernetes username the cluster authenticates them as (what kubectl auth whoami prints for them, any OIDC prefix included); asserted, not verified; required when an agent proposes, never a service account or other system user, and that person may not approve the change")
 	cmd.Flags().String("cause-verdict", "", "a `verdict` (JSON, as pacto delivery explain --output-format json prints it) you cite as the cause; "+
 		"the promoter runs it again and refuses a cause that does not hold")
-	cmd.Flags().String("service", "", "member mode: the service to promote on the members of this hub, with --environment and a sha256: --to")
+	cmd.Flags().String("service", "", "member mode: the service to promote, with --environment and a sha256: --to: on the members of this hub with --registry, else on this cluster's one Stage of it")
 	cmd.Flags().String("environment", "", "member mode: the environment to promote it in")
 	cmd.Flags().StringArray("member", nil, "member mode: a member to request on, by its uid or an 8-character prefix (repeatable; default every placed member)")
 	cmd.Flags().String("registry", "", "member mode: the registry the members publish to, or its pacto-targets repository")
@@ -369,6 +369,15 @@ func requestFrom(cmd *cobra.Command, ns string) (delivery.Request, error) {
 	return req, nil
 }
 
+// hubRequest reports whether req, as typed, is planned over a hub's members:
+// a member request with --registry. Without it the cluster is its own only
+// member and the request promotes its one Stage of the service and
+// environment (delivery.LocalRequest).
+func hubRequest(cmd *cobra.Command, req delivery.Request) bool {
+	registry, _ := cmd.Flags().GetString("registry")
+	return req.MemberMode() && registry != ""
+}
+
 func newDeliveryPlanCommand(svc *app.Service, v *viper.Viper, d deps) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "plan",
@@ -381,7 +390,7 @@ func newDeliveryPlanCommand(svc *app.Service, v *viper.Viper, d deps) *cobra.Com
 				return err
 			}
 			var plan delivery.PlanAnswer
-			if req.MemberMode() {
+			if hubRequest(cmd, req) {
 				plan, _, err = planMembers(cmd, d, svc, req)
 			} else {
 				var c *app.Delivery
@@ -693,7 +702,8 @@ func newDeliveryProposeCommand(svc *app.Service, v *viper.Viper, d deps) *cobra.
 	cmd := &cobra.Command{
 		Use:   "propose",
 		Short: "Propose an operation; with --intent-digest it fails with PlanStale if anything moved since the plan or the reason or on-behalf-of differs",
-		Long: "Propose an operation on a Stage of this cluster. In member mode (--service, --environment, a sha256: --to and --registry) " +
+		Long: "Propose an operation on a Stage of this cluster. With --service, --environment and a sha256: --to and no --registry it proposes on " +
+			"this cluster's one Stage of that service and environment, the cluster its own only member. In member mode (those and --registry) " +
 			"it plans the promote over the hub's members and, with --confirm, logs you in again in your browser and signs one request per " +
 			"placed member (or per --member) keyless as you, pushed to that member's request stream; without --confirm it prints the plan and signs nothing. " +
 			"Each member verifies the request, checks your grant there and raises the promote as a proposal its own gates and approvals decide.",
@@ -704,7 +714,7 @@ func newDeliveryProposeCommand(svc *app.Service, v *viper.Viper, d deps) *cobra.
 			if err != nil {
 				return err
 			}
-			if req.MemberMode() {
+			if hubRequest(cmd, req) {
 				return proposeMembers(cmd, v, d, svc, req)
 			}
 			c, _, err := deliveryClient(cmd, d)

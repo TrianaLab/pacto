@@ -13,7 +13,8 @@ import (
 )
 
 // TestServicesUndelivered (#706 B8): for generated fleets, services.undelivered is the declared services in scope with a
-// published version, no Stage and nothing running, each row "<service>\t<version>\t<first environment>\t<digest>", the
+// published version and no Stage that delivered it or holds its first delivery (a Stage the ladder placed that is still
+// empty delivers nothing; what runs outside Pacto is no Stage either), each row "<service>\t<version>\t<first environment>\t<digest>", the
 // first environment the first rung of the ladder the platform map assigns it (PlatformMap.FirstEnvironment). With the
 // Stages unread it is unknown, never every published service.
 func TestServicesUndelivered(t *testing.T) {
@@ -31,7 +32,7 @@ func TestServicesUndelivered(t *testing.T) {
 	if _, _, known, _ := defs["services.undelivered"].list(Input{Q: q, Live: &Live{}}, Scope{}); known {
 		t.Fatal("services.undelivered is known with the Stages unread")
 	}
-	// every third service has a Stage
+	// every third service has a Stage that runs a version, the next one a Stage its ladder placed that is still empty
 	var staged []Stage
 	names := slices.Sorted(func(yield func(string) bool) {
 		for _, sv := range snap.Services {
@@ -41,8 +42,11 @@ func TestServicesUndelivered(t *testing.T) {
 		}
 	})
 	for i, n := range names {
-		if i%3 == 0 {
-			staged = append(staged, Stage{Service: n, Environment: "test"})
+		switch i % 3 {
+		case 0:
+			staged = append(staged, Stage{Service: n, Environment: "test", State: "verified", Pointer: "sha256:x"})
+		case 1:
+			staged = append(staged, Stage{Service: n, Environment: "test", State: "empty"})
 		}
 	}
 	in := Input{Q: q, Live: &Live{
@@ -58,7 +62,7 @@ func TestServicesUndelivered(t *testing.T) {
 	want := 0
 	for _, sv := range snap.Services {
 		rev := fleet.NewestRevision(snap, sv, publishedRevision)
-		if sv.Template || sv.Offering != "" || sv.Inferred() || rev == nil || len(sv.Targets) > 0 || slices.ContainsFunc(staged, func(s Stage) bool { return s.Service == sv.Name }) {
+		if sv.Template || sv.Offering != "" || sv.Inferred() || rev == nil || slices.ContainsFunc(staged, delivers(sv.Name)) {
 			continue
 		}
 		want++
@@ -71,8 +75,8 @@ func TestServicesUndelivered(t *testing.T) {
 		t.Fatalf("%d rows, want %d (%v)", f.Total, want, f.Rows)
 	}
 	for _, r := range f.Rows {
-		if svc, _, _ := strings.Cut(r, "\t"); slices.ContainsFunc(staged, func(s Stage) bool { return s.Service == svc }) {
-			t.Errorf("%s has a Stage, yet it is not delivered yet", svc)
+		if svc, _, _ := strings.Cut(r, "\t"); slices.ContainsFunc(staged, delivers(svc)) {
+			t.Errorf("%s has a Stage that delivers it, yet it is not delivered yet", svc)
 		}
 	}
 	// with no platform map, the first rung of the installation ladder, as the operator places it
@@ -86,4 +90,9 @@ func TestServicesUndelivered(t *testing.T) {
 			t.Errorf("with no platform map %q names %q, want the installation ladder's dev", r, p[2])
 		}
 	}
+}
+
+// delivers is whether a Stage delivered svc or holds its first delivery: any state past the empty one a placed Stage has.
+func delivers(svc string) func(Stage) bool {
+	return func(s Stage) bool { return s.Service == svc && s.State != "empty" }
 }

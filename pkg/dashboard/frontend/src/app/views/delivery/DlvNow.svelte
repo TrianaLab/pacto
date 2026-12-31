@@ -45,6 +45,7 @@
   const UD = $derived(fact('services.undelivered', homeScope()));
   const FM = $derived(fact('delivery.moving', homeScope()));
   const tokOf = $derived(new Map(M.toks.map((t) => [t.key, t] as const)));
+  // a request the person asked for that waits for someone else (Waiting, your requests included): theirs to follow, not to decide
   const askedOf = $derived(new Map(M.asked.map((a) => [a.key, a] as const)));
   const envOf = (t: Tok) => M.rungs[t.k]?.name ?? '';
   const scoped = $derived.by(() => { void route; return showParam() !== 'all'; });
@@ -53,11 +54,12 @@
   const FL = $derived(fact('ladders', EVERY_TEAM));
   const FT = $derived(scoped ? fact('ladders', homeScope()) : FL);
   const narrowed = $derived(scoped && FT.state === 'known' && FL.state === 'known' && FT.total < FL.total);
-  // (convergence round 4, item 12) the board's chips are the served rows: delivery.waiting, delivery.moving and todo.decide
-  // (pkg/facts), one row per change; a chip the server does not list (a Stage a failed change already stands for) is not
-  // drawn, and nothing here dedupes the reads the chips are worded from
-  const FD = $derived(fact('todo.decide', homeScope()));
-  const served = $derived(rowKeys(FW, FM, FD));
+  // (convergence round 4, item 12) the board's chips are the served rows: delivery.waiting, delivery.moving and
+  // decisions.waiting (pkg/facts), one row per change; a chip the server does not list (a Stage a failed change already
+  // stands for) is not drawn, and nothing here dedupes the reads the chips are worded from. A change held for a person is
+  // a chip at its Stage; the list of what to answer is Home's To decide (#706 C8), never read here
+  const FH = $derived(fact('decisions.waiting', homeScope()));
+  const served = $derived(rowKeys(FW, FM, FH));
   const X = $derived<MapX>({ rungs: M.rungs, ladders: M.ladders, toks: served ? M.toks.filter((t) => served.has(t.key)) : M.toks, flat: M.flat });
   const ladder = $derived(route.query.get('ladder') || '');
   const now = $derived(!route.seg[1]);

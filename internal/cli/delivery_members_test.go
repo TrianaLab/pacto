@@ -176,17 +176,18 @@ func TestPrintMemberPlanEveryPart(t *testing.T) {
 }
 
 // TestDeliveryPlanMemberModeNeedsDigest: member mode refuses a version, and
-// a member request needs a registry.
+// a member request with no --registry is this cluster's, its own only
+// member: it plans and proposes on its one Stage of the service, and says
+// so when none is placed.
 func TestDeliveryPlanMemberModeNeedsDigest(t *testing.T) {
 	e := newRequestHub(t)
 	if _, _, err := e.delivery(t, memberArgs("plan", "1.5.0")...); err == nil || !strings.HasPrefix(err.Error(), string(refusal.DigestRequired)+":") {
 		t.Fatal(err)
 	}
-	if _, _, err := runRoot(t, e.d, nil, append([]string{"delivery"}, memberArgs("plan", memberDigest)...)...); err == nil || !strings.Contains(err.Error(), "pass --registry") {
-		t.Fatal(err)
-	}
-	if _, _, err := runRoot(t, e.d, nil, append([]string{"delivery"}, memberArgs("propose", memberDigest)...)...); err == nil || !strings.Contains(err.Error(), "pass --registry") {
-		t.Fatal(err)
+	for _, verb := range []string{"plan", "propose"} {
+		if _, _, err := runRoot(t, e.d, nil, append([]string{"delivery"}, memberArgs(verb, memberDigest)...)...); err == nil || !strings.Contains(err.Error(), "has no Stage of billing in production") {
+			t.Fatalf("%s: %v", verb, err)
+		}
 	}
 }
 

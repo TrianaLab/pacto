@@ -1,7 +1,8 @@
 // #706 C8 and 4.1: To decide is one list, Home's. No view but Home's map draws it (kit/TodoRail), no page passes it a slice
 // of its own (the old of= mode), nothing reads the retired todo.review, and Delivery draws no list of decisions: it links to
-// Home with no number. B8: every deliver step of a service no Stage delivers yet is the one DeliverFirst control, planned
-// through the CLI's own request (deliverRequest over POST /api/delivery/plan), never a second write path.
+// Home with no number. B8: every deliver step of a service no Stage delivers yet is the one DeliverFirst control: it plans the
+// CLI's own request (deliverRequest over POST /api/delivery/plan) and proposes that request with the plan's intent digest
+// through data/write.ts (send('deliveryPropose')), never a second write path.
 import { describe, it, expect } from 'vitest';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
@@ -35,6 +36,9 @@ describe('Delivery links to To decide (#706 4.1)', () => {
   it('draws no rail of decisions', () => {
     expect(dlv()).not.toMatch(/<TodoRail\b|class="mq\b|class="mq /);
   });
+  it('reads no To decide fact: its held chips are the fleet\'s decisions.waiting', () => {
+    expect(dlv()).not.toMatch(/fact\('todo\./);
+  });
   it('links to Home once, with no number', () => {
     const links = [...dlv().matchAll(/<a href="#\/"[^>]*>([^<]*)<\/a>/g)];
     expect(links.length).toBe(1);
@@ -49,6 +53,9 @@ describe('one deliver step (#706 B8)', () => {
     expect(controls.length).toBeGreaterThan(0);
     for (const [p, s] of controls) {
       expect(s, p).toMatch(/readOnce\('deliveryPlan', deliverRequest\(/);
+      expect(s, p).toMatch(/send\('deliveryPropose', \{ \.\.\.deliverRequest\([^)]*\), intentDigest: plan\.intentDigest \}/);
+      expect(s, p).toMatch(/import \{ send \} from '\.\.\/\.\.\/data\/write\.ts'/);
+      expect(s, p).not.toMatch(/\bfetch\(|api\.deliveryPropose/);
       expect(s, p).toMatch(/DELIVER_TASK = \(TASKS/);
     }
     // no view builds a member request (service and environment, no Stage) inline

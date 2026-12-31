@@ -770,6 +770,13 @@ crud:
       cli: delivery propose
       dashboard: {route: "#/services/<name>", file: views/entity/OpsGroup.svelte, marker: "send('deliveryPropose'"}
       journey: "e2e-functional/journeys/delivery.spec.ts: [UC-DAY2-OP] happy: each day-2 operation opens its governed dialog"
+      also:
+        # #706 B8: the first delivery of a published service no Stage delivers yet, from Delivery's Not delivered yet and
+        # from the service page's one primary: the request pacto delivery propose --service --environment --to sends
+        - dashboard: {route: "#/delivery", file: views/delivery/DeliverFirst.svelte, marker: "send('deliveryPropose', { ...deliverRequest("}
+          journey: "e2e-functional/journeys/delivery.spec.ts: [UC-PROMOTE] happy: Not delivered yet: deliver to test plans, proposes and the Stage shows up moving on Delivery, each gate named (spec 5.4 step 4)"
+        - dashboard: {route: "#/services/<name>", file: views/entity/ViewService.svelte, marker: "<DeliverFirst svc={m.name}"}
+          journey: "e2e-functional/journeys/delivery.spec.ts: [UC-PROMOTE] happy: a service Not delivered yet takes Deliver to its first environment as the one primary of its page"
     read:
       api: delivery-operation
       mcp: pacto_delivery_get

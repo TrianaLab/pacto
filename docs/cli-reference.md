@@ -211,7 +211,8 @@ Building is choosing how deep to go: level 1, the service: the offerings it uses
     pacto delivery plan --stage &lt;stage&gt; --to &lt;version&gt;
 
   Deliver a published service to its first environment (level 1, service):
-    pacto delivery propose --service &lt;service&gt; --environment <first environment> --to <sha256 digest> --confirm
+    pacto delivery propose --service &lt;service&gt; --environment <first environment> --to <sha256 digest>
+    Note: On one cluster it proposes on the Stage its ladder placed; on a hub a person names the hub registry and confirms it, signing one request per member.
 
   Run a day-2 operation, such as a restart (level 1, service):
     pacto delivery propose --type restart --stage &lt;stage&gt; --reason &lt;why&gt;
@@ -2206,7 +2207,7 @@ pacto delivery plan [flags]
       --restore-snapshot string            for delivery.pacto.trianalab.io/restore: the backup or snapshot to restore (default the newest)
       --restore-target-namespace string    for delivery.pacto.trianalab.io/restore: where to restore; default the namespace the backup came from, or a new namespace a person names
       --role string                        for emergency access, the only way to elevate (never edit RBAC directly): the fixed role (view, edit) in the Stage's namespace
-      --service string                     member mode: the service to promote on the members of this hub, with --environment and a sha256: --to
+      --service string                     member mode: the service to promote, with --environment and a sha256: --to: on the members of this hub with --registry, else on this cluster's one Stage of it
       --stage string                       the Stage to change; or name --service and --environment to request a promote on the hub's members
       --to string                          where to move: for a pointer type a version (3.0.0), a tag or an artifact digest (sha256:...), where a version or tag must name exactly one version pacto publish published that the Stage may take (list them with pacto delivery candidates); for delivery.pacto.trianalab.io/autonomy a level (observe, advise, auto-nonbreaking or autonomous); for delivery.pacto.trianalab.io/provision a contract reference (<repository>@sha256:<digest>, defaults to the revision running on the Stage)
       --type string                        operation type (promote, rollback, override, unfreeze, freeze, autonomy, autonomy-ramp, acknowledge, trust, provision, restore, backup, delete-data, adopt, release, restart, scale-override, rotate-secret, pause, resume, break-glass, unplanned-change; see pacto delivery types); provision plans the resources the revision running on the Stage asks of its offerings, from the revision the last provision handed off; restore brings back a configuration's backup (--restore-configuration, --restore-snapshot or --restore-point-in-time, --restore-target-namespace); backup takes one now (--restore-configuration); delete-data deletes what a retire of a configuration kept on purpose (--delete-data-configuration), once a person approves it (default "delivery.pacto.trianalab.io/promote")
@@ -2215,7 +2216,7 @@ pacto delivery plan [flags]
 
 ### `pacto delivery propose`
 
-Propose an operation on a Stage of this cluster. In member mode (--service, --environment, a sha256: --to and --registry) it plans the promote over the hub's members and, with --confirm, logs you in again in your browser and signs one request per placed member (or per --member) keyless as you, pushed to that member's request stream; without --confirm it prints the plan and signs nothing. Each member verifies the request, checks your grant there and raises the promote as a proposal its own gates and approvals decide.
+Propose an operation on a Stage of this cluster. With --service, --environment and a sha256: --to and no --registry it proposes on this cluster's one Stage of that service and environment, the cluster its own only member. In member mode (those and --registry) it plans the promote over the hub's members and, with --confirm, logs you in again in your browser and signs one request per placed member (or per --member) keyless as you, pushed to that member's request stream; without --confirm it prints the plan and signs nothing. Each member verifies the request, checks your grant there and raises the promote as a proposal its own gates and approvals decide.
 
 ```
 pacto delivery propose [flags]
@@ -2251,7 +2252,7 @@ pacto delivery propose [flags]
       --restore-snapshot string            for delivery.pacto.trianalab.io/restore: the backup or snapshot to restore (default the newest)
       --restore-target-namespace string    for delivery.pacto.trianalab.io/restore: where to restore; default the namespace the backup came from, or a new namespace a person names
       --role string                        for emergency access, the only way to elevate (never edit RBAC directly): the fixed role (view, edit) in the Stage's namespace
-      --service string                     member mode: the service to promote on the members of this hub, with --environment and a sha256: --to
+      --service string                     member mode: the service to promote, with --environment and a sha256: --to: on the members of this hub with --registry, else on this cluster's one Stage of it
       --stage string                       the Stage to change; or name --service and --environment to request a promote on the hub's members
       --timestamp-url string               member mode: timestamp authority to date the signature with, when the hub's signer names none
       --to string                          where to move: for a pointer type a version (3.0.0), a tag or an artifact digest (sha256:...), where a version or tag must name exactly one version pacto publish published that the Stage may take (list them with pacto delivery candidates); for delivery.pacto.trianalab.io/autonomy a level (observe, advise, auto-nonbreaking or autonomous); for delivery.pacto.trianalab.io/provision a contract reference (<repository>@sha256:<digest>, defaults to the revision running on the Stage)

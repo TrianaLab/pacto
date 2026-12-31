@@ -678,8 +678,10 @@ func environmentOfferings(in Input, s Scope) ([]string, bool, error) {
 // publishedRevision keeps a revision of a version that is published (a tried one is not).
 func publishedRevision(r *fleet.ContractRevision) bool { return r.Version != "" && !r.Tried() }
 
-// servicesUndelivered is the declared services in s whose newest version is published while no Stage delivers it and no
-// target runs it (a platform offering is the catalog's, never a Stage's), each with its first environment: the first rung
+// servicesUndelivered is the declared services in s whose newest version is published while no Stage delivers it: none of
+// their Stages is past empty, the state of a Stage the ladder placed that never ran a version or held its first one (a
+// service that runs outside Pacto has no Stage either; a platform offering is the catalog's, never a Stage's). Each row
+// carries its first environment: the first rung
 // of the ladder the platform map assigns it (PlatformMap.FirstEnvironment), else, with no platform map, the first rung of
 // the installation ladder, as the operator places it; "" when none applies, so the row says who places it. Unknown while
 // the Stages are unread.
@@ -702,13 +704,13 @@ func servicesUndelivered(in Input, s Scope) ([]string, bool, error) {
 	}
 	staged := map[string]bool{}
 	for _, st := range stages {
-		staged[st.Service] = true
+		staged[st.Service] = staged[st.Service] || st.State != "empty"
 	}
 	snap := in.Q.SnapshotForSerialization()
 	var rows []string
 	for _, k := range keys {
 		sv := snap.Services[fleet.ServiceKey(k)]
-		if sv == nil || sv.Template || sv.Offering != "" || staged[sv.Name] || len(sv.Targets) > 0 {
+		if sv == nil || sv.Template || sv.Offering != "" || staged[sv.Name] {
 			continue
 		}
 		rev := fleet.NewestRevision(snap, sv, publishedRevision)

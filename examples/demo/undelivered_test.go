@@ -48,3 +48,56 @@ func TestDemoNotDeliveredYet(t *testing.T) {
 		t.Errorf("no row names a first environment: %v", f.Rows)
 	}
 }
+
+// TestDemoDeliverFirst (#706 B8, spec 5.4 step 4): Deliver to <first environment> on a Not delivered yet row sends the
+// CLI's own request (pacto delivery propose --service --environment --to, no --registry): it plans, proposes on the Stage
+// the cluster places for it, and the service leaves Not delivered yet with a Stage moving.
+func TestDemoDeliverFirst(t *testing.T) {
+	q := fleet.NewQuery(demoFleet(t))
+	d, err := newDemoDelivery(time.Now, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := d.SetPersona("alice", false); err != nil {
+		t.Fatal(err)
+	}
+	opts := dashboard.Options{Fleet: func(context.Context) (*fleet.Query, error) { return q, nil }}
+	d.wire(&opts)
+	h := demoHandler(opts)
+	var a facts.Answer
+	call(t, h, "GET", "/api/facts?keys=services.undelivered&rows=-1", "", &a)
+	var row []string
+	for _, r := range a.Facts[0].Rows {
+		if p := strings.Split(r, "\t"); p[2] != "" {
+			row = p
+			break
+		}
+	}
+	if row == nil {
+		t.Fatal("no Not delivered yet row names a first environment")
+	}
+	body := `{"namespace":"","service":"` + row[0] + `","environment":"` + row[2] + `","to":"` + row[3] + `"}`
+	var plan struct {
+		IntentDigest string `json:"intentDigest"`
+		Predicted    string `json:"predicted"`
+	}
+	if code := call(t, h, "POST", "/api/delivery/plan", body, &plan); code != 200 || plan.IntentDigest == "" {
+		t.Fatalf("plan %s: %d %+v", body, code, plan)
+	}
+	var out struct {
+		Operation struct {
+			Metadata struct{ Namespace, Name string }
+			Spec     struct{ Stage string }
+		}
+	}
+	prop := strings.TrimSuffix(body, "}") + `,"intentDigest":"` + plan.IntentDigest + `"}`
+	if code := call(t, h, "POST", "/api/delivery/operations", prop, &out); code != 201 || out.Operation.Metadata.Name == "" || out.Operation.Spec.Stage == "" {
+		t.Fatalf("propose: %d %+v", code, out)
+	}
+	call(t, h, "GET", "/api/facts?keys=services.undelivered&rows=-1", "", &a)
+	for _, r := range a.Facts[0].Rows {
+		if strings.HasPrefix(r, row[0]+"\t") {
+			t.Errorf("%s is still Not delivered yet once its first delivery is proposed: %q", row[0], r)
+		}
+	}
+}
