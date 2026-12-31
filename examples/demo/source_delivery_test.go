@@ -1036,7 +1036,7 @@ func TestDemoStagesAreManaged(t *testing.T) {
 // proposal with the digest ProposalDigest gives, and only a person may
 // confirm it.
 func TestDemoLadderProposal(t *testing.T) {
-	d, h := demoServer(t)
+	_, h := demoServer(t)
 	ladder := func() dashboard.InboxLadder {
 		t.Helper()
 		var out struct {
@@ -1064,7 +1064,22 @@ func TestDemoLadderProposal(t *testing.T) {
 	if l.CanConfirm {
 		t.Error("the agent persona may confirm the installation ladder")
 	}
-	// the ladder is the platform team's (ladderFor): pat of platform confirms it, alice of payments does not
+}
+
+// TestDemoLadderConfirmer: the ladder is the platform team's (ladderFor):
+// pat of platform confirms it, alice of payments does not.
+func TestDemoLadderConfirmer(t *testing.T) {
+	d, h := demoServer(t)
+	ladder := func() dashboard.InboxLadder {
+		t.Helper()
+		var out struct {
+			Ladder *dashboard.InboxLadder `json:"ladder"`
+		}
+		if code := call(t, h, "GET", "/api/delivery/inbox", "", &out); code != 200 || out.Ladder == nil {
+			t.Fatalf("inbox %d, ladder %v", code, out.Ladder)
+		}
+		return *out.Ladder
+	}
 	if err := d.SetPersona(story.Alice.Name, true); err != nil {
 		t.Fatal(err)
 	}

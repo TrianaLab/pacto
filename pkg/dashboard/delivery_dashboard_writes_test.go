@@ -85,12 +85,20 @@ func TestLadderConfirmSignsExactlyTheProposalRead(t *testing.T) {
 	if code, out := confirm(failing, Options{}, digest); code < 500 {
 		t.Errorf("a signer that fails confirms: %d %v", code, out)
 	}
-	off := startDeliveryAPI(t, signed(), Options{Fleet: platformFleet(t), Auth: (&authed{state: offTeam}).auth(false, true)})
+}
+
+// TestLadderConfirmRefusesOffTeamAndLocal: a person off the ladder's team
+// and local mode never confirm.
+func TestLadderConfirmRefusesOffTeamAndLocal(t *testing.T) {
+	digest := "sha256:" + strings.Repeat("5", 64)
+	d := ladderCluster()
+	d.ladder.ProposalDigest = digest
+	off := startDeliveryAPI(t, &signingDelivery{fakeDelivery: d}, Options{Fleet: platformFleet(t), Auth: (&authed{state: offTeam}).auth(false, true)})
 	if code, out := call(t, http.MethodPost, off+"/api/delivery/ladder/confirmation", map[string]string{"proposalDigest": digest}); code != http.StatusForbidden || out["code"] != "NotPermitted" {
 		t.Errorf("a person off the ladder's team confirms: %d %v", code, out)
 	}
 	local := (&authed{state: AuthState{SignedIn: true}}).auth(true, false)
-	base := startDeliveryAPI(t, d, Options{Fleet: ownedFleet(t), Auth: local})
+	base := startDeliveryAPI(t, &signingDelivery{fakeDelivery: d}, Options{Fleet: ownedFleet(t), Auth: local})
 	if code, out := call(t, http.MethodPost, base+"/api/delivery/ladder/confirmation", map[string]string{"proposalDigest": digest}); code != http.StatusForbidden || out["code"] != "ApproveFromCLI" {
 		t.Errorf("local mode never confirms: %d %v", code, out)
 	}
