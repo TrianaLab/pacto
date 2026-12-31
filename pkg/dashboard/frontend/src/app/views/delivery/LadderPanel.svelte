@@ -84,13 +84,13 @@
   // a cycle the draft holds already is the panel's own refusal, not the move's
   let cyc = $state<Record<number, string>>({});
   $effect(() => {
-    const m = M, base = D && d ? ($state.snapshot(D) as EdDraft) : null, p = [...path];
+    const m = M, lid = id, base = D && d ? ($state.snapshot(D) as EdDraft) : null, p = [...path];
     if (!m || !base || p.length < 2) { cyc = {}; return; }
     let live = true;
     // a plan the server does not answer (ApiError) holds no move: Review plans the same draft and says it; any other throw is a
     // fault and stays loud, never read as "no cycle"
     const cycles = (x: EdDraft) => mapRefusals(m, x)().then((rs) => rs.filter((r) => r.code === 'LadderCycle').map((r) => r.message ?? ''), (e: unknown) => { if (e instanceof ApiError) return [] as string[]; throw e; });
-    void cycles(base).then((had) => Promise.all(p.slice(0, -1).map((_, i) => { const x = structuredClone(base); const q = [...p]; [q[i], q[i + 1]] = [q[i + 1], q[i]]; edLadderPath(x, id, q); return cycles(x).then((c) => [i, c.find((w) => !had.includes(w)) ?? ''] as const); })))
+    void cycles(base).then((had) => Promise.all(p.slice(0, -1).map((_, i) => { const x = structuredClone(base); const q = [...p]; [q[i], q[i + 1]] = [q[i + 1], q[i]]; edLadderPath(x, lid, q); return cycles(x).then((c) => [i, c.find((w) => !had.includes(w)) ?? ''] as const); })))
       .then((r) => { if (live) cyc = Object.fromEntries(r.filter(([, w]) => w)); });
     return () => { live = false; };
   });

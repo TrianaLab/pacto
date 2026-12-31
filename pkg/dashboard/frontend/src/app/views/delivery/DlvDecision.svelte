@@ -59,7 +59,7 @@
   // service nothing folds in, a string when the read failed (how the changes fold is then unknown)
   const changes = $derived(D?.op?.status.plan?.provision?.changes ?? []);
   let parts = $state<Stack | null | string | undefined>(undefined);
-  $effect(() => { const svc = D?.svc; parts = undefined; if (svc && changes.length) void serviceParts(svc).then((p) => { if (svc === D?.svc) parts = p; }, (e: Error) => { if (svc === D?.svc) parts = e.message || 'the read failed'; }); });
+  $effect(() => { const svc = D?.svc; let on = true; parts = undefined; if (svc && changes.length) void serviceParts(svc).then((p) => { if (on) parts = p; }, (e: Error) => { if (on) parts = e.message || 'the read failed'; }); return () => { on = false; }; });
   const stack = $derived(parts && typeof parts === 'object' ? parts : null);
   const byConf = $derived(new Map(changes.map((c) => [c.configuration, c])));
   const headOf = (h: NonNullable<Stack['heads']>[number]) => [h.configuration, ...(h.parts ?? []).map((p) => p.configuration)].flatMap((n) => byConf.get(n) ?? []);

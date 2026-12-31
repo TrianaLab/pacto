@@ -56,7 +56,7 @@
   // R7-12: a reason shared with another control is pointed at only while that control draws it; otherwise this one says
   // it itself, so aria-describedby never names an element that is not there (a dangling reference reads nothing)
   let there = $state(true);
-  $effect(() => { void why; if (!whyShared || !whyId) return; let on = true; queueMicrotask(() => { if (on) there = !!document.getElementById(whyId); }); return () => { on = false; }; });
+  $effect(() => { void why; const wid = whyId; if (!whyShared || !wid) return; let on = true; queueMicrotask(() => { if (on) there = !!document.getElementById(wid); }); return () => { on = false; }; });
   // R17-26 (RC63): a reason the page already says (another control's, or the section's own notice of the same restriction)
   // is said once: this control points at that sentence instead of repeating it beside itself
   let said = $state('');
@@ -88,7 +88,7 @@
   // the click landed busy and was dropped): once free, the link is clicked again, which runs its onclick and opens its href.
   // the did-nothing rule (press.silent.arch.test.ts): a kept click says it waits beside the control until it runs or drops
   let kept: { e: MouseEvent; el: HTMLElement } | null = null, waiting = $state(false);
-  $effect(() => { if (busy || !kept) return; const k = kept; kept = null; setTimeout(() => { if (busy) { kept = k; return; } waiting = false; if (why) return; if (href) k.el.click(); else onclick?.(k.e); }); });
+  $effect(() => { if (busy || !kept) return; const k = kept, h = href, run = onclick; kept = null; setTimeout(() => { if (busy) { kept = k; return; } waiting = false; if (why) return; if (h) k.el.click(); else run?.(k.e); }); });
   // a click the browser counts as the second of a double click (MouseEvent.detail > 1) while the action is busy is a repeat:
   // dropped, never kept, so a double click on Extend extends once. Timing is never the test: a single click on a stepper's
   // next Continue, landing while the step its last click opened checks its values, is kept (UC-GP-ACCEPT: a click 130 ms
