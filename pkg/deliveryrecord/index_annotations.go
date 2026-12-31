@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/trianalab/pacto/v5/pkg/delivery"
+	"github.com/trianalab/pacto/v5/pkg/identity"
 	"github.com/trianalab/pacto/v5/pkg/ociindex"
 )
 
@@ -30,7 +31,11 @@ func IndexAnnotations(st delivery.Statement) map[string]string {
 		a[ociindex.AnnOutcome] = string(p.Outcome.Result)
 	}
 	if p.Actor != nil && p.Actor.User != "" {
-		a[ociindex.AnnActor] = p.Actor.User
+		behalf := ""
+		if p.Actor.OnBehalfOf != nil {
+			behalf = p.Actor.OnBehalfOf.User
+		}
+		a[ociindex.AnnActor] = identity.Actor(p.Actor.User, behalf)
 	}
 	if p.Time.Finished != "" {
 		a[ociindex.AnnCreated] = p.Time.Finished
@@ -83,6 +88,15 @@ func ApprovalAnnotations(st delivery.ApprovalStatement) map[string]string {
 	}
 	if past := delivery.AcceptedAnnotation(st.Predicate.ApprovedPast); past != "" { // the same codec as accepted
 		a[ociindex.AnnApprovedPast] = past
+	}
+	if st.Predicate.Note != "" {
+		a[ociindex.AnnNote] = st.Predicate.Note
+	}
+	if st.Predicate.Version != "" {
+		a[ociindex.AnnTo] = st.Predicate.Version
+	}
+	if gs := delivery.SignedGatesAnnotation(st.Predicate.Gates); gs != "" {
+		a[ociindex.AnnGates] = gs
 	}
 	return a
 }

@@ -677,7 +677,7 @@ func decisionsOf(as []StepApproval) decided {
 // gateResult is one gate's result: a person's gate from the decisions, any
 // other from its verdicts and the decisions past them, else not run yet.
 func gateResult(g SegmentGate, tv typedVerdicts, d decided, j gateJudgement) StepGateResult {
-	r := StepGateResult{Type: g.Type, Block: g.Block, Platform: g.Block != "", Rule: g.Rule, Result: StepNotRun, After: g.Type == GateTypeVerify || g.Type == GateTypeSoak}
+	r := StepGateResult{Type: g.Type, Block: g.Block, Platform: g.Block != "", Rule: g.Rule, Result: StepNotRun, After: delivery.StepGateAfterRelease(g.Type)}
 	done := g.Type == GateTypePerson && personResult(&r, d, j) || verdictResult(&r, tv, d, j.asked) || g.Type == GateTypePerson && concludedPerson(&r, j.op)
 	if !done {
 		r.Result, r.Reason = notRunResult(g, r, j)
@@ -820,7 +820,7 @@ func verdictResult(r *StepGateResult, tv typedVerdicts, d decided, asked bool) b
 	case tv.unknown != nil && cmp.Or(d.accepted, d.approved) != nil:
 		past(cmp.Or(d.accepted, d.approved), cmp.Or(tv.unknown.Message, "Pacto could not tell"))
 	case tv.unknown != nil:
-		r.Result, r.Reason = StepUnknown, cmp.Or(tv.unknown.Message, "Pacto could not tell")
+		r.Result, r.Reason = StepUnknown, unknownSaid(tv.unknown.Message)
 	case tv.pass != nil && tv.pass.Holds() != "" && d.approved != nil:
 		past(d.approved, tv.pass.Holds())
 	case tv.pass != nil && tv.pass.Holds() != "" && asked:
@@ -857,7 +857,7 @@ func notRunResult(g SegmentGate, r StepGateResult, j gateJudgement) (string, str
 	o := j.op
 	switch {
 	case j.stage != "" && g.on != nil && !g.on[j.stage] && (g.Type != GateTypePerson || !j.asked):
-		return StepNotHere, "Not applicable: this Stage does not run this check"
+		return StepNotHere, "Not applicable: this Stage does not run this check" + runsFor(g.on)
 	case r.After && o != nil && o.Status.Outcome == delivery.Succeeded && o.Status.Verification == delivery.Verified:
 		return StepPass, "Verified after release"
 	case !j.judged:
@@ -865,6 +865,29 @@ func notRunResult(g SegmentGate, r StepGateResult, j gateJudgement) (string, str
 	}
 	return StepNotRun, "Not run yet for " + cmp.Or(j.candidate, "this change")
 }
+
+// runsFor names the Stages on the step that do run a gate (its on set, by Stage key): "; on this step it runs for
+// payments-reconciler", at most three by name, so a gate another page says runs into the environment never reads as
+// absent from it.
+func runsFor(on map[string]bool) string {
+	names := make([]string, 0, len(on))
+	for k := range on {
+		names = append(names, k[strings.LastIndex(k, "/")+1:])
+	}
+	slices.Sort(names)
+	if len(names) == 0 {
+		return ""
+	}
+	said := strings.Join(names[:min(len(names), 3)], ", ")
+	if len(names) > 3 {
+		said += " and " + words.Count(len(names)-3, "more", "more")
+	}
+	return "; on this step it runs for " + said
+}
+
+// unknownSaid is the reason of a gate whose verdict is Unknown: the word itself first, so every list that draws the gate
+// says it is Unknown in words, never only by its glyph (W9 cold approver B1), then why.
+func unknownSaid(why string) string { return "Unknown: " + cmp.Or(why, "Pacto could not tell") }
 
 // verdictGate is a check the step draws no gate for, in its own name.
 func verdictGate(t string, v delivery.Verdict) StepGateResult {
@@ -875,7 +898,7 @@ func verdictGate(t string, v delivery.Verdict) StepGateResult {
 	case delivery.Fail:
 		r.Result, r.Reason = StepFail, cmp.Or(v.Message, "It did not pass")
 	default:
-		r.Result, r.Reason = StepUnknown, cmp.Or(v.Message, "Pacto could not tell")
+		r.Result, r.Reason = StepUnknown, unknownSaid(v.Message)
 	}
 	measure(&r, v)
 	r.Remedy = remedyOf(r)

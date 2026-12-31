@@ -442,7 +442,7 @@ describe('a decision and a Stage', () => {
     // the signer is who the apiserver says is signed in; an agent is told a person decides
     const ag = decisionOf(OP, modelOf(ENV, INBOX), ENV, null, { caller: { user: 'ci-bot', class: 'agent' } as never, trust: { ruleSource: 'rule' } as never });
     expect(ag.facts).toContainEqual(['Signer', 'ci-bot (agent)']);
-    expect(ag.facts).toContainEqual(['Signer rule', "the installation's publisher rule"]); // in words, never the enum
+    expect(ag.facts).toContainEqual(['Who may publish it', "The installation's publisher rule"]); // in words, never the enum
     expect(ag.whyYou).toBe('You are an agent: you may prepare this decision, and a person decides it. Ask a person to decide it.'); // the served words (R15-fields)
     expect(decisionOf(OP, modelOf(ENV, INBOX), ENV, null).facts).toContainEqual(['Signer', 'unknown: Pacto could not read who is signed in']);
     // a done change offers Roll back (M15l services P4); one already undone does not
@@ -794,12 +794,13 @@ describe('Delivery pages', () => {
     vi.restoreAllMocks();
   });
 
-  it('a finished step hands over in its figure, and After Approve says the impact in its own sentence (cold test 4 C2)', async () => {
+  it('a finished step hands over in its figure, and whom it affects is its own section beside After Approve (cold test 4 C2, W9 m1)', async () => {
     // who it reaches is the inbox item's served set (RC10), never the plan's floor read here
     const D = decisionOf(OP, modelOf(ENV, INBOX), ENV, null, { item: INBOX.held![0] });
     app = mount(DlvDecision, { target: document.body, props: { D, id: 'payments-promote-2' } });
     await settle();
-    expect(document.querySelector('#da-h + p')!.textContent).toBe('Approve sends in 10 s, even if you leave, with Undo until then. Called by orders-service. See in Audit log');
+    expect(document.querySelector('#da-h + p')!.textContent).toBe('Approve sends in 10 s, even if you leave, with Undo until then. See in Audit log');
+    expect(document.querySelector('#di-h + p')!.textContent).toBe('Called by orders-service.');
     unmount(app);
     app = mount(DlvDecision, { target: document.body, props: { D: { ...D, st: 'done', acts: [], next: { text: 'Prod is done; live now needs your approval', href: '#/delivery/decisions/x' } }, id: 'payments-promote-2' } });
     await settle();
@@ -858,7 +859,7 @@ describe('Delivery pages', () => {
     expect(document.querySelector('h1')!.textContent).toBe('payments-service 1.5.0 to prod');
     expect(document.querySelector('.ph-verdict, .verdict, [data-verdict]')?.textContent ?? document.body.textContent).toContain('1.5.0 waits for a person to approve it into prod.'); // the server's step sentence (STEP.next), the one the Stage page says (R11-03)
     // the change summary (ChangeSum, the one Home and the confirm step draw) heads the page once it is read
-    expect([...document.querySelectorAll('h2')].map((h) => h.textContent)).toEqual(['What it brings to prod', 'Gates for this change the same list appears in the confirm step', 'Where is it now?', 'After Approve']);
+    expect([...document.querySelectorAll('h2')].map((h) => h.textContent)).toEqual(['What changes', 'What it brings to prod', 'Gates for this change the same list appears in the confirm step', 'Who it affects', 'Where is it now?', 'After Approve']);
     expect([...document.querySelectorAll('.ph [data-act]:not([data-del])')].map((b) => b.textContent)).toEqual(['Reject', 'Approve']);
     // machine strings (the operation's own words, the signer) sit under Details
     expect(document.querySelector('details.dec-det .dec-facts')!.textContent).toContain('Proposed by');

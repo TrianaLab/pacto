@@ -22,6 +22,16 @@ type Identity struct {
 	Kind string
 }
 
+// Actor is how a record names user acting on behalf of behalf: "agent:claude on behalf of ana@acme.io", the spelling Of
+// reads back; user alone when behalf is "" or user itself. Every writer of an actor annotation names an agent's person
+// through it, so no record of an agent acting for a person drops who it acted for.
+func Actor(user, behalf string) string {
+	if behalf == "" || behalf == user {
+		return user
+	}
+	return user + " on behalf of " + behalf
+}
+
 // Of is the identity actor names.
 func Of(actor string) Identity {
 	a := strings.TrimSpace(actor)

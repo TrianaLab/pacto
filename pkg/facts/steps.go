@@ -7,6 +7,8 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+
+	"github.com/trianalab/pacto/v5/pkg/delivery"
 )
 
 // The path to production, one server evaluation (R11-03, RC10): every gate on
@@ -117,9 +119,9 @@ func init() {
 	}
 }
 
-// afterRelease are the gate types that judge a release after it lands: a
-// step lists them apart and never counts them.
-var afterRelease = map[string]bool{"verify": true, "soak": true}
+// afterRelease is whether a gate type judges a release after it lands (delivery.StepGateAfterRelease): a step lists
+// them apart and never counts them.
+var afterRelease = delivery.StepGateAfterRelease
 
 // toneRank orders the tones a step reads, worst first.
 var toneRank = []string{"warn", "wait", "unknown", "ok"}

@@ -11,7 +11,8 @@ export type Approval = { by: string; decision: string; note?: string; authTime?:
 export type Recorded = { decision: 'reject' | 'approve' | 'accept-unknown'; verb: string; by: string; at: string; reason: string; text: string };
 
 // reasonSaid: a decision's reason as every surface says it
-export const reasonSaid = (r: string) => (r.trim() ? `Reason: ${r.trim()}` : 'No reason given');
+// (W9 cold approver m2: its own closing full stop is dropped, since every surface ends the sentence itself)
+export const reasonSaid = (r: string) => { const t = r.trim().replace(/\.+$/, ''); return t ? `Reason: ${t}` : 'No reason given'; };
 
 // recordedOutcome: the decision the record holds, a reject first (a reject ends the change whatever was approved before
 // it); null while nobody decided

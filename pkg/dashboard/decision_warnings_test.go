@@ -48,7 +48,13 @@ func TestDecisionWarningsAreTheRevisionsOpenFindings(t *testing.T) {
 			}
 			rev = warnedRevision(t, ev)
 		}
-		ws := decisionWarnings("1.1.0", rev)
+		gated := r.IntN(2) == 0
+		ws := decisionWarnings("1.1.0", rev, gated)
+		for _, w := range ws {
+			if gated == strings.Contains(w.Text, "No vulnerability gate judges this change") {
+				t.Fatalf("%s: gated %v, served %q: a warning says whether a gate judges the change exactly when none does", at, gated, w.Text)
+			}
+		}
 		open, unknown := 0, rev == nil || rev.Security == nil
 		if !unknown {
 			o := rev.Security.Open
@@ -161,7 +167,7 @@ func TestOperationServesWarningsAndSignAs(t *testing.T) {
 	expect(t, len(ws) == 1, "one warning: %v", out["warnings"])
 	w := ws[0].(map[string]any)
 	expect(t, w["kind"] == WarningAdvisory && w["severity"] == "unknown" && strings.HasPrefix(w["text"].(string), "Pacto cannot tell"), "unknown advisory: %v", w)
-	expect(t, out["signAs"] == "https://idp#carol, as an Approval in the cluster", "signer: %v", out["signAs"])
+	expect(t, out["signAs"] == "https://idp#carol, recorded as an Approval in the cluster", "signer: %v", out["signAs"])
 	f.ops[0].Status.IntentRecord = &delivery.ApprovalRecordRef{}
 	expect(t, read()["signAs"] == "https://idp#carol, signed by the recorder into the registry", "recorder: %v", read()["signAs"])
 	// every unknown the floor asks is served, a check no step gate draws (pacto.published) and a raise's person gate

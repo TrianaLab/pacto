@@ -25,14 +25,28 @@ type DecisionWarning struct {
 // decisionWarnings is the one rule for the warnings a decision on a change to version serves (D9), from the fleet's
 // revision of that version (nil: the fleet holds none). A revision with an open finding serves one advisory warning that
 // counts them; one whose evidence is absent or unknown serves one that says Pacto cannot tell, never nothing. It reads
-// no gate, and no gate reads it: prod does not block on it by default.
-func decisionWarnings(version string, rev *fleet.ContractRevision) []DecisionWarning {
+// no gate, and no gate reads it: prod does not block on it by default. gated says whether a vulnerability gate judges the
+// change (its plan holds a verdict filed under the vulnerability check): when none does, every warning says so, so a page
+// that reads "1 critical" never leaves a person to guess whether a gate stops it.
+func decisionWarnings(version string, rev *fleet.ContractRevision, gated bool) []DecisionWarning {
+	ws := advisories(version, rev)
+	if !gated {
+		for i := range ws {
+			ws[i].Text += ". No vulnerability gate judges this change, so it does not stop it: you decide whether that risk is acceptable"
+		}
+	}
+	return ws
+}
+
+// advisories are decisionWarnings before what the gates do with them is said.
+func advisories(version string, rev *fleet.ContractRevision) []DecisionWarning {
 	cannot := "Pacto cannot tell the open vulnerabilities on " + version + ": "
 	switch {
 	case rev == nil:
-		return []DecisionWarning{{Kind: WarningAdvisory, Severity: string(vuln.SeverityUnknown), Text: cannot + "this dashboard's fleet holds no revision of it"}}
+		return []DecisionWarning{{Kind: WarningAdvisory, Severity: string(vuln.SeverityUnknown), Text: cannot + "the contract catalog this dashboard reads has no record of " + version +
+			" yet, so it has no SBOM or scan to read (the Stage reads the version from its own registry). To read them, publish the contract of " + version + " to the catalog"}}
 	case rev.Security == nil:
-		return []DecisionWarning{{Kind: WarningAdvisory, Severity: string(vuln.SeverityUnknown), Text: cannot + "no vulnerability evidence is attached to it"}}
+		return []DecisionWarning{{Kind: WarningAdvisory, Severity: string(vuln.SeverityUnknown), Text: cannot + "no vulnerability evidence is attached to it. To read them, attach a signed SBOM or scan to " + version}}
 	}
 	sec := rev.Security
 	o := sec.Open

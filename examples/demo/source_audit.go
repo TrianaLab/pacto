@@ -19,6 +19,7 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/auditlog"
 	"github.com/trianalab/pacto/v5/pkg/delivery"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
+	"github.com/trianalab/pacto/v5/pkg/identity"
 	"github.com/trianalab/pacto/v5/pkg/oci"
 	"github.com/trianalab/pacto/v5/pkg/ociindex"
 )
@@ -187,7 +188,11 @@ func (a *demoAuditStore) append(path, tag string, d ociindex.Descriptor, verdict
 // repository of that environment's decisions about the service.
 func (a *demoAuditStore) operation(o *delivery.OperationObject, svc, env, action string, at time.Time) error {
 	p := storyAuditRegistry + "decisions/" + o.Metadata.Namespace + "/" + svc
-	d := auditDemoDesc(p, o.Metadata.Name+"/"+action, auditDecision, action, o.Spec.Actor.User, auditObjectOf(o, svc), "", at)
+	behalf := ""
+	if o.Spec.OnBehalfOf != nil {
+		behalf = o.Spec.OnBehalfOf.User
+	}
+	d := auditDemoDesc(p, o.Metadata.Name+"/"+action, auditDecision, action, identity.Actor(o.Spec.Actor.User, behalf), auditObjectOf(o, svc), "", at)
 	d.Annotations[ociindex.AnnEnvironment] = env
 	// R14-12 (RC33): the run record emitRun writes carries this id, so the run opens this record by it (never by time)
 	d.Annotations[ociindex.AnnRun] = demoUID(o.Metadata.UID)

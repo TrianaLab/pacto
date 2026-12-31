@@ -147,6 +147,9 @@ type demoDelivery struct {
 
 	key     ed25519.PrivateKey
 	keyHint string
+	// fleet is the snapshot the dashboard serves (nil: none yet): the promoter projects a change onto the same graph the
+	// Who breaks page reads, so an impact check never passes over consumers that page says it cannot judge
+	fleet func() *fleet.FleetSnapshot
 	// decided is told of each decision a person makes in the dashboard, under
 	// the lock; the story world (source_story.go) records it.
 	decided func(o *delivery.OperationObject, by string, decision delivery.Decision) error
@@ -1130,6 +1133,11 @@ func (d *demoDelivery) orgPlan(req delivery.Request, spec delivery.OperationSpec
 		in.From, in.To = d.Describe(ctx, st, spec.Params.From), d.Describe(ctx, st, spec.Params.To)
 	}
 	in.Snapshot, _ = delivery.Snapshot(ctx, nil, nil, []delivery.Revision{in.From, in.To}, d.clock(), delivery.Members{})
+	if d.fleet != nil {
+		if s := d.fleet(); s != nil {
+			in.Snapshot = s
+		}
+	}
 	if up := st.Spec.Candidates.UpstreamStage; up != nil {
 		if u := d.stage(cmpOr(up.Namespace, req.Namespace), up.Name); u != nil {
 			in.Upstream = &u.Status

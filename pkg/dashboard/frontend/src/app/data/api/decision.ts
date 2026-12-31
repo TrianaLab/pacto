@@ -6,13 +6,14 @@ import { may as mayOn } from '../flows/perm.ts';
 import { when } from '../../kit/acting.ts';
 // MAY_DECIDE: why a person may decide a change its owners do not hold for themselves
 const MAY_DECIDE = 'You may decide it: you did not propose it, and your cluster role lets you approve it.';
-import { compareHref } from '../../kit/doors.ts';
 import { actorWord } from '../../../lib/format.ts';
+import { gateName } from '../../kit/vocab.ts';
+import { compareHref } from '../../kit/doors.ts';
 import { teamSaid, teamsSaid } from './identity.ts';
 import { recordedOutcome } from '../flows/outcome.ts';
 import { decisionRecord, decisionSigner, whoDecides } from '../flows/decisionKind.ts';
 import { dayTwo, REV_UNNAMED, nameRevisions } from '../../kit/human.ts';
-import { fails } from '../verdict.ts';
+import { fails, gateLabel } from '../verdict.ts';
 import { statusSaid, servedStatus, type Resolved } from '../status.ts';
 import { opHeld, opConcluded } from '../write.ts';
 import { is, toneOf, wordOf } from '../states.ts';
@@ -141,7 +142,7 @@ export function decisionOf(A: DeliveryOperation, M: DlvModel, env: Env, blame: D
   // the subject a kind acts on comes first (the signer a trust decision trusts)
   if (rec.subject) facts.unshift(rec.subject);
   // which source judges the artifact's signer: the installation's rule, the signed policy or only a person's pin
-  if (more.trust) facts.push(['Signer rule', `${wordOf('trust.ruleSource', more.trust.ruleSource, more.trust.ruleSource)}${(more.trust.ruleSource === 'none' || more.trust.ruleSource === 'unknown') && more.trust.noRule ? '. ' + more.trust.noRule : ''}`]);
+  if (more.trust) { const w = wordOf('trust.ruleSource', more.trust.ruleSource, more.trust.ruleSource); facts.push(['Who may publish it', `${w[0].toUpperCase()}${w.slice(1)}${(more.trust.ruleSource === 'none' || more.trust.ruleSource === 'unknown') && more.trust.noRule ? '. ' + more.trust.noRule : ''}`]); }
   // a decision that stopped waiting is offered to nobody (U44): it says who was asked, never that you are offered it
   const whyYou = !waiting && opConcluded(op.status) && !(op.status.approvals ?? []).length ? `Nobody decides it any more: it ${String(op.status.outcome ?? 'ended').toLowerCase()}${plan?.floor?.owners?.length ? ` while it waited for ${plan.floor.owners.join(', ')}` : ''}.`
     : refusal ? refusalWhy(refusal) || `Pacto offers you no decision: ${refusal}.`
@@ -178,12 +179,12 @@ export function decisionOf(A: DeliveryOperation, M: DlvModel, env: Env, blame: D
   if (dd === 'approved' || dd === 'rejected') { acts.length = 0; }
   return {
     ns, name, title, svc, ver, env: where0, asOf: env.asOf, stageHref: (row?.service || mv?.service) && (A.environment || row?.environment || mv?.environment) ? `#/stages/${encodeURIComponent(svc)}/${encodeURIComponent(where0)}` : '', st, status: dd ? `${sendingSaid(({ approved: 'approve', rejected: 'hold', withdrawn: 'withdraw' } as Record<string, string>)[dd])}.` : status, waits: dd ? '' : waits, why: dd ? `${what}: ${sendingSaid(({ approved: 'approve', rejected: 'hold', withdrawn: 'withdraw' } as Record<string, string>)[dd]).replace(/^Y/, 'y')}` : waiting ? `${what} waits for ${mayDecide ? 'your approval' : 'a person to approve it'} to move into ${where0}` : st === 'done' && d2 ? `${svc} ${d2.past.replace(/ of$/, '')} in ${where0}` : st === 'done' ? `${ver || svc} runs in ${where0}` : gone ? `${what} was withdrawn: it stays out of ${where0}` : st === 'failed' ? `${what}: ${(s.outcome || 'failed').toLowerCase()} in ${where0}` : movingSaid, where,
-    plan: !waiting ? [] : [...(more.step?.hold ? [more.step.next.replace(/\.$/, '')] : []), raise ? `${svc} promotes into ${where0} with no person once its gates pass` : oneOff ? `${title} runs once ${rule}` : `${what} moves into ${where0} once ${plan?.floor?.owners?.length ? 'a person in every team asked approves' : 'a person approves'}`, ...(raise && q ? [prose(q)] : []), ...(s.times?.approvalDeadline ? [`If nobody decides by ${localStamp(s.times.approvalDeadline)}, it concludes Expired and nothing changes on the Stage`] : [])],
+    plan: !waiting ? [] : [...(more.step?.hold ? [more.step.next.replace(/\.$/, '')] : []), raise ? `${svc} promotes into ${where0} with no person once its gates pass` : oneOff ? `${title} runs once ${rule}` : `${what} moves into ${where0} once ${plan?.floor?.owners?.length ? 'a person in every team asked approves' : 'a person approves'}${checks.some((c) => c.accept) ? ', accepting each unknown the gates list' : ''}`, ...(raise && q ? [prose(q)] : []), ...(s.times?.approvalDeadline ? [`If nobody decides by ${localStamp(s.times.approvalDeadline)}, it concludes Expired and nothing changes on the Stage`] : [])],
     impact: raise ? `Future ${where0} promotions of ${svc} run without a person after verification.` : oneOff ? `${title}${target ? ` acts on ${target}` : ''}; no version moves, so its consumers keep calling the version that runs.` : cw.impact,
     facts, checks, whyYou, refusal, acts, deciders: teams, withdraw: may.has('cancel') ? `withdraw:${key}` : '', withdrawn: gone, phase: waiting ? s.phase : s.outcome || 'Running' || '', by: s.actorClass === 'controller' || /:pacto-operator-delivery$/.test(op.spec.actor.user) ? 'pacto' : '', op, ...(waiting && !mayDecide && !raise ? { asked: { teams, line: rule, me: refusal === 'OwnChange' ? op.spec.actor.user : '' } } : {}),
     ...(/\/promote$/.test(type) ? { move: { namespace: ns, name, service: svc, stage, to: plan?.to || s.pointer?.after || op.spec.params?.to, from: plan?.from || s.pointer?.before || op.spec.params?.from, toVersion: ver, fromVersion: from || undefined } } : {}),
-    breaks: from && ver && from !== ver ? compareHref(svc, from, ver) : '',
     warnings: A.warnings ?? [], ...(waiting && A.signAs && !dd ? { signAs: A.signAs } : {}),
+    after: waiting && !d2 ? afterSaid(more.step, where0) : '', change: d2 ? null : changeSaid(op, A.versions, svc, where0),
   };
 }
 // handoverOf: a done step hands over to the next one (cold test 4 C2): the waiting decision of the same service and version
@@ -246,7 +247,7 @@ export function ladderDecision(l: NonNullable<DeliveryInbox['ladder']>, c: Deliv
     impact: `No service moves now; ${names} becomes an environment that Stages can promote to.`,
     facts: [['Consumers', 'none: nothing promotes until a service opts in'], ...(l.unread ? [['Ladder records', `read in part: ${l.unread}`] as [string, string]] : []), signerOf(c)],
     whyYou: may ? 'You may approve the installation ladder; the apiserver checks the signed confirmation when it is applied.' : l.unread ? `Nothing can be confirmed until the ladder records are read: ${l.unread}.` : 'The apiserver does not allow you to approve the installation ladder.',
-    refusal: '', acts: may ? [[`ladder:${l.proposalDigest}`, 'Approve']] : [], withdraw: '', withdrawn: false, op: null, breaks: '',
+    refusal: '', acts: may ? [[`ladder:${l.proposalDigest}`, 'Approve']] : [], withdraw: '', withdrawn: false, op: null,
     code: { title: `Ladder proposal ${names}`, ref: `environmentladder/${l.proposalDigest}`, cmd: l.command, mcp: 'pacto_delivery_inbox', files: [{ name: 'ladder-proposal.yaml', kind: 'Ladder proposal', text: toYaml({ proposal: P, proposalDigest: l.proposalDigest, asOf: l.asOf, completeness: l.completeness }).trimStart(), nodiff: true }] },
     cmd: 'pacto delivery inbox',
   };
@@ -361,4 +362,29 @@ export async function readStage(svc: string, envName: string): Promise<StageM> {
   ]) : [null, null, null, null];
   const budget = rows.find((r) => r.errorBudget)?.errorBudget;
   return { ...stageOf(svc, envName, env, H, { life, progress, status: servedStatus(st, envName), ev, tg }), ...(budget ? { budget: budgetText(budget) } : {}) };
+}
+
+// W9 cold approver B1: the gates the step judges only once the version runs (each gate's after, served by the one rule
+// delivery.StepGateAfterRelease: the contract check, verification, soak), said beside a decision so an Approve never reads
+// as skipping a check that has not run: '' when the step judges none after release or every one is listed on the way in
+export const afterSaid = (s: StepEvaluation | null | undefined, env: string): string => {
+  const names = (s?.gates ?? []).filter((g) => g.after && !g.in).map((g) => (g.name ? gateLabel(g.name) : gateName(g.type)));
+  if (!names.length) return '';
+  const list = names.length === 1 ? names[0] : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
+  return `Checked once it runs in ${env}: ${list}. Approving does not skip ${names.length === 1 ? 'it' : 'them'}: if one fails, Pacto marks the change failed`;
+};
+
+// W9 cold approver M5: what a promote changes, in the promoter's own diff words (the plan's pacto.diff verdict), and where
+// to compare it: "payments-webhooks 1.7.0 → 1.8.0: Non-breaking: 1 contract change" with the change page that reads who
+// breaks, or that nothing Pacto reads runs there to compare it with. versions: the operation's served digest names. null
+// for an operation that moves no version
+export function changeSaid(op: DeliveryOperation['operation'] | null | undefined, versions: Record<string, string> | null | undefined, svc: string, env: string): { said: string; href: string } | null {
+  if (!op || !/\/promote$/.test(op.spec.type)) return null;
+  const plan = op.status.plan;
+  const from = (plan?.from && versions?.[plan.from]) || '', to = plan?.toVersion || (plan?.to && versions?.[plan.to]) || '';
+  if (!to) return null;
+  const diff = (plan?.verdicts ?? []).find((v) => v.gate === 'pacto.diff')?.message ?? '';
+  const said = diff.replace(/sha256:[0-9a-f]{6,}…?/g, to);
+  if (from && from !== to) return { said: `${svc} ${from} → ${to}${said ? `: ${said}` : ''}`, href: compareHref(svc, from, to) };
+  return { said: `${svc} ${to} would be the first version Pacto reads running in ${env}, so there is no running version to compare it with: the impact check judges it against who calls it instead`, href: '' };
 }

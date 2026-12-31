@@ -59,6 +59,51 @@ type ApprovalPredicate struct {
 	// gate and check (ApprovedPastFor over the operation it answers): what
 	// the person signed past.
 	ApprovedPast []UnknownCheck `json:"approvedPast,omitempty"`
+	// Version is the digest of the version the operation moves to, when it
+	// names one: the version the person signed for.
+	Version string `json:"version,omitempty"`
+	// Gates are the gates as the promoter judged them when the person
+	// signed (the plan's verdicts), by step gate, check and result: what
+	// the person read before deciding.
+	Gates []SignedGate `json:"gates,omitempty"`
+}
+
+// SignedGate is one gate an approval record names as the promoter judged it when the person signed.
+type SignedGate struct {
+	Gate   string `json:"gate,omitempty"`
+	Check  string `json:"check"`
+	Result Result `json:"result"`
+}
+
+// String is g as an index annotation and an Audit log row name it: gate/check=Result (check=Result for a check no step
+// gate files).
+func (g SignedGate) String() string {
+	return UnknownCheck{Gate: g.Gate, Check: g.Check}.String() + "=" + string(g.Result)
+}
+
+// SignedGatesOf are the gates of st's plan as an approval record names them, in the plan's order; nil with no plan.
+func SignedGatesOf(st OperationStatus) []SignedGate {
+	if st.Plan == nil {
+		return nil
+	}
+	out := make([]SignedGate, 0, len(st.Plan.Verdicts))
+	for _, v := range st.Plan.Verdicts {
+		out = append(out, SignedGate{Gate: GateTypeOf(v), Check: v.Gate, Result: v.Result})
+	}
+	return out
+}
+
+// SignedGatesAnnotation is gs as their index annotation (io.pacto.gates): a JSON array of each one's String; "" for none.
+func SignedGatesAnnotation(gs []SignedGate) string {
+	if len(gs) == 0 {
+		return ""
+	}
+	names := make([]string, len(gs))
+	for i, g := range gs {
+		names[i] = g.String()
+	}
+	b, _ := json.Marshal(names) // a []string always marshals
+	return string(b)
 }
 
 // ApprovedOperation is the operation an approval record answers.
@@ -92,8 +137,11 @@ func NewApprovalRecord(stage RecordStage, anchorDigest string, op OperationObjec
 		Predicate: ApprovalPredicate{
 			Operation: ApprovedOperation{Name: op.Metadata.Name, UID: op.Metadata.UID, IntentDigest: a.IntentDigest, Stage: stage},
 			Decision:  a.Decision, Note: a.Note, CorrelationID: op.Spec.CorrelationID, Signer: signer, Time: at, Accepted: a.Accepts,
-			ApprovedPast: ApprovedPastFor(op.Status, a.Decision),
+			ApprovedPast: ApprovedPastFor(op.Status, a.Decision), Gates: SignedGatesOf(op.Status),
 		}}
+	if _, err := ParseDigest(op.Spec.Params.To); err == nil {
+		s.Predicate.Version = op.Spec.Params.To
+	}
 	if b, _ := json.Marshal(s); looksSecret(b) != nil {
 		s.Predicate.Note = NoteWithheld
 	}

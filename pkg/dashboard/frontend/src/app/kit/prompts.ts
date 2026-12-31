@@ -39,7 +39,7 @@ export type Decision = { title: string; ev: string; why: string; act?: string; o
 // owner: the team whose object the action changes; ActionConfirm asks may() with it (round 3 M2)
 // warnings: a decision's served warnings (D9: the open vulnerabilities of the version it moves to), drawn first whatever
 // its gates say; accepts: every Unknown the decision must name, as the operation serves them (the decide body sends them)
-export type ActionPlan = { title: string; go?: string; owner?: string; plan: string[]; impact: string; why: string; signed: boolean; done: string; facts?: [string, string][]; refused?: string; checks?: Check[]; deltas?: Delta[]; code?: string; warns?: { text: string; href: string }[]; prereqs?: Prereq[]; warnings?: NonNullable<DeliveryOperation['warnings']>; accepts?: UnknownCheck[] };
+export type ActionPlan = { title: string; go?: string; owner?: string; plan: string[]; impact: string; why: string; signed: boolean; done: string; facts?: [string, string][]; refused?: string; checks?: Check[]; deltas?: Delta[]; code?: string; warns?: { text: string; href: string }[]; prereqs?: Prereq[]; warnings?: NonNullable<DeliveryOperation['warnings']>; accepts?: UnknownCheck[]; change?: { said: string; href: string } | null; after?: string; signAs?: string };
 export type Readiness = { score: number; minScore: number; expires: string; expired?: boolean };
 export type Env = { name: string; lifetime: string; expires?: string; expired?: boolean; owner: { team?: string; dri?: string } };
 

@@ -1,0 +1,1 @@
+import{Il as e,Ql as t,Zs as n,eu as r,ks as i}from"./index-CtpaBxH3.js";var a=r(null),o=null,s=()=>{if(!o){let e=n.fieldRules().then(n=>{o===e&&t(a,n,!0)},()=>{o===e&&(o=null)});o=e}return e(a)},c=(e,t)=>s()?.sourceFields?.[e]?.[t]?.title??t;i(e=>{e&&(t(a,null),o=null)});export{c as n,s as t};

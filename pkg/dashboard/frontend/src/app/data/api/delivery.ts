@@ -646,8 +646,6 @@ export type DecisionM = {
   phase?: string; by?: string; op: NonNullable<DeliveryOperation['operation']> | null;
   // the page's own Code view and command when it reads no Operation (the installation ladder's proposal)
   code?: CodeSpec; cmd?: string;
-  // the change page that reads who breaks (fleet-impact), when the plan names the versions it moves between
-  breaks: string;
   // the attempts Pacto refused on this change since it was asked (an agent's approval, #600 M15r); null when the Audit
   // log does not answer (unknown, never none); absent before it is read
   refused?: Refused[] | null;
@@ -659,6 +657,8 @@ export type DecisionM = {
   // of the version it moves to, or that Pacto cannot tell them), and while a decision is offered who it is signed as and
   // how (the served signAs); the page draws both as served and judges neither
   warnings?: NonNullable<DeliveryOperation['warnings']>; signAs?: string;
+  // W9 cold approver: the gates judged only once it runs (afterSaid) and what the change itself is (changeSaid)
+  after?: string; change?: { said: string; href: string } | null;
 };
 export type Refused = { who: string; at: string; code: string };
 
@@ -859,7 +859,13 @@ export async function decisionPlan(id: string, read = api.deliveryOperation): Pr
   const sp = await plannedDecision(planned, p, async () => A);
   const op = await A;
   const warnings = op?.warnings ?? [], accepts = p.verb === 'hold' ? [] : op?.accepts ?? [];
-  return { ...sp, ...(warnings.length ? { warnings } : {}), ...(accepts.length ? { accepts } : {}) };
+  // W9 cold approver: the confirm step says what the change is, the gates judged only once it runs and who it signs as,
+  // from the same reads the decision page draws them from (changeSaid, afterSaid, the served signAs)
+  const h = held.find((x) => x.namespace === p.ns && x.name === p.name), env = h ? envOfHeld(h) : '';
+  const { changeSaid, afterSaid } = await import('./decision.ts');
+  const change = changeSaid(op?.operation, op?.versions, h?.service || h?.stage || '', env);
+  const after = p.verb === 'hold' ? '' : afterSaid(await readStepOf(p.ns, p.name).catch(() => null), env);
+  return { ...sp, ...(warnings.length ? { warnings } : {}), ...(accepts.length ? { accepts } : {}), ...(change ? { change } : {}), ...(after ? { after } : {}), ...(op?.signAs ? { signAs: op.signAs } : {}) };
 }
 async function plannedDecision(planned: ActionPlan, p: NonNullable<ReturnType<typeof parse>>, read: (ns: string, name: string) => Promise<DeliveryOperation | null>): Promise<ActionPlan> {
   const h = held.find((x) => x.namespace === p.ns && x.name === p.name);

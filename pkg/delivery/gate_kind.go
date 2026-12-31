@@ -48,6 +48,25 @@ var (
 	}
 )
 
+// stepGatesAfter are the step gate types judged once the version runs: verify and soak, and the type of every gate an
+// operation type runs in its verify phase (OperationType.VerifyGates: the contract check is one), so a gate the promoter
+// only judges after the pointer moved is never listed as one a decision on the way in rests on.
+var stepGatesAfter = func() map[string]bool {
+	m := map[string]bool{StepGateVerify: true, StepGateSoak: true}
+	for _, t := range Types() {
+		for _, g := range t.VerifyGates {
+			if k := GateTypeOf(Verdict{Gate: g}); k != "" {
+				m[k] = true
+			}
+		}
+	}
+	return m
+}()
+
+// StepGateAfterRelease is whether step gate type t judges a release after it lands: the ONE record the step evaluation's
+// After and the facts' ladder checks read.
+func StepGateAfterRelease(t string) bool { return stepGatesAfter[t] }
+
 // StepGateLabel is step gate type (or group) t as a sentence names it, by its group's one name: "the change window gate".
 func StepGateLabel(t string) string {
 	g := cmp.Or(StepGateGroups[t], t)

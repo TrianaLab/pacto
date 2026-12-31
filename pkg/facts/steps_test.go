@@ -218,7 +218,7 @@ func TestStepEvaluationServed(t *testing.T) {
 		{Service: "pay", Environment: "dev", Namespace: "a", Name: "pay-dev", Gates: []facts.StepGate{{Type: "check", Result: "pass", In: true}}},
 	}
 	ladders := []facts.Ladder{{ID: "dev>prod", Name: "main", Steps: []facts.LadderStep{{From: "dev", To: "prod", Gates: []facts.LadderGate{
-		{Type: "check", Platform: false}, {Type: "budget", Platform: true, Block: "eb"}, {Type: "waves"}, {Type: "person", Platform: true, Block: "approval"}, {Type: "verify"}, {Type: "soak", Platform: true},
+		{Type: "impact", Platform: false}, {Type: "budget", Platform: true, Block: "eb"}, {Type: "waves"}, {Type: "person", Platform: true, Block: "approval"}, {Type: "verify"}, {Type: "soak", Platform: true},
 	}}}}}
 	in := facts.Input{Q: q, Live: &facts.Live{
 		Steps:   func(string) ([]facts.Step, error) { return steps, nil },
@@ -271,13 +271,21 @@ func checkLadderStepGates(t *testing.T, in facts.Input) {
 		x, _ := url.ParseQuery(r)
 		types = append(types, x.Get("type")+"/"+x.Get("group"))
 	}
-	if !slices.Equal(types, []string{"check/services", "budget/platform", "person/platform"}) {
-		t.Errorf("ladder.checks = %v, want the services' check, the platform's budget (waves counted with it) and person", types)
+	if !slices.Equal(types, []string{"impact/services", "budget/platform", "person/platform"}) {
+		t.Errorf("ladder.checks = %v, want the services' impact check, the platform's budget (waves counted with it) and person", types)
 	}
 	if p, _ := facts.Compute(in, "ladder.checksPlatform", facts.Scope{Object: "main/dev>prod"}); p.Total != 2 {
 		t.Errorf("ladder.checksPlatform = %v", p.Rows)
 	}
 	if a, _ := facts.Compute(in, "ladder.checksAfter", facts.Scope{Object: "dev>prod/dev>prod"}); a.Total != 2 {
+		t.Errorf("ladder.checksAfter by ladder id = %v", a.Rows)
+	}
+	// the contract check is judged once the version runs (the promoter's verify phase): it counts after release
+	only := *in.Live
+	only.Ladders = func() ([]facts.Ladder, error) {
+		return []facts.Ladder{{ID: "x", Name: "x", Steps: []facts.LadderStep{{From: "dev", To: "prod", Gates: []facts.LadderGate{{Type: "check"}}}}}}, nil
+	}
+	if a, _ := facts.Compute(facts.Input{Q: in.Q, Live: &only}, "ladder.checksAfter", facts.Scope{Object: "x/dev>prod"}); a.Total != 1 {
 		t.Errorf("ladder.checksAfter by ladder id = %v", a.Rows)
 	}
 }

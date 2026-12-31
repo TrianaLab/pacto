@@ -27,10 +27,11 @@ func (dsseSigner) Sign(_ context.Context, payloadType string, payload []byte) ([
 func TestAcceptedUnknownsRoundTrip(t *testing.T) {
 	accepts := []delivery.UnknownCheck{{Gate: delivery.StepGateVuln, Check: delivery.GateVulnerabilities}, {Gate: delivery.StepGateBudget, Check: delivery.GateErrorBudget}}
 	names := []string{"vuln/" + delivery.GateVulnerabilities, "budget/" + delivery.GateErrorBudget}
-	op := delivery.OperationObject{Metadata: delivery.ObjectMeta{Name: "ship", UID: "3b1e"}, Spec: delivery.OperationSpec{IntentDigest: "sha256:aa"}}
+	to := "sha256:" + strings.Repeat("b", 64)
+	op := delivery.OperationObject{Metadata: delivery.ObjectMeta{Name: "ship", UID: "3b1e"}, Spec: delivery.OperationSpec{IntentDigest: "sha256:aa", Params: delivery.Params{To: to}}}
 	op.Status.Plan = &delivery.Plan{Verdicts: []delivery.Verdict{{Gate: delivery.GateErrorBudget, Result: delivery.Fail, Citation: map[string]string{"code": "ErrorBudgetLow"}}}}
 	past := []delivery.UnknownCheck{{Gate: delivery.StepGateBudget, Check: delivery.GateErrorBudget}}
-	a := delivery.ApprovalSpec{Operation: "ship", OperationUID: "3b1e", IntentDigest: "sha256:aa", Decision: delivery.AcceptUnknown, By: "dana", Accepts: accepts}
+	a := delivery.ApprovalSpec{Operation: "ship", OperationUID: "3b1e", IntentDigest: "sha256:aa", Decision: delivery.AcceptUnknown, By: "dana", Accepts: accepts, Note: "the scan lands tomorrow"}
 	stage := delivery.RecordStage{Cluster: "6c0d", Namespace: "billing", Name: "payments-prod", UID: "88f1"}
 	b, _, err := delivery.SignApproval(t.Context(), dsseSigner{}, delivery.NewApprovalRecord(stage, "sha256:"+strings.Repeat("a", 64), op, a, delivery.ApprovalSigner{Kind: delivery.SignerPerson}, "2026-10-19T10:01:50Z"))
 	if err != nil {
@@ -63,6 +64,12 @@ func TestAcceptedUnknownsRoundTrip(t *testing.T) {
 	}
 	if !slices.Equal(e.ApprovedPast, []string{"budget/" + delivery.GateErrorBudget}) || e.ApprovedPastSaid != "approving past the failure of the progressive rollout gate (pacto.errorbudget)" {
 		t.Fatalf("event approved past %v said %q", e.ApprovedPast, e.ApprovedPastSaid)
+	}
+	// W9 cold approver B2: what the person signed reaches the Audit log row whole: the reason, the version digest and
+	// each gate as the promoter judged it when they signed
+	if e.Note != a.Note || e.To != to || !slices.Equal(e.Gates, []string{"budget/" + delivery.GateErrorBudget + "=Fail"}) ||
+		!slices.Equal(e.GatesSaid, []string{"The progressive rollout gate (pacto.errorbudget): Fail"}) {
+		t.Fatalf("event note %q to %q gates %v said %v", e.Note, e.To, e.Gates, e.GatesSaid)
 	}
 	in := delivery.RecordInput{Operation: op, Approvals: map[string]delivery.ApprovalSpec{"ok": a}}
 	in.Operation.Status.Approvals = []delivery.ApprovalRecord{{Name: "ok", By: a.By, Decision: a.Decision, Accepted: a.Accepts, ApprovedPast: delivery.ApprovedPastFor(op.Status, a.Decision)}}

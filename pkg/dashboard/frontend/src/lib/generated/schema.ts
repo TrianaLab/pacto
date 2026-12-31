@@ -2555,10 +2555,16 @@ export interface components {
             digest: string;
             /** @description The environment it is about (io.pacto.environment): the one a Stage decision moves its service into; empty when it names none */
             environment?: string;
+            /** @description The gates as the promoter judged them when the person signed (io.pacto.gates), gate/check=Result each, as the signed record names them */
+            gates?: string[] | null;
+            /** @description Gates in the words a row's details read (GatesWords): the impact check gate (pacto.impact): Pass */
+            gatesSaid?: string[] | null;
             /** @description Artifact type, or media type when there is none */
             kind: string;
             /** @description The revision a person reads for the event: its version, from its tags or the fleet's revision index by its digest; empty when neither names one, and the page names its object alone. Never its digest */
             label: string;
+            /** @description The reason an approval gives (io.pacto.note), as its signed record says it: why a person rejected or approved; empty when it gives none */
+            note?: string;
             /** @description The service or block it is about (io.pacto.object) */
             object?: string;
             /**
@@ -2583,6 +2589,8 @@ export interface components {
              * @description When the artifact says it was created (org.opencontainers.image.created); zero when it says nothing
              */
             time: string;
+            /** @description The digest of the version an approval's operation moves to (io.pacto.to), as its signed record names it: the version the person signed for */
+            to?: string;
             /**
              * @description Signature verdict from the installation's trust verifier
              * @enum {string}

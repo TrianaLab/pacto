@@ -123,7 +123,17 @@ const (
 	// a person may approve past by step gate and check, a JSON array as
 	// AnnAccepted is; absent when it approved past none.
 	AnnApprovedPast = "io.pacto.approvedPast"
-	AnnCreated      = "org.opencontainers.image.created"
+	// AnnNote is the reason an approval record gives (its note), as signed;
+	// absent when it gives none.
+	AnnNote = "io.pacto.note"
+	// AnnTo is the digest of the version an approval record's operation
+	// moves to; absent when it moves none.
+	AnnTo = "io.pacto.to"
+	// AnnGates are the gates as the promoter judged them when the person
+	// signed, a JSON array of gate/check=Result (delivery.SignedGatesAnnotation);
+	// absent when the record names none.
+	AnnGates   = "io.pacto.gates"
+	AnnCreated = "org.opencontainers.image.created"
 )
 
 // Descriptor is one manifest as the registry describes it.
@@ -173,6 +183,12 @@ type Fields struct {
 	Accepted string
 	// ApprovedPast is what an approval approved past (AnnApprovedPast), or "".
 	ApprovedPast string
+	// Note is the reason an approval gives (AnnNote), or "".
+	Note string
+	// To is the version digest an approval's operation moves to (AnnTo), or "".
+	To string
+	// Gates are the gates when an approval was signed (AnnGates), or "".
+	Gates string
 }
 
 // Options configures an [Index]. The zero value is usable.
@@ -293,7 +309,7 @@ func defaultFields(d Descriptor) Fields {
 	if decisionPredicates[a["dev.sigstore.bundle.predicateType"]] {
 		kind = KindDecision
 	}
-	f := Fields{Kind: kind, Action: cmp.Or(a[AnnAction], evidenceActions[kind]), Actor: a[AnnActor], Object: cmp.Or(a[AnnObject], a[AnnName]), Environment: a[AnnEnvironment], Cluster: a[AnnCluster], Code: a[AnnCode], Run: a[AnnRun], Outcome: a[AnnOutcome], Accepted: a[AnnAccepted], ApprovedPast: a[AnnApprovedPast]}
+	f := Fields{Kind: kind, Action: cmp.Or(a[AnnAction], evidenceActions[kind]), Actor: a[AnnActor], Object: cmp.Or(a[AnnObject], a[AnnName]), Environment: a[AnnEnvironment], Cluster: a[AnnCluster], Code: a[AnnCode], Run: a[AnnRun], Outcome: a[AnnOutcome], Accepted: a[AnnAccepted], ApprovedPast: a[AnnApprovedPast], Note: a[AnnNote], To: a[AnnTo], Gates: a[AnnGates]}
 	f.Time, _ = time.Parse(time.RFC3339, a[AnnCreated]) // unparsable reads as unknown (zero)
 	return f
 }

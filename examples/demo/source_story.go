@@ -21,6 +21,7 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/blockdraft"
 	"github.com/trianalab/pacto/v5/pkg/contract"
 	"github.com/trianalab/pacto/v5/pkg/delivery"
+	"github.com/trianalab/pacto/v5/pkg/deliveryrecord"
 	"github.com/trianalab/pacto/v5/pkg/diff"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
 	"github.com/trianalab/pacto/v5/pkg/impact"
@@ -174,7 +175,30 @@ func (w *storyWorld) promoteDecided(o *delivery.OperationObject, by string, deci
 	// subject there would read as dangling (the version is in the tag and the object)
 	d := auditDemoDesc(path, o.Metadata.Name+"/"+action, auditDecision, action, by, svc, "", w.stamp(writeNow()))
 	d.Annotations[ociindex.AnnEnvironment] = env
+	// what the person signed, as the recorder indexes an approval record (deliveryrecord.ApprovalAnnotations over the
+	// one record builder): the reason, the version digest, the gates when signed and what it accepted or approved past
+	for k, v := range signedAnnotations(o, by, decision) {
+		if k != ociindex.AnnAction {
+			d.Annotations[k] = v
+		}
+	}
 	return w.audit.append(path, ver, d, auditlog.VerdictVerified)
+}
+
+// signedAnnotations are the index annotations of the approval record by's decision on o leaves (the newest of theirs
+// that o's status holds), built by the one record builder (delivery.NewApprovalRecord) and indexed as the recorder
+// indexes it; nil when o holds none.
+func signedAnnotations(o *delivery.OperationObject, by string, decision delivery.Decision) map[string]string {
+	for i := len(o.Status.Approvals) - 1; i >= 0; i-- {
+		a := o.Status.Approvals[i]
+		if a.By != by || a.Decision != decision {
+			continue
+		}
+		spec := delivery.ApprovalSpec{Operation: o.Metadata.Name, OperationUID: o.Metadata.UID, IntentDigest: o.Spec.IntentDigest,
+			Decision: a.Decision, Note: a.Note, By: a.By, Accepts: a.Accepted}
+		return deliveryrecord.ApprovalAnnotations(delivery.NewApprovalRecord(delivery.RecordStage{}, "", *o, spec, delivery.ApprovalSigner{Kind: delivery.SignerPerson}, ""))
+	}
+	return nil
 }
 
 // Run runs the requests 1..k that have not run yet, in order. A request runs

@@ -171,6 +171,21 @@ func ApprovedPastWords(past []string) string {
 	return "approving past the " + words.Plural(len(past), "failure", "failures") + " " + checksSaid(past)
 }
 
+// GatesWords are the gates an approval names as signed (Event.Gates, gate/check=Result each), one line each in the
+// words a row's details read: "the impact check gate (pacto.impact): Pass"; nil for none.
+func GatesWords(gates []string) []string {
+	var out []string
+	for _, g := range gates {
+		name, result, _ := strings.Cut(g, "=")
+		said := strings.TrimPrefix(checksSaid([]string{name}), "of ")
+		if rest, ok := strings.CutPrefix(said, "the "); ok {
+			said = "The " + rest
+		}
+		out = append(out, said+": "+result)
+	}
+	return out
+}
+
 // checksSaid is gate/check names joined as a row reads them: "of <gate label> (<check>)" each, a check no step gate
 // files as itself.
 func checksSaid(accepted []string) string {

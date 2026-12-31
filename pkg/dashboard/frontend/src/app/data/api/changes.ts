@@ -53,8 +53,10 @@ export async function revisionsOf(svc: Svc): Promise<Rev[]> {
   // newest first in the server's semver order (a prerelease before its release); one it cannot order goes last
   const order = await newestFirst(revs.map((r) => r.v)).catch(() => [] as string[]), rank = (v: string) => { const i = order.indexOf(v); return i < 0 ? order.length : i; };
   const out = revs.sort((a, b) => rank(a.v) - rank(b.v));
-  const runs = new Set((svc.running ?? []).map((x) => x.v));
-  return out.map((r, i) => ({ ...r, tag: runs.has(r.v) || r.v === svc.version ? 'running' : i === 0 ? 'newest' : undefined }));
+  // W9 cold approver m6: a version that runs says where ("running in test"), so a version running only in test never reads
+  // as if it ran everywhere beside one in prod
+  const where = (v: string) => [...new Set((svc.running ?? []).filter((x) => x.v === v && x.env).map((x) => x.env))];
+  return out.map((r, i) => { const envs = where(r.v); return { ...r, tag: envs.length ? `running in ${envs.join(', ')}` : r.v === svc.version || (svc.running ?? []).some((x) => x.v === r.v) ? 'running' : i === 0 ? 'newest' : undefined }; });
 }
 
 // One version of the versions list (unified audit round 1, U07, RC06), as the server's service.versionStates rows say it

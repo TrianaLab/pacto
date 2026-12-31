@@ -41,10 +41,10 @@ func init() {
 	// gate's record (ladderGateRow): every surface that lists a ladder step's gates reads these rows, the ONE ladder-step
 	// key (RC10: step.gates, a second list of the same step with its own rule, is gone).
 	for k, keep := range map[string]func(LadderGate) bool{
-		"ladder.checks":         func(g LadderGate) bool { return !afterRelease[g.Type] },
-		"ladder.checksPlatform": func(g LadderGate) bool { return !afterRelease[g.Type] && g.Platform },
-		"ladder.checksServices": func(g LadderGate) bool { return !afterRelease[g.Type] && !g.Platform },
-		"ladder.checksAfter":    func(g LadderGate) bool { return afterRelease[g.Type] },
+		"ladder.checks":         func(g LadderGate) bool { return !afterRelease(g.Type) },
+		"ladder.checksPlatform": func(g LadderGate) bool { return !afterRelease(g.Type) && g.Platform },
+		"ladder.checksServices": func(g LadderGate) bool { return !afterRelease(g.Type) && !g.Platform },
+		"ladder.checksAfter":    func(g LadderGate) bool { return afterRelease(g.Type) },
 	} {
 		defs[k] = Def{Unit: "gate", Scopes: obj, rows: live(ladderChecks(keep))}
 		liveKeys[k] = true
@@ -176,7 +176,7 @@ func GateGroups(gs []LadderGate) []string {
 			}
 			seen[GateGroup(g.Type)] = true
 			switch {
-			case afterRelease[g.Type]:
+			case afterRelease(g.Type):
 				out[i] = "after"
 			case g.Platform:
 				out[i] = "platform"

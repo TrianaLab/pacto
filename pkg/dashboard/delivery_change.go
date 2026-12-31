@@ -96,7 +96,8 @@ func (s *Server) deliveryOperation(ctx context.Context, in *operationInput) (*op
 	}
 	out.Body.People = s.named(people...)
 	if to := op.Spec.Params.To; to != "" {
-		out.Body.Warnings = decisionWarnings(cmp.Or(out.Body.Labels.Versions[to], "this version"), s.revisionOf(ctx, out.Body.Labels.Revisions[to]))
+		gated := op.Status.Plan != nil && slices.ContainsFunc(op.Status.Plan.Verdicts, func(v delivery.Verdict) bool { return delivery.GateTypeOf(v) == delivery.StepGateVuln })
+		out.Body.Warnings = decisionWarnings(cmp.Or(out.Body.Labels.Versions[to], "this version"), s.revisionOf(ctx, out.Body.Labels.Revisions[to]), gated)
 	}
 	if slices.ContainsFunc(out.Body.Actions, offersDecision) {
 		out.Body.SignAs = signedAs(cmp.Or(s.named(caller.User)[caller.User], caller.User), op)
@@ -129,7 +130,7 @@ func signedAs(who string, op *delivery.OperationObject) string {
 	if signedByRecorder(op) {
 		return who + ", signed by the recorder into the registry"
 	}
-	return who + ", as an Approval in the cluster"
+	return who + ", recorded as an Approval in the cluster"
 }
 
 // undoneBy is the rollback that undid the change name, which moved its Stage

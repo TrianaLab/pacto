@@ -143,6 +143,7 @@ func bootDemo(in bootInput) (*demoBoot, error) {
 		}); err != nil {
 			return
 		}
+		d.fleet = func() *fleet.FleetSnapshot { return cur.Load().SnapshotForSerialization() }
 		// The organization's Stages, their week and a promoter that keeps moving them (source_delivery_org.go).
 		// Nobody on the page asked for those moves, so they ask for pacto:moved, which the page reads only while Live is on.
 		d.orgDelivery(demoStart).live(9*time.Second, in.After, func() { in.Dispatch("pacto:moved") })

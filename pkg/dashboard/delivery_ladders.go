@@ -615,7 +615,7 @@ const readinessRule = "The declared readiness meets its minimum score"
 
 // stageGates are the gates a promotion into st passes, in gateTypeOrder.
 func stageGates(st *delivery.StageObject, production []string, minScores map[string]int) []SegmentGate {
-	g := []SegmentGate{{Type: GateTypeCheck, Rule: "The contract check passes"}}
+	g := []SegmentGate{{Type: GateTypeCheck, Rule: "The contract check passes once the version runs"}}
 	if st.Spec.Gates.Impact.DeclaredConsumersOnly {
 		g = append(g, SegmentGate{Type: GateTypeImpact, Rule: "No declared consumer breaks"})
 	} else {
