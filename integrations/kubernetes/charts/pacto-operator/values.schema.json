@@ -3997,7 +3997,7 @@
           "properties": {
             "gate": {
               "type": "boolean",
-              "description": "Hold a declared Flux Kustomization or HelmRelease (spec.suspend and the pacto.trianalab.io/held annotation) while its impact reads blocked."
+              "description": "Hold a declared Flux Kustomization or HelmRelease (suspends it and sets the pacto.trianalab.io/held annotation) while its impact reads blocked."
             },
             "allowUnverified": {
               "x-pacto-tier": "sensitive-person",

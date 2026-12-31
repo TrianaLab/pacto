@@ -699,7 +699,7 @@ func bindFlags(fs *flag.FlagSet, o *options) {
 		"Namespace label selector: every Application, Kustomization and HelmRelease in a matching "+
 			"namespace declares the impact gate, whatever its annotations say. Empty declares none.")
 	fs.BoolVar(&o.adoptionFluxGate, "adoption-flux-gate", false,
-		"Hold a declared Flux Kustomization or HelmRelease (spec.suspend and the pacto.trianalab.io/held annotation) "+
+		"Hold a declared Flux Kustomization or HelmRelease (suspends it and sets the pacto.trianalab.io/held annotation) "+
 			"while the impact of the Pactos it applies reads blocked, and lift only that hold. Off under profile observe.")
 	fs.BoolVar(&o.adoptionFluxAllowUnverified, "adoption-flux-allow-unverified", false,
 		"Let the Flux gate lift its hold when the impact reads unverified; only blocked then holds.")
