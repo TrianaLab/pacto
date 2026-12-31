@@ -446,6 +446,16 @@ func TestBlockInUseNamesUsersWithEnvironmentAndCluster(t *testing.T) {
 	if err := plan(dropped, otlpRegistry(), nil, errors.New("down")); !refusedWith(err, refusal.BlockInUse) || !strings.Contains(err.Error(), "could not be read: down") {
 		t.Fatalf("unread uses: %v", err)
 	}
+	// pacto validate and pacto push judge the same drop by the same rule
+	// (RouteRefusals): composable-blocks pushed obs-platform without lgtm
+	// while checkout used it.
+	pushed := NewKernel(Options{Registry: otlpRegistry(), Uses: func(context.Context, Kind, Ref) ([]Use, error) { return []Use{checkout}, nil }})
+	if rs := pushed.RouteRefusals(t.Context(), "obs-platform", "reg.io/acme", []byte(dropped)); len(rs) != 1 || rs[0].Code != refusal.BlockInUse || !strings.Contains(rs[0].Message, "payments/checkout") {
+		t.Fatalf("push and plan disagree: %+v", rs)
+	}
+	if rs := pushed.RouteRefusals(t.Context(), "obs-platform", "reg.io/acme", []byte(obsService("obs-platform", "payments/checkout", "stack"))); len(rs) != 0 {
+		t.Fatalf("kept on push: %+v", rs)
+	}
 	if err := plan(obsService("obs-platform", "payments/checkout", "stack"), otlpRegistry(), []Use{checkout}, nil); err != nil {
 		t.Fatalf("kept: %v", err)
 	}

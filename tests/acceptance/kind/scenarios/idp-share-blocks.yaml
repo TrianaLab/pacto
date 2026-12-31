@@ -478,8 +478,8 @@ steps:
             --values-json, '{"type":"flux","cluster":"eu-prod","namespace":"payments"}']
           anyExit: true
           filter: >-
-            ([.refusals[]?.code] | join(",")) == "ApplierOverlap" and (.intentDigest // "") == ""
-            and (.refusals[0].message | contains("argocd argo-prod") and contains("flux flux-prod"))
+            .refusal.code == "ApplierOverlap" and (.intentDigest // "") == ""
+            and (.refusal.message | contains("argocd source argo-prod") and contains("flux source flux-prod"))
         because: the Flux source over Argo CD's namespace payments is refused ApplierOverlap naming both
       - pass: the agent's flux-prod over namespace payments of eu-prod is refused ApplierOverlap naming argocd argo-prod
 

@@ -379,19 +379,28 @@ func fieldsBy(s, sep string) []string {
 // unified audit R13-33), so a check that wants a code there can never hold
 // and reads .refusal.code or .refusals[].code instead. read is the jq
 // filter or JSONPath, out the JSON it reads.
+// It also refuses a read of .refusals where the plan serves its one
+// .refusal: such a filter reads nothing and can never hold.
 func refusedPlanRead(read, out string) error {
-	if !strings.Contains(read, "needsPerson") {
-		return nil
-	}
 	var doc struct {
 		Refusal  json.RawMessage   `json:"refusal"`
 		Refusals []json.RawMessage `json:"refusals"`
 	}
-	if json.Unmarshal([]byte(strings.TrimSpace(out)), &doc) != nil || (len(doc.Refusal) == 0 || string(doc.Refusal) == "null") && len(doc.Refusals) == 0 {
+	if json.Unmarshal([]byte(strings.TrimSpace(out)), &doc) != nil {
+		return nil
+	}
+	one := len(doc.Refusal) > 0 && string(doc.Refusal) != "null"
+	if one && len(doc.Refusals) == 0 && refusalsRead.MatchString(read) {
+		return fail("%s reads .refusals, but a refused plan serves its one refusal as .refusal (app.ShownPlan, R13-33): read .refusal.code and .refusal.message", out, read)
+	}
+	if !strings.Contains(read, "needsPerson") || !one && len(doc.Refusals) == 0 {
 		return nil
 	}
 	return fail("%s reads no needsPerson of a refused plan: a refused plan shows only its refusal (app.ShownPlan, R13-33), so read .refusal.code or .refusals[].code", out, read)
 }
+
+// refusalsRead is a filter or JSONPath that reads the refusals list.
+var refusalsRead = regexp.MustCompile(`\.refusals\b`)
 
 func expectJSON(j JSONExpect, stdout string) error {
 	if err := refusedPlanRead(j.Path, stdout); err != nil {

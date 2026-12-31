@@ -348,17 +348,19 @@ func routeApart(p Plan, route, gw, owner, at string, gwIn, svcIn []string) *Note
 		Next:    "ask " + who + " to run " + gw + " in " + strings.Join(svcIn, ", ") + ", or route through a gateway that runs there"}
 }
 
-// RouteRefusals are the refusals the use check of a service plan answers
+// RouteRefusals are the refusals the use checks of a service plan answer
 // for declarations, the contract of service name published under
-// registry: the one check PlanChange runs, which pacto validate runs too,
-// so a route through a gateway the registry does not hold is flagged on
-// both (cold test r13 B2). A kernel that reads no registry judges nothing.
+// registry: the two checks PlanChange runs (its uses and the uses of it,
+// usersBehind), which pacto validate and pacto push run too, so a route
+// through a gateway the registry does not hold (cold test r13 B2) and a
+// revision that stops serving a name a use needs (BlockInUse) are refused
+// on every path. A kernel that reads no registry judges nothing.
 func (k *Kernel) RouteRefusals(ctx context.Context, name, registry string, declarations []byte) []refusal.Refusal {
 	if k.o.Registry == nil {
 		return nil
 	}
-	return k.uses(ctx, Plan{Kind: KindService, Name: name, Declarations: declarations,
-		Change: Change{Kind: KindService, Name: name, Registry: registry}}).refusals
+	p := Plan{Kind: KindService, Name: name, Declarations: declarations, Change: Change{Kind: KindService, Name: name, Registry: registry}}
+	return append(k.uses(ctx, p).refusals, k.usersBehind(ctx, &p)...)
 }
 
 // consumersMoved adds to p's impact every service that uses the published

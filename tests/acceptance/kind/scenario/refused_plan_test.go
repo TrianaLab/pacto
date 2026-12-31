@@ -28,6 +28,10 @@ func TestRefusedPlanReadsNoNeedsPerson(t *testing.T) {
 		{`.refusal.code == "X"`, refused, false},
 		{`.needsPerson`, `not json`, false},
 		{`.needsPerson`, `{"refusal":null}`, false},
+		{`[.refusals[]?.code] | join(",") == "ApplierOverlap"`, refused, true},
+		{`.refusal.code == "ApplierOverlap"`, refused, false},
+		{`[.refusals[]?.code] | join(",") == ""`, `{"intentDigest":"sha256:x"}`, false},
+		{`[.refusals[]?.code]`, refusedList, false},
 	} {
 		if err := refusedPlanRead(c.read, c.out); (err != nil) != c.bad {
 			t.Errorf("%s over %s: %v", c.read, c.out, err)
