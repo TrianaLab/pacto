@@ -44,7 +44,8 @@ await p.click(`.mt-map [data-mst="${env}"]`); await p.waitForTimeout(700); await
 await p.locator(`.mt-map [data-mst="${st[0][0]}"]`).focus(); await p.keyboard.press('Enter'); await p.waitForTimeout(600);
 ok((await p.hash()).endsWith(`focus=env:${st[0][0]}`), 'keyboard: Enter on a station zooms'); await p.keyboard.press('Escape'); await p.waitForTimeout(500);
 await p.click('.mt-gate .mt-dia >> nth=0'); await p.waitForTimeout(700);
-ok(/waits here (\d+|unknown)/.test(await text('.mt-card')) && /\/gate:/.test(await p.hash()), "a gate marker zooms to the step's gates");
+// what waits at a gate is said in words (changes waiting, nothing waiting): its count lives on its home (one figure, one place)
+ok(/changes waiting|nothing waiting/.test(await text('.mt-card')) && /\/gate:/.test(await p.hash()), "a gate marker zooms to the step's gates");
 await p.go(PATH); await p.click('.mt-leg .mt-lb >> nth=0'); await p.waitForTimeout(700);
 { const lt = await text('.mt-card'); ok(/focus=ladder:/.test(await p.hash()) && /Steps, in order/.test(lt) && /Gates on the way in/.test(lt) && /Who follows it/.test(lt), 'a ladder chip zooms to the ladder: its steps, gates and who follows it'); }
 const lad = decodeURIComponent((await p.hash()).split('focus=')[1]);
@@ -53,7 +54,8 @@ const lad = decodeURIComponent((await p.hash()).split('focus=')[1]);
 await p.go('#/build/advanced'); await p.fill('[data-mlq]', 'redis'); await p.waitForTimeout(500);
 ok((await p.locator('#app .rows li').count()) >= 1 && (await p.$$eval('#app .rows li', (L) => L.every((x) => /redis/i.test(x.textContent)))), 'Advanced lists the blocks, searchable');
 await p.go('#/build/advanced'); const src = await p.inputValue('#cv-src');
-ok(/^environments:\n {2}- name: /.test(src) && /\nladders:\n {2}- name: /.test(src), 'Code shows environments and ladders');
+// the platform map as code, its keys in order (assignments, environments, ladders; a ladder's own keys sorted too)
+ok(/(^|\n)environments:\n {2}- name: /.test(src) && /\nladders:\n {2}- [a-z]+:/.test(src), 'Code shows environments and ladders');
 const P = src.match(/\n {4}path:\n {6}- ([^\n]+)\n {6}- ([^\n]+)\n/); const errs = async (edit) => { await p.fill('#cv-src', edit); await p.waitForTimeout(700); await p.waitForFunction(() => !/Checking/.test(document.querySelector('#cv-errs')?.textContent || ''), null, { timeout: 15000 }).catch(() => {}); return text('#cv-errs'); };
 const into = P && (await errs(src.replace(P[0], `\n    path:\n      - ${P[1]}\n      - ${P[1]}\n`)));
 ok(/✕ .*EnvironmentSelfUpstream/.test(into), `Code: a step into itself is EnvironmentSelfUpstream (${into})`);
