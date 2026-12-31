@@ -97,3 +97,20 @@ func genPlatformMap(snap *fleet.FleetSnapshot, seed uint64) block.PlatformMap {
 	}
 	return pm
 }
+
+// TestLadderFollowersHiddenIsUnknown: a view that hides services may hide a
+// follower, so how many follow a ladder is unknown, never the named ones.
+func TestLadderFollowersHiddenIsUnknown(t *testing.T) {
+	now := time.Date(2026, 11, 20, 9, 40, 0, 0, time.UTC)
+	snap, err := fleet.Build(context.Background(), fleet.BuildOptions{Now: func() time.Time { return now }},
+		fleet.NewMemorySource("fleetgen", fleet.SourceKindKubernetes, fleetgen.Collection(20, 1, now)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	snap.PlatformMap = &block.PlatformMap{Ladders: []block.MapLadder{{Name: "web"}}}
+	snap.Limitations = append(snap.Limitations, fleet.Limitation{Code: fleet.LimitationHiddenByPermissions})
+	f, err := facts.Compute(facts.Input{Q: fleet.NewQuery(snap)}, "ladders.followers", facts.Scope{Object: "web"})
+	if err != nil || f.Known {
+		t.Fatalf("%+v %v", f, err)
+	}
+}
