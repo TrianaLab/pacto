@@ -146,9 +146,19 @@
   // Browser Back and Forward change the query with the hash, which fires popstate and no hashchange: the dashboard
   // routes on hashchange, so the story hands it one. The address keeps the frame the story is on; Back from the first
   // step to a bare address returns to the opening.
+  // routedAt: the address the dashboard last routed on (every hashchange, real or handed over). The hand-over carries
+  // both addresses, as a browser's does, since the dashboard's listeners read oldURL and newURL (new URL(e.oldURL)).
+  // Compared by hash: the story's own replaceState of ?frame moves the query and routes nothing.
+  let routedAt = location.href;
+  const hashOf = (u: string) => u.slice(u.indexOf('#') < 0 ? u.length : u.indexOf('#'));
+  const routed = (e: HashChangeEvent) => { routedAt = e.newURL || location.href; };
+  function handOver() {
+    if (hashOf(location.href) === hashOf(routedAt)) return;
+    window.dispatchEvent(new HashChangeEvent('hashchange', { oldURL: routedAt, newURL: location.href }));
+  }
   function popped() {
     if (!view || view.phase === 'done') return;
-    window.dispatchEvent(new HashChangeEvent('hashchange'));
+    handOver();
     const first = story.frames.find((f) => f.act !== 'open');
     if ((!location.hash || location.hash === '#') && frame === first) return story.back();
     writeFrame(view.frame);
@@ -477,6 +487,7 @@
     for (const ev of INPUT) window.addEventListener(ev, input, { capture: true, passive: true });
     const scrolled = () => measure(true);
     window.addEventListener('scroll', scrolled, true);
+    window.addEventListener('hashchange', routed, true);
     window.addEventListener('popstate', popped);
     window.addEventListener('hashchange', hashed);
     const escaped = () => story.layerEscaped();
@@ -487,6 +498,7 @@
       drawn.disconnect();
       for (const ev of INPUT) window.removeEventListener(ev, input, { capture: true });
       window.removeEventListener('scroll', scrolled, true);
+      window.removeEventListener('hashchange', routed, true);
       window.removeEventListener('popstate', popped);
       window.removeEventListener('hashchange', hashed);
       window.removeEventListener('pacto:layer-escaped', escaped);

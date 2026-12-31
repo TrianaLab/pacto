@@ -254,8 +254,8 @@ describe('the changes data', () => {
     unmount(app!); app = undefined; document.body.innerHTML = '';
     const proposed = { key: 'oci://r/billing@sha256:p', v: '3.0.0', tag: 'proposed' };
     body = draw(ViewChanges, { ...props, pair: [revs[1], proposed], proposal: proposed.key, imp: impact({ refusals, refusalsTotal: 2 }) });
-    expect(body.querySelector('.chg-ref b')!.textContent).toBe('Would it be stopped? Yes: billing 3.0.0, because:');
-    expect(body.querySelector('.chg-ref')!.textContent).toContain('Pacto applied nothing.');
+    expect(body.querySelector('.chg-ref b')!.textContent).toBe('Stopped: Pacto refused billing 3.0.0 and applied nothing, because:');
+    expect(body.querySelector('.chg-ref')!.textContent).toContain('applied nothing');
     // a proposal is no revision to pick: the page names it instead of offering From and To
     expect(body.querySelector('.chg-prop')!.textContent).toBe('1.4.0 → 3.0.0 proposed, not published');
     expect(body.querySelector('[data-chg="to"]')).toBeNull();

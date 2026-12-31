@@ -81,7 +81,9 @@ var Actions = map[string]Meaning{
 
 	"reject":   {Group: GroupRefused, Verbs: []string{"rejected"}, Words: "rejected"},
 	"rejected": {Group: GroupRefused, Verbs: []string{"rejected", "decided"}},
-	"refused":  {Group: GroupRefused, Verbs: []string{"rejected", "decided"}},
+	// refused: the actor is who asked (the requester the record names), Pacto the one that refused, so the row reads
+	// "<who> asked for, and Pacto refused, <object>", never as if the requester refused it
+	"refused": {Group: GroupRefused, Verbs: []string{"rejected", "decided"}, Words: "asked for, and Pacto refused,"},
 
 	"requested": {Group: GroupOther, Verbs: []string{"decided"}},
 

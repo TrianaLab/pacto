@@ -427,9 +427,9 @@ test.describe('the short demos', () => {
     expect(await walkDemo(page, 'who-breaks', problems)).toEqual(['change', 'breaking', 'consumer']);
     expect(problems).toEqual([]);
     await page.getByTestId('story-ending').getByRole('button', { name: 'Explore freely' }).click();
-    // the ending stays on payments-api's Changes tab at the proposed pair, refunds-worker under incompatible
+    // the ending stays on payments-api's Changes tab at the proposed pair, checkout-api (^4.0) under incompatible (examples/demo TestStoryRequest1BlocksTwoConsumers)
     await expect.poll(() => new URL(page.url()).hash).toMatch(/^#\/services\/payments-api\/changes\?proposal=/);
-    await expect(app(page).locator('.vl-err a[data-ent="svc:refunds-worker"]')).toBeVisible({ timeout: T });
+    await expect(app(page).locator('.vl-err a[data-ent="svc:checkout-api"]')).toBeVisible({ timeout: T });
   });
 
   test('ship a change through Delivery: it waits, the reader approves it, it reaches prod and the Audit log has it', async ({ page }) => {

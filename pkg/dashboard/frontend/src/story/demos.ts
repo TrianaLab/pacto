@@ -19,18 +19,19 @@ const step = (s: Step): Frame => ({ world: 1, result: s.target, skip: async () =
 const click = (el: Element | null | undefined) => (el as HTMLElement | null | undefined)?.click();
 
 // ---- See who a change breaks ----
-// The agent's proposal of payments-api 5.0.0 (the story world's first request), which removes an operation refunds-worker
-// 0.2.0 calls: the Audit log opens it on payments-api's Changes tab, compared with the version that runs.
+// The agent's proposal of payments-api 5.0.0 (the story world's first request), which removes POST /v1/refunds: the
+// Audit log opens it on payments-api's Changes tab, compared with the version that runs. Who it breaks is the page's own
+// answer (the served impact), never a name written here: the coach points at the first consumer under incompatible and
+// words the rule every one of them breaks by (each accepts only payments-api 4.x).
 const WSVC = 'payments-api';
 const WTO = '5.0.0';
-const WBROKEN = 'refunds-worker';
 type StoryWorld = { __pactoStoryWorld?: (k: number) => unknown };
 const onProposal = () => path() === `/services/${WSVC}/changes` && new URLSearchParams(location.hash.split('?')[1] ?? '').has('proposal');
 const proposalLink = () => q<HTMLElement>(`#app a[href^="#/services/${WSVC}/changes?proposal="]`);
 const impactFig = () => q<HTMLElement>('#app [data-fig-home="impact"]');
 const whatChanged = () => (onProposal() ? q<HTMLElement>('#app details.md:has(pre.code) > summary') : null);
 const changesOpen = () => !!q('#app details.md[open]:has(pre.code)');
-const brokenChip = () => (onProposal() ? q<HTMLElement>(`#app .vl-err a[data-ent="svc:${WBROKEN}"]`) : null);
+const brokenChip = () => (onProposal() ? q<HTMLElement>('#app .vl-err a[data-ent^="svc:"]') : null);
 // the proposal's own address, once the reader stood on it: the ending stays there
 let proposalAt = '';
 
@@ -40,9 +41,9 @@ export const WHO_BREAKS: Story = {
   recap: [
     ['The change', `${WSVC} ${WTO}, proposed by an agent and refused`],
     ['What breaks', 'the operation it removes'],
-    ['Who it breaks', `${WBROKEN}, which calls that operation`],
+    ['Who it breaks', 'the consumers under incompatible, which accept only 4.x'],
   ],
-  // the agent's three requests: the proposal of 5.0.0, then 4.3.0 and refunds-worker 0.2.0 published
+  // the agent's three requests: the proposal of 5.0.0, then 4.3.0 and refunds-worker 0.2.0 published (the Audit log's rows)
   world: async () => { await actAs('alice'); await (window as unknown as StoryWorld).__pactoStoryWorld?.(3); },
   frames: [
     bookend({ id: 'open', act: 'open', world: 1, route: '', action: 'Start the demo.', narration: 'See who a change breaks.' }),
@@ -63,14 +64,14 @@ export const WHO_BREAKS: Story = {
       result: () => q<HTMLElement>('#app details.md[open] pre.code'),
     }),
     step({
-      id: 'consumer', act: 'consumer', pace: 'button', action: `Find ${WBROKEN}.`, detected: '',
-      narration: `${WBROKEN} 0.2.0 calls the operation ${WTO} removes, so it is the consumer the change breaks: it stands under incompatible. Pacto names it before anything ships.`,
+      id: 'consumer', act: 'consumer', pace: 'button', action: 'Find the consumers it breaks.', detected: '',
+      narration: `The services under incompatible are the consumers ${WTO} breaks: each accepts only ${WSVC} 4.x, and the refusal above names each range. Pacto names them before anything ships.`,
       route: () => stay(onProposal(), proposalAt || `#/audit?obj=${encodeURIComponent(WSVC)}`),
       target: () => brokenChip() ?? impactFig(),
       done: () => false,
     }),
     { ...bookend({ id: 'explore', act: 'end', world: 1, route: '', action: 'Explore freely.',
-      narration: `You opened a proposed change, read what it breaks and found ${WBROKEN}, the consumer it breaks, on ${WSVC}'s Changes tab. The dashboard is yours now, with the same data.` }),
+      narration: `You opened a proposed change, read what it breaks and found the consumers it breaks on ${WSVC}'s Changes tab. The dashboard is yours now, with the same data.` }),
     route: () => stay(onProposal(), proposalAt || `#/audit?obj=${encodeURIComponent(WSVC)}`) },
   ],
 };

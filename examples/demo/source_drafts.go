@@ -56,11 +56,19 @@ func newDemoDrafts(w demoBlockWriter) *demoDrafts {
 	if err != nil {
 		return &demoDrafts{tab: w.tab}
 	}
-	at := demoNow().Add(-40 * time.Minute)
-	exp := at.Add(7 * 24 * time.Hour)
-	d := blockdraft.Draft{ID: fmt.Sprintf("%d-%s", exp.Unix(), strings.TrimPrefix(p.IntentDigest, "sha256:")[:12]), Kind: c.Kind, Name: c.Name, Change: c,
-		IntentDigest: p.IntentDigest, Author: demoDraftAgent, AuthorSource: "reviewed", ActorClass: "agent", CreatedAt: at, ExpiresAt: exp}
+	d := seededDraft(p, c, demoDraftAgent, "agent", demoNow().Add(-40*time.Minute))
 	return &demoDrafts{drafts: []blockdraft.Draft{d}, tab: w.tab}
+}
+
+// seededDraft is the draft a seed keeps for c, planned as p by author (of
+// actor class) at at, as the dashboard keeps a planned draft
+// (pkg/dashboard keepDraft): its intent digest and the head its plan was
+// planned on (BaseDigest), so a draft that edits a published block reads as
+// a change of it, never as a new block.
+func seededDraft(p block.Plan, c block.Change, author, class string, at time.Time) blockdraft.Draft {
+	exp := at.Add(7 * 24 * time.Hour)
+	return blockdraft.Draft{ID: fmt.Sprintf("%d-%s", exp.Unix(), strings.TrimPrefix(p.IntentDigest, "sha256:")[:12]), Kind: c.Kind, Name: c.Name, Change: c,
+		IntentDigest: p.IntentDigest, BaseDigest: p.BaseDigest, Author: author, AuthorSource: "reviewed", ActorClass: class, CreatedAt: at, ExpiresAt: exp}
 }
 
 // List is every pending draft, newest first.
@@ -152,12 +160,10 @@ func (s *demoDrafts) seedRequest(w demoBlockWriter, q *fleet.Query) {
 	if err != nil || p.IntentDigest == "" {
 		return
 	}
-	at := demoNow().Add(-50 * time.Minute) // older than the agent's acceptance draft, which Home keeps first
-	exp := at.Add(7 * 24 * time.Hour)
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.drafts = append(s.drafts, blockdraft.Draft{ID: fmt.Sprintf("%d-%s", exp.Unix(), strings.TrimPrefix(p.IntentDigest, "sha256:")[:12]), Kind: c.Kind, Name: c.Name, Change: c,
-		IntentDigest: p.IntentDigest, Author: demoDraftAgent, AuthorSource: "reviewed", ActorClass: "agent", CreatedAt: at, ExpiresAt: exp})
+	// older than the agent's acceptance draft, which Home keeps first
+	s.drafts = append(s.drafts, seededDraft(p, c, demoDraftAgent, "agent", demoNow().Add(-50*time.Minute)))
 }
 
 // demoRequestChange is the service edit that adds the starter cache offering

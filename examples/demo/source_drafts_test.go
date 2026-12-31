@@ -172,3 +172,27 @@ func TestDemoDraftsSeedARequestForTeamPayments(t *testing.T) {
 		t.Fatalf("planned again: %v, %q vs %q", err, p.IntentDigest, d.IntentDigest)
 	}
 }
+
+// TestDemoSeededDraftsCarryTheirBase: every draft the tab opens with is
+// kept as the dashboard keeps a planned draft, with the head its plan was
+// planned on, so the payments-api request, which edits a service that runs,
+// reads as a change of it, never as "New service payments-api".
+func TestDemoSeededDraftsCarryTheirBase(t *testing.T) {
+	w, _ := newDemoRequestWriter(t)
+	q := fleet.NewQuery(demoFleet(t))
+	s := newDemoDrafts(w)
+	s.seedRequest(w, q)
+	ds, _ := s.List(context.Background())
+	for _, d := range ds {
+		p, _, err := w.PlanPending(nil, d.Change)
+		if err != nil {
+			t.Fatalf("%s %s: %v", d.Kind, d.Name, err)
+		}
+		if d.BaseDigest != p.BaseDigest {
+			t.Errorf("%s %s: kept base %q, its plan reads %q", d.Kind, d.Name, d.BaseDigest, p.BaseDigest)
+		}
+		if d.Name == demoRequestService && d.BaseDigest == "" {
+			t.Errorf("%s: the request edits a service that runs and names no base", d.Name)
+		}
+	}
+}

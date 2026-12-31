@@ -9,7 +9,6 @@ import (
 	"time"
 
 	"github.com/trianalab/pacto/v5/pkg/block"
-	"github.com/trianalab/pacto/v5/pkg/blockdraft"
 	"github.com/trianalab/pacto/v5/pkg/contract"
 	"github.com/trianalab/pacto/v5/pkg/evidence"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
@@ -195,10 +194,8 @@ func (s *demoDrafts) seedAccess(w demoBlockWriter, byRef map[string]*contract.Bu
 	if err != nil || p.IntentDigest == "" {
 		return
 	}
-	at := demoNow().Add(-55 * time.Minute) // older than the agent's draft, which Home keeps first
-	exp := at.Add(7 * 24 * time.Hour)
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.drafts = append(s.drafts, blockdraft.Draft{ID: fmt.Sprintf("%d-%s", exp.Unix(), strings.TrimPrefix(p.IntentDigest, "sha256:")[:12]), Kind: c.Kind, Name: c.Name, Change: c,
-		IntentDigest: p.IntentDigest, Author: obsAsker, AuthorSource: "reviewed", ActorClass: "person", CreatedAt: at, ExpiresAt: exp})
+	// older than the agent's draft, which Home keeps first
+	s.drafts = append(s.drafts, seededDraft(p, c, obsAsker, "person", demoNow().Add(-55*time.Minute)))
 }
