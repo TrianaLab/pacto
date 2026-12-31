@@ -511,6 +511,12 @@ func goldenBundled(q *fleet.Query, s Scope) ([]string, error) {
 			rows = append(rows, o+" via "+r.To)
 		}
 	}
+	// and what it requests through its configuration references, a row with no via: no dependency of it to remove
+	for _, o := range q.TemplateClaims(v.Service.Key) {
+		if !slices.ContainsFunc(rows, func(r string) bool { return strings.HasPrefix(r, o+" via ") }) {
+			rows = append(rows, o)
+		}
+	}
 	return rows, nil
 }
 

@@ -159,11 +159,11 @@ func demoStarterRevisions(held map[string][]string) ([]fleet.RawRevision, map[st
 	}
 	withFetchDates(revs)
 	withConformance(revs)
+	// the starter import brings every entry, so every one records it: a starter golden path says where it came from as a
+	// starter offering does (cold test W8: http-postgres read "made by team platform in Build")
 	for i, r := range revs {
-		if r.Bundle.Contract.Service.Offering != "" {
-			revs[i].Provenance.Import = &fleet.BlockImport{Catalog: starterCatalog, Source: strings.TrimPrefix(r.ResolvedRef, contract.OCIScheme),
-				PublisherVerdict: "passed", LocalVerdict: "passed", AsOf: demoNow().AddDate(0, 0, -14)}
-		}
+		revs[i].Provenance.Import = &fleet.BlockImport{Catalog: starterCatalog, Source: strings.TrimPrefix(r.ResolvedRef, contract.OCIScheme),
+			PublisherVerdict: "passed", LocalVerdict: "passed", AsOf: demoNow().AddDate(0, 0, -14)}
 	}
 	return revs, byRef, nil
 }

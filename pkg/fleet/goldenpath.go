@@ -339,6 +339,31 @@ func (q *Query) OfferingServing(key ServiceKey) string {
 	return ""
 }
 
+// TemplateClaims are the offerings the golden path key requests through its
+// configuration references, each through OfferingServing, sorted and once:
+// what a service created from it requests beside its dependencies, the list
+// its page's drawing and its Bundled offerings both read (cold test W8:
+// http-postgres drew backup and objectstore and said it bundled nothing).
+func (q *Query) TemplateClaims(key ServiceKey) []string {
+	s := q.snap.Services[key]
+	if s == nil || !s.Template {
+		return nil
+	}
+	rev := newestReadable(serviceRevisions(q.snap, s))
+	if rev == nil {
+		return nil
+	}
+	edges, _ := q.revisionTemplateEdges(rev)
+	var out []string
+	for _, u := range q.templateRequirements(s, edges) {
+		if u.Via == RelationshipConfigRef && u.Offering != "" && !slices.Contains(out, u.Offering) {
+			out = append(out, u.Offering)
+		}
+	}
+	slices.Sort(out)
+	return out
+}
+
 // templateRequirements are the offering uses the golden path s requires
 // through edges.
 func (q *Query) templateRequirements(s *ServiceRecord, edges []Relationship) []OfferingUse {

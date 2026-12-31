@@ -85,6 +85,9 @@ export const article = (w: string): string => {
 };
 export const withArticle = (w: string): string => `${article(w)} ${w}`;
 export const capFirst = (s: string): string => s.replace(/^\s*\S/, (c) => c.toUpperCase());
+// sentenced: s as one sentence, upper case first and one closing period, whether or not the served words end in one (cold
+// test W8: "a draft they review..")
+export const sentenced = (s: string): string => capFirst(s.trim()).replace(/([^.!?])$/, '$1.');
 export const isApple = (nav: { platform?: string; userAgent?: string } = globalThis.navigator ?? {}): boolean => /Mac|iPhone|iPad|iPod/.test(nav.platform || nav.userAgent || '');
 export const modKey = (nav?: { platform?: string; userAgent?: string }): string => (isApple(nav) ? '⌘' : 'Ctrl');
 

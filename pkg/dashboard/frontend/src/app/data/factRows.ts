@@ -63,7 +63,9 @@ export const entityOfRow = (r0: Row) => { const r = txt(r0); return { key: r, na
 export const bundleOfRow = (r0: Row) => {
   const r = txt(r0);
   const at = r.indexOf(' via ');
-  return at < 0 ? { offering: r, dep: r } : { offering: r.slice(0, at), dep: r.slice(at + 5) };
+  // a row with no via is an offering it requests through a configuration reference (fleet TemplateClaims): no dependency of
+  // its own to remove, so claim says the row is that
+  return at < 0 ? { offering: r, dep: '', claim: true } : { offering: r.slice(0, at), dep: r.slice(at + 5), claim: false };
 };
 // a row keyed by its first word: "<key> <words…>" (a starter group and its label, a draft id and its kind and name)
 export const keyedRow = (r0: Row) => {

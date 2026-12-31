@@ -12,7 +12,7 @@ describe('fact rows', () => {
     expect(findingOfRow('external:stripe UNOWNED')).toEqual({ kind: 'external', key: 'stripe', name: 'stripe', href: '#/externals/stripe', code: 'UNOWNED', why: '' });
     expect(findingOfRow('cluster:x')).toEqual({ kind: 'cluster', key: 'x', name: 'x', href: '#/clusters/x', code: '', why: '' });
     expect(findingOfRow('owner:team:pay UNOWNED none').href).toBe('#/teams/pay');
-    expect(bundleOfRow('postgres via db')).toEqual({ offering: 'postgres', dep: 'db' });
+    expect(bundleOfRow('postgres via db')).toEqual({ offering: 'postgres', dep: 'db', claim: false });
     expect(keyedRow('network Network and edge')).toEqual({ key: 'network', rest: 'Network and edge' });
     expect(rowKeys({ state: 'known', key: 'a', unit: '', scope: {}, asOf: '', total: 2, rows: asRows('x 1', 'y'), more: false }, { state: 'known', key: 'b', unit: '', scope: {}, asOf: '', total: 1, rows: asRows('ns/z svc 1 prod'), more: false })).toEqual(new Set(['x', 'y', 'ns/z']));
     expect(rowKeys({ state: 'loading', key: 'a' })).toBeNull();
@@ -25,7 +25,7 @@ describe('fact rows', () => {
     // an inferred workload's label names no service: its page is found by the key the row carries
     expect(callerOfRow('name=shop%2FDeployment%2Flegacy-billing&key=k8s%3Aprod%2Fshop%2FDeployment%2Flegacy-billing&inferred=true').href).toBe('#/services/k8s%3Aprod%2Fshop%2FDeployment%2Flegacy-billing');
     expect(keyedRow('x')).toEqual({ key: 'x', rest: '' });
-    expect(bundleOfRow('postgres')).toEqual({ offering: 'postgres', dep: 'postgres' });
+    expect(bundleOfRow('postgres')).toEqual({ offering: 'postgres', dep: '', claim: true }); // a configured offering (fleet TemplateClaims): no dependency to remove
     expect(gateOfRow('type=soak&platform=true&state=holding&rule=soak+2h&stages=3&holds=1&group=after&block=b')).toEqual({ type: 'soak', state: 'holding', rule: 'soak 2h', stages: 3, holds: 1, platform: true, group: 'after', block: 'b' });
     expect(previewOfRow('preview:preview-ab12 true 900 payments prod')).toEqual({ name: 'preview-ab12', service: 'payments', from: 'prod', ready: true, ttlLeft: 900 });
     expect(previewOfRow('ladder:sha256:a')).toBeNull();
