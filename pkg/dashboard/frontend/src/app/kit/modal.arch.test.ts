@@ -56,8 +56,12 @@ it('a modal makes the page behind inert, keeps its backdrop and the live layers,
   for (const s of ['#shell-wrap', 'main', '.drawer-bg', '#d', '[role=region]', '#tip', '#own']) expect(inert(s), s).toBe(false);
   // a dialog over the drawer: the drawer goes inert with the page, and closing the dialog frees it again
   const g = document.createElement('div'); document.getElementById('dlg-root')!.append(g);
+  g.innerHTML = '<span role="combobox" aria-controls="dlg-lb"></span>';
+  const lb = document.createElement('span'); lb.id = 'dlg-lb'; document.body.append(lb);
   const dg = modal(g);
   expect([inert('#shell-wrap'), inert('#dlg-root')]).toEqual([true, false]);
+  expect(inert('#dlg-lb'), 'a popup a control in the dialog owns, on its own layer outside it (kit/post.ts), stays live').toBe(false);
+  document.getElementById('dlg-lb')!.remove();
   dg.destroy();
   expect([inert('#shell-wrap'), inert('#top'), inert('#dlg-root')]).toEqual([false, true, true]);
   // a sheet modal only while open
