@@ -5,6 +5,7 @@ import (
 	"go/parser"
 	"go/token"
 	"io/fs"
+	"path"
 	"path/filepath"
 	"sort"
 	"strings"
@@ -374,9 +375,13 @@ func skipTree(root, path string) bool {
 
 // isTestSupport reports whether a package exists only to serve tests. Its files
 // are not named _test.go, but nothing ships them, so a symbol they alone reach
-// is exactly as dead as one reached only from a _test.go file.
+// is exactly as dead as one reached only from a _test.go file. A package
+// named after its parent plus "test" (pkg/refusal/refusaltest), the
+// standard library's httptest convention, is test support too.
 func isTestSupport(pkgDir string) bool {
-	return pkgDir == "tests" || strings.HasPrefix(pkgDir, "tests/") ||
+	parent, base := path.Split(pkgDir)
+	return base == path.Base(strings.TrimSuffix(parent, "/"))+"test" ||
+		pkgDir == "tests" || strings.HasPrefix(pkgDir, "tests/") ||
 		pkgDir == "testutil" || strings.HasSuffix(pkgDir, "/testutil") ||
 		strings.HasPrefix(pkgDir, "integrations/kubernetes/test/")
 }

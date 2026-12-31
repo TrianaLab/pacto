@@ -21,7 +21,7 @@ import (
 // TestEveryNextReplays (product review #706, C6; the MCP half, internal/cli
 // holds the CLI half): every catalog code has a fixture row, and its MCP
 // next step, every call in it filled from the fixtures
-// (tasks.FillPlaceholders), is a call some server serves whose arguments
+// (refusaltest.FillCall), is a call some server serves whose arguments
 // its input schema accepts. A Person code names its owner (refusal.Owner)
 // in its next step and sends the agent to no write tool but to hand the
 // person a draft (on_behalf_of). The live half is replayNext, which every
@@ -40,7 +40,7 @@ func TestEveryNextReplays(t *testing.T) {
 			fail("mcp", "%v", err)
 		}
 		for _, c := range calls {
-			c = tasks.FillPlaceholders(c, fx.Fill)
+			c = refusaltest.FillCall(c, fx.Fill)
 			tl := tools[c.Tool]
 			if tl == nil {
 				fail("mcp", "no server serves %s", c.Tool)
@@ -115,7 +115,7 @@ func replayNext(t *testing.T, server *mcpsdk.Server, tool string, args map[strin
 	if e.Person || len(next) == 0 || strings.Contains(r.MCP, refusal.AskPerson) {
 		return // a person's answer is the next step; TestEveryNextReplays reads the catalog's
 	}
-	c := tasks.FillPlaceholders(next[0], refusaltest.FillOf)
+	c := refusaltest.FillCall(next[0], refusaltest.FillOf)
 	if c.Args == nil {
 		return // a bare tool: called again once the fix outside the call is made (sameAsRefused)
 	}

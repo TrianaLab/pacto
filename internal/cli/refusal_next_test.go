@@ -20,7 +20,6 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/fleet"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
 	"github.com/trianalab/pacto/v5/pkg/refusal/refusaltest"
-	"github.com/trianalab/pacto/v5/pkg/tasks"
 )
 
 // nextCommand matches one `pacto ...` command inside a catalog Next text, up
@@ -72,10 +71,10 @@ func fixtureFill(t *testing.T) func(string) string {
 }
 
 // checkNextCommand is "" when text, its placeholders filled
-// (tasks.FillText), runs on root's tree: the command exists, its flags
+// (refusaltest.FillText), runs on root's tree: the command exists, its flags
 // parse and it accepts its arguments; else why not.
 func checkNextCommand(root *cobra.Command, text string, fill func(string) string) string {
-	words := refusal.ShellWords(tasks.FillText(strings.TrimPrefix(text, "pacto "), fill))
+	words := refusal.ShellWords(refusaltest.FillText(strings.TrimPrefix(text, "pacto "), fill))
 	cmd, rest, err := root.Find(words)
 	if err != nil {
 		return err.Error()
