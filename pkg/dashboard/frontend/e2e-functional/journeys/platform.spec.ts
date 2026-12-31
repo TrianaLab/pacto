@@ -25,10 +25,14 @@ test.describe('UC-ENVIRONMENTS', () => {
     await expect(leg).toBeInViewport();
     expect((await leg.boundingBox())!.y, 'the legend sits above the map').toBeLessThan((await map.boundingBox())!.y);
     const st = view(page).locator('[data-mst="test"]').first();
-    const n = Number(/(\d+) Stages?/.exec((await st.textContent()) ?? '')?.[1]);
+    // one figure, one place (W1 batch 5, 469ad9e459): the Stages into an environment are counted on Delivery, their home;
+    // Build's station and card name the environment and list its Stages, with no count of their own
+    await expect(st, 'the station counts nothing').not.toContainText(/\d+ Stages?/);
     await st.click();
     const card = view(page).locator('.mt-card');
-    await expect(card.locator('.mt-ch'), 'the card counts what the map counts').toContainText(`${n} Stage`);
+    await expect(card.locator('.mt-ch')).toContainText('test');
+    await expect(card.locator('.mt-ch'), 'the card counts nothing either').not.toContainText(/\d+ Stages?/);
+    await expect(card.locator('[data-env-stage]').first(), 'the card lists its Stages').toBeVisible();
     await expect(card.locator('[data-env-stage]').first().locator('a').first()).toHaveAttribute('href', /^#\/services\//);
     for (const w of ['Provenance', 'Placements', 'Joined members only']) await expect(card, w).not.toContainText(w);
   });
@@ -295,7 +299,7 @@ test.describe('UC-BACKSTAGE', () => {
 test('[UC-ADD-CLUSTER] happy: the cluster page shows what Pacto sees', async ({ page }) => {
   await open(page, '#/clusters/eu-prod');
   await expect(title(page)).toBeVisible();
-  await expect(view(page)).toContainText(/What does Pacto see in eu-prod\?/);
+  await expect(view(page)).toContainText('What does Pacto see in this cluster?'); // a page's prose never names its own object (W1 batch 2, 876715e865)
 });
 test('[UC-SETTINGS] edge: an unknown settings section falls back to the page, never a blank region', async ({ page }) => {
   await draws(page, '#/settings?section=no-such-section-e2e');
@@ -306,7 +310,9 @@ test('[UC-SETTINGS] edge: the simulated sign-in shows ?as= as text, never as mar
   await page.waitForFunction(() => typeof (window as unknown as { __pactoSignIn?: unknown }).__pactoSignIn === 'function', null, { timeout: 60_000 });
   await page.evaluate(() => (window as unknown as { __pactoSignIn: (h: string, fresh: boolean) => void }).__pactoSignIn('', true));
   const s = page.locator('#pacto-signin');
-  await expect(s.getByTestId('demo-signin-submit'), 'the button signs in as ?as=, taken as text').toHaveAttribute('value', as);
+  // a person the engine refuses falls back to alice (boot.js, W05 7780cbaebd): the markup never becomes a name or an element
+  await expect(s.getByTestId('demo-signin-submit'), 'a refused ?as= signs in as alice').toHaveAttribute('value', 'alice');
+  await expect(s, 'the markup is not shown as a name').not.toContainText('onerror');
   expect(await s.locator('img').count(), 'no element injected from the URL').toBe(0);
   expect(await page.evaluate(() => (window as unknown as { __xss?: number }).__xss), 'no script ran from the URL').toBeUndefined();
   await s.getByRole('button', { name: 'Cancel' }).click();
@@ -321,15 +327,17 @@ test('[UC-SETTINGS] happy: Settings draws its header, Security group, version an
   await expect(page.locator('.ph .ph-actions .ap')).toHaveCount(1);
   await expect(view(page).locator('summary', { hasText: /^Security/ })).toHaveCount(1);
   await open(page, '#/settings/advanced', { as: 'pat' });
-  await expect(page.locator('.ph .selfm > summary')).toContainText(/Version 3/);
+  // the chip reads History and carries the version in its title (W1 batch 5, 469ad9e459)
+  await expect(page.locator('.ph .selfm > summary')).toHaveText('History');
+  await expect(page.locator('.ph .selfm > summary')).toHaveAttribute('title', /^Version 3\b/);
   await expect(view(page).locator('[data-skey="replicaCount"] input')).toHaveValue('2');
   await expect(view(page).locator('[data-skey="replicaCount"] .set-meta')).toContainText('declared');
   await expect(view(page).locator('.set-ctx')).toContainText('You can edit (platform-admin)');
   await expect(view(page).getByRole('link', { name: 'See the page as a reader' })).toBeVisible();
   const hist = view(page).locator('details[data-sg="history"]');
   await hist.locator('summary').click();
-  await expect(hist.locator('summary')).toContainText('version 3 is current · 3 versions');
-  await expect(hist).toContainText('replicaCount: 1 → 2');
+  await expect(hist.locator('summary')).toContainText('version 3 is current'); // the fold counts no versions: its rows do (W1 batch 5, 469ad9e459)
+  await expect(hist).toContainText('replica count: 1 → 2'); // a key reads in words (the one humanizer, 411e8b1ff3)
   // going back is one action on every page (M15l services P4): an earlier version offers Roll back, through the acting confirm
   await hist.getByRole('button', { name: 'Roll back to version 2' }).click();
   await expect(page.getByRole('dialog'), 'Roll back plans before anything publishes').toContainText('Roll back settings to version 2');
@@ -380,7 +388,7 @@ test.describe('M16 phase 11', () => {
     await settled(page);
     await expect(view(page).locator('nav.tabs a[aria-current="page"]')).toHaveText('Speed and safety');
     const v = view(page).locator('#m-ttp [data-trend]');
-    await expect(v).toHaveText(/^(Faster, down \d+%|Slower, up \d+%|About the same|Can't tell yet.*)$/);
+    await expect(v).toHaveText(/^(Faster|Slower|About the same|Can't tell yet.*)$/); // one figure, one place: the verdict in words, the chart beside it draws the hours (176fdcc013)
     const box = await v.boundingBox();
     expect(box && box.y + box.height <= 900, 'the verdict is above the fold').toBe(true);
     await expect(view(page).locator('#m-more, details.fold'), 'every chart shows, none folded').toHaveCount(0);
@@ -445,7 +453,7 @@ test.describe('M16 phase 11', () => {
     await page.locator('#sq').fill('payments');
     await page.locator('#sres [role=option][data-h^="#/teams/"]').first().click(); // 2
     await settled(page);
-    await expect(view(page).locator('.teamcard [data-role="dri"]').first()).toHaveText('leads the team');
+    await expect(view(page).locator('.teamcard [data-role="dri"]').first()).toHaveText('directly responsible'); // the one role word set (identity.ts ROLE_SAID, R4-23, 88312d9fc7)
     // names never break mid-word: a member name is one line, cut with its full text in the title
     const wraps = await view(page).locator('.teamcard .mname').evaluateAll((as) => as.filter((a) => (a as HTMLElement).getClientRects().length > 1).length);
     expect(wraps).toBe(0);
