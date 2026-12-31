@@ -1,0 +1,168 @@
+name: Live cloud
+
+# The live-cloud run (L1): pacto bootstrap oracle provisions a real Always
+# Free A1 VM with the starter catalog's signed recipe, the same artifact and
+# inputs a person uses (tests/acceptance/live/scenarios/oracle-a1.yaml), then
+# tears it down through the recipe's own Tear down. Nightly and on demand,
+# from main only: it gates nothing and never runs on a pull request.
+#
+# Keyless: the job exchanges its GitHub Actions OIDC token for a 60-minute
+# OCI session inside the recipe (the oidcDomainUrl input). The identity
+# domain's trust matches one sub: this workflow on main in environment
+# live-cloud, by the immutable repository and owner ids. The only stored
+# values are the identity domain URL and the OAuth client id and secret; the
+# secret cannot call Oracle without a token the trust takes. The tenancy's
+# free-tier quotas cap what a stolen secret could create at the Always Free
+# A1 shape. The SSH key the recipe uses is made on the runner for the run.
+#
+# Each job skips cleanly, green, when its secrets are not set: the default
+# oracle job needs only PACTO_E2E_OCI_*; oracle-cloudflare runs only with
+# PACTO_E2E_CF_*.
+
+on:
+  schedule:
+    - cron: '17 4 * * *'
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  # One A1 VM fits the Always Free allowance: runs queue, never overlap.
+  group: live-cloud
+  cancel-in-progress: false
+
+jobs:
+  oracle:
+    name: oracle (A1, no domain)
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: live-cloud
+    timeout-minutes: 75
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      PACTO_E2E_OCI_TENANCY_OCID: ${{ secrets.PACTO_E2E_OCI_TENANCY_OCID }}
+      PACTO_E2E_OCI_REGION: ${{ secrets.PACTO_E2E_OCI_REGION }}
+      PACTO_E2E_OCI_COMPARTMENT_OCID: ${{ secrets.PACTO_E2E_OCI_COMPARTMENT_OCID }}
+      PACTO_E2E_OCI_DOMAIN_URL: ${{ secrets.PACTO_E2E_OCI_DOMAIN_URL }}
+      PACTO_E2E_OCI_CLIENT_ID: ${{ secrets.PACTO_E2E_OCI_CLIENT_ID }}
+      oidcClientSecret: ${{ secrets.PACTO_E2E_OCI_CLIENT_SECRET }}
+      LIVE_STATE: /home/runner/.pacto/bootstrap/oracle-${{ secrets.PACTO_E2E_OCI_REGION }}
+      LIVE_PLAN: /home/runner/work/_temp/oracle-a1-plan.json
+    steps:
+      - name: Secrets
+        id: secrets
+        run: |
+          if [ -z "$PACTO_E2E_OCI_TENANCY_OCID" ] || [ -z "$PACTO_E2E_OCI_DOMAIN_URL" ]; then
+            echo "live-cloud secrets not set; skipped" >> "$GITHUB_STEP_SUMMARY"
+            echo "run=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          fi
+      - if: steps.secrets.outputs.run == 'true'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - if: steps.secrets.outputs.run == 'true'
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
+        with:
+          go-version-file: go.mod
+      - if: steps.secrets.outputs.run == 'true'
+        name: Install Helm
+        uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5
+      # The recipe's first step: the OCI CLI, kubectl, Helm and pacto (built
+      # by the scenario from this commit).
+      - if: steps.secrets.outputs.run == 'true'
+        name: Install the OCI CLI
+        run: pipx install oci-cli==3.99.1
+      - if: steps.secrets.outputs.run == 'true'
+        id: run
+        name: oracle-a1
+        timeout-minutes: 50
+        run: |
+          set -o pipefail
+          go run ./tests/acceptance/kind/scenario run tests/acceptance/live/scenarios/oracle-a1.yaml 2>&1 | tee "$RUNNER_TEMP/oracle-a1.log"
+      - if: failure() && steps.run.outcome == 'failure'
+        name: Name a capacity refusal
+        run: |
+          if grep -q 'no A1 capacity' "$RUNNER_TEMP/oracle-a1.log"; then
+            echo "no A1 capacity in $PACTO_E2E_OCI_REGION; nothing launched" >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - if: always() && steps.secrets.outputs.run == 'true'
+        name: Tear down through the recipe
+        timeout-minutes: 20
+        env:
+          REGION: ${{ secrets.PACTO_E2E_OCI_REGION }}
+          COMPARTMENT: ${{ secrets.PACTO_E2E_OCI_COMPARTMENT_OCID }}
+        run: bash scripts/ci/live-cloud-teardown.sh "$LIVE_STATE"
+
+  oracle-cloudflare:
+    name: oracle (A1, domain behind Cloudflare Tunnel)
+    needs: oracle
+    if: always() && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: live-cloud
+    timeout-minutes: 75
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      PACTO_E2E_OCI_TENANCY_OCID: ${{ secrets.PACTO_E2E_OCI_TENANCY_OCID }}
+      PACTO_E2E_OCI_REGION: ${{ secrets.PACTO_E2E_OCI_REGION }}
+      PACTO_E2E_OCI_COMPARTMENT_OCID: ${{ secrets.PACTO_E2E_OCI_COMPARTMENT_OCID }}
+      PACTO_E2E_OCI_DOMAIN_URL: ${{ secrets.PACTO_E2E_OCI_DOMAIN_URL }}
+      PACTO_E2E_OCI_CLIENT_ID: ${{ secrets.PACTO_E2E_OCI_CLIENT_ID }}
+      oidcClientSecret: ${{ secrets.PACTO_E2E_OCI_CLIENT_SECRET }}
+      CF_API_TOKEN: ${{ secrets.PACTO_E2E_CF_API_TOKEN }}
+      CF_ACCOUNT_ID: ${{ secrets.PACTO_E2E_CF_ACCOUNT_ID }}
+      CF_ZONE_ID: ${{ secrets.PACTO_E2E_CF_ZONE_ID }}
+      CF_ZONE: ${{ secrets.PACTO_E2E_CF_ZONE }}
+      LIVE_STATE: /home/runner/.pacto/bootstrap/oracle-${{ secrets.PACTO_E2E_OCI_REGION }}
+      LIVE_PLAN: /home/runner/work/_temp/oracle-a1-plan.json
+    steps:
+      - name: Secrets
+        id: secrets
+        run: |
+          if [ -z "$PACTO_E2E_OCI_TENANCY_OCID" ] || [ -z "$PACTO_E2E_OCI_DOMAIN_URL" ] || [ -z "$CF_API_TOKEN" ] || [ -z "$CF_ZONE" ]; then
+            echo "live-cloud Cloudflare secrets not set; skipped" >> "$GITHUB_STEP_SUMMARY"
+            echo "run=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          fi
+      - if: steps.secrets.outputs.run == 'true'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - if: steps.secrets.outputs.run == 'true'
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
+        with:
+          go-version-file: go.mod
+      - if: steps.secrets.outputs.run == 'true'
+        name: Install Helm
+        uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5
+      - if: steps.secrets.outputs.run == 'true'
+        name: Install the OCI CLI
+        run: pipx install oci-cli==3.99.1
+      # The recipe's manual step (create the tunnel in the Cloudflare
+      # dashboard) is what a person does by hand: this run does it through
+      # the same Cloudflare API, then hands the token to the recipe.
+      - if: steps.secrets.outputs.run == 'true'
+        id: tunnel
+        name: Create the tunnel, as the recipe's manual step asks
+        run: bash scripts/ci/live-cloud-tunnel.sh create "run-${{ github.run_id }}.$CF_ZONE"
+      - if: steps.secrets.outputs.run == 'true'
+        name: oracle-a1 with a domain
+        timeout-minutes: 50
+        env:
+          LIVE_DOMAIN: run-${{ github.run_id }}.${{ secrets.PACTO_E2E_CF_ZONE }}
+        run: |
+          tunnelToken=$(cat "$RUNNER_TEMP/tunnel/token")
+          echo "::add-mask::$tunnelToken"
+          export tunnelToken
+          go run ./tests/acceptance/kind/scenario run tests/acceptance/live/scenarios/oracle-a1.yaml
+      - if: always() && steps.secrets.outputs.run == 'true'
+        name: Tear down through the recipe
+        timeout-minutes: 20
+        env:
+          REGION: ${{ secrets.PACTO_E2E_OCI_REGION }}
+          COMPARTMENT: ${{ secrets.PACTO_E2E_OCI_COMPARTMENT_OCID }}
+        run: |
+          bash scripts/ci/live-cloud-tunnel.sh delete "run-${{ github.run_id }}.$CF_ZONE" || true
+          bash scripts/ci/live-cloud-teardown.sh "$LIVE_STATE"

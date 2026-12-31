@@ -42,6 +42,7 @@ type Door struct {
 	Recipe   string         `json:"recipe,omitempty"` // the recipe's OCI ref with digest; "" for laptop and graduating
 	Estimate block.Estimate `json:"estimate"`         // what it costs a month
 	Risks    []string       `json:"risks,omitempty"`  // the recipe's risks for the target
+	Needs    []string       `json:"needs,omitempty"`  // the inputs a plan asks for (recipe.Needs): an optional input is left out
 	Primary  string         `json:"primary"`          // the one command that starts it
 }
 
@@ -77,11 +78,15 @@ func Recommend(where Where, monthly float64, currency string, recipes []block.Bl
 			if err != nil {
 				continue
 			}
+			needs, err := recipe.Needs(doc, b.Files[recipe.SchemaFile])
+			if err != nil {
+				continue
+			}
 			e := TargetEstimate(b, target, currency, today)
 			if e.Over(monthly) {
 				continue
 			}
-			doors = append(doors, Door{Start: where, Target: target, Recipe: b.Ref.String(), Estimate: e, Risks: risks,
+			doors = append(doors, Door{Start: where, Target: target, Recipe: b.Ref.String(), Estimate: e, Risks: risks, Needs: needs,
 				Primary: "pacto bootstrap " + target + " --plan plan.json"})
 		}
 	}

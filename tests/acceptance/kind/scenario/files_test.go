@@ -49,6 +49,27 @@ func TestScenarioFilesValidate(t *testing.T) {
 	}
 }
 
+// TestLiveScenarioFilesValidate: every live-cloud scenario loads and
+// validates on this runner, and .github/workflows/live-cloud.yml runs it.
+func TestLiveScenarioFilesValidate(t *testing.T) {
+	files, err := filepath.Glob("../../live/scenarios/*.yaml")
+	if err != nil || len(files) == 0 {
+		t.Fatalf("no live scenario files: %v", err)
+	}
+	wf, err := os.ReadFile("../../../../.github/workflows/live-cloud.yml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, f := range files {
+		if _, err := Load(f); err != nil {
+			t.Errorf("%s: %v", f, err)
+		}
+		if !strings.Contains(string(wf), "tests/acceptance/live/scenarios/"+filepath.Base(f)) {
+			t.Errorf("live-cloud.yml never runs %s", f)
+		}
+	}
+}
+
 // ownWorkflowRuns reports whether a workflow runs the scenario itself
 // (scripts/ci/kind-scenario.sh NAME).
 func ownWorkflowRuns(t *testing.T, name string) bool {

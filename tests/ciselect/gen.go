@@ -132,6 +132,9 @@ var kindGroups = []group{
 	// solo-graduate runs two clusters of its own: the solo install and the
 	// one its exported chart graduates to.
 	{"solo-graduate", []string{"solo-graduate"}},
+	// solo-public-tls runs Traefik, pebble and a CoreDNS rewrite no other
+	// scenario shares.
+	{"solo-public-tls", []string{"solo-public-tls"}},
 }
 
 // maxGroup is how many scenario steps a ci-e2e-kind job has.

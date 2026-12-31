@@ -133,7 +133,7 @@ func registerCapabilitiesTool(server *mcpsdk.Server, a Authoring, m Modes) {
 			"fleetOnly, with a hint, when your token reads the fleet only), writes (whether it exposes any write) with writesReason naming them or why none, " +
 			"caller.proposesDelivery (whether you may propose and cancel delivery operations; false without delivery), the transport " +
 			"and how the installation runs (profile, registry, delivery and its appliers, provisioning engine, clusters and MCP, each with source and asOf). " +
-			"With no installation reachable, door gives each place to run at 0 USD: starting point, recipe, estimate, risks and the primary command, which only plans. " +
+			"With no installation reachable, door gives each place to run at 0 USD: starting point, recipe, estimate, risks, needs (the inputs its plan asks for) and the primary command, which only plans. " +
 			"registry is the one the block tools read when a call names none (registrySource); null when unknown: ask the person. writesSummary says what you may and may not write; restartAs, on a server with no fleet " +
 			"or no delivery, is the command to ask the person for. A null installation value is unknown, never a no. Read-only.",
 		InputSchema: map[string]any{"type": "object"},

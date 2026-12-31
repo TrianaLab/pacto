@@ -23,9 +23,6 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/refusal"
 )
 
-// recipeSchema is the file of a recipe block that names its inputs.
-const recipeSchema = "configuration/extensions.schema.json"
-
 // bootstrapPlan is the plan file pacto bootstrap --plan writes and --apply
 // runs: the reviewed plan, pinned to its recipe's digest, and the inputs the
 // person gave, which --apply plans again from the verified recipe.
@@ -60,7 +57,12 @@ With no target, answers "I have nothing yet": for each place to run (laptop,
 free-cloud or credits, or the one --where names) under a monthly --budget in
 USD (0 when left out), the starting point, the recipe, the monthly estimate, the risks
 and the one command to start with. An unknown cost is a cost, so a target
-whose estimate passes the budget, or is unknown, is left out. With a target and
+whose estimate passes the budget, or is unknown, is left out. Each way in
+names its needs: the inputs its plan asks for. On oracle, the free way in,
+the host gets a public IP, opens 443 and is named after its IP through
+sslip.io; with --input domain= it opens no public port and people reach it
+through Cloudflare Tunnel.
+With a target and
 --plan, writes the plan (JSON) and runs nothing: an agent stops here. --apply
 prints the plan, verifies the recipe again, and asks "Create these resources?
 [y/N]" at a terminal before it runs a step; with no terminal it is refused
@@ -75,8 +77,8 @@ runs.`,
   # The ways in on cloud credits, up to 50 USD a month
   pacto bootstrap --where credits --budget 50
 
-  # Plan an installation on a Linux host you already have
-  pacto bootstrap generic --input domain=pacto.example.com --plan plan.json
+  # Plan an installation on Oracle Cloud Always Free: no domain needed
+  pacto bootstrap oracle --input region=eu-madrid-1 --input compartment=<ocid> --plan plan.json
 
   # Review the plan and run it
   pacto bootstrap --apply plan.json
@@ -172,7 +174,7 @@ func planBootstrap(read func(string) (block.Block, error), ref, target string, g
 	if err != nil {
 		return bootstrapPlan{}, err
 	}
-	p, err := recipe.Parse(doc, b.Files[recipeSchema], given)
+	p, err := recipe.Parse(doc, b.Files[recipe.SchemaFile], given)
 	if err != nil {
 		return bootstrapPlan{}, err
 	}
@@ -229,6 +231,9 @@ func printDoor(cmd *cobra.Command, v *viper.Viper, read func(string) (block.Bloc
 			pf("  %s: %s\n", d.Start, d.Primary)
 			if d.Recipe != "" {
 				pf("    recipe %s\n", d.Recipe)
+			}
+			if len(d.Needs) > 0 {
+				pf("    needs: %s\n", strings.Join(d.Needs, ", "))
 			}
 			recipe.RenderEstimate(w, "    ", d.Estimate)
 			for _, r := range d.Risks {

@@ -1137,6 +1137,17 @@
           "tests/acceptance/kind/scenarios/solo-graduate.yaml"
         ]
       },
+      "solo-public-tls": {
+        "go": [
+          "tests/acceptance/kind/scenario"
+        ],
+        "paths": [
+          "release/release-plan.json",
+          "release/scripts/build-release-plan.mjs",
+          "tests/acceptance/kind/scenarios/solo-public-tls.yaml",
+          "tests/acceptance/kind/testdata/**"
+        ]
+      },
       "starter-catalog": {
         "go": [
           "catalog/starter",
@@ -1849,6 +1860,12 @@
         "name": "solo-graduate",
         "scenarios": [
           "solo-graduate"
+        ]
+      },
+      {
+        "name": "solo-public-tls",
+        "scenarios": [
+          "solo-public-tls"
         ]
       }
     ],

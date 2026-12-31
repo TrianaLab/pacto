@@ -3,12 +3,16 @@ package door
 import (
 	"errors"
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
+	"slices"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/trianalab/pacto/v5/pkg/block"
+	"github.com/trianalab/pacto/v5/pkg/recipe"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
 )
 
@@ -71,6 +75,70 @@ func TestRecommendFreeCloudAtZeroOffersOnlyZeroCostTargets(t *testing.T) {
 		d.Recipe != "ghcr.io/trianalab/pacto/catalog/adapters/pacto/k3s:1.0.0@sha256:k3s" || d.Estimate.Monthly != 0 ||
 		len(d.Estimate.Allowances) != 1 || d.Estimate.Allowances[0].Used != 8760 || d.Estimate.Allowances[0].Limit != 9000 {
 		t.Fatalf("%+v", d)
+	}
+}
+
+// TestFreeCloudOracleNeedsNoDomain: the 0 USD door asks for the region and
+// the compartment, and no domain, no Cloudflare token and no backup key.
+func TestFreeCloudOracleNeedsNoDomain(t *testing.T) {
+	doors := Recommend(FreeCloud, 0, "USD", []block.Block{starterRecipe(t)}, today)
+	if len(doors) != 1 || !slices.Equal(doors[0].Needs, []string{"region", "compartment"}) {
+		t.Fatalf("%+v", doors)
+	}
+}
+
+// valid is a value each starter recipe input's schema takes.
+var valid = map[string]string{"domain": "pacto.example.com", "region": "eu-madrid-1", "compartment": "ocid1.compartment.oc1..aaaa",
+	"sshPublicKey": "ssh-ed25519 AAAA", "backupS3Endpoint": "https://s3.example.com"}
+
+// TestNeedsEqualsWhatParseAsks: for every target of the starter recipe, a
+// plan given exactly the door's needs succeeds and asks for exactly its
+// secrets, and a plan missing one need is refused naming it.
+func TestNeedsEqualsWhatParseAsks(t *testing.T) {
+	b := starterRecipe(t)
+	for _, target := range block.SetupProviders {
+		doc, err := block.Setup(b, target)
+		if err != nil {
+			continue
+		}
+		needs, err := recipe.Needs(doc, b.Files[recipe.SchemaFile])
+		if err != nil {
+			t.Fatalf("%s: %v", target, err)
+		}
+		given, secrets := map[string]string{}, []string{}
+		for _, n := range needs {
+			if strings.HasPrefix(n, "<") {
+				secrets = append(secrets, n)
+				continue
+			}
+			v, ok := valid[n]
+			if !ok {
+				t.Fatalf("%s needs %s: add a value its schema takes to valid", target, n)
+			}
+			given[n] = v
+		}
+		p, err := recipe.Parse(doc, b.Files[recipe.SchemaFile], given)
+		if err != nil {
+			t.Fatalf("%s with its needs %q: %v", target, needs, err)
+		}
+		var asked []string
+		for _, v := range p.Inputs {
+			if strings.HasPrefix(v, "<from env ") {
+				asked = append(asked, v)
+			}
+		}
+		slices.Sort(asked)
+		slices.Sort(secrets)
+		if !slices.Equal(asked, secrets) {
+			t.Errorf("%s: the plan asks for secrets %q, the door names %q", target, asked, secrets)
+		}
+		for n := range given {
+			less := maps.Clone(given)
+			delete(less, n)
+			if _, err := recipe.Parse(doc, b.Files[recipe.SchemaFile], less); !isArgumentInvalid(err) || !strings.Contains(err.Error(), n) {
+				t.Errorf("%s without %s: %v", target, n, err)
+			}
+		}
 	}
 }
 

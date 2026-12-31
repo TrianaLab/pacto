@@ -6366,6 +6366,7 @@ export interface components {
         };
         "Door.Door": {
             estimate: components["schemas"]["Block.Estimate"];
+            needs?: string[] | null;
             primary: string;
             recipe?: string;
             risks?: string[] | null;

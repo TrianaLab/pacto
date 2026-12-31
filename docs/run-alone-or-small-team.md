@@ -40,6 +40,15 @@ flowchart LR
 
 Install Pacto on one small node for the dashboard, live state and delivery. [Install and upgrade](integrations/kubernetes/installation.md) covers the install.
 
+### Free on Oracle Cloud
+
+`pacto bootstrap oracle` creates one Ampere A1 VM inside Oracle Cloud's [Always Free](https://docs.oracle.com/en-us/iaas/Content/FreeTier/freetier_topic-Always_Free_Resources.htm) allowance and installs Pacto on it. You need an Oracle Cloud account and nothing else.
+
+- `pacto bootstrap` lists what the plan needs, its monthly estimate and its risks before anything is created.
+- The VM gets a name from its public IP, such as `1-2-3-4.sslip.io`, and a [Let's Encrypt](https://letsencrypt.org/docs/rate-limits/) certificate issued in the cluster.
+- Every page but sign-in and the page's own files asks you to sign in.
+- [sslip.io](https://sslip.io) is meant for development and can lose a name to a takedown notice. Own a domain? Add `--input domain=` and the VM opens no port: people reach it through Cloudflare Tunnel.
+
 </section>
 </div>
 

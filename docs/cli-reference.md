@@ -1336,7 +1336,12 @@ With no target, answers "I have nothing yet": for each place to run (laptop,
 free-cloud or credits, or the one --where names) under a monthly --budget in
 USD (0 when left out), the starting point, the recipe, the monthly estimate, the risks
 and the one command to start with. An unknown cost is a cost, so a target
-whose estimate passes the budget, or is unknown, is left out. With a target and
+whose estimate passes the budget, or is unknown, is left out. Each way in
+names its needs: the inputs its plan asks for. On oracle, the free way in,
+the host gets a public IP, opens 443 and is named after its IP through
+sslip.io; with --input domain= it opens no public port and people reach it
+through Cloudflare Tunnel.
+With a target and
 --plan, writes the plan (JSON) and runs nothing: an agent stops here. --apply
 prints the plan, verifies the recipe again, and asks "Create these resources?
 [y/N]" at a terminal before it runs a step; with no terminal it is refused
@@ -1359,8 +1364,8 @@ pacto bootstrap [target] [flags]
   # The ways in on cloud credits, up to 50 USD a month
   pacto bootstrap --where credits --budget 50
 
-  # Plan an installation on a Linux host you already have
-  pacto bootstrap generic --input domain=pacto.example.com --plan plan.json
+  # Plan an installation on Oracle Cloud Always Free: no domain needed
+  pacto bootstrap oracle --input region=eu-madrid-1 --input compartment=<ocid> --plan plan.json
 
   # Review the plan and run it
   pacto bootstrap --apply plan.json

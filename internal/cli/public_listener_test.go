@@ -3,7 +3,6 @@ package cli
 import (
 	"context"
 	"crypto"
-	"encoding/json"
 	"io"
 	"io/fs"
 	"maps"
@@ -21,19 +20,12 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/dashboard"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
 	"github.com/trianalab/pacto/v5/pkg/memberlink"
+	"github.com/trianalab/pacto/v5/tests/acceptance/live/publicwalk"
 )
 
 // publicHost is the name the Oracle recipe's default path serves the
 // dashboard on: anyone on the internet reaches it.
 const publicHost = "1-2-3-4.sslip.io"
-
-// rawRoutes are the paths served beside the OpenAPI document: the raw mux
-// routes (TestRawRoutesAreWalked holds this list to pkg/dashboard's mux
-// registrations), huma's own document and schema routes, /metrics and paths
-// no route serves. Path parameters name the fleet's one service, web, so a
-// public data route answers it and never hides behind a 404.
-var rawRoutes = []string{"/api/services", "/api/services/web", "/api/block/web", "/api/backstage/entities", "/badge/web/match.svg",
-	"/openapi.json", "/openapi.yaml", "/docs", "/schemas/Health.json", "/metrics", "/assets/", "/licenses/", "/no-such-page", "/index.html/.."}
 
 // publicWorld serves the dashboard as the chart runs it in solo (shared mode,
 // token sign-in, /mcp, the member hub and /llms.txt) over q, and returns its
@@ -73,17 +65,6 @@ func publicGet(t *testing.T, base, method, path, bearer string) (int, string, st
 	return resp.StatusCode, resp.Header.Get("Location"), string(body)
 }
 
-// holdsNoData reports whether an answer holds no data: a refusal, a method or
-// path nobody serves, or a redirect inside the dashboard (to sign-in, or the
-// router's own move to the clean path, which the walk reaches by itself).
-func holdsNoData(code int, location string) bool {
-	switch code {
-	case http.StatusUnauthorized, http.StatusForbidden, http.StatusNotFound, http.StatusMethodNotAllowed:
-		return true
-	}
-	return code >= 300 && code < 400 && strings.HasPrefix(location, "/") && !strings.HasPrefix(location, "//")
-}
-
 // TestPublicListenerAnswersNoDataWithoutAuth: on the public listener, every
 // route the dashboard serves (each OpenAPI path and method, each raw route,
 // each route outside sign-in) answers a caller with no cookie and no bearer
@@ -94,7 +75,10 @@ func TestPublicListenerAnswersNoDataWithoutAuth(t *testing.T) {
 	base, outside := publicWorld(t, viewFleet(t))
 	emptyBase, _ := publicWorld(t, fleet.NewQuery(&fleet.FleetSnapshot{}))
 
-	public := map[string]bool{"/": true, "/health": true, "/api/session": true}
+	public := map[string]bool{"/": true}
+	for _, p := range publicwalk.SignedOutPaths {
+		public[p] = true
+	}
 	expect(t, fs.WalkDir(dashboard.EmbeddedUI(), ".", func(p string, d fs.DirEntry, err error) error {
 		if err == nil && !d.IsDir() {
 			public["/"+p] = true
@@ -102,34 +86,19 @@ func TestPublicListenerAnswersNoDataWithoutAuth(t *testing.T) {
 		return err
 	}) == nil, "walk the UI")
 
-	type route struct{ method, path string }
-	var routes []route
-	raw, err := dashboard.ExportOpenAPI()
+	routes, err := publicwalk.Walk()
 	expect(t, err == nil, "openapi: %v", err)
-	var doc struct {
-		Paths map[string]map[string]json.RawMessage `json:"paths"`
-	}
-	expect(t, json.Unmarshal(raw, &doc) == nil, "parse openapi")
-	param := regexp.MustCompile(`\{[^}]+\}`)
-	for p, ops := range doc.Paths {
-		for m := range ops {
-			routes = append(routes, route{strings.ToUpper(m), param.ReplaceAllString(p, "web")})
-		}
-	}
-	expect(t, len(routes) > 100, "the document lists %d operations; the walk no longer reaches them", len(routes))
-	for _, p := range rawRoutes {
-		routes = append(routes, route{http.MethodGet, p}, route{http.MethodPost, p})
-	}
+	expect(t, len(routes) > 100, "the walk sends %d routes; it no longer reaches the document", len(routes))
 	for p := range public {
-		routes = append(routes, route{http.MethodPost, p})
+		routes = append(routes, publicwalk.Route{Method: http.MethodPost, Path: p})
 	}
 
 	for _, r := range routes {
-		code, loc, body := publicGet(t, base, r.method, r.path, "")
-		if public[r.path] || strings.HasPrefix(r.path, "/auth/") || holdsNoData(code, loc) {
+		code, loc, body := publicGet(t, base, r.Method, r.Path, "")
+		if public[r.Path] || strings.HasPrefix(r.Path, "/auth/") || publicwalk.HoldsNoData(code, loc) {
 			continue
 		}
-		t.Errorf("%s %s answers a caller with no credential on %s: %d %.120q", r.method, r.path, publicHost, code, body)
+		t.Errorf("%s %s answers a caller with no credential on %s: %d %.120q", r.Method, r.Path, publicHost, code, body)
 	}
 
 	// The UI's own files are what a signed-out browser loads first: the server
@@ -203,7 +172,7 @@ func TestChartPublicExposureFixtureIsTheRecipes(t *testing.T) {
 }
 
 // TestRawRoutesAreWalked: every pattern pkg/dashboard registers on its raw
-// mux is a path the public-listener walk sends (rawRoutes), so a new raw
+// mux is a path the public-listener walk sends (publicwalk.RawRoutes), so a new raw
 // route joins the walk or fails here. / and /auth/ are the public paths.
 func TestRawRoutesAreWalked(t *testing.T) {
 	files, err := filepath.Glob("../../pkg/dashboard/*.go")
@@ -228,8 +197,8 @@ func TestRawRoutesAreWalked(t *testing.T) {
 				expr += `$`
 			}
 			re := regexp.MustCompile(expr)
-			if !slices.ContainsFunc(rawRoutes, re.MatchString) {
-				t.Errorf("%s registers %q, which the public-listener walk (rawRoutes) never sends", f, m[1])
+			if !slices.ContainsFunc(publicwalk.RawRoutes, re.MatchString) {
+				t.Errorf("%s registers %q, which the public-listener walk (publicwalk.RawRoutes) never sends", f, m[1])
 			}
 		}
 	}

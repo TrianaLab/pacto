@@ -492,3 +492,24 @@ func TestParseReadsInputsByTheirSchemaType(t *testing.T) {
 		}
 	}
 }
+
+// TestNeedsIsWhatAPlanWithNoInputAsks: Needs names the inputs the kept steps
+// read with no default (domain), each secret they read as <from env NAME>
+// and nothing a dropped step or only a condition reads.
+func TestNeedsIsWhatAPlanWithNoInputAsks(t *testing.T) {
+	md := "1. A\n\n   ```bash\n   a ${region} ${domain} \"${token}\"\n   ```\n\n" +
+		"1. B\n\n   ```bash when=domain\n   b ${other}\n   ```\n\n" +
+		"1. C\n\n   ```bash when=!other\n   c ${domain}\n   ```\n"
+	sc := `{"type":"object","properties":{"domain":{"type":"string"},"other":{"type":"string"},
+	 "region":{"type":"string","default":"eu-1"},"token":{"type":"string","writeOnly":true}}}`
+	got, err := Needs(block.SetupDoc{Provider: "generic", Steps: md}, []byte(sc))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{"domain", "<from env token>"}; !slices.Equal(got, want) {
+		t.Fatalf("needs %q, want %q", got, want)
+	}
+	if _, err := Needs(block.SetupDoc{Steps: "1. A\n\n   ```sh\n   a\n   ```\n"}, []byte(sc)); !isRefusal(err, refusal.ArgumentInvalid) {
+		t.Fatalf("a fence the recipe cannot run: %v", err)
+	}
+}

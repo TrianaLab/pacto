@@ -1,0 +1,13 @@
+service:
+  spec:
+    externalTrafficPolicy: Local
+ingressRoute:
+  dashboard:
+    enabled: false
+ports:
+  traefik:
+    expose:
+      default: false
+  metrics:
+    expose:
+      default: false

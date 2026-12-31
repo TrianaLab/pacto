@@ -87,6 +87,55 @@
       "maxLength": 128,
       "x-pacto-tier": "contract",
       "x-pacto-owner": "platform"
+    },
+    "acmeServer": {
+      "type": "string",
+      "default": "https://acme-v02.api.letsencrypt.org/directory",
+      "description": "The ACME directory the oracle host's certificate comes from with no domain: Let's Encrypt production by default. Pass https://acme-staging-v02.api.letsencrypt.org/directory to try the recipe without spending the weekly limit of 5 certificates for the same name.",
+      "pattern": "^https://[a-z0-9]([-.a-z0-9]*[a-z0-9])?(:[0-9]{1,5})?(/[-._a-zA-Z0-9]*)*$",
+      "maxLength": 255,
+      "x-pacto-tier": "contract",
+      "x-pacto-owner": "platform"
+    },
+    "oidcDomainUrl": {
+      "type": "string",
+      "description": "Optional on oracle, for CI with no stored key: the URL of the identity domain whose identity propagation trust takes your CI's GitHub Actions OIDC tokens. With it each step exchanges the job's token for a 60-minute OCI session and never refreshes a browser session. GitHub customizes the token's sub with include_claim_keys; use context, not environment, so jobs without an environment still get a token.",
+      "pattern": "^https://[a-z0-9]([-.a-z0-9]*[a-z0-9])?(:[0-9]{1,5})?$",
+      "maxLength": 255,
+      "x-pacto-tier": "contract",
+      "x-pacto-owner": "platform"
+    },
+    "oidcClientId": {
+      "type": "string",
+      "description": "With oidcDomainUrl: the id of the confidential OAuth client the token exchange authenticates as.",
+      "pattern": "^[A-Za-z0-9_-]+$",
+      "maxLength": 128,
+      "x-pacto-tier": "contract",
+      "x-pacto-owner": "platform"
+    },
+    "oidcAudience": {
+      "type": "string",
+      "description": "With oidcDomainUrl: the audience the job requests its GitHub Actions OIDC token for, the one the trust takes.",
+      "pattern": "^[A-Za-z0-9._:/-]+$",
+      "maxLength": 255,
+      "x-pacto-tier": "contract",
+      "x-pacto-owner": "platform"
+    },
+    "tenancy": {
+      "type": "string",
+      "description": "With oidcDomainUrl: the tenancy OCID the exchanged session signs in to.",
+      "pattern": "^ocid1\\.tenancy\\.[a-z0-9]+\\.[a-z0-9-]*\\.[a-z0-9]+$",
+      "maxLength": 255,
+      "x-pacto-tier": "contract",
+      "x-pacto-owner": "platform"
+    },
+    "oidcClientSecret": {
+      "type": "string",
+      "writeOnly": true,
+      "description": "With oidcDomainUrl: the OAuth client's secret, read from the environment variable oidcClientSecret. It cannot call Oracle on its own: the exchange also needs a GitHub Actions token the trust takes.",
+      "maxLength": 512,
+      "x-pacto-tier": "contract",
+      "x-pacto-owner": "platform"
     }
   }
 }

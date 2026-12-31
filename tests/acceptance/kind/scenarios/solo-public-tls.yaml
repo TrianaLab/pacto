@@ -1,0 +1,196 @@
+# The oracle recipe's public listener on kind (W14): the default 0 USD path
+# serves the dashboard on 443 at an sslip.io name with a Let's Encrypt
+# certificate issued in the cluster. kind cannot reach Let's Encrypt, so a
+# local ACME server stands in for it, and everything else is the recipe's
+# own:
+#
+#   1. Traefik at the chart version k3s bundles (42.4.1), with the recipe's
+#      HelmChartConfig values (testdata/traefik-values.yaml), as a NodePort
+#      in place of k3s ServiceLB; pebble (letsencrypt/pebble 2.10.3) as the
+#      ACME server, validating HTTP-01 on port 80 for real; a CoreDNS
+#      rewrite so pacto.test reaches Traefik from pebble and cert-manager;
+#   2. the chart with values-solo.yaml and the recipe's public.yaml (the
+#      chart fixture TestChartPublicExposureFixtureIsTheRecipes holds to the
+#      recipe), its host set to pacto.test; then the recipe's redirect and
+#      issuer (testdata/public-ingress.yaml, which
+#      TestKindPublicIngressMatchesOracleRecipe holds byte-equal to the
+#      recipe but for pebble's directory);
+#   3. the certificate is Ready, issued by pebble through the HTTP-01
+#      challenge on port 80, so the challenge path reached cert-manager's
+#      solver past the dashboard's HTTPS redirect;
+#   4. through Traefik: /health answers on HTTPS, plain HTTP redirects to
+#      HTTPS, /api/sources, /metrics and /mcp refuse a caller with no
+#      session or bearer, Traefik's own API is not served on the public
+#      name and the dashboard Service is the only backend of any Ingress.
+name: solo-public-tls
+summary: the oracle recipe's public listener on kind issues the dashboard's certificate over HTTP-01 past the HTTPS redirect, and answers no data without sign-in
+budget: 40m
+vars:
+  CLUSTER: ${KIND_CLUSTER:-pacto-public-tls}
+  NS: pacto-operator-system
+  OP_REPO: localhost:5001/pacto-operator/pacto-controller
+  OP_IMG: ${OP_REPO}:${VER}
+  DL_REPO: localhost:5001/pacto-delivery
+  DL_IMG: ${DL_REPO}:${VER}
+  DASH_IMG: localhost:5001/pacto-dashboard:${CORE}
+  PACTO_CHART: ${WORK}/chart
+  TESTDATA: ${ROOT}/tests/acceptance/kind/testdata
+  HOST: pacto.test
+  HTTPS_PORT: "5761"
+  HTTP_PORT: "5762"
+  TRAEFIK_CHART: "42.4.1"
+  PEBBLE_IMG: ghcr.io/letsencrypt/pebble:2.10.3
+
+templates:
+  # pebble validates HTTP-01 on port 80, as Let's Encrypt does, with its
+  # bundled test certificate on the ACME API.
+  pebble: |
+    apiVersion: v1
+    kind: Namespace
+    metadata: {name: pebble}
+    ---
+    apiVersion: v1
+    kind: ConfigMap
+    metadata: {name: pebble, namespace: pebble}
+    data:
+      pebble.json: |
+        {"pebble": {"listenAddress": "0.0.0.0:14000", "managementListenAddress": "0.0.0.0:15000",
+          "certificate": "/test/certs/localhost/cert.pem", "privateKey": "/test/certs/localhost/key.pem",
+          "httpPort": 80, "tlsPort": 443, "ocspResponderURL": "", "externalAccountBindingRequired": false}}
+    ---
+    apiVersion: apps/v1
+    kind: Deployment
+    metadata: {name: pebble, namespace: pebble}
+    spec:
+      replicas: 1
+      selector: {matchLabels: {app: pebble}}
+      template:
+        metadata: {labels: {app: pebble}}
+        spec:
+          containers:
+            - name: pebble
+              image: ${PEBBLE_IMG}
+              args: [-config, /config/pebble.json]
+              env: [{name: PEBBLE_VA_NOSLEEP, value: "1"}]
+              ports: [{containerPort: 14000}]
+              volumeMounts: [{name: config, mountPath: /config}]
+          volumes: [{name: config, configMap: {name: pebble}}]
+    ---
+    apiVersion: v1
+    kind: Service
+    metadata: {name: pebble, namespace: pebble}
+    spec:
+      selector: {app: pebble}
+      ports: [{name: acme, port: 14000, targetPort: 14000}]
+
+setup:
+  - name: cluster
+    title: the cluster and this build's images
+    do:
+      - run: [node, "${ROOT}/release/scripts/build-release-plan.mjs"]
+        dir: ${ROOT}
+        because: the release plan builds
+      - run: [node, -e, "process.stdout.write(require(process.argv[1]).groups[process.argv[2]].version)", "${ROOT}/release/release-plan.json", kubernetes]
+        dir: ${ROOT}
+        save: VER
+      - run: [node, -e, "process.stdout.write(require(process.argv[1]).groups[process.argv[2]].version)", "${ROOT}/release/release-plan.json", core]
+        dir: ${ROOT}
+        save: CORE
+      - chart: {dir: "${PACTO_CHART}"}
+      - kindCluster: {name: "${CLUSTER}", start: true}
+      - images:
+          build: {operator: "${OP_IMG}", dashboard: "${DASH_IMG}", delivery: "${DL_IMG}", version: "${VER}"}
+      - kindCluster: {name: "${CLUSTER}"}
+      - images: {cluster: "${CLUSTER}", flux: "${PACTO_CHART}", load: ["${OP_IMG}", "${DL_IMG}", "${DASH_IMG}"]}
+
+  - name: edge
+    title: Traefik with the recipe's values, pebble as the ACME server and pacto.test resolving to Traefik
+    do:
+      - run: [helm, upgrade, --install, traefik, traefik, --repo, https://traefik.github.io/charts, --version, "${TRAEFIK_CHART}",
+          -n, kube-system, -f, "${TESTDATA}/traefik-values.yaml", --set, service.spec.type=NodePort, --wait, --timeout, 300s]
+        timeout: 6m
+        infra: install Traefik
+      - apply: {template: pebble}
+      - run: [kubectl, -n, pebble, rollout, status, deploy/pebble, --timeout=300s]
+        infra: roll out pebble
+      # pebble and cert-manager's self-check resolve the name through
+      # CoreDNS, as the internet resolves an sslip.io name to the VM.
+      - run: [bash, -c, 'kubectl -n kube-system get cm coredns -o jsonpath="{.data.Corefile}" | sed "/kubernetes cluster.local/i\    rewrite name exact $$1 traefik.kube-system.svc.cluster.local" > "$$2/Corefile" && kubectl -n kube-system create cm coredns --from-file=Corefile="$$2/Corefile" --dry-run=client -o yaml | kubectl apply -f - && kubectl -n kube-system rollout restart deploy/coredns && kubectl -n kube-system rollout status deploy/coredns --timeout=120s', _, "${HOST}", "${WORK}"]
+        because: pacto.test resolves to Traefik inside the cluster
+
+  - name: install
+    title: the chart with the solo profile and the recipe's public values, then the recipe's redirect and issuer
+    do:
+      - run: [bash, -c, 'sed "s/1-2-3-4\.sslip\.io/$$1/g" "$$2/integrations/kubernetes/charts/pacto-operator/tests/values/public-sslip.yaml" > "$$3/public.yaml"', _, "${HOST}", "${ROOT}", "${WORK}"]
+        because: the recipe's public.yaml names pacto.test
+      - run: [kubectl, create, namespace, "${NS}"]
+        because: the redirect lives beside the dashboard
+      - run: [helm, install, pacto-operator, "${PACTO_CHART}", -n, "${NS}",
+          -f, "${PACTO_CHART}/values-solo.yaml", -f, "${WORK}/public.yaml",
+          --set, global.imageRegistry=, --set, "image.repository=${OP_REPO}", --set, "image.tag=${VER}", --set, image.pullPolicy=Never,
+          --set, fullnameOverride=pacto-operator,
+          --set, "delivery.image.repository=${DL_REPO}", --set, "delivery.image.tag=${VER}", --set, delivery.image.pullPolicy=Never,
+          --wait, --timeout, 600s]
+        timeout: 12m
+        because: the solo profile installs with the recipe's public values
+      - run: [bash, -c, 'for i in $$(seq 90); do kubectl get crd clusterissuers.cert-manager.io >/dev/null 2>&1 && exit 0; sleep 10; done; exit 1']
+        timeout: 16m
+        because: the chart's cert-manager serves ClusterIssuers
+      - run: [kubectl, wait, --for, condition=established, crd/clusterissuers.cert-manager.io, --timeout=60s]
+        because: the ClusterIssuer API is established
+      - run: [bash, -c, 'for i in $$(seq 30); do kubectl apply -f "$$1/public-ingress.yaml" && exit 0; sleep 10; done; exit 1', _, "${TESTDATA}"]
+        timeout: 6m
+        because: the recipe's redirect and issuer apply once cert-manager's webhook answers
+
+steps:
+  - name: certificate
+    title: the dashboard's certificate is issued over HTTP-01 on port 80, past the HTTPS redirect
+    do:
+      - wait:
+          timeout: 600s
+          check:
+            get: {kind: deploy, name: pacto-dashboard, namespace: "${NS}"}
+            because: the operator creates the dashboard
+      - run: [kubectl, -n, "${NS}", rollout, status, deploy/pacto-dashboard, --timeout=300s]
+        because: the dashboard is Ready
+      - run: [bash, -c, 'for i in $$(seq 60); do kubectl -n "$$1" get certificate/pacto-dashboard-tls >/dev/null 2>&1 && exit 0; sleep 5; done; exit 1', _, "${NS}"]
+        timeout: 6m
+        because: cert-manager makes the Ingress's Certificate
+      - run: [kubectl, -n, "${NS}", wait, certificate/pacto-dashboard-tls, --for, condition=Ready, --timeout, 600s]
+        timeout: 11m
+        because: pebble validated the HTTP-01 challenge through Traefik and issued the certificate
+      - run: [bash, -c, 'kubectl -n "$$1" get secret pacto-dashboard-tls -o jsonpath="{.data.tls\.crt}" | base64 -d | openssl x509 -noout -issuer -ext subjectAltName', _, "${NS}"]
+        expect: {contains: [Pebble, "DNS:${HOST}"]}
+        because: the certificate names pacto.test and comes from the ACME server
+
+  - name: listener
+    title: through Traefik, HTTPS answers /health, HTTP redirects and no route answers data without sign-in
+    do:
+      - portForward: {namespace: kube-system, target: svc/traefik, local: "${HTTPS_PORT}", remote: "443"}
+      - portForward: {namespace: kube-system, target: svc/traefik, local: "${HTTP_PORT}", remote: "80"}
+      - wait:
+          timeout: 120s
+          check:
+            run: [curl, -kfsS, --resolve, "${HOST}:${HTTPS_PORT}:127.0.0.1", "https://${HOST}:${HTTPS_PORT}/health"]
+            because: the dashboard answers /health on HTTPS
+      - run: [curl, -s, -o, /dev/null, -w, "%{http_code} %{redirect_url}", --resolve, "${HOST}:${HTTP_PORT}:127.0.0.1", "http://${HOST}:${HTTP_PORT}/api/sources"]
+        expect: {matches: ['^30[18] https://${HOST}']}
+        because: plain HTTP redirects to HTTPS
+      - run: [bash, -c, 'for p in /api/sources /metrics /mcp /api/rawdata; do printf "%s %s\n" "$$p" "$$(curl -ks -o /dev/null -w "%{http_code}" --resolve "$$1:$$2:127.0.0.1" "https://$$1:$$2$$p")"; done', _, "${HOST}", "${HTTPS_PORT}"]
+        expect: {contains: ["/api/sources 401", "/metrics 401", "/mcp 401", "/api/rawdata 401"]}
+        because: no route answers a caller with no session or bearer, and Traefik's own API is not served on the public name
+      - run: [kubectl, get, ingress, -A, -o, 'jsonpath={range .items[*]}{range .spec.rules[*].http.paths[*]}{.backend.service.name}{"\n"}{end}{end}']
+        expect: {contains: [pacto-dashboard], notContains: [zot, evidence, metrics, traefik]}
+        because: the dashboard Service is the only backend the public listener routes to
+      - pass: the recipe's public listener issues over HTTP-01 past its redirect and answers no data without sign-in
+
+diagnostics:
+  - run: [kubectl, get, pods, -A, -o, wide]
+    expect: {exit: any}
+  - run: [kubectl, get, certificate, certificaterequest, order, challenge, -A, -o, wide]
+    expect: {exit: any}
+  - run: [kubectl, -n, pebble, logs, deploy/pebble, --tail=200]
+    expect: {exit: any}
+  - dumpDiag: {namespace: "${NS}"}
+teardown:
+  - kindCluster: {name: "${CLUSTER}", teardown: true, namespace: "${NS}"}

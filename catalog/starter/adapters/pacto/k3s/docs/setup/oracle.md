@@ -7,13 +7,17 @@ Ingress and people reach it at an sslip.io name derived from its public IP,
 with a Let's Encrypt certificate issued in the cluster. With
 `--input domain=`, a name in a Cloudflare zone you own, the VM opens no port
 but SSH and people reach it through Cloudflare Tunnel. The recipe signs in
-with the OCI CLI's short-lived session and never asks for an API key.
+with the OCI CLI's short-lived session and never asks for an API key; in CI,
+`--input oidcDomainUrl=` exchanges the job's GitHub Actions OIDC token for
+that session instead.
 
 <!--
 Commands read on 2026-12-30 from:
 - OCI CLI reference: https://docs.oracle.com/en-us/iaas/tools/oci-cli/latest/oci_cli_docs/
 - OCI CLI environment variables (OCI_CLI_AUTH): https://docs.oracle.com/en-us/iaas/Content/API/SDKDocs/clienvironmentvariables.htm
 - Token-based authentication: https://docs.oracle.com/en-us/iaas/Content/API/SDKDocs/clitoken.htm
+- Workload identity federation (token exchange for a UPST): https://docs.oracle.com/en-us/iaas/Content/Identity/api-getstarted/json_web_token_exchange.htm
+- GitHub Actions OIDC subject claims: https://docs.github.com/en/actions/reference/security/oidc
 - Always Free resources: https://docs.oracle.com/en-us/iaas/Content/FreeTier/freetier_topic-Always_Free_Resources.htm
 - Public IP addresses: https://docs.oracle.com/en-us/iaas/Content/Network/Tasks/managingpublicIPs.htm
 - Instance principals: https://docs.oracle.com/en-us/iaas/Content/Identity/Tasks/callingservicesfrominstances.htm
@@ -33,7 +37,51 @@ Commands read on 2026-12-30 from:
    oci session authenticate --region ${region} --profile-name DEFAULT
    ```
 
-2. Create the Cloudflare tunnel in the Cloudflare dashboard: under Zero
+2. Write how each later step signs in to Oracle: by refreshing the
+   browser session.
+
+   ```bash when=!oidcDomainUrl
+   S="$HOME/.pacto/bootstrap/oracle-${region}"
+   mkdir -p "$S"
+   chmod 700 "$S"
+   cat > "$S/oci-login" <<'EOF'
+   export OCI_CLI_AUTH=security_token
+   oci session refresh --profile DEFAULT >/dev/null || { echo "The OCI session has expired: run oci session authenticate again, then resume with --from." >&2; exit 1; }
+   EOF
+   ```
+
+3. In CI, with `--input oidcDomainUrl=`, write how each later step signs
+   in to Oracle with no stored key: it exchanges the job's GitHub Actions
+   OIDC token at your identity domain for a 60-minute session, signed by
+   a key pair made on the runner. The job needs `permissions: id-token:
+   write`, and the OAuth client's secret comes from the environment
+   variable oidcClientSecret.
+
+   ```bash when=oidcDomainUrl
+   S="$HOME/.pacto/bootstrap/oracle-${region}"
+   mkdir -p "$S/oci"
+   chmod 700 "$S" "$S/oci"
+   cat > "$S/oci-login" <<'EOF'
+   O="$HOME/.pacto/bootstrap/oracle-${region}/oci"
+   [ -s "$O/key.pem" ] || (umask 077; openssl genrsa -out "$O/key.pem" 2048 2>/dev/null)
+   openssl rsa -in "$O/key.pem" -pubout 2>/dev/null | grep -v -- ----- | tr -d '\n' > "$O/pub"
+   (umask 077; curl -fsS -H "Authorization: Bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=${oidcAudience}" |
+     sed -n 's/.*"value" *: *"\([^"]*\)".*/\1/p' > "$O/jwt")
+   [ -s "$O/jwt" ] || { echo "No GitHub Actions OIDC token: run in a job with permissions id-token: write" >&2; exit 1; }
+   (umask 077; printf 'user = "%s:%s"\n' "${oidcClientId}" "${oidcClientSecret}" | curl -fsS -K - "${oidcDomainUrl}/oauth2/v1/token" \
+     --data-urlencode grant_type=urn:ietf:params:oauth:grant-type:token-exchange \
+     --data-urlencode requested_token_type=urn:oci:token-type:oci-upst \
+     --data-urlencode "public_key@$O/pub" --data-urlencode "subject_token@$O/jwt" --data-urlencode subject_token_type=jwt |
+     sed -n 's/.*"token" *: *"\([^"]*\)".*/\1/p' > "$O/token")
+   rm -f "$O/jwt"
+   [ -s "$O/token" ] || { echo "The identity domain refused the GitHub OIDC token exchange: check its trust rule against the token's sub" >&2; exit 1; }
+   printf '[DEFAULT]\ntenancy=%s\nregion=%s\nkey_file=%s\nfingerprint=%s\nsecurity_token_file=%s\n' "${tenancy}" "${region}" "$O/key.pem" \
+     "$(openssl rsa -in "$O/key.pem" -pubout -outform DER 2>/dev/null | openssl md5 -c | awk '{print $NF}')" "$O/token" > "$O/config"
+   export OCI_CLI_AUTH=security_token OCI_CLI_CONFIG_FILE="$O/config" OCI_CLI_SUPPRESS_FILE_PERMISSIONS_WARNING=True
+   EOF
+   ```
+
+4. Create the Cloudflare tunnel in the Cloudflare dashboard: under Zero
    Trust > Networks > Tunnels, create a tunnel of type Cloudflared named
    pacto. Add your domain as the public hostname, with the
    service http://pacto-dashboard.pacto-operator-system.svc:3000, which
@@ -44,7 +92,7 @@ Commands read on 2026-12-30 from:
    export tunnelToken='<the tunnel token>'
    ```
 
-3. Check the tools, the session and the compartment, then check that the
+5. Check the tools, the session and the compartment, then check that the
    Always Free totals are still unused: no A1 VM in the home region, and
    room for a 50 GB boot volume in the 200 GB of block storage. Nothing
    is created when either is taken.
@@ -54,7 +102,7 @@ Commands read on 2026-12-30 from:
    for tool in oci kubectl helm ssh ssh-keygen curl awk pacto; do
      command -v "$tool" >/dev/null || { echo "install $tool first" >&2; exit 1; }
    done
-   oci session refresh --profile DEFAULT >/dev/null || { echo "The OCI session has expired: run oci session authenticate again, then resume with --from." >&2; exit 1; }
+   . "$HOME/.pacto/bootstrap/oracle-${region}/oci-login"
    oci iam compartment get --compartment-id ${compartment} --query data.name --raw-output
    q="query instance, bootvolume, volume resources where lifecycleState != 'TERMINATED' && lifecycleState != 'TERMINATING'"
    used=$(for id in $(oci search resource structured-search --region ${region} --query-text "$q" \
@@ -80,12 +128,12 @@ Commands read on 2026-12-30 from:
    fi
    ```
 
-4. Create the network: a VCN, its internet gateway and route, a security
+6. Create the network: a VCN, its internet gateway and route, a security
    list that opens only SSH from this machine's address and a subnet.
 
    ```bash
    case ${auth} in securityToken) export OCI_CLI_AUTH=security_token ;; *) exit 64 ;; esac
-   oci session refresh --profile DEFAULT >/dev/null || { echo "The OCI session has expired: run oci session authenticate again, then resume with --from." >&2; exit 1; }
+   . "$HOME/.pacto/bootstrap/oracle-${region}/oci-login"
    S="$HOME/.pacto/bootstrap/oracle-${region}"
    mkdir -p "$S"
    chmod 700 "$S"
@@ -106,12 +154,12 @@ Commands read on 2026-12-30 from:
    printf 'VCN=%s\nSUBNET=%s\nSL=%s\nME=%s\n' "$vcn" "$subnet" "$sl" "$me" > "$S/oracle.env"
    ```
 
-5. Open 443 to everyone, and 80 for the Let's Encrypt HTTP-01 challenge and
+7. Open 443 to everyone, and 80 for the Let's Encrypt HTTP-01 challenge and
    the redirect to HTTPS. SSH stays open to this machine's address only.
 
    ```bash when=!domain
    case ${auth} in securityToken) export OCI_CLI_AUTH=security_token ;; *) exit 64 ;; esac
-   oci session refresh --profile DEFAULT >/dev/null || { echo "The OCI session has expired: run oci session authenticate again, then resume with --from." >&2; exit 1; }
+   . "$HOME/.pacto/bootstrap/oracle-${region}/oci-login"
    S="$HOME/.pacto/bootstrap/oracle-${region}"
    . "$S/oracle.env"
    oci network security-list update --region ${region} --security-list-id "$SL" --force --ingress-security-rules "[
@@ -121,8 +169,8 @@ Commands read on 2026-12-30 from:
      --query data.id --raw-output
    ```
 
-6. Launch the A1 VM (VM.Standard.A1.Flex, 2 OCPUs, 12 GB, a 50 GB boot
-   volume) on Ubuntu 24.04 with an ephemeral public IP and an SSH key made
+8. Launch the A1 VM (VM.Standard.A1.Flex, 2 OCPUs, 12 GB, a 50 GB boot
+   volume) on Ubuntu 24.04 with a public IP assigned at launch and an SSH key made
    for this installation, with cloud-init installing k3s. When the region
    is out of host capacity, the step tries every availability domain up to
    5 times, waiting 1, 2, 4 and then 8 minutes between tries, then stops
@@ -130,7 +178,7 @@ Commands read on 2026-12-30 from:
 
    ```bash
    case ${auth} in securityToken) export OCI_CLI_AUTH=security_token ;; *) exit 64 ;; esac
-   oci session refresh --profile DEFAULT >/dev/null || { echo "The OCI session has expired: run oci session authenticate again, then resume with --from." >&2; exit 1; }
+   . "$HOME/.pacto/bootstrap/oracle-${region}/oci-login"
    S="$HOME/.pacto/bootstrap/oracle-${region}"
    . "$S/oracle.env"
    [ -f "$S/id" ] || ssh-keygen -q -t ed25519 -N '' -C pacto-oracle -f "$S/id"
@@ -167,7 +215,7 @@ Commands read on 2026-12-30 from:
      sleep "$pause"
    done
    if [ -z "$id" ]; then
-     echo "Oracle has no A1 capacity in ${region} right now, and no VM was launched. Run again later with --from 6, or choose another home region." >&2
+     echo "Oracle has no A1 capacity in ${region} right now, and no VM was launched. Run again later with --from 8, or choose another home region." >&2
      exit 75
    fi
    ip=$(oci compute instance list-vnics --instance-id "$id" --region ${region} --query 'data[0]."public-ip"' --raw-output)
@@ -176,7 +224,7 @@ Commands read on 2026-12-30 from:
      "$ip" "$S" "$S" > "$S/ssh_config"
    ```
 
-7. Name the host after its public IP through sslip.io, and write the chart
+9. Name the host after its public IP through sslip.io, and write the chart
    values that serve the dashboard there with a Let's Encrypt certificate.
 
    ```bash when=!domain
@@ -204,7 +252,7 @@ Commands read on 2026-12-30 from:
    EOF
    ```
 
-8. Name the host after your domain; Cloudflare Tunnel serves it, so the
+10. Name the host after your domain; Cloudflare Tunnel serves it, so the
    chart takes no Ingress.
 
    ```bash when=domain
@@ -213,7 +261,7 @@ Commands read on 2026-12-30 from:
    printf '{}\n' > "$S/public.yaml"
    ```
 
-9. Copy the cluster's kubeconfig once k3s answers, and reach its API
+11. Copy the cluster's kubeconfig once k3s answers, and reach its API
    through an SSH tunnel: the API never listens on a public port.
 
    ```bash
@@ -228,7 +276,7 @@ Commands read on 2026-12-30 from:
    KUBECONFIG="$S/kubeconfig" kubectl wait --for=condition=Ready node --all --timeout=300s
    ```
 
-10. Make Traefik send plain HTTP to HTTPS, keep its dashboard, ping and
+12. Make Traefik send plain HTTP to HTTPS, keep its dashboard, ping and
    metrics off the public entry points and see each caller's own address.
    Its Service keeps traffic on the node (`externalTrafficPolicy: Local`), so
    ServiceLB hands Traefik the client's IP and not its own: the dashboard
@@ -268,7 +316,7 @@ Commands read on 2026-12-30 from:
    EOF
    ```
 
-11. Install the Pacto chart with the solo profile.
+13. Install the Pacto chart with the solo profile.
 
    ```bash
    S="$HOME/.pacto/bootstrap/oracle-${region}"
@@ -281,7 +329,7 @@ Commands read on 2026-12-30 from:
      --set registry=pacto-zot.pacto-operator-system.svc:5000/pacto --wait --timeout 900s
    ```
 
-12. Wait for the operator, the registry and the dashboard.
+14. Wait for the operator, the registry and the dashboard.
 
    ```bash
    S="$HOME/.pacto/bootstrap/oracle-${region}"
@@ -293,7 +341,7 @@ Commands read on 2026-12-30 from:
    kubectl -n pacto-operator-system rollout status deploy/pacto-dashboard --timeout=300s
    ```
 
-13. Issue the dashboard's certificate from Let's Encrypt in the cluster:
+15. Issue the dashboard's certificate from Let's Encrypt in the cluster:
    cert-manager answers the HTTP-01 challenge on port 80 and keeps the
    certificate in a Secret, so a restart issues nothing again.
 
@@ -311,7 +359,7 @@ Commands read on 2026-12-30 from:
    metadata: {name: letsencrypt}
    spec:
      acme:
-       server: https://acme-v02.api.letsencrypt.org/directory
+       server: ${acmeServer}
        privateKeySecretRef: {name: letsencrypt-account}
        solvers:
          - http01:
@@ -325,7 +373,7 @@ Commands read on 2026-12-30 from:
    kubectl -n pacto-operator-system wait certificate/pacto-dashboard-tls --for condition=Ready --timeout 600s
    ```
 
-14. Run cloudflared in the cluster with the tunnel's token, so your domain
+16. Run cloudflared in the cluster with the tunnel's token, so your domain
    reaches the dashboard with no public port and no load balancer.
 
    ```bash when=domain
@@ -355,7 +403,7 @@ Commands read on 2026-12-30 from:
    kubectl -n pacto-operator-system rollout status deploy/cloudflared --timeout=300s
    ```
 
-15. Adopt the settings the release runs with as the installation's first
+17. Adopt the settings the release runs with as the installation's first
    declaration, signed by you, through a port-forward to the bundled
    registry.
 
@@ -374,7 +422,7 @@ Commands read on 2026-12-30 from:
    pacto block publish settings --registry "$reg" --detected k8s:pacto-operator-system/pacto-operator --intent "$intent"
    ```
 
-16. Schedule the nightly backup off the host to a private Object Storage
+18. Schedule the nightly backup off the host to a private Object Storage
    bucket in the compartment: the registry's data and, once the Secret
    pacto-backup-db holds the service database's connection URI (key uri),
    a pg_dump of it, kept one per weekday. The VM writes with its own
@@ -382,7 +430,7 @@ Commands read on 2026-12-30 from:
 
    ```bash
    case ${auth} in securityToken) export OCI_CLI_AUTH=security_token ;; *) exit 64 ;; esac
-   oci session refresh --profile DEFAULT >/dev/null || { echo "The OCI session has expired: run oci session authenticate again, then resume with --from." >&2; exit 1; }
+   . "$HOME/.pacto/bootstrap/oracle-${region}/oci-login"
    S="$HOME/.pacto/bootstrap/oracle-${region}"
    . "$S/host.env"
    export KUBECONFIG="$S/kubeconfig"
@@ -458,12 +506,69 @@ Commands read on 2026-12-30 from:
 - A1 capacity can be unavailable in a region (out of host capacity); the launch step tries again for about 15 minutes, then stops with no VM launched, and resumes with --from.
 - With no domain, 443 and 80 are open to the internet: every route but sign-in, its callback and the static assets needs sign-in, and 80 only answers the ACME challenge and redirects to HTTPS.
 - With no domain, the name comes from sslip.io, which says it is for development only and that a name is lost for good on a takedown notice: pass --input domain= for production.
-- The sslip.io name follows the VM's ephemeral public IP: it survives a stop and start, and a new VM gets a new name.
+- The sslip.io name follows the public IP Oracle assigned the VM at launch: it survives a stop and start, and a new VM gets a new name.
 - Let's Encrypt issues at most 5 certificates a week for the same name: reinstalling the cluster more often than that leaves the dashboard without one until the week passes.
 - Back up off the host: the recipe schedules a nightly backup to a private bucket in the compartment, inside the 20 GB and 50,000 requests a month Always Free gives Object Storage.
 - The nightly backup dumps PostgreSQL only once the Secret pacto-backup-db in pacto-operator-system holds the service database's connection URI under the key uri.
 - The OCI session expires one hour after its last refresh and lasts 24 hours at most: when a step says it has expired, run oci session authenticate again and resume with --from.
 - A step that fails part way can leave what it already created: check the provider's console before you resume with --from.
+
+## Tear down
+
+Removes everything the steps create, found by its name pacto in the
+compartment, so it also sweeps what an earlier run left behind. Set REGION
+and COMPARTMENT to the inputs you planned with; BUCKET is the backup bucket
+(pacto-backup by default). It fails while anything is left.
+
+```bash
+S="$HOME/.pacto/bootstrap/oracle-$REGION"
+. "$S/oci-login"
+c="--compartment-id $COMPARTMENT --region $REGION"
+pkill -f "$S/ssh_config" 2>/dev/null || true
+for id in $(oci compute instance list $c --display-name pacto --all --raw-output \
+    --query 'join(`" "`, data[?"lifecycle-state" != `"TERMINATED"`].id)'); do
+  oci compute instance terminate --region "$REGION" --instance-id "$id" --preserve-boot-volume false --force --wait-for-state TERMINATED >/dev/null
+done
+for vcn in $(oci network vcn list $c --display-name pacto --all --raw-output --query 'join(`" "`, data[].id)'); do
+  for id in $(oci network subnet list $c --vcn-id "$vcn" --all --raw-output --query 'join(`" "`, data[].id)'); do
+    oci network subnet delete --region "$REGION" --subnet-id "$id" --force --wait-for-state TERMINATED >/dev/null
+  done
+  for id in $(oci network route-table list $c --vcn-id "$vcn" --display-name pacto --all --raw-output --query 'join(`" "`, data[].id)'); do
+    oci network route-table delete --region "$REGION" --rt-id "$id" --force --wait-for-state TERMINATED >/dev/null
+  done
+  for id in $(oci network internet-gateway list $c --vcn-id "$vcn" --display-name pacto --all --raw-output --query 'join(`" "`, data[].id)'); do
+    oci network internet-gateway delete --region "$REGION" --ig-id "$id" --force --wait-for-state TERMINATED >/dev/null
+  done
+  for id in $(oci network security-list list $c --vcn-id "$vcn" --display-name pacto --all --raw-output --query 'join(`" "`, data[].id)'); do
+    oci network security-list delete --region "$REGION" --security-list-id "$id" --force --wait-for-state TERMINATED >/dev/null
+  done
+  oci network vcn delete --region "$REGION" --vcn-id "$vcn" --force --wait-for-state TERMINATED >/dev/null
+done
+b="${BUCKET:-pacto-backup}"
+if oci os bucket get --region "$REGION" --bucket-name "$b" >/dev/null 2>&1; then
+  oci os object bulk-delete --region "$REGION" --bucket-name "$b" --force >/dev/null
+  oci os bucket delete --region "$REGION" --bucket-name "$b" --force
+fi
+for id in $(oci iam policy list --compartment-id "$COMPARTMENT" --name pacto-backup --all --raw-output --query 'join(`" "`, data[].id)'); do
+  oci iam policy delete --policy-id "$id" --force
+done
+t="$COMPARTMENT"
+for i in 1 2 3 4 5 6 7; do
+  [ "${t#ocid1.tenancy.}" = "$t" ] || break
+  t=$(oci iam compartment get --compartment-id "$t" --query 'data."compartment-id"' --raw-output)
+done
+for id in $(oci iam dynamic-group list --compartment-id "$t" --name pacto-backup --all --raw-output --query 'join(`" "`, data[].id)'); do
+  oci iam dynamic-group delete --dynamic-group-id "$id" --force
+done
+left=$(oci search resource structured-search --region "$REGION" --raw-output \
+  --query-text "query all resources where compartmentId = '$COMPARTMENT' && displayName = 'pacto' && lifecycleState != 'TERMINATED' && lifecycleState != 'TERMINATING'" \
+  --query 'join(`" "`, data.items[].identifier)')
+if [ -n "$left" ]; then
+  echo "Still in the compartment: $left" >&2
+  exit 1
+fi
+rm -rf "$S"
+```
 
 ## Check the setup
 

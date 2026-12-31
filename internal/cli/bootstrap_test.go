@@ -110,7 +110,7 @@ func TestBootstrapWithoutTargetListsTargets(t *testing.T) {
 	}
 	out, err := run()
 	for _, want := range []string{"laptop", "free-cloud", "credits", "pacto init my-service --from http-postgres --owner my-team", "pacto bootstrap oracle --plan plan.json",
-		"oracle a1-gb-hours: 8760 of 9000 a month", "pacto export helm -o pacto-installation"} {
+		"oracle a1-gb-hours: 8760 of 9000 a month", "pacto export helm -o pacto-installation", "    needs: region, compartment\n"} {
 		if err != nil || !strings.Contains(out, want) {
 			t.Errorf("%v: no %q in\n%s", err, want, out)
 		}
@@ -639,5 +639,156 @@ func TestPactoK3sStepsAreBash(t *testing.T) {
 				}
 			}
 		}
+	}
+}
+
+// oidcInputs are the inputs of keyless CI: the GitHub Actions OIDC token is
+// exchanged at the identity domain for the session each step signs in with.
+var oidcInputs = map[string]string{"oidcDomainUrl": "https://idcs-abc.identity.oraclecloud.com", "oidcClientId": "abc123",
+	"oidcAudience": "pacto-e2e-oci", "tenancy": "ocid1.tenancy.oc1..aaaa"}
+
+// TestOracleRecipeSignsInOneWay: every step that calls Oracle signs in
+// through the one oci-login file a single step writes: the browser
+// session refreshed by default, or with oidcDomainUrl the GitHub Actions
+// OIDC token exchanged for a session, its client secret read from the
+// environment and asked for only then. No step reads a signing key from
+// anywhere but the throwaway one the exchange generates.
+func TestOracleRecipeSignsInOneWay(t *testing.T) {
+	for _, extra := range []map[string]string{nil, oidcInputs} {
+		p := oraclePlan(t, extra)
+		writes := 0
+		for _, s := range p.Steps {
+			if strings.Contains(s.Command, `> "$S/oci-login"`) {
+				writes++
+			}
+			calls := regexp.MustCompile(`(?m)^\s*(\S+=\$\()?oci (compute|network|iam|os|search|bv) `).MatchString(s.Command)
+			if calls && !strings.Contains(s.Command, `. "$HOME/.pacto/bootstrap/oracle-eu-frankfurt-1/oci-login"`) {
+				t.Errorf("%v: step %d calls Oracle without signing in through oci-login", extra, s.N)
+			}
+		}
+		if writes != 1 {
+			t.Errorf("%v: %d steps write oci-login, want 1", extra, writes)
+		}
+	}
+	def, oidc := oraclePlan(t, nil), oraclePlan(t, oidcInputs)
+	if _, ok := def.Inputs["oidcClientSecret"]; ok || planHas(def, "token-exchange") {
+		t.Error("the browser-session path exchanges a token or asks for the client secret")
+	}
+	if oidc.Inputs["oidcClientSecret"] != "<from env oidcClientSecret>" ||
+		!planHas(oidc, "urn:ietf:params:oauth:grant-type:token-exchange", "urn:oci:token-type:oci-upst", "https://idcs-abc.identity.oraclecloud.com/oauth2/v1/token",
+			"audience=pacto-e2e-oci", `"subject_token@$O/jwt"`, "curl -fsS -K -") || planHas(oidc, "oci session refresh") {
+		t.Fatalf("the keyless path does not exchange the GitHub token: %v", oidc.Inputs)
+	}
+	for _, s := range oidc.Steps {
+		if out, err := exec.CommandContext(t.Context(), "bash", "-n", "-c", s.Command).CombinedOutput(); !s.NoRun && err != nil {
+			t.Errorf("keyless step %d: %v\n%s", s.N, err, out)
+		}
+	}
+	if planHas(oidc, "--data-urlencode \"client_secret") || planHas(oidc, "subject_token=$") {
+		t.Fatal("a credential reaches a command line")
+	}
+}
+
+// TestOracleACMEServerIsAnInput: the issuer's directory is the acmeServer
+// input, Let's Encrypt production by default, so a test run (and a person
+// trying the recipe) can use staging and stay clear of the weekly limit.
+func TestOracleACMEServerIsAnInput(t *testing.T) {
+	if !planHas(oraclePlan(t, nil), "server: https://acme-v02.api.letsencrypt.org/directory") {
+		t.Fatal("the default issuer is not Let's Encrypt production")
+	}
+	staging := "https://acme-staging-v02.api.letsencrypt.org/directory"
+	if !planHas(oraclePlan(t, map[string]string{"acmeServer": staging}), "server: "+staging) {
+		t.Fatal("acmeServer does not reach the issuer")
+	}
+}
+
+// oracleTeardown is the bash fence under "## Tear down" of the oracle
+// setup file.
+func oracleTeardown(t *testing.T) string {
+	t.Helper()
+	b := pactoK3s(t)
+	_, after, ok := strings.Cut(string(b.Files["docs/setup/oracle.md"]), "\n## Tear down\n")
+	if !ok {
+		t.Fatal("the oracle setup file has no Tear down section")
+	}
+	_, body, _ := strings.Cut(after, "```bash\n")
+	body, _, _ = strings.Cut(body, "\n```")
+	return body
+}
+
+// TestOracleTeardownRemovesWhatTheRecipeMakes: the recipe's own tear down
+// signs in through oci-login, deletes each kind of resource a step creates
+// (found by name, so it also sweeps an earlier run's leftovers) and fails
+// while anything is left. It parses as bash.
+func TestOracleTeardownRemovesWhatTheRecipeMakes(t *testing.T) {
+	td := oracleTeardown(t)
+	for _, want := range []string{`. "$S/oci-login"`, "oci compute instance terminate", "oci network subnet delete", "oci network route-table delete",
+		"oci network internet-gateway delete", "oci network security-list delete", "oci network vcn delete", "oci os object bulk-delete",
+		"oci os bucket delete", "oci iam policy delete", "oci iam dynamic-group delete", "--display-name pacto", "exit 1"} {
+		if !strings.Contains(td, want) {
+			t.Errorf("the tear down misses %q", want)
+		}
+	}
+	all := ""
+	for _, s := range oraclePlan(t, nil).Steps {
+		all += s.Command
+	}
+	for _, made := range regexp.MustCompile(`oci (\S+ \S+) create`).FindAllStringSubmatch(all, -1) {
+		if !strings.Contains(td, "oci "+made[1]+" delete") && !strings.Contains(td, "oci "+strings.Replace(made[1], "instance", "instance terminate", 1)) {
+			t.Errorf("the recipe creates %s and the tear down never deletes one", made[1])
+		}
+	}
+	if out, err := exec.CommandContext(t.Context(), "bash", "-n", "-c", td).CombinedOutput(); err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+}
+
+// heredoc is the body of the first quoted heredoc of the kept step that
+// holds marker.
+func heredoc(t *testing.T, p recipe.Plan, marker string) string {
+	t.Helper()
+	for _, s := range p.Steps {
+		if strings.Contains(s.Command, marker) {
+			_, body, _ := strings.Cut(s.Command, "<<'EOF'\n")
+			body, _, _ = strings.Cut(body, "\nEOF")
+			return body + "\n"
+		}
+	}
+	t.Fatalf("no step holds %q", marker)
+	return ""
+}
+
+// TestKindPublicIngressMatchesOracleRecipe: the kind leg solo-public-tls
+// applies the oracle recipe's own redirect, issuer and Traefik values, so
+// the two cannot drift. The issuer differs only in its directory (pebble)
+// and in skipping pebble's test certificate.
+func TestKindPublicIngressMatchesOracleRecipe(t *testing.T) {
+	p := oraclePlan(t, map[string]string{"acmeServer": "https://pebble.pebble.svc:14000/dir"})
+	mw := heredoc(t, p, "kind: Middleware")
+	redirect, chartCfg, ok := strings.Cut(mw, "---\n")
+	if !ok {
+		t.Fatal("the Traefik step holds no HelmChartConfig after its Middleware")
+	}
+	_, values, _ := strings.Cut(chartCfg, "valuesContent: |-\n")
+	lines := strings.Split(strings.TrimRight(values, "\n"), "\n")
+	indent := lines[0][:len(lines[0])-len(strings.TrimLeft(lines[0], " "))]
+	var dedent []string
+	for _, l := range lines {
+		dedent = append(dedent, strings.TrimPrefix(l, indent))
+	}
+	issuer := heredoc(t, p, "kind: ClusterIssuer")
+	read := func(name string) string {
+		b, err := os.ReadFile(filepath.Join("..", "..", "tests", "acceptance", "kind", "testdata", name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(b)
+	}
+	kindIssuer := strings.Replace(read("public-ingress.yaml"), "    skipTLSVerify: true\n", "", 1)
+	if want := redirect + "---\n" + issuer; kindIssuer != want {
+		t.Errorf("tests/acceptance/kind/testdata/public-ingress.yaml drifted from the recipe:\n%s\nwant\n%s", kindIssuer, want)
+	}
+	if got, want := read("traefik-values.yaml"), strings.Join(dedent, "\n")+"\n"; got != want {
+		t.Errorf("tests/acceptance/kind/testdata/traefik-values.yaml drifted from the recipe's HelmChartConfig:\n%s\nwant\n%s", got, want)
 	}
 }

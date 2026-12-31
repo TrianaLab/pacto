@@ -130,6 +130,45 @@ func Parse(doc block.SetupDoc, schema []byte, inputs map[string]string) (Plan, e
 	return p, nil
 }
 
+// SchemaFile is the file of a recipe block that names its inputs.
+const SchemaFile = "configuration/extensions.schema.json"
+
+// Needs is what a plan of doc with no input asks for, in the order the steps
+// read them: each input a kept step reads that has no default, then each
+// secret a kept step reads, as "<from env NAME>". An input only a condition
+// reads (domain in when=domain) is no need, so a door shows what is
+// optional by leaving it out. The conditions are those Parse applies.
+func Needs(doc block.SetupDoc, schema []byte) ([]string, error) {
+	props, err := properties(schema)
+	if err != nil {
+		return nil, err
+	}
+	steps, _, err := scan(doc.Steps)
+	if err != nil {
+		return nil, err
+	}
+	var inputs, secrets []string
+	for _, s := range steps {
+		name, neg := strings.CutPrefix(s.When, "!")
+		if s.When != "" && (props[name] != nil && props[name]["default"] != nil && fmt.Sprint(props[name]["default"]) != "") == neg {
+			continue
+		}
+		for _, m := range varRE.FindAllStringSubmatch(s.Command, -1) {
+			node := props[m[1]]
+			switch {
+			case node == nil:
+			case schemax.SecretNode(node):
+				if n := fromEnv + m[1] + ">"; !slices.Contains(secrets, n) {
+					secrets = append(secrets, n)
+				}
+			case node["default"] == nil && !slices.Contains(inputs, m[1]):
+				inputs = append(inputs, m[1])
+			}
+		}
+	}
+	return append(inputs, secrets...), nil
+}
+
 // Risks is the "## Risks" lines of doc's setup file, read with no input,
 // so a target's risks show before a person picks it.
 func Risks(doc block.SetupDoc) ([]string, error) {
