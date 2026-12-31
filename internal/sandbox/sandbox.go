@@ -125,7 +125,7 @@ The starter catalog is imported into %[2]s, beside the services
 payments-webhooks (team payments) and edge-gateway (team bookings), the
 shared gateway that pacto block plan --help's worked example routes through.
 
-It also declares the platform map (ladder %[10]s over staging and
+It also declares the path to production (ladder %[10]s over staging and
 production, gated by the approval gate %[11]s), the Stage %[12]s, the
 placement %[13]s and the producer %[14]s, so every kind the help plans has a
 block.

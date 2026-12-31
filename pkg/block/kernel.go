@@ -241,18 +241,18 @@ type Plan struct {
 	// files when the planner writes more than it drafts (a folder's whole
 	// bundle on pacto push and pacto publish): the secret scan reads it,
 	// nothing else does.
-	Content     map[string][]byte
-	Params      schemax.Doc
-	Diff        diff.Result
-	Impact      []Affected
+	Content map[string][]byte
+	Params  schemax.Doc
+	Diff    diff.Result
+	Impact  []Affected
 	// ImpactCompleteness is how completely the plan read who the change
 	// reaches (ImpactComplete, ImpactPartial or ImpactUnknown), never
 	// empty once planned, and ImpactAsOf when it read it, zero when
 	// unknown: an empty Impact is "no one" only when complete.
 	ImpactCompleteness string    `json:"impactCompleteness"`
 	ImpactAsOf         time.Time `json:"impactAsOf,omitzero"`
-	Gates       []GateResult
-	NeedsPerson []refusal.Code
+	Gates              []GateResult
+	NeedsPerson        []refusal.Code
 	// Notes are the rules the check could not judge, by field: why each
 	// NeedsPerson code from the check is there.
 	Notes []Note
