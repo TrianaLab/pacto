@@ -73,7 +73,7 @@ type PreviewState struct {
 // PreviewNotStartedCLI and PreviewNotStartedMCP are the next step of a
 // preview environment the fleet does not hold (cold test r15 M20).
 const (
-	PreviewNotStartedCLI = "pacto block preview --plan plan-1.json starts it from the plans the preview answer carries"
+	PreviewNotStartedCLI = "start it from the plans the preview answer carries: pacto block preview --plan plan-1.json"
 	PreviewNotStartedMCP = "pacto_block_publish with preview answers the acceptCommand that starts it"
 )
 

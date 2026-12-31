@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"maps"
-	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -12,6 +11,7 @@ import (
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/trianalab/pacto/v5/pkg/refusal"
+	"github.com/trianalab/pacto/v5/pkg/tasks"
 )
 
 // recordSamples are the caller's own arguments every code is rendered for:
@@ -29,9 +29,6 @@ var recordSamples = []struct {
 	{map[string]any{"kind": "service", "name": "payments"}, "registry"},
 	{map[string]any{"kind": "service", "name": "payments"}, ""},
 }
-
-// namedCallRE is one pacto_x {json} call a next step names.
-var namedCallRE = regexp.MustCompile(`(pacto_[a-z_]+) (\{.*\})`)
 
 // TestEveryCodeReadsOneRecordOverMCP (unified audit R5-35, RC18): every
 // refusal code of the catalog, raised by a tool for the caller's own
@@ -82,44 +79,47 @@ func TestEveryCodeReadsOneRecordOverMCP(t *testing.T) {
 			if s.args["registry"] != nil && (strings.Contains(got.MCP, refusal.RegistryPlaceholder) || strings.Contains(got.MCP, "<registry>")) {
 				t.Errorf("%s at %q: the next step keeps a registry placeholder the caller filled: %s", e.Code, s.path, got.MCP)
 			}
-			for _, m := range namedCallRE.FindAllStringSubmatch(got.MCP, -1) {
-				checkRunnable(t, tools, string(e.Code), m[1], m[2])
-			}
+			checkRunnable(t, tools, string(e.Code), got.MCP)
 		}
 	}
 }
 
-// checkRunnable fails when call, the JSON arguments of tool a next step
-// names, would be refused ArgumentInvalid by the tool's own schema: a tool
-// no server registers, a required argument left out, an argument the
-// schema does not declare.
-func checkRunnable(t *testing.T, tools map[string]*mcpsdk.Tool, code, tool, call string) {
+// checkRunnable fails when a call text names (tasks.ParseCall) would be
+// refused ArgumentInvalid by its tool's own schema: a tool no server
+// registers, a required argument left out, an argument the schema does not
+// declare. A call with no arguments names its tool only.
+func checkRunnable(t *testing.T, tools map[string]*mcpsdk.Tool, code, text string) {
 	t.Helper()
-	tl := tools[tool]
-	if tl == nil {
-		if !isTool(tool) {
-			t.Errorf("%s: the next step calls %s, which no server registers", code, tool)
+	calls, err := tasks.ParseCall(text)
+	if err != nil {
+		t.Errorf("%s: the next step %q does not parse: %v", code, text, err)
+	}
+	for _, c := range calls {
+		tl := tools[c.Tool]
+		if tl == nil {
+			if !isTool(c.Tool) {
+				t.Errorf("%s: the next step calls %s, which no server registers", code, c.Tool)
+			}
+			continue
 		}
-		return
-	}
-	var args map[string]any
-	if json.Unmarshal([]byte(call), &args) != nil {
-		return // a call with prose after it ("..., then pacto_x") names its tool only
-	}
-	var schema struct {
-		Required   []string                   `json:"required"`
-		Properties map[string]json.RawMessage `json:"properties"`
-	}
-	raw, _ := json.Marshal(tl.InputSchema)
-	_ = json.Unmarshal(raw, &schema)
-	for _, r := range schema.Required {
-		if args[r] == nil {
-			t.Errorf("%s: the next step %s %s leaves out the required %s", code, tool, call, r)
+		if c.Args == nil {
+			continue
 		}
-	}
-	for a := range args {
-		if schema.Properties[a] == nil {
-			t.Errorf("%s: the next step %s %s passes %s, which the tool does not take", code, tool, call, a)
+		var schema struct {
+			Required   []string                   `json:"required"`
+			Properties map[string]json.RawMessage `json:"properties"`
+		}
+		raw, _ := json.Marshal(tl.InputSchema)
+		_ = json.Unmarshal(raw, &schema)
+		for _, r := range schema.Required {
+			if c.Args[r] == nil {
+				t.Errorf("%s: the next step %s %v leaves out the required %s", code, c.Tool, c.Args, r)
+			}
+		}
+		for a := range c.Args {
+			if schema.Properties[a] == nil {
+				t.Errorf("%s: the next step %s %v passes %s, which the tool does not take", code, c.Tool, c.Args, a)
+			}
 		}
 	}
 }
@@ -131,9 +131,7 @@ func checkRunnable(t *testing.T, tools map[string]*mcpsdk.Tool, code, tool, call
 func TestEveryCatalogStepRuns(t *testing.T) {
 	tools := listTools(t, mustNew("test", Authoring{}, composedModes(t, true)))
 	for _, e := range refusal.Catalog() {
-		for _, m := range namedCallRE.FindAllStringSubmatch(e.MCP, -1) {
-			checkRunnable(t, tools, string(e.Code), m[1], m[2])
-		}
+		checkRunnable(t, tools, string(e.Code), e.MCP)
 		if strings.Contains(e.Next+e.MCP, "<registry>") {
 			t.Errorf("%s: names the registry as <registry>, not %s", e.Code, refusal.RegistryPlaceholder)
 		}

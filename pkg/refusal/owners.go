@@ -6,6 +6,25 @@ import (
 	"strings"
 )
 
+// The people a Person code sends the change to (Entry.Owner): every next
+// step that hands a change to a person names one of them, never "the
+// owner" (product review #706, C6).
+const (
+	OwnerTeam       = "a person of the owning team"
+	PlatformTeam    = "a person of the platform team"
+	StageApprover   = "a person who may approve the Stage"
+	EmergencyAccess = "a person with emergency access"
+	Requester       = "the person who asked for the change"
+	NamespaceAdmin  = "a person whose Roles cover those namespaces"
+)
+
+// Owner is the person or team code c sends the change to, "" for a code an
+// agent clears itself.
+func Owner(c Code) string {
+	e, _ := Lookup(c)
+	return e.Owner
+}
+
 // FieldOwnersRule is the one field-ownership rule every surface states in
 // these words (pacto block plan --help, the MCP tool description and
 // capabilities, the ExtensionOwnerMismatch next step): each level sets

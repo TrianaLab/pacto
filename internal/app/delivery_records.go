@@ -642,7 +642,7 @@ func errNameNamespace() *refusal.Refusal {
 	return refusal.New(refusal.ArgumentInvalid, "namespace",
 		"you may not list Stages in every namespace, nor the namespaces to read one by one: "+
 			"name the namespace of the service's Stages").
-		WithCLI("pacto fleet get <service> lists the namespaces of its targets, where its Stages are; pass one with --namespace").
+		WithCLI("the namespaces of its targets, where its Stages are, one of which you pass with --namespace: pacto fleet get <service>").
 		WithMCP(`pacto_fleet_get {"service":"<service>"} lists the namespaces of its targets, where its Stages are; ` +
 			"call again with one as namespace")
 }

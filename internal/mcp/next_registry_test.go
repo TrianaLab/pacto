@@ -14,6 +14,8 @@ import (
 	"strings"
 	"testing"
 
+	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
+
 	draftstore "github.com/trianalab/pacto/v5/pkg/blockdraft/registry"
 
 	"github.com/trianalab/pacto/v5/internal/app"
@@ -29,12 +31,7 @@ import (
 func toolRegistry(t *testing.T) map[string]map[string]bool {
 	t.Helper()
 	out := map[string]map[string]bool{}
-	servers := failingWorld(t)
-	servers["blocks"] = mustNew("test", Authoring{}, Modes{Blocks: &BlockMode{Kernel: app.NewService(nil, nil).BlockKernel(), Writes: true, Plans: true, Drafts: true,
-		Pending: &draftstore.Store{}}})
-	servers["export"] = mustNew("test", Authoring{}, Modes{Fleet: &FleetMode{Src: func(context.Context) (*fleet.Query, error) { return nil, errDown },
-		Opts: FleetOptions{Export: func(context.Context, ExportArgs) (any, error) { return nil, errDown }}}})
-	for _, s := range servers {
+	for _, s := range registryServers(t) {
 		for name, tl := range listTools(t, s) {
 			args := map[string]bool{}
 			b, _ := json.Marshal(tl.InputSchema)
@@ -55,6 +52,18 @@ func toolRegistry(t *testing.T) map[string]map[string]bool {
 		}
 	}
 	return out
+}
+
+// registryServers are servers that together serve every Pacto tool.
+func registryServers(t *testing.T) map[string]*mcpsdk.Server {
+	t.Helper()
+	servers := failingWorld(t)
+	servers["blocks"] = mustNew("test", Authoring{}, Modes{Blocks: &BlockMode{Kernel: app.NewService(nil, nil).BlockKernel(), Writes: true, Plans: true, Drafts: true,
+		Pending: &draftstore.Store{}}})
+	servers["export"] = mustNew("test", Authoring{}, Modes{Fleet: &FleetMode{Src: func(context.Context) (*fleet.Query, error) { return nil, errDown },
+		Opts: FleetOptions{Export: func(context.Context, ExportArgs) (any, error) { return nil, errDown }}}})
+	servers["audit"] = mustNew("test", Authoring{}, auditModes(t, testAuditReader(t), staticFleet(buildFleetQuery(t)), nil))
+	return servers
 }
 
 // checkMCPNext reports each call text names (tasks.ParseCall) that does

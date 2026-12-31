@@ -1,0 +1,420 @@
+# One row per refusal code of pkg/refusal/catalog.go (product review #706, C6).
+# internal/mcp and internal/cli TestEveryNextReplays read it: every code's
+# MCP and CLI next step, its placeholders filled from fill, must parse as a
+# call its tool accepts and a command the tree runs; a code with no row, or a
+# placeholder with no fill, fails. A row's replay names the live trigger the
+# MCP half runs: the next step of the refusal it raises, replayed on the same
+# server, must not answer the same code at the same path.
+fill:
+  "adapter": "aws-rds"
+  "adapter ref": "oci://reg.io/acme/adapter/aws-rds:1.0.0"
+  "adapterKey": "aws-rds"
+  "agent key": "agent.key"
+  "another service": "orders"
+  "ask the person": "dana"
+  "bundle-ref": "oci://reg.io/acme/payments:1.0.0"
+  "class": "small"
+  "computed": "computed"
+  "configuration": "db"
+  "contribution ref": "oci://reg.io/acme/contribution:1.0.0"
+  "dashboard audience": "pacto-dashboard"
+  "digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  "dir": "."
+  "env": "prod"
+  "environment": "prod"
+  "environment offering": "env-standard"
+  "file": "trust.pem"
+  "gate": "vuln"
+  "golden path": "web-service"
+  "host/path": "reg.io/acme"
+  "identity": "github:acme/payments"
+  "installation key": "install.key"
+  "intentDigest": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+  "kind": "offering"
+  "member": "eu-1"
+  "n": "3"
+  "name": "payments"
+  "namespace": "payments"
+  "new": "2.0.0"
+  "offering": "postgresql"
+  "old": "1.0.0"
+  "operation": "payments-promote-1"
+  "person": "dana"
+  "producer": "oci://reg.io/acme/producer:1.0.0"
+  "provider": "orders"
+  "provider checkout": "../orders"
+  "range": "^1.0.0"
+  "ref": "oci://reg.io/acme/payments:1.0.0"
+  "release": "pacto"
+  "repository": "reg.io/acme/payments"
+  "role": "admin"
+  "semver": "1.2.0"
+  "service": "payments"
+  "serviceaccount": "agents:bot"
+  "sha256 digest": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+  "source": "helm:payments"
+  "stage": "payments/prod"
+  "team": "payments-team"
+  "template": "web"
+  "type": "promote"
+  "url": "https://example.com"
+  "version": "1.2.0"
+  "vulnerability": "CVE-2026-0001"
+  "what you checked": "the logs"
+codes:
+  - code: PlanStale
+  - code: IntentRequired
+  - code: WorkloadNotFound
+  - code: WorkloadAmbiguous
+  - code: AlreadyDeclared
+  - code: RangeNotProposed
+  - code: NoRegistry
+  - code: RegistryUnreadable
+  - code: IndexMissing
+  - code: VersionConflict
+  - code: SignerNotAllowed
+  - code: SignerUnverified
+  - code: DraftNotFound
+  - code: ExceptionNotFound
+  - code: ExecuteNeedsStdio
+  - code: BaselineNeedsMigration
+  - code: BundleRepoMismatch
+  - code: RepositoryUnknown
+  - code: RepositoryUnconfirmed
+  - code: GitHostUnknown
+  - code: GitTokenMissing
+  - code: PullRequestFailed
+  - code: PullRequestNeedsLocalToken
+  - code: NotAllowed
+  - code: ReviewFailed
+  - code: AcceptNothingProposed
+  - code: NothingToChange
+  - code: FieldNotAcceptable
+  - code: BreakNotAnnounced
+  - code: NotPublished
+  - code: PersonSigningUnavailable
+  - code: OwnerRequired
+  - code: ExternalMismatch
+  - code: ExternalUnknown
+  - code: ClaimRepositoryInferred
+  - code: OfferingInvalid
+  - code: OfferingSchemaOpen
+  - code: OfferingSourceInvalid
+  - code: OfferingSourceUnverified
+  - code: OfferingMismatch
+  - code: VersionRequired
+  - code: TemplateNotFound
+  - code: TemplateCatalogUnset
+  - code: TemplateCatalogUnavailable
+  - code: TemplateSourceUnverified
+  - code: ServiceExists
+  - code: GoldenPathNotDeclared
+  - code: GoldenPathRefNotPinned
+  - code: GoldenPathUnknown
+  - code: RepositoryOutsideRegistry
+  - code: DraftNotOffered
+  - code: OWNER_SIGNER_NOT_PERSON
+  - code: OWNER_SIGNER_NOT_ALLOWED
+  - code: OWNER_POLICY_UNVERIFIED
+  - code: OWNER_SIGNER_UNVERIFIED
+  - code: BlockRefNotPinned
+  - code: BlockCycle
+  - code: VersionInUse
+  - code: OfferingInUse
+  - code: GoldenPathInUse
+  - code: LadderInUse
+  - code: EnvironmentInUse
+  - code: CatalogInUse
+  - code: BlockInUse
+  - code: NameInvalid
+  - code: NameTaken
+  - code: OriginUpgradeConflict
+  - code: TemplateFileSensitive
+  - code: ClusterInterfaceMissing
+  - code: ExportNeedsPerson
+  - code: ExportClusterUnreachable
+  - code: SettingNeedsPerson
+  - code: LadderCycle
+  - code: LadderNotLinear
+  - code: EnvironmentSelfUpstream
+  - code: GateAlreadyOnStep
+  - code: InterfaceInvalid
+  - code: ExtensionRequired
+  - code: ExtensionShadowsCore
+  - code: AdapterInterfaceMismatch
+  - code: ExtensionOwnerMismatch
+  - code: AdapterCoreUnmapped
+  - code: AdapterFieldTargetInvalid
+  - code: AdapterOutputMissing
+  - code: AdapterOutputUndeclared
+  - code: AdapterKeyConflict
+  - code: InterfaceNotServed
+  - code: InterfaceTaxonomyUnknown
+  - code: OfferingClaimsDirectly
+  - code: VersionBumpRequired
+  - code: PublishSectionMissing
+  - code: SigningNeedsTransparencyLog
+  - code: ArtifactRepositoryShared
+  - code: SBOMNotProduced
+  - code: RevisionMissing
+  - code: ContractInvalid
+  - code: NEEDS_PACTO_2_6
+  - code: LocalReference
+  - code: LockMismatch
+  - code: BuildOutputNotIgnored
+  - code: SignerUnavailable
+  - code: FluxSignatureUnsupported
+  - code: BuilderMissing
+  - code: CheckoutNotClean
+  - code: DependencyRangeBroken
+  - code: GuaranteeUnmet
+  - code: ConsumerPolicyFailed
+  - code: RangePolicyFailed
+  - code: SecretInBlock
+  - code: ManifestRefused
+  - code: RawInfraInArtifact
+  - code: OtherEnvironmentValues
+  - code: ObjectNotLabeled
+  - code: WrittenOutsideBlock
+  - code: RenderDiffers
+  - code: ConnectionContainerAmbiguous
+  - code: ConnectionContainersUnread
+  - code: NoPortForPolicy
+  - code: NoEgressTarget
+  - code: EgressUnenforceable
+  - code: WouldDenyObservedFlow
+  - code: OfferingNotAccepted
+  - code: DestructiveNeedsPerson
+  - code: ProviderCannotSatisfy
+  - code: ProvisionTooLarge
+  - code: ProvisionNotRunning
+  - code: EnvironmentNotDeclared
+  - code: WrapWouldChangeWorkload
+  - code: NamespaceNotOwned
+  - code: ProducerResourceNotAllowed
+  - code: ProducerNeedsPerson
+  - code: BindingNeedsPerson
+  - code: ProducerNotInstalled
+  - code: SandboxInProduction
+  - code: RestoreNotAllowed
+  - code: BackupNotAllowed
+  - code: ProviderConfigMissing
+  - code: StaticCredentialsRefused
+  - code: EnvironmentDeleteNeedsPerson
+  - code: EnvironmentNeedsPlatform
+  - code: WrapValuesUnobservable
+  - code: AdapterNotConformant
+  - code: LiveTestNeedsLocalCredentials
+  - code: ParameterNotDeclared
+  - code: ParameterOutOfRange
+  - code: ParameterSensitive
+  - code: ClassNotOffered
+  - code: TierNotTunable
+  - code: OfferingAcceptanceUnknown
+  - code: ParameterRequired
+  - code: BlockSignatureUnverified
+  - code: BlockPublisherNotTrusted
+  - code: OfferingWithoutProducer
+  - code: ProducerNotFound
+  - code: ProducerVersionMissing
+  - code: SchemaFileMissing
+  - code: SlotRequired
+  - code: SlotTypeMismatch
+  - code: DefaultOutOfRange
+  - code: ParameterPrivileged
+  - code: HostNotAllowed
+  - code: HostHeld
+  - code: IssuerNotAllowed
+  - code: IdentityProviderNotAllowed
+  - code: StorageLocationNotAllowed
+  - code: PublicRouteWithoutTLS
+  - code: SchemaTooLarge
+  - code: OfferingRefNotPinned
+  - code: UIExposedWithoutLogin
+  - code: ParameterNotBelow
+  - code: ConnectionEnvInvalid
+  - code: ENVIRONMENT_OFFERING_NOT_CLUSTER
+  - code: TargetNotAllowed
+  - code: OverlayWidens
+  - code: ApplierOverlap
+  - code: ReplicasNeedPersistence
+  - code: PublicGatewayWithoutTLS
+  - code: RoutePortNotAnInterface
+  - code: UseNotAllowed
+  - code: HostsDisagree
+  - code: AttachmentNotAccepted
+  - code: GatewayUnknown
+  - code: NoPrincipal
+  - code: SelfPrincipal
+  - code: NotAPerson
+  - code: AgentsMayNotApprove
+  - code: ApproveFromCLI
+  - code: OverrideFromCLI
+  - code: FreshLoginRequired
+  - code: AuthTimeUnavailable
+  - code: NotYourTeam
+  - code: NoOwnerTeam
+  - code: OwnChange
+  - code: CannotUpdateWorkload
+  - code: ApproverUnverified
+  - code: ApproverMismatch
+  - code: NoApprovalRights
+  - code: PolicyUnknown
+  - code: DecisionsNotServed
+  - code: NotHeld
+  - code: OtherIntent
+  - code: NotADecision
+  - code: AlreadyShipped
+  - code: NeedsApproval
+  - code: AskedAgain
+  - code: TooLate
+  - code: UnknownType
+  - code: UnknownVersion
+  - code: WrongFacet
+  - code: NotPermitted
+  - code: NoStage
+  - code: PointerMoved
+  - code: PointerBusy
+  - code: LevelMoved
+  - code: ProvisionFromMoved
+  - code: StageFrozen
+  - code: StagePaused
+  - code: InvalidDigest
+  - code: FailedDigest
+  - code: UnboundRollback
+  - code: NoObservedDigest
+  - code: NoPublisher
+  - code: NoUpstreamRecords
+  - code: InvalidRecord
+  - code: ReasonRequired
+  - code: CauseUnconfirmed
+  - code: ApplierConflict
+  - code: ApplierUnknown
+  - code: GateFailed
+  - code: Unplannable
+  - code: Refused
+  - code: ClusterRefused
+  - code: LifecycleInvalid
+  - code: LifecycleNotFound
+  - code: LifecycleUnresolved
+  - code: DeliveryNotInstalled
+  - code: ClusterUnreachable
+  - code: ClusterUnknown
+  - code: ClusterNeedsStage
+  - code: ClusterNotReviewable
+  - code: ClusterReviewFailed
+  - code: ClusterKeyMismatch
+  - code: RemoteClusterReadOnly
+  - code: RecordsUnreadable
+  - code: PermissionCheckFailed
+  - code: NotFound
+  - code: OutOfScope
+  - code: ActorMismatch
+  - code: OperationInvalid
+  - code: WrittenByPacto
+  - code: PointerGuarded
+  - code: ControllerOutOfBounds
+  - code: PostQuantumSignatureRequired
+  - code: DeclarationReplayed
+  - code: BreakGlassCredentialRefused
+  - code: InstallerAccountRefused
+  - code: HandoffOutOfScope
+  - code: HandoffRepositoryNotAllowed
+  - code: AdoptionDeclarationInvalid
+  - code: GateNotReachable
+  - code: SourceOwnedByParent
+  - code: ApplierOutsideStageNamespace
+  - code: SourceNotMediated
+  - code: NoSignedBundle
+  - code: DeliveryNotEnabled
+  - code: ReadOnlyProfile
+  - code: SourceURLHasCredentials
+  - code: SourceNotAllowedByProject
+  - code: PromotionOwned
+  - code: AdoptionSourceMismatch
+  - code: AdoptionTargetAmbiguous
+  - code: VulnerabilityBlocksPromotion
+  - code: VulnerabilityUnknown
+  - code: ScanTooOld
+  - code: EvidenceUnsigned
+  - code: WavePending
+  - code: WaveFailed
+  - code: WavesUnknown
+  - code: ErrorBudgetLow
+  - code: ErrorBudgetUnknown
+  - code: ForeignWriter
+  - code: GateRemoved
+  - code: BudgetExceeded
+  - code: AllowanceExceeded
+  - code: NotForThisCluster
+  - code: RequestExpired
+  - code: AmbiguousStage
+  - code: OutsideAllowlist
+  - code: NotAllowedHere
+  - code: MemberRequestNeedsPerson
+  - code: NotAMember
+  - code: StageOrMembers
+  - code: MemberRecorderUnknown
+  - code: DigestRequired
+  - code: MemberTakesNoRequests
+  - code: IssuerNotAccepted
+  - code: PlacementUnknown
+  - code: MemberNotPlaced
+  - code: NoMembers
+  - code: LoginRequired
+  - code: LoginNotConfigured
+  - code: BearerRefused
+  - code: TokenAudienceRequired
+  - code: SignInLinkNeedsDashboardToken
+  - code: SignInLinkReadsFleet
+  - code: IdentityRequired
+  - code: ArgumentInvalid
+    replay: duplicate-dependency
+  - code: InterfaceUnavailable
+  - code: CallFailed
+  - code: CursorExpired
+  - code: CursorInvalid
+  - code: FeedbackRateLimited
+  - code: ToolNotGranted
+  - code: ToolNotServed
+  - code: ToolMerged
+  - code: FederationCycle
+  - code: FederationDepthExceeded
+  - code: BlockUndecodable
+  - code: NoSource
+  - code: ALLOWED_LIST_UNCHECKED
+  - code: DEPENDENCY_OFFERING_UNCHECKED
+  - code: SECRET_VALUE_UNCHECKED
+  - code: AVAILABILITY_UNCHECKED
+  - code: LIMITS_UNCHECKED
+  - code: ConnectionOutputsUndeclared
+  - code: ConnectionNowPart
+  - code: WAVES_MISMATCH
+  - code: EXTENSION_NOT_PORTABLE
+  - code: ADAPTER_PARTIAL_COVERAGE
+  - code: EXTENSION_NOT_APPLIED
+  - code: OFFERING_NOT_PORTABLE
+  - code: COMPOSITES_UNCHECKED
+  - code: STAGE_UNREAD
+  - code: STAGE_HAND_WRITTEN
+  - code: PLACEMENT_HAND_WRITTEN
+  - code: RouteServesNoEnvironment
+  - code: VersionOutOfRange
+  - code: PlannedOnCheckout
+  - code: DATA_KEPT
+  - code: CERTIFICATE_NEVER_SERVED
+  - code: STATE_STILL_STATELESS
+  - code: HostNeedsDnsRecord
+  - code: GatewayNotRunning
+  - code: WorkloadNeedsTls
+  - code: GatewayCertMissing
+  - code: NoBackup
+  - code: ConnectionSecretUnread
+  - code: CERTIFICATE_UNATTACHED
+  - code: ACCOUNT_EXCLUDED
+  - code: ACCOUNTS_UNCHECKED
+  - code: ADAPTERS_MUST_FOLLOW
+  - code: DraftMoved
+  - code: ConformanceUnknown
+  - code: LadderUnassigned
+  - code: NothingToUndo

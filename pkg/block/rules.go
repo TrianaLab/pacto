@@ -37,11 +37,11 @@ const (
 		"discard before the expiry (letting its ttl end it needs nobody). It runs the planned services, with every offering they use and " +
 		"the plan's values, in a temporary environment preview-<id>; nothing is stubbed, so a backup writes to the storageLocation its values " +
 		"name (name one that is not production's), a certificate is issued by its issuer and a route serves its host through its gateway. " +
-		"pacto block preview starts it at once and is for people; an agent's --draft preview, extend and discard is a draft that " +
-		"starts when the person accepts it. A plan with needsPerson codes refuses a preview. Read it with pacto fleet get --environment " +
-		"preview-<id>: it is ready when every box reads ready. " +
+		"A person starts it at once with pacto block preview --plan plan-1.json; an agent's --draft preview, extend and discard is a draft that " +
+		"starts when the person accepts it. A plan with needsPerson codes refuses a preview. Read it, ready when every box reads ready, with " +
+		"pacto fleet get --environment preview-<id>. " +
 		"A preview never moves the head, so afterwards publish the plan you previewed, then discard the preview " +
-		"(pacto block preview --discard, by a person) or let its ttl end it."
+		"(a person runs pacto block preview --discard <ref>) or let its ttl end it."
 
 	// RuleTwoPeople is the two-person rule every agent write follows; who
 	// approves is RuleNeverApprove's alone, so no text says it twice.
@@ -209,5 +209,5 @@ var RuleFamilies = []string{"route", "certificate", familyGateway, "backup"}
 // Where a text that leaves the attachment rules out sends its reader.
 const (
 	RulesWhereMCP = "The attachment, certificate and gateway rules are in pacto://agent-context."
-	RulesWhereCLI = "See pacto skills for the attachment, certificate and gateway rules."
+	RulesWhereCLI = "The attachment, certificate and gateway rules: pacto skills."
 )

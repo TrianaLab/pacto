@@ -4,22 +4,22 @@
 ActorMismatch: {{ . }}. Next: propose with pacto delivery propose or approve with pacto delivery approve, which record who you are
 {{- end }}
 {{- define "pacto-operator.refusal.AgentsMayNotApprove" -}}
-AgentsMayNotApprove: {{ . }}. Next: a person runs pacto delivery approve <operation> --decision approve
+AgentsMayNotApprove: {{ . }}. Next: a person who may approve the Stage runs pacto delivery approve <operation> --decision approve
 {{- end }}
 {{- define "pacto-operator.refusal.BlockRefNotPinned" -}}
-BlockRefNotPinned: {{ . }}. Next: pin the reference to its digest, oci://<repository>:<version>@sha256:<digest>, as pacto block list --registry <host/path> answers it; in a service folder, pacto lock pins every reference
+BlockRefNotPinned: {{ . }}. Next: pin the reference to its digest, oci://<repository>:<version>@sha256:<digest>; the digests: pacto block list --registry <host/path>; every reference of a service folder at once: pacto lock
 {{- end }}
 {{- define "pacto-operator.refusal.BlockSignatureUnverified" -}}
-BlockSignatureUnverified: {{ . }}. Next: add a key that signs the block to the trust config: --trust-key <file> on pacto block plan, --trust <file> on pacto init
+BlockSignatureUnverified: {{ . }}. Next: a person of the platform team adds a key that signs the block to the trust config: pacto block plan <kind>/<name> --trust-key <file>, or pacto init --trust <file>
 {{- end }}
 {{- define "pacto-operator.refusal.BreakGlassCredentialRefused" -}}
 BreakGlassCredentialRefused: {{ . }}. Next: ask for a break-glass window: pacto delivery propose --type delivery.pacto.trianalab.io/break-glass --stage <stage> --role <role> --minutes <n>
 {{- end }}
 {{- define "pacto-operator.refusal.ControllerOutOfBounds" -}}
-ControllerOutOfBounds: {{ . }}. Next: pacto delivery status, then read the logs of the promoter and the recorder
+ControllerOutOfBounds: {{ . }}. Next: pacto delivery status --service <service>, then read the logs of the promoter and the recorder
 {{- end }}
 {{- define "pacto-operator.refusal.FreshLoginRequired" -}}
-FreshLoginRequired: {{ . }}. Next: pacto login
+FreshLoginRequired: {{ . }}. Next: a person who may approve the Stage logs in again: pacto login <host/path>
 {{- end }}
 {{- define "pacto-operator.refusal.InstallerAccountRefused" -}}
 InstallerAccountRefused: {{ . }}. Next: provision through an offering: pacto block plan service/<name>; a release of your own runs as another ServiceAccount
@@ -28,7 +28,7 @@ InstallerAccountRefused: {{ . }}. Next: provision through an offering: pacto blo
 NamespaceNotOwned: {{ . }}. Next: list the offerings you may consume with pacto block list --kind offering --consumable, add one as a dependency of the service contract and run pacto block plan service/<name>
 {{- end }}
 {{- define "pacto-operator.refusal.NoPrincipal" -}}
-NoPrincipal: {{ . }}. Next: propose again with --on-behalf-of <person>
+NoPrincipal: {{ . }}. Next: propose again with --on-behalf-of <person>, the person who asked for the change
 {{- end }}
 {{- define "pacto-operator.refusal.NotPermitted" -}}
 NotPermitted: {{ . }}. Next: ask a person to propose the change

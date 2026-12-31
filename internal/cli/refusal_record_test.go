@@ -3,7 +3,6 @@ package cli_test
 import (
 	"bytes"
 	"context"
-	"regexp"
 	"strings"
 	"testing"
 
@@ -70,14 +69,10 @@ func TestEveryCodeReadsOneRecordOnTheCLI(t *testing.T) {
 // command with those flags.
 func checkNextCommandsRun(t *testing.T, root *cobra.Command, code refusal.Code, next string) {
 	t.Helper()
-	for _, m := range nextCommand.FindAllString(next, -1) {
-		for _, c := range regexp.MustCompile(` (?:then|or|and) `).Split(m, -1) {
-			if !strings.HasPrefix(c, "pacto ") {
-				continue
-			}
-			if msg := checkNextCommand(root, c); msg != "" {
-				t.Errorf("%s: next %q: %s", code, c, msg)
-			}
+	fill := fixtureFill(t)
+	for _, c := range nextCommands(next) {
+		if msg := checkNextCommand(root, c, fill); msg != "" {
+			t.Errorf("%s: next %q: %s", code, c, msg)
 		}
 	}
 }

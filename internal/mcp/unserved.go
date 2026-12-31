@@ -320,6 +320,12 @@ func mergedList(l *mcpsdk.ListToolsResult) *mcpsdk.ListToolsResult {
 				props[k] = pv
 			}
 		}
+		// a folded tool requires only what every tool folded into it does:
+		// view candidates answers with no service
+		schema := f.InputSchema.(map[string]any)
+		req, _ := schema["required"].([]any)
+		oldReq, _ := inputSchemaOf(old)["required"].([]any)
+		schema["required"] = slices.DeleteFunc(slices.Clone(req), func(r any) bool { return !slices.Contains(oldReq, r) })
 		// the old tool's first sentence says what the argument answers; the
 		// new tool's when-and-instead stays last (toolUse)
 		first, _, _ := strings.Cut(old.Description, ". ")

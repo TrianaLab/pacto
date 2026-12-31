@@ -54,6 +54,56 @@ func LeadingTool(text string) string {
 	return calls[0].Tool
 }
 
+// placeholder is one placeholder a call or a command shows: <name>.
+var placeholder = regexp.MustCompile(`<[^<>]+>`)
+
+// FillText is text with every placeholder <name> replaced by fill(name),
+// kept as it is where fill answers "": the one fill of a next step's
+// placeholders, a call's (FillPlaceholders) and a command's.
+func FillText(text string, fill func(name string) string) string {
+	return placeholder.ReplaceAllStringFunc(text, func(p string) string {
+		if v := fill(p[1 : len(p)-1]); v != "" {
+			return v
+		}
+		return p
+	})
+}
+
+// FillPlaceholders is c with every placeholder in its arguments, at any
+// depth, filled (FillText): a value that is one whole placeholder takes
+// the fill as JSON when it reads as one (2, true), a string otherwise.
+func FillPlaceholders(c Call, fill func(name string) string) Call {
+	var walk func(v any) any
+	walk = func(v any) any {
+		switch x := v.(type) {
+		case map[string]any:
+			out := make(map[string]any, len(x))
+			for k, e := range x {
+				out[k] = walk(e)
+			}
+			return out
+		case []any:
+			out := make([]any, len(x))
+			for i, e := range x {
+				out[i] = walk(e)
+			}
+			return out
+		case string:
+			filled := FillText(x, fill)
+			var j any
+			if placeholder.FindString(x) == x && filled != x && json.Unmarshal([]byte(filled), &j) == nil {
+				return j
+			}
+			return filled
+		}
+		return v
+	}
+	if c.Args != nil {
+		c.Args, _ = walk(c.Args).(map[string]any)
+	}
+	return c
+}
+
 type callParser struct {
 	s string
 	i int

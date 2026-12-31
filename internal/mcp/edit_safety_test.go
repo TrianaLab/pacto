@@ -117,38 +117,6 @@ func TestAddAndRemoveShareOneKey(t *testing.T) {
 	}
 }
 
-// TestDuplicateDependencyNextSucceeds (B13, AX-04): adding a dependency the
-// contract already declares is refused at the added entry with no renamed
-// duplicate suggested, and its MCP next step, the one call that replaces
-// the entry, replayed through the server, succeeds and changes it.
-func TestDuplicateDependencyNextSucceeds(t *testing.T) {
-	dir, _ := commentedContract(t)
-	add := func(compat string) error {
-		_, err := Edit(context.Background(), nil, EditOptions{}, EditInput{Path: dir,
-			AddDependencies: []DependencyInput{{Name: "orders", Ref: "oci://ghcr.io/acme/orders", Compatibility: compat}}})
-		return err
-	}
-	if err := add("^1.0.0"); err != nil {
-		t.Fatal(err)
-	}
-	r, ok := refusal.As(add("^2.0.0"))
-	if !ok || r.Code != refusal.ArgumentInvalid || r.Path != "add_dependencies[0].name" || r.Closest != "" {
-		t.Fatalf("%+v", r)
-	}
-	calls, err := tasks.ParseCall(r.MCP)
-	if err != nil || len(calls) != 1 || calls[0].Tool != "pacto_edit" {
-		t.Fatalf("next %q: %v %v", r.MCP, calls, err)
-	}
-	res := callTool(t, calls[0].Tool, calls[0].Args)
-	if res.IsError {
-		t.Fatalf("replaying %q: %v", r.MCP, res.Content)
-	}
-	got, _ := os.ReadFile(filepath.Join(dir, "pacto.yaml"))
-	if strings.Count(string(got), "name: orders") != 1 || !strings.Contains(string(got), "^2.0.0") || !strings.Contains(string(got), "# do not rename") {
-		t.Errorf("the replayed next step:\n%s", got)
-	}
-}
-
 // TestRevisionEditNextIsTheServicePlan: on a published revision, the
 // pacto_edit next step becomes the pacto_block_plan call that makes the same
 // edit, its arguments typed and the stage folder gone.

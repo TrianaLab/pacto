@@ -521,14 +521,14 @@ JSON object. --set takes one field as &lt;path&gt;=&lt;value&gt;, the value read
 --set 'add_configuration_refs=[...]' is pacto_block_plan's edit
 {add_configuration_refs: [...]}.
 
-See pacto skills for the attachment, certificate and gateway rules. An
-installation that imported the starter catalog offers agent-sandbox, backup,
-bucket, cache, certificate, dns-record, gateway, grpc-route, http-route,
-lgtm, model, observability, oidc-auth, pacto, postgresql, queue,
-secrets-store and vcluster. Read an offering's parameters, their enums and
-defaults with pacto block get &lt;ref&gt; --detail input_schema; a value with no
-default and no enum, such as a backup's storageLocation or a certificate's
-issuer, is the platform team's: ask the person for it.
+The attachment, certificate and gateway rules: pacto skills. An installation
+that imported the starter catalog offers agent-sandbox, backup, bucket,
+cache, certificate, dns-record, gateway, grpc-route, http-route, lgtm,
+model, observability, oidc-auth, pacto, postgresql, queue, secrets-store and
+vcluster. Read an offering's parameters, their enums and defaults with pacto
+block get &lt;ref&gt; --detail input_schema; a value with no default and no enum,
+such as a backup's storageLocation or a certificate's issuer, is the
+platform team's: ask the person for it.
 
 Each level sets what it owns: an adapter field marked x-pacto-owner:
 platform is set by the offering in adapterValues, a default and limit for
@@ -586,18 +586,19 @@ its ttl end it needs nobody). It runs the planned services, with every
 offering they use and the plan's values, in a temporary environment
 preview-&lt;id&gt;; nothing is stubbed, so a backup writes to the storageLocation
 its values name (name one that is not production's), a certificate is issued
-by its issuer and a route serves its host through its gateway. pacto block
-preview starts it at once and is for people; an agent's --draft preview,
-extend and discard is a draft that starts when the person accepts it. A plan
-with needsPerson codes refuses a preview. Read it with pacto fleet get
---environment preview-&lt;id&gt;: it is ready when every box reads ready. A
-preview never moves the head, so afterwards publish the plan you previewed,
-then discard the preview (pacto block preview --discard, by a person) or let
-its ttl end it. The default environment offering is vcluster: its values
-take class (vcluster-small or vcluster-standard, with no default) and
-kubernetesVersion (default 1.36), such as {class: vcluster-small}; it takes
-no target. Use vcluster-small unless the person asks for more. pacto block
-get &lt;offering&gt; --detail input_schema lists its parameters.
+by its issuer and a route serves its host through its gateway. A person
+starts it at once with pacto block preview --plan plan-1.json; an agent's
+--draft preview, extend and discard is a draft that starts when the person
+accepts it. A plan with needsPerson codes refuses a preview. Read it, ready
+when every box reads ready, with pacto fleet get --environment preview-&lt;id&gt;.
+A preview never moves the head, so afterwards publish the plan you
+previewed, then discard the preview (a person runs pacto block preview
+--discard &lt;ref&gt;) or let its ttl end it. The default environment offering is
+vcluster: its values take class (vcluster-small or vcluster-standard, with
+no default) and kubernetesVersion (default 1.36), such as {class:
+vcluster-small}; it takes no target. Use vcluster-small unless the person
+asks for more. pacto block get &lt;offering&gt; --detail input_schema lists its
+parameters.
 
 Name and registry: for kind service the name is the service's bundle
 repository (service/oci://host/path), its name under --registry
@@ -814,18 +815,19 @@ its ttl end it needs nobody). It runs the planned services, with every
 offering they use and the plan's values, in a temporary environment
 preview-&lt;id&gt;; nothing is stubbed, so a backup writes to the storageLocation
 its values name (name one that is not production's), a certificate is issued
-by its issuer and a route serves its host through its gateway. pacto block
-preview starts it at once and is for people; an agent's --draft preview,
-extend and discard is a draft that starts when the person accepts it. A plan
-with needsPerson codes refuses a preview. Read it with pacto fleet get
---environment preview-&lt;id&gt;: it is ready when every box reads ready. A
-preview never moves the head, so afterwards publish the plan you previewed,
-then discard the preview (pacto block preview --discard, by a person) or let
-its ttl end it. The default environment offering is vcluster: its values
-take class (vcluster-small or vcluster-standard, with no default) and
-kubernetesVersion (default 1.36), such as {class: vcluster-small}; it takes
-no target. Use vcluster-small unless the person asks for more. pacto block
-get &lt;offering&gt; --detail input_schema lists its parameters.
+by its issuer and a route serves its host through its gateway. A person
+starts it at once with pacto block preview --plan plan-1.json; an agent's
+--draft preview, extend and discard is a draft that starts when the person
+accepts it. A plan with needsPerson codes refuses a preview. Read it, ready
+when every box reads ready, with pacto fleet get --environment preview-&lt;id&gt;.
+A preview never moves the head, so afterwards publish the plan you
+previewed, then discard the preview (a person runs pacto block preview
+--discard &lt;ref&gt;) or let its ttl end it. The default environment offering is
+vcluster: its values take class (vcluster-small or vcluster-standard, with
+no default) and kubernetesVersion (default 1.36), such as {class:
+vcluster-small}; it takes no target. Use vcluster-small unless the person
+asks for more. pacto block get &lt;offering&gt; --detail input_schema lists its
+parameters.
 
 Name and registry: for kind service the name is the service's bundle
 repository (service/oci://host/path), its name under --registry

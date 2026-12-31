@@ -244,7 +244,7 @@ func signerUnknown(ctx context.Context, k *Kernel, b Block) ([]refusal.Refusal, 
 	case b.Provenance.Signer == "":
 		// ponytail: the block registry verifies no signature yet, so this is every block's answer; drop the CLI override once it does.
 		return []refusal.Refusal{*refusal.New(refusal.BlockSignatureUnverified, at, at+": no signature of it was verified, so whether its signer is accepted is unknown").
-			WithCLI("verify the block's signature before you use it, as pacto block test verifies none yet")}, true
+			WithCLI("verify the block's signature before you use it: the block test verifies none yet")}, true
 	case k.facts(ctx).Trust == nil:
 		return []refusal.Refusal{*refusal.New(refusal.BlockSignatureUnverified, at, at+": no trust policy was read, so whether its signer "+b.Provenance.Signer+" is accepted is unknown")}, true
 	}

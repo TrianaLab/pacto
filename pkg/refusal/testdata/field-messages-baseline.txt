@@ -77,7 +77,6 @@ internal/app/adoption.go: an adoption plan reads the cluster the object lives in
 internal/app/adoption.go: no 
 internal/app/adoption.go: reading the newest adoption declaration in 
 internal/app/adoption.go: the declaration of 
-internal/app/block.go: 
 internal/app/block.go: cursor %q is no position in this index of %s: pass the next 
 internal/app/block.go: no registry was given or configured, so no organization inde
 internal/app/block.go: reading 
@@ -496,7 +495,6 @@ internal/mcp/blockdrafts.go: no pending draft
 internal/mcp/blockdrafts.go: no pending draft 
 internal/mcp/changes.go: since is an RFC 3339 time, such as the asOf of the last chan
 internal/mcp/changes.go: subscribe to one of 
-internal/mcp/create.go: add_config_properties needs a configuration with a local sch
 internal/mcp/create.go: configuration %q is not declared
 internal/mcp/create.go: configuration schema %s is not a JSON object
 internal/mcp/create.go: edited contract fails validation: %s: %s

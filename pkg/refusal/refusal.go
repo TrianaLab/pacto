@@ -54,12 +54,15 @@ const CatalogVersion = "refusal-catalog/v1"
 // clears (its MCP only reads or explains); NoClosest marks a code about
 // scope, which never names a closest value the caller may not see.
 type Entry struct {
-	Code      Code
-	Family    Family
-	Meaning   string
-	Next      string
-	MCP       string
-	Person    bool
+	Code    Code
+	Family  Family
+	Meaning string
+	Next    string
+	MCP     string
+	Person  bool
+	// Owner is who a Person code sends the change to, naming the person or
+	// team (OwnerTeam, PlatformTeam, ...); its Next names them (Owner).
+	Owner     string
 	NoClosest bool
 	// Warning marks an info note that says the change will not work as
 	// meant (a certificate never served, a route that answers nowhere),

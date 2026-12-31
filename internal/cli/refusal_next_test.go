@@ -12,62 +12,89 @@ import (
 	"testing"
 
 	"github.com/spf13/cobra"
+	"github.com/spf13/pflag"
 
 	"github.com/trianalab/pacto/v5/internal/app"
 	"github.com/trianalab/pacto/v5/internal/cli"
 	"github.com/trianalab/pacto/v5/pkg/block"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
+	"github.com/trianalab/pacto/v5/pkg/refusal/refusaltest"
+	"github.com/trianalab/pacto/v5/pkg/tasks"
 )
 
 // nextCommand matches one `pacto ...` command inside a catalog Next text, up
 // to the punctuation or joining word that ends it.
 var nextCommand = regexp.MustCompile(`pacto [^,;()]*`)
 
-// TestCatalogNextCommandsExist resolves every `pacto` command a catalog
-// entry's Next names against the real command tree: the subcommand path
-// exists and every --flag it passes is a flag of that command. A Next step
-// that names a command Pacto does not have sends a reader nowhere.
-func TestCatalogNextCommandsExist(t *testing.T) {
+// TestEveryNextReplays (product review #706, C6; the CLI half,
+// internal/mcp holds the MCP half and the live replays): every `pacto`
+// command a catalog code's next step names, for a person (Next) and for an
+// agent (Agent), its placeholders filled from the refusal fixtures, is one
+// the command tree runs: the subcommand path exists, its flags parse and
+// its arguments are ones the command accepts. A step that names a command
+// Pacto does not have, or one it refuses, sends a reader nowhere.
+func TestEveryNextReplays(t *testing.T) {
+	fx := refusaltest.Load(t)
 	root := cli.NewRootCommand(app.NewService(nil, nil), cli.VersionInfo{Version: "test"})
 	for _, e := range refusal.Catalog() {
-		for _, m := range nextCommand.FindAllString(e.Next, -1) {
-			for _, cmdText := range regexp.MustCompile(` (?:then|or|and) `).Split(m, -1) {
-				if !strings.HasPrefix(cmdText, "pacto ") {
-					continue
-				}
-				if err := checkNextCommand(root, cmdText); err != "" {
-					t.Errorf("%s: Next %q: %s", e.Code, cmdText, err)
+		for field, text := range map[string]string{"next": e.Next, "agent": e.Agent} {
+			for _, cmdText := range nextCommands(text) {
+				if err := checkNextCommand(root, cmdText, fx.Fill); err != "" {
+					t.Errorf("%s at %s (owner %q): %q: %s", e.Code, field, e.Owner, cmdText, err)
 				}
 			}
 		}
 	}
+	fx.Unfilled(t)
 }
 
-func checkNextCommand(root *cobra.Command, text string) string {
-	fields := strings.Fields(strings.TrimPrefix(text, "pacto "))
-	var words []string
-	for _, f := range fields {
-		if !regexp.MustCompile(`^[a-z][a-z0-9-]*$`).MatchString(f) {
-			break
+// nextCommands are the `pacto` commands a next step text names.
+func nextCommands(text string) []string {
+	var out []string
+	for _, m := range nextCommand.FindAllString(text, -1) {
+		m, _, _ = strings.Cut(m, ". ") // a sentence ends the command
+		m = strings.TrimSuffix(strings.TrimSpace(m), ".")
+		for _, c := range regexp.MustCompile(` (?:then|or|and) `).Split(m, -1) {
+			if strings.HasPrefix(c, "pacto ") {
+				out = append(out, strings.TrimSpace(c))
+			}
 		}
-		words = append(words, f)
 	}
+	return out
+}
+
+// fixtureFill is the refusal fixtures' fill of a placeholder, "" for one
+// they hold none of.
+func fixtureFill(t *testing.T) func(string) string {
+	fills := refusaltest.Load(t).Fills
+	return func(n string) string { return fills[n] }
+}
+
+// checkNextCommand is "" when text, its placeholders filled
+// (tasks.FillText), runs on root's tree: the command exists, its flags
+// parse and it accepts its arguments; else why not.
+func checkNextCommand(root *cobra.Command, text string, fill func(string) string) string {
+	words := refusal.ShellWords(tasks.FillText(strings.TrimPrefix(text, "pacto "), fill))
 	cmd, rest, err := root.Find(words)
 	if err != nil {
 		return err.Error()
 	}
-	if len(rest) > 0 && cmd.HasSubCommands() && cmd.Args == nil {
+	if len(rest) > 0 && cmd.HasSubCommands() && cmd.Args == nil && !strings.HasPrefix(rest[0], "-") {
 		return "no subcommand " + rest[0] + " under " + cmd.CommandPath()
 	}
-	for _, f := range fields {
-		if !strings.HasPrefix(f, "--") {
-			continue
-		}
-		name, _, _ := strings.Cut(strings.TrimPrefix(f, "--"), "=")
-		if cmd.Flags().Lookup(name) == nil && cmd.InheritedFlags().Lookup(name) == nil {
-			return "no flag --" + name + " on " + cmd.CommandPath()
-		}
+	cmd.Flags().VisitAll(func(f *pflag.Flag) { _ = f.Value.Set(f.DefValue); f.Changed = false })
+	if err := cmd.ParseFlags(rest); err != nil {
+		return err.Error()
+	}
+	if err := cmd.ValidateArgs(cmd.Flags().Args()); err != nil {
+		return err.Error()
+	}
+	if err := cmd.ValidateRequiredFlags(); err != nil {
+		return err.Error()
+	}
+	if err := cmd.ValidateFlagGroups(); err != nil {
+		return err.Error()
 	}
 	return ""
 }
@@ -77,6 +104,7 @@ func checkNextCommand(root *cobra.Command, text string) string {
 // the command tree, as TestCatalogNextCommandsExist does for the catalog:
 // one rule for every next step, wherever it is built (cold test r11 M12).
 func TestWithCLICommandsExist(t *testing.T) {
+	fill := fixtureFill(t)
 	root := cli.NewRootCommand(app.NewService(nil, nil), cli.VersionInfo{Version: "test"})
 	n := 0
 	for _, dir := range []string{"../../pkg", "../../internal"} {
@@ -94,13 +122,9 @@ func TestWithCLICommandsExist(t *testing.T) {
 					return true
 				}
 				n++
-				for _, m := range nextCommand.FindAllString(literals(call.Args[0]), -1) {
-					for _, cmdText := range regexp.MustCompile(` (?:then|or|and) `).Split(m, -1) {
-						if strings.HasPrefix(cmdText, "pacto ") {
-							if msg := checkNextCommand(root, cmdText); msg != "" {
-								t.Errorf("%s: WithCLI %q: %s", path, cmdText, msg)
-							}
-						}
+				for _, cmdText := range nextCommands(literals(call.Args[0])) {
+					if msg := checkNextCommand(root, cmdText, fill); msg != "" {
+						t.Errorf("%s: WithCLI %q: %s", path, cmdText, msg)
 					}
 				}
 				return true
@@ -125,7 +149,8 @@ func callSel(call *ast.CallExpr, ok bool) (string, bool) {
 	return sel.Sel.Name, true
 }
 
-// literals is e's string literals joined, a computed part read as a space.
+// literals is e's string literals joined, a computed part read as the
+// placeholder <computed>.
 func literals(e ast.Expr) string {
 	switch x := e.(type) {
 	case *ast.BasicLit:
@@ -135,7 +160,7 @@ func literals(e ast.Expr) string {
 	case *ast.BinaryExpr:
 		return literals(x.X) + literals(x.Y)
 	}
-	return " "
+	return "<computed>"
 }
 
 // TestAgentPersonCommandsExist: the commands pacto_block_publish names for
@@ -157,9 +182,12 @@ func TestAgentPersonCommandsExist(t *testing.T) {
 	for _, s := range app.BlockPlanNext(block.Plan{Kind: block.KindService, IntentDigest: "sha256:a", Change: block.Change{Kind: block.KindService, Start: &block.Start{Scratch: &block.Scratch{}}}}) {
 		cmds = append(cmds, s.Command)
 	}
-	for _, c := range cmds {
-		if msg := checkNextCommand(root, c); msg != "" {
-			t.Errorf("%s: %s", c, msg)
+	fill := fixtureFill(t)
+	for _, text := range cmds {
+		for _, c := range nextCommands(text) {
+			if msg := checkNextCommand(root, c, fill); msg != "" {
+				t.Errorf("%s: %s", c, msg)
+			}
 		}
 	}
 }
@@ -175,19 +203,16 @@ func TestRuleCommandsExist(t *testing.T) {
 		t.Fatal(err)
 	}
 	n := 0
+	fill := fixtureFill(t)
 	ast.Inspect(f, func(node ast.Node) bool {
 		vs, ok := node.(*ast.ValueSpec)
 		if !ok || len(vs.Names) != 1 || !strings.HasPrefix(vs.Names[0].Name, "Rule") || len(vs.Values) != 1 {
 			return true
 		}
 		n++
-		for _, m := range nextCommand.FindAllString(literals(vs.Values[0]), -1) {
-			for _, cmdText := range regexp.MustCompile(` (?:then|or|and) `).Split(m, -1) {
-				if strings.HasPrefix(cmdText, "pacto ") && !strings.HasPrefix(cmdText, "pacto_") {
-					if msg := checkNextCommand(root, cmdText); msg != "" {
-						t.Errorf("%s: %q: %s", vs.Names[0].Name, cmdText, msg)
-					}
-				}
+		for _, cmdText := range nextCommands(literals(vs.Values[0])) {
+			if msg := checkNextCommand(root, cmdText, fill); msg != "" {
+				t.Errorf("%s: %q: %s", vs.Names[0].Name, cmdText, msg)
 			}
 		}
 		return true
