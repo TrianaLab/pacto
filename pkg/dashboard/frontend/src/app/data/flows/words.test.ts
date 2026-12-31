@@ -27,6 +27,10 @@ it('a refused removal that lists nothing it is used by is unknown, never "No oth
   // a plan that failed outright, and one still planned
   expect(impactOf({ busy: false, plans: [{ plan: null, error: new Error('down') }], errs: [{ code: 'Unavailable' }] }, 'gate', 'g').is).toBe('unknown');
   expect(impactOf({ busy: true, plans: [], errs: [] }, 'gate', 'g').is).toBe('planning');
+  // a change that creates its object reaches nobody even when its plan failed (fact-divergence rule 3: a source being
+  // connected said "Pacto cannot tell what uses argocd-2")
+  expect(impactOf({ busy: false, plans: [{ c: { action: 'create' }, plan: null, error: new Error('down') }], errs: [{ code: 'Unavailable' }] }, 'source', 'argocd-2').is).toBe('none');
+  expect(impactOf({ busy: false, plans: [{ c: { action: 'create' } }, { c: { action: 'edit' }, plan: null, error: new Error('down') }], errs: [{ code: 'Unavailable' }] }, 'source', 's').is).toBe('unknown');
   // the list it is used by makes it known, and a plan that answered with no reach is no other service
   expect(impactOf(refused, 'offering', 'pg', ['orders'])).toEqual({ is: 'named', reached: [], callers: [], uses: ['orders'], listed: ['orders'] });
   expect(impactOf({ busy: false, plans: [{ plan: { impact: [] } }], errs: [] }, 'offering', 'pg')).toEqual({ is: 'none', reached: [], callers: [], uses: [], listed: [] });

@@ -16,7 +16,7 @@ import { fact } from '../facts.registry.ts';
 // is affected). reached: the services the plan reaches, each with how; callers: the served callers; uses: what the host
 // lists as using it; listed: what a list of what uses it draws (uses, else reached and callers). Empty unless named.
 export type Impact = { is: 'planning' | 'loading' | 'unknown' | 'named' | 'none'; reached: string[]; callers: string[]; uses: string[]; listed: string[] };
-export type ImpactFlow = { busy: boolean; plans: readonly { plan?: { impact?: { service: string; why?: string }[] | null } | null; error?: unknown }[]; errs: readonly { code: string }[] };
+export type ImpactFlow = { busy: boolean; plans: readonly { c?: { action?: string }; plan?: { impact?: { service: string; why?: string }[] | null } | null; error?: unknown }[]; errs: readonly { code: string }[] };
 const say = (is: Impact['is'], reached: string[] = [], callers: string[] = [], uses: string[] = []): Impact => ({ is, reached, callers, uses, listed: uses.length ? uses : [...reached, ...callers] });
 // flow: the plan of the change, null when the host plans none (what it lists is then the whole answer); callers: the
 // object's one served caller list (pkg/facts service.callers, external.callers), none for a kind none serves
@@ -31,6 +31,9 @@ export function impactOf(flow: ImpactFlow | null, kind: string, name: string, us
   const cs = Array.isArray(named) ? named : [];
   if (reached.length || cs.length || uses.length) return say('named', reached, cs, [...uses]);
   if (named === 'loading') return say('loading');
+  // a change that only creates its object (action create: a source being connected) reaches nobody, whatever its plan
+  // answered: nothing can use what does not exist yet
+  if (flow?.plans.length && flow.plans.every((p) => p.c?.action === 'create')) return say('none');
   // the kernel checks what uses a removed block before anything else it refuses: a plan refused for another reason found
   // nothing that relies on it; an in-use refusal that lists nothing, or a change no plan answered, leaves it unknown
   if (typeof named === 'string' || (flow && (!answered || flow.errs.some((r) => /InUse$/.test(r.code))))) return say('unknown');
