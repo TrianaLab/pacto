@@ -199,8 +199,11 @@ test.describe('CRUD: agent drafts', () => {
     // every open() boots a new engine, whose seeded drafts take new ids: the strip names the same object's draft
     const strip = view(page).locator('.pend-drafts');
     await expect(strip).toContainText('Pending drafts');
-    await expect(strip).toContainText(`${d.kind}${d.name ? ' ' + d.name : ''}`);
-    await expect(strip).toContainText("An agent's draft, planned by");
+    // on its own object's page the row names it "this <kind>", never its page's name again (c5841f367b); who planned it
+    // sits in the row's tooltip, the row says only that an agent drafted it (text diet, 92338c3115)
+    await expect(strip).toContainText(d.name ? `this ${d.kind}` : d.kind);
+    await expect(strip).toContainText("an agent's draft");
+    await expect(strip.locator('[data-draft] .s').first()).toHaveAttribute('title', /^An agent's draft, planned by /);
     await expect(strip.locator('[data-act^="draft-publish:"]').first()).toBeVisible();
     await expect(strip.locator('[data-act^="draft-withdraw:"]').first()).toBeVisible();
   });
