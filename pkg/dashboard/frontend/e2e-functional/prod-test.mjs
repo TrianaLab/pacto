@@ -10,7 +10,7 @@ const p = await open(1440, 1000);
 // the producers' one home is Build > The catalog (8869af20e6): Data sources links there and draws none of its own
 await p.go('&as=pat#/build/catalog?open=producers'); /* pat, of the platform team that owns the producers */ const c = p.locator('#producers'); await c.getByText('provider-aws 1.14.0').first().waitFor({ timeout: 20000 }).catch(() => {});
 const t = await c.innerText();
-ok(/provider-aws\s+1\.14\.0/.test(t) && /cloudnative-pg\s+0\.23\.0/.test(t) && (await c.locator('.prod-l2 .mono[title*="sha256:"]').count()) >= 2 /* the digest in the version's tooltip */ && /signed by \S+ · used by postgresql/.test(t) && /hub-eu-west\s*: healthy/.test(t), 'Producers: each one per cluster with version, digest, signer, what uses it and health');
+ok(/provider-aws\s+1\.14\.0/.test(t) && /cloudnative-pg\s+0\.23\.0/.test(t) && (await c.locator('.prod-l2 .mono[title*="sha256:"]').count()) >= 2 /* the digest in the version's tooltip */ && /used by postgresql/.test(t) && (await c.locator('[title^="signed by "]').count()) >= 1 /* the signer in the line's tooltip (text diet) */ && /hub-eu-west\s*: healthy/.test(t), 'Producers: each one per cluster with version, digest, signer, what uses it and health');
 ok(/eu-prod\s*: missing, needed/.test(t) && (await c.locator('button', { hasText: 'Install on missing clusters' }).count()) >= 1, 'a producer missing where an offering needs it says so and offers to install it');
 await p.click('[data-prinstall]'); const ref = p.locator('[data-pi="ref"]');
 // the plan checks the package as it is typed (a FieldCheck): a refusal shows at the field and holds Plan the install (det3 rule)

@@ -39,8 +39,10 @@ if (ENV.REAL) {
   ok(!!step, `a step takes a progressive rollout check (${step || 'none of ' + segs.length})`);
   await setSel('.mt-card [data-gsel]', 'progressive'); await p.locator('.mt-card [data-gadd]').first().click(); await p.waitForTimeout(300);
   const wv = p.locator('.mt-card [data-grule="progressive"] input').first(); await wv.fill('50,10'); await p.waitForTimeout(300);
-  ok(/rising percentages/.test(await p.locator('.mt-card [data-grule-need]').innerText().catch(() => '')), 'an invalid rule value is refused at the rule, in words');
-  { const sv = p.locator('.mt-card [data-gr-save]'); ok((await sv.isDisabled()) && /rising percentages/.test((await sv.getAttribute('title')) || '') && !(await p.locator('.bk-bar').count()), 'adding it waits, disabled with the rule\'s reason, and the draft keeps nothing (prevent, do not report)'); }
+  // R15-09 (172cd9a36f): the rule is checked by the plan of the gate block it becomes, each refusal at its field once the
+  // person changed something (GateRule's .ferr), and Add to draft waits on it with the same words beside it
+  ok(/\brises\b/.test((await p.locator('.mt-card [data-grule="progressive"] .ferr').allInnerTexts()).join(' ')), 'an invalid rule value is refused at the rule, in words');
+  { const sv = p.locator('.mt-card [data-gr-save]'); const why = await sv.evaluate((b) => document.getElementById(b.getAttribute('aria-describedby') || '')?.innerText || ''); ok((await sv.isDisabled()) && /\brises\b/.test(why) && !(await p.locator('.bk-bar').count()), 'adding it waits, disabled with the rule\'s reason, and the draft keeps nothing (prevent, do not report)'); }
   await wv.fill('10,50,100'); await p.waitForTimeout(200); await p.locator('.mt-card [data-gr-save]').click(); await p.waitForTimeout(400);
   { const ct = await p.locator('.mt-card').innerText(); ok(/is set in this draft/.test(ct) && (await p.locator('.bk-bar').count()) === 1, `a valid rule value goes into the draft, and the unsaved changes bar counts it (${ct.replace(/\s+/g, ' ').slice(-120)})`); }
   await p.evaluate(() => sessionStorage.clear());
