@@ -189,7 +189,17 @@ const roundSixteen = (s: string) => schemaWords(roundSixteenMore(s).replace(TICK
   .replace(WORKLOAD_KEY, (_, ns: string, k: string, n: string) => `${n} (${lower(k)} in ${ns})`)
   .replace(KEY_PLACEHOLDER, (_, k: string) => ` (one entry per ${lower(k)})`)
   .replace(/ ?\(`?pacto [a-z][^)`]*`?\)/g, '').replace(CLI_IN_PROSE, (m) => (/^,? (?:and |then )?run /.test(m) ? ' (Ask an agent has the command)' : 'the command under Ask an agent')).replace(/\bapiserver\b/gi, 'API server'));
-export const humanText = (s: string): string => localClock(digest(actorWord(fieldWords(roundSixteen(s))
+// a block's value path (kit/rawforms.ts 'value path') reads as the field it names, before any rule reads a part of it:
+// "The field values.sizes rises" is "The sizes field rises", environments[prod].values.storageGi "the storage gi value in
+// prod"; a list's index names no field (values.sizes.0 is the sizes field)
+const PATH_BODY = String.raw`(?:(?:environments|adapters)\[([^\]\s]+)\]\.|adapters\.([a-z0-9-]+)\.)?(values|adapterValues|spec)\.((?!(?:ya?ml|json|md|txt|tgz)\b)[A-Za-z_][\w-]*(?:\.[\w-]+)*)`;
+const FIELD_SENTENCE = new RegExp(String.raw`\b(The|the|About the|about the) field ` + PATH_BODY, 'g');
+const BARE_VALUE_PATH = new RegExp(String.raw`(?<![\w./:@#-])` + PATH_BODY, 'g');
+const valueName = (k: string) => lower(k.split('.').filter((x) => !/^\d+$/.test(x)).pop() ?? k);
+const valueWords = (s: string) => s
+  .replace(FIELD_SENTENCE, (_, lead: string, env?: string, aenv?: string, _root?: string, k = '') => `${lead} ${valueName(k)} field${env || aenv ? ` in ${env || aenv}` : ''}`)
+  .replace(BARE_VALUE_PATH, (_, env?: string, aenv?: string, root = '', k = '') => `the ${valueName(k)}${root === 'spec' ? '' : ' value'}${env || aenv ? ` in ${env || aenv}` : ''}`);
+export const humanText = (s: string): string => localClock(digest(actorWord(fieldWords(roundSixteen(valueWords(s)))
   .replace(QUERY_ROW, (r) => rowWord(r))
   // R17-06 (RC46), R11-21 (RC22): a draft's registry tag reads as the draft it is ("draft 1", "0.1.0, asked
   // for"), never the tag; one rule, so no later rewrite is shadowed by it
@@ -211,7 +221,7 @@ export const humanText = (s: string): string => localClock(digest(actorWord(fiel
   // R4-25 (RC22): a contract path reads as what it names (openapi.paths[/status].get is the GET /status endpoint), a chart
   // values path as its value, a cluster source key (k8s:5b0c6c3e/…) as a cluster
   .replace(ENDPOINT, endpointWord)
-  .replace(/\bvalues\.([a-z][\w.]*[\w])/g, (_, k: string) => `the ${lower(k.split('.').pop()!)} value`)
+  .replace(/\bvalues\.(?!(?:ya?ml|json|md|txt|tgz)\b)([a-z][\w.]*[\w])/g, (_, k: string) => `the ${lower(k.split('.').pop()!)} value`)
   .replace(/\bk8s:[0-9a-f]{6,}\//g, '').replace(/\bk8s:[0-9a-f]{6,}\b/g, 'a cluster')
   .replace(/\b[A-Z][A-Z0-9]+(?:_[A-Z0-9]+){1,}\b/g, (m) => lower(m))
   // a camelCase enum mid-sentence ('the target is notFound') reads as words; a dotted or slashed key stays (it is a path)
