@@ -84,7 +84,7 @@ test.describe('UC-AGENT', () => {
     await expect(view(page).locator('[data-cfnext="1"]')).toBeEnabled();
     await view(page).locator('[data-cfnext="1"]').click();
     await view(page).locator('[data-cfnext="2"]').click();
-    await expect(view(page).locator('[data-cf-agent-docs]')).toHaveAttribute('href', /mcp-integration\/#pick-what-the-agent-may-do/);
+    await expect(view(page).locator('[data-cf-agent-docs]')).toHaveAttribute('href', /mcp-integration\/#agents-propose-people-decide/); // docs links point at the merged pages (a6666c264b)
     await expect(view(page)).toContainText('the token\'s subject');
   });
 });

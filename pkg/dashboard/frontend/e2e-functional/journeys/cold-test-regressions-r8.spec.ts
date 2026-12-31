@@ -36,20 +36,21 @@ test.describe('cold test round 8', () => {
   test('[UC-SERVICE-BUILD] edge: r8 C18 after Undo connect the block stands on its platform and the drawing shows everything', async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await go(page, `#/services/${SVC}?edit=1`); await ready(page);
-    await view(page).locator('[data-cb-pq]').fill('redis'); await view(page).locator('[data-cb-pal="off:redis"]').click(); await view(page).locator('[data-cb-pq]').fill('');
+    // cache: an offering team payments may add (redis is infra-data's to grant, not in Alice's Add list; 6057bab4cb)
+    await view(page).locator('[data-cb-pq]').fill('cache'); await view(page).locator('[data-cb-pal="off:cache"]').click(); await view(page).locator('[data-cb-pq]').fill('');
     // r8 C3: the draft names who started it and when
     await expect(view(page).locator('[data-cb-author]')).toHaveText(/^Started by .+ at \d{4}-\d\d-\d\d \d\d:\d\d, kept in this browser\.$/);
     // R12-25 (RC63): one undo control, and the toast carries no second one; Undo keeps one label (1a399f8ff4), its tooltip
     // says it undoes the connection while that is the last step
     await expect(page.locator('#toast [data-toast-act]'), 'no second undo in the toast').toHaveCount(0);
     await view(page).locator('[data-cb-undo][title="Undo the connection you just made"]').click();
-    await expect(view(page).locator(`[data-cb-conn="${SVC} uses redis"]`)).toHaveCount(0);
+    await expect(view(page).locator(`[data-cb-conn="${SVC} uses cache"]`)).toHaveCount(0);
     await expect.poll(async () => (await laidOut(page)).out, { message: 'nothing is cut off after the undo' }).toBe(0);
     expect((await laidOut(page)).off, 'every block stands on a platform').toEqual([]);
     // r8 M18: a new edit replaces the status line
     await view(page).locator('[data-cb-undo]').click();
     await expect(view(page).locator('[data-cb-msg]')).toContainText('Undone.');
-    await view(page).locator('[data-cb-pq]').fill('redis'); await view(page).locator('[data-cb-pal="off:redis"]').click(); await view(page).locator('[data-cb-pq]').fill('');
+    await view(page).locator('[data-cb-pq]').fill('cache'); await view(page).locator('[data-cb-pal="off:cache"]').click(); await view(page).locator('[data-cb-pq]').fill('');
     await expect(view(page).locator('[data-cb-msg]'), 'the old status is gone').not.toContainText('Undone.');
     // r8 M19: no word about a temporary environment's address before Try is chosen
     await expect(view(page).locator('[data-cb-noaddr]')).toHaveCount(0);
