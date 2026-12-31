@@ -7497,6 +7497,8 @@ export interface components {
             text: string;
         };
         "Fleet.ConsumableOffering": {
+            /** @description A service may add it as a configuration; false for an environment offering, which an environment names instead */
+            forServices: boolean;
             /** @description The providers of this offering a caller may consume, at most 10, by service key */
             providers: components["schemas"]["Fleet.ConsumableProvider"][] | null;
             /**
@@ -7949,6 +7951,8 @@ export interface components {
             consumers?: number;
             /** @description On an inferred service only a producer's contribution describes: that producer */
             contributedBy?: string;
+            /** @description On an implementing offering row: what one instance costs in every environment no override names (the adapter it binds by default): where it runs, whether it fits a free tier, each class's price and the price in a few words */
+            cost?: components["schemas"]["Producer.CostSummary"];
             /** Format: int64 */
             created?: number;
             /** @enum {string} */
@@ -13439,6 +13443,10 @@ export interface components {
              * @description Per instance per month; absent when the provider's page shows no price
              */
             monthly?: number;
+            /** @description The class's price in words: 12 USD a month, 3 USD per million input tokens, 0 USD (free tier) or no published price */
+            price: string;
+            /** @description What the provider bills per unit of use, for a class billed by use (a model's tokens); monthly is then absent */
+            usage?: components["schemas"]["Producer.UsagePrice"][] | null;
         };
         "Producer.CostSummary": {
             /** @description Each priced class, in name order */
@@ -13450,11 +13458,18 @@ export interface components {
             freeTier: "yes" | "no" | "unknown";
             /** @description in-cluster (the installation's own nodes, 0 USD) or provider (billed by a provider); absent when the cost is unset */
             runs?: string;
+            /** @description The price in a few words, as a list or card says it: 0 USD on your own nodes, fits a free tier, from <price> a month, billed per use or price unknown */
+            said: string;
         };
         "Producer.Snippets": {
             CLI: string;
             Export: string;
             Terraform: string;
+        };
+        "Producer.UsagePrice": {
+            per: string;
+            /** Format: double */
+            price: number;
         };
         ProductAffected: {
             /** Format: date-time */
@@ -14610,6 +14625,8 @@ export interface components {
             consumers?: number;
             /** @description On an inferred service only a producer's contribution describes: that producer */
             contributedBy?: string;
+            /** @description On an implementing offering row: what one instance costs in every environment no override names (the adapter it binds by default): where it runs, whether it fits a free tier, each class's price and the price in a few words */
+            cost?: components["schemas"]["Producer.CostSummary"];
             /** Format: int64 */
             created?: number;
             /** @enum {string} */

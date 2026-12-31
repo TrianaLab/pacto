@@ -59,8 +59,8 @@ index.html ─► assets/*          the dashboard's Svelte UI, rebuilt with base
   answers never stall the page: the loading counter and the skeletons keep moving.
 - `boot.js` — starts the worker and shims `fetch` for `/api`, `/health`, `/metrics`,
   passing those calls to the worker. `__pactoServe` and `__pactoPersona` keep their
-  names on `window` and return promises. It decides story mode (a bare URL or a
-  `?frame` link) and tells the story through `window.__pactoStoryMode`, and it
+  names on `window` and return promises. It decides story mode (a `?story` or
+  `?frame` link, or a bare URL in a tab a story was running in) and tells the story through `window.__pactoStoryMode`, and it
   holds the simulated sign-in and person switch (`window.__pactoSetPersona`).
 - `story/story.js` — the demo story: one agent change in three acts over the real
   dashboard, built by `vite.story.config.js` for the demo only.
@@ -73,10 +73,13 @@ is needed.
 
 ## The story
 
-A bare `/demo/` opens the story: one agent change in three acts (See, Gate and
-Deliver) over the real dashboard. Any URL with a hash route, such as
-`/demo/#/`, opens the dashboard with the whole story world and no story
-chrome. `?frame=<id>` opens one frame directly.
+`/demo/?story` opens the story picker: one demo per user story, the long
+tour first (one agent change in three acts, See, Gate and Deliver, over the
+real dashboard). `?story=<id>` opens one demo and `?frame=<id>` one frame of
+it. A bare `/demo/` opens the dashboard itself, signed in, as any URL with a
+hash route such as `/demo/#/` does: the whole story world and no story
+chrome. On a page, Show me how explains it in place, then walks you through
+its demo or opens the picker.
 
 | Where | What |
 |---|---|

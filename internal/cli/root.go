@@ -162,6 +162,14 @@ func defaultDeps() deps {
 	}
 }
 
+// rootGuide is what pacto --help says after its command list: what Pacto
+// is, the doors, what a contract is, every builder task with its command
+// and the pacto mcp flag of every tool family.
+func rootGuide() string {
+	return positioning.Text() + "\n\nA contract (pacto.yaml) describes one service: who owns it, what it offers, which services it calls and which of their versions it accepts. Its delivery component, which ships the changes the contract graph clears, is opt-in and runs on Kubernetes.\n\n" +
+		"What you can build:\n" + block.TaskIndexCLI() + "\n" + pactomcp.ToolFamilyModes()
+}
+
 // NewRootCommand constructs the Cobra command tree with the given app service.
 func NewRootCommand(svc *app.Service, info VersionInfo) *cobra.Command {
 	return newRootCommand(svc, info, defaultDeps())
@@ -174,11 +182,13 @@ func newRootCommand(svc *app.Service, info VersionInfo, d deps) *cobra.Command {
 	root := &cobra.Command{
 		Use:   "pacto",
 		Short: positioning.Tagline,
-		Long: positioning.Text() + "\n\nA contract (pacto.yaml) describes one service: who owns it, what it offers, which services it calls and which of their versions it accepts. Its delivery component, which ships the changes the contract graph clears, is opt-in and runs on Kubernetes.\n\n" +
-			"What you can build:\n" + block.TaskIndexCLI() + "\n" + pactomcp.ToolFamilyModes(),
+		// pacto --help leads with the commands (cold test W8): the promise, one line on what to run first, the
+		// command list, then the guide (rootGuide) after it
+		Long:          positioning.Tagline + "\n\n" + positioning.WhoBreaks,
 		SilenceUsage:  true,
 		SilenceErrors: true,
 	}
+	root.SetHelpTemplate(root.HelpTemplate() + "{{if not .HasParent}}\n" + rootGuide() + "\n{{end}}")
 
 	// Persistent flags
 	root.PersistentFlags().String("config", "", "config file path")

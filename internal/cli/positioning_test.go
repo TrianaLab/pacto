@@ -17,8 +17,9 @@ func TestTaglineOpensEveryEntryPoint(t *testing.T) {
 	if root.Short != positioning.Tagline {
 		t.Errorf("pacto --help says %q", root.Short)
 	}
-	if !strings.HasPrefix(root.Long, positioning.Text()) {
-		t.Errorf("pacto --help opens %q", root.Long[:80])
+	// it opens on the Tagline and what to run first, its commands next, and the promise block in its guide after them
+	if !strings.HasPrefix(root.Long, positioning.Tagline) || !strings.HasPrefix(rootGuide(), positioning.Text()) {
+		t.Errorf("pacto --help opens %q, its guide %q", root.Long, rootGuide()[:80])
 	}
 	dash, _, err := root.Find([]string{"dashboard"})
 	if err != nil || !strings.HasPrefix(dash.Long, positioning.Tagline) {

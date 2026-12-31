@@ -68,7 +68,7 @@ describe('the catalog read', () => {
       if (p.template) return list([{ kind: 'service', key: 'http-service', label: 'http-service', owner: 'platform', created: 1, signature: 'not-checked' }], {
         inferredTemplates: { completeness: 'complete', total: 1, items: [{ name: 'springboot', entity: 'template:default/springboot', from: 'Backstage (b.example)', url: 'https://b.example/t', acceptable: true, provenance: 'inferred', source: 'bs' }] },
       });
-      if (p.consumable) return list([{ ...pg, consumable: { providers: [provider], providersTotal: 1, providersTruncated: false } }]);
+      if (p.consumable) return list([{ ...pg, consumable: { providers: [provider], providersTotal: 1, providersTruncated: false, forServices: true } }]);
       if (p.declaration) return list([
         { kind: 'service', key: 'k/xbucket', label: 'xbucket', inferredOffering: { offering: 'xbucket', producer: 'crossplane', from: 'CompositeResourceDefinition xbuckets.acme.io', classes: ['small'] } },
         { kind: 'service', key: 'k/objectstore', label: 'objectstore', inferredOffering: { offering: 'objectstore', producer: 'crossplane', acceptedAs: { key: 'objectstore' } } },
@@ -128,7 +128,7 @@ describe('the catalog read', () => {
   });
 
   it('pages only the offerings you can request, every consumable row read once, so the count and the pager agree', async () => {
-    const row = (k: string, category = 'database') => ({ kind: 'offering', key: k, label: k, owner: 'infra', category, consumable: { providers: [provider], providersTotal: 1, providersTruncated: false } });
+    const row = (k: string, category = 'database') => ({ kind: 'offering', key: k, label: k, owner: 'infra', category, consumable: { providers: [provider], providersTotal: 1, providersTruncated: false, forServices: true } });
     entities.mockImplementation(async (p: Record<string, unknown>) => {
       if (!p.consumable) return list([]);
       return p.offset ? list([row('o500', 'cache')], { total: 501 }) : list(Array.from({ length: 500 }, (_, i) => row(`o${i}`)), { total: 501 });

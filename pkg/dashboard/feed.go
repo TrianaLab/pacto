@@ -3,7 +3,6 @@ package dashboard
 import (
 	"cmp"
 	"context"
-	"errors"
 	"fmt"
 	"net/http"
 	"slices"
@@ -365,9 +364,8 @@ func (s *Server) stageHistories(ctx context.Context, keep func(fleet.ServiceKey)
 		return fleet.Limitation{Code: LimitationDeliveryUnread, Message: msg}
 	}
 	api, err := s.deliveryFor(ctx)
-	var de *DeliveryError
 	switch {
-	case errors.As(err, &de) && de.Code == "DeliveryNotInstalled":
+	case deliveryNotInstalled(err):
 		return out, nil
 	case err != nil:
 		return out, []fleet.Limitation{unread("Delivery history could not be read: " + err.Error())}

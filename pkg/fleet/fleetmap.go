@@ -434,10 +434,19 @@ func (b *mapBuild) domainGroup(s *ServiceRecord) *mapGroupAcc {
 }
 
 func (b *mapBuild) domainGroups() {
+	offerings := true // whether No domain holds offerings alone
 	for _, s := range b.services {
 		g := b.domainGroup(s)
 		b.svcGroup[s.Key] = g.g.Key
 		b.addService(g, s, string(s.Key), "")
+		if g.g.Key == NoBusinessDomain {
+			offerings = offerings && s.Offering != ""
+		}
+	}
+	// No domain that holds only offering providers (a catalog's offerings, which name no domain) says so, so a reader
+	// never takes them for services of no domain (cold test W8: the small fleet's starter offerings)
+	if g := b.groups[NoBusinessDomain]; g != nil && offerings {
+		g.g.Label = "Offerings, no domain"
 	}
 }
 

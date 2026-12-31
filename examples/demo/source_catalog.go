@@ -15,6 +15,7 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/contract"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
 	"github.com/trianalab/pacto/v5/pkg/lock"
+	"github.com/trianalab/pacto/v5/pkg/semver"
 )
 
 // embeddedCatalog holds the Pacto catalog the demo platform builds on: the
@@ -106,13 +107,40 @@ func starterTarget(e starter.Entry) string {
 // heldVersions is, by the path under registry of each revision's requested
 // repository, the versions revs hold there: what an import finds at an
 // entry's target repository.
-func heldVersions(held map[string][]string, registry string, revs []fleet.RawRevision) {
+func heldVersions(held heldRepos, registry string, revs []fleet.RawRevision) {
 	for _, r := range revs {
 		if rest, ok := strings.CutPrefix(r.RequestedRef, registry); ok {
-			repo, ver, _ := strings.Cut(rest, ":")
-			held[repo] = append(held[repo], ver)
+			repo, _, _ := strings.Cut(rest, ":")
+			held[repo] = append(held[repo], r)
 		}
 	}
+}
+
+// heldRepos is, by target path, the revisions the platform already holds
+// there.
+type heldRepos map[string][]fleet.RawRevision
+
+// versions is the versions held at repo.
+func (h heldRepos) versions(repo string) []string {
+	var out []string
+	for _, r := range h[repo] {
+		_, ver, _ := strings.Cut(r.RequestedRef, repo+":")
+		out = append(out, ver)
+	}
+	return out
+}
+
+// newest is the pinned reference of the newest revision held at repo, ""
+// when none is: what a starter entry the import leaves out for it is
+// repointed to, as an import repoints references to the platform's own.
+func (h heldRepos) newest(repo string) string {
+	var at, ver string
+	for _, r := range h[repo] {
+		if _, v, _ := strings.Cut(r.RequestedRef, repo+":"); ver == "" || semver.Compare(v, ver) > 0 {
+			at, ver = r.ResolvedRef, v
+		}
+	}
+	return at
 }
 
 // demoStarterRevisions is every bundle of the starter catalog Pacto ships
@@ -128,12 +156,20 @@ func heldVersions(held map[string][]string, registry string, revs []fleet.RawRev
 // an offering's interface and adapters, a golden path's interfaces) is
 // pinned by that entry's digest: catalog.yaml lists interfaces, then
 // adapters, then offerings and golden paths.
-func demoStarterRevisions(held map[string][]string) ([]fleet.RawRevision, map[string]*contract.Bundle, error) {
+func demoStarterRevisions(held heldRepos) ([]fleet.RawRevision, map[string]*contract.Bundle, error) {
 	var revs []fleet.RawRevision
 	byRef := map[string]*contract.Bundle{}
 	var pins []string // old, new pairs for strings.NewReplacer
 	for _, e := range starter.Entries() {
-		if !starterBundle(e) || catalogpack.Keeps(held[starterTarget(e)], e.Version, true) {
+		if !starterBundle(e) {
+			continue
+		}
+		if catalogpack.Keeps(held.versions(starterTarget(e)), e.Version, true) {
+			// left out for the platform's own: a later entry's reference to it reaches the platform's copy
+			// (cold test W8: http-postgres's database read unresolved beside the catalog's postgresql interface)
+			if at := held.newest(starterTarget(e)); at != "" {
+				pins = append(pins, catalogRegistry+e.Path+":"+e.Version, at)
+			}
 			continue
 		}
 		dir, ver := e.Path, e.Version

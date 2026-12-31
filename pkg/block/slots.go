@@ -82,15 +82,8 @@ func (k *Kernel) costOf(ctx context.Context, b Block) map[string]producer.CostSu
 		}
 		return out
 	}
-	classes := offeringClasses(b.Files)
-	if len(classes) == 0 {
-		classes = slices.DeleteFunc(bindingClasses(pb), func(c string) bool { return c == "" })
-	}
-	if len(classes) == 0 {
-		classes = []string{producer.DefaultClass}
-	}
 	read := map[string]producer.CostSummary{}
-	adapterCost := func(ref string) producer.CostSummary {
+	return OfferingCost(b.Files, pb, func(ref string) producer.CostSummary {
 		if s, done := read[ref]; done {
 			return s
 		}
@@ -102,6 +95,22 @@ func (k *Kernel) costOf(ctx context.Context, b Block) map[string]producer.CostSu
 		}
 		read[ref] = s
 		return s
+	})
+}
+
+// OfferingCost is what an instance of the implementing offering (files,
+// its producers file pb) costs per environment (AnyEnvironment for every
+// environment no override names): the summary adapterCost gives the
+// adapter each environment binds, per class when its classes bind
+// different adapters (producer.ByClass). The one rule block get's summary
+// and the fleet's offering rows price an offering by.
+func OfferingCost(files map[string][]byte, pb producer.Binding, adapterCost func(ref string) producer.CostSummary) map[string]producer.CostSummary {
+	classes := offeringClasses(files)
+	if len(classes) == 0 {
+		classes = slices.DeleteFunc(bindingClasses(pb), func(c string) bool { return c == "" })
+	}
+	if len(classes) == 0 {
+		classes = []string{producer.DefaultClass}
 	}
 	out := map[string]producer.CostSummary{}
 	for _, env := range append(slices.Collect(maps.Keys(pb.Adapters)), AnyEnvironment) {

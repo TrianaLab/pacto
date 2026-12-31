@@ -52,12 +52,16 @@ func TestFactsAgreeWithTheirRoutes(t *testing.T) {
 	t.Run("GoldenPaths", func(t *testing.T) { routesGolden(t, get) })
 }
 
-// offerings.requestable: the consumable declared offerings the catalog's requestable page lists, by key
+// offerings.requestable: the consumable declared offerings a service may add (forServices) the catalog's requestable
+// page lists, by key
 func routesRequestable(t *testing.T, get func(string, any)) {
 	t.Helper()
 	var cons, decl struct {
 		Entities []struct {
-			Key string `json:"key"`
+			Key        string `json:"key"`
+			Consumable *struct {
+				ForServices bool `json:"forServices"`
+			} `json:"consumable"`
 		} `json:"entities"`
 	}
 	get("/api/fleet/entities?kinds=offering&consumable=true&limit=500", &cons)
@@ -68,12 +72,12 @@ func routesRequestable(t *testing.T, get func(string, any)) {
 	}
 	var want []string
 	for _, e := range cons.Entities {
-		if declared[e.Key] {
+		if declared[e.Key] && e.Consumable != nil && e.Consumable.ForServices {
 			want = append(want, e.Key)
 		}
 	}
 	if f := served(t, get, "offerings.requestable", nil); f.Total != len(want) || f.Total == 0 || !slices.Equal(slices.Sorted(slices.Values(f.Rows)), slices.Sorted(slices.Values(want))) {
-		t.Errorf("offerings.requestable %v, the consumable declared offerings %v", f.Rows, want)
+		t.Errorf("offerings.requestable %v, the consumable declared offerings a service may add %v", f.Rows, want)
 	}
 }
 

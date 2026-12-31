@@ -612,6 +612,7 @@ api:
     "template.signature": {today: "parent: ServiceEntity", home: {page: service, section: golden-path}}
     "template.noReadiness": {today: "parent: ServiceEntity", home: {page: service, section: golden-path}}
     "template.byRevision": {today: "parent: ServiceEntity", home: {page: service, section: golden-path}}
+    "template.importedFrom": {today: "parent: ServiceEntity / BuiltBy", home: {page: service, section: golden-path}}
     "template.ladder": {today: "parent: ServiceEntity", home: {page: service, section: golden-path}}
     "template.skeletons": {today: "parent: ServiceEntity", home: {page: service, section: golden-path}}
     "template.signatureNote": {today: "parent: ServiceEntity", home: {page: service, section: golden-path}}
@@ -638,10 +639,14 @@ api:
     "workload.source": {today: "parent: InferredServiceEntity", home: {page: service, section: observed-runtime}}
     "currentRevision.importedFrom": {today: "none", home: {page: service, section: header}}
     "currentRevision.replaces": {today: "none", home: {page: service, section: header}}
+    "currentRevision.cost": {today: "none", home: {page: service, section: header}}
+    "currentRevision.environmentOffering": {today: "none", home: {page: service, section: header}}
     "currentRevision.ownerClaims": {today: "none", home: {page: service, section: header}}
     "currentRevision.repositoryFacts": {today: "none", home: {page: service, section: header}}
     "ownerRevision.importedFrom": {today: "none", home: {page: service, section: header}}
     "ownerRevision.replaces": {today: "none", home: {page: service, section: header}}
+    "ownerRevision.cost": {today: "none", home: {page: service, section: header}}
+    "ownerRevision.environmentOffering": {today: "none", home: {page: service, section: header}}
     "ownerRevision.ownerClaims": {today: "none", home: {page: service, section: header}}
     "ownerRevision.repositoryFacts": {today: "none", home: {page: service, section: header}}
     "publishedRevision.canonical": {today: "the newest published revision every section is built from (cold test 2)", home: {page: service, section: header}}
@@ -705,6 +710,8 @@ api:
     "publishedRevision.withGaps": {today: "the newest published revision every section is built from (cold test 2)", home: {page: service, section: header}}
     "publishedRevision.importedFrom": {today: "the newest published revision every section is built from (cold test 2)", home: {page: service, section: header}}
     "publishedRevision.replaces": {today: "the newest published revision every section is built from (cold test 2)", home: {page: service, section: header}}
+    "publishedRevision.cost": {today: "the newest published revision every section is built from (cold test 2)", home: {page: service, section: header}}
+    "publishedRevision.environmentOffering": {today: "the newest published revision every section is built from (cold test 2)", home: {page: service, section: header}}
     "publishedRevision.ownerClaims": {today: "the newest published revision every section is built from (cold test 2)", home: {page: service, section: header}}
     "publishedRevision.repositoryFacts": {today: "the newest published revision every section is built from (cold test 2)", home: {page: service, section: header}}
     "routesBehind": {today: "ServiceEntity / Is called by", home: {page: service, section: focus}}
@@ -1201,18 +1208,26 @@ api:
     "workload": {today: "RevisionEntity / Capabilities", home: {page: revision, section: workload}}
     "currentRevision.importedFrom": {today: "none", home: {page: revision, section: header}}
     "currentRevision.replaces": {today: "none", home: {page: revision, section: header}}
+    "currentRevision.cost": {today: "none", home: {page: revision, section: header}}
+    "currentRevision.environmentOffering": {today: "none", home: {page: revision, section: header}}
     "currentRevision.ownerClaims": {today: "none", home: {page: revision, section: header}}
     "currentRevision.repositoryFacts": {today: "none", home: {page: revision, section: header}}
     "next.importedFrom": {today: "none", home: {page: revision, section: history}}
     "next.replaces": {today: "none", home: {page: revision, section: history}}
+    "next.cost": {today: "none", home: {page: revision, section: history}}
+    "next.environmentOffering": {today: "none", home: {page: revision, section: history}}
     "next.ownerClaims": {today: "none", home: {page: revision, section: history}}
     "next.repositoryFacts": {today: "none", home: {page: revision, section: history}}
     "previous.importedFrom": {today: "none", home: {page: revision, section: history}}
     "previous.replaces": {today: "none", home: {page: revision, section: history}}
+    "previous.cost": {today: "none", home: {page: revision, section: history}}
+    "previous.environmentOffering": {today: "none", home: {page: revision, section: history}}
     "previous.ownerClaims": {today: "none", home: {page: revision, section: history}}
     "previous.repositoryFacts": {today: "none", home: {page: revision, section: history}}
     "service.importedFrom": {today: "none", home: {page: revision, section: header}}
     "service.replaces": {today: "none", home: {page: revision, section: header}}
+    "service.cost": {today: "none", home: {page: revision, section: header}}
+    "service.environmentOffering": {today: "none", home: {page: revision, section: header}}
     "service.ownerClaims": {today: "none", home: {page: revision, section: header}}
     "service.repositoryFacts": {today: "none", home: {page: revision, section: header}}
   ProductTargetDetail:
@@ -1433,10 +1448,14 @@ api:
     "cluster.producedBy": {today: "none", home: {page: target, section: header}}
     "revision.importedFrom": {today: "none", home: {page: target, section: header}}
     "revision.replaces": {today: "none", home: {page: target, section: header}}
+    "revision.cost": {today: "none", home: {page: target, section: header}}
+    "revision.environmentOffering": {today: "none", home: {page: target, section: header}}
     "revision.ownerClaims": {today: "none", home: {page: target, section: header}}
     "revision.repositoryFacts": {today: "none", home: {page: target, section: header}}
     "service.importedFrom": {today: "none", home: {page: target, section: header}}
     "service.replaces": {today: "none", home: {page: target, section: header}}
+    "service.cost": {today: "none", home: {page: target, section: header}}
+    "service.environmentOffering": {today: "none", home: {page: target, section: header}}
     "service.ownerClaims": {today: "none", home: {page: target, section: header}}
     "service.repositoryFacts": {today: "none", home: {page: target, section: header}}
   ProductOwnerDetail:
@@ -1622,6 +1641,7 @@ api:
     "byRevision": {container: its fields have their own entries}
     "byRevision[].services": {today: "ServiceEntity / Services by version", home: {page: golden-path, section: created}}
     "byRevision[].version": {today: "ServiceEntity / Services by version", home: {page: golden-path, section: created}}
+    "importedFrom": {today: "ViewGoldenPath / BuiltBy", home: {page: golden-path, section: header}}
     "ladder": {today: "ServiceEntity / Ladder", home: {page: golden-path, section: header}}
     "noReadiness": {today: "ServiceEntity / No readiness checks", home: {page: golden-path, section: header}}
     "skeletons": {container: its fields have their own entries}
@@ -1860,10 +1880,14 @@ api:
     "summary": {today: "FleetOverview", home: {page: my-work, section: attention}}
     "caller.importedFrom": {today: "none", home: {page: my-work, section: attention}}
     "caller.replaces": {today: "none", home: {page: my-work, section: attention}}
+    "caller.cost": {today: "none", home: {page: my-work, section: attention}}
+    "caller.environmentOffering": {today: "none", home: {page: my-work, section: attention}}
     "caller.ownerClaims": {today: "none", home: {page: my-work, section: attention}}
     "caller.repositoryFacts": {today: "none", home: {page: my-work, section: attention}}
     "entity.importedFrom": {today: "none", home: {page: my-work, section: attention}}
     "entity.replaces": {today: "none", home: {page: my-work, section: attention}}
+    "entity.cost": {today: "none", home: {page: my-work, section: attention}}
+    "entity.environmentOffering": {today: "none", home: {page: my-work, section: attention}}
     "entity.ownerClaims": {today: "none", home: {page: my-work, section: attention}}
     "entity.repositoryFacts": {today: "none", home: {page: my-work, section: attention}}
     "provider.availability": {today: "none", home: {page: my-work, section: attention}}
@@ -1927,6 +1951,8 @@ api:
     "provider.withGaps": {today: "none", home: {page: my-work, section: attention}}
     "provider.importedFrom": {today: "none", home: {page: my-work, section: attention}}
     "provider.replaces": {today: "none", home: {page: my-work, section: attention}}
+    "provider.cost": {today: "none", home: {page: my-work, section: attention}}
+    "provider.environmentOffering": {today: "none", home: {page: my-work, section: attention}}
     "provider.ownerClaims": {today: "none", home: {page: my-work, section: attention}}
     "provider.repositoryFacts": {today: "none", home: {page: my-work, section: attention}}
     "provider": {container: its fields have their own entries}
@@ -2423,6 +2449,8 @@ api:
     "relations.offerings": {today: "none", home: {page: owner, section: offerings}}
     "owner.importedFrom": {today: "none", home: {page: owner, section: team}}
     "owner.replaces": {today: "none", home: {page: owner, section: team}}
+    "owner.cost": {today: "none", home: {page: owner, section: team}}
+    "owner.environmentOffering": {today: "none", home: {page: owner, section: team}}
     "owner.ownerClaims": {today: "none", home: {page: owner, section: team}}
     "owner.repositoryFacts": {today: "none", home: {page: owner, section: team}}
   PersonAnswer:

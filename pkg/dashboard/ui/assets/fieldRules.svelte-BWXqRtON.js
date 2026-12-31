@@ -1,0 +1,1 @@
+import{As as e,Il as t,Ql as n,Zs as r,eu as i}from"./index-DVR_QFDD.js";var a=i(null),o=null,s=()=>{if(!o){let e=r.fieldRules().then(t=>{o===e&&n(a,t,!0)},()=>{o===e&&(o=null)});o=e}return t(a)},c=(e,t)=>s()?.sourceFields?.[e]?.[t]?.title??t;e(e=>{e&&(n(a,null),o=null)});export{c as n,s as t};

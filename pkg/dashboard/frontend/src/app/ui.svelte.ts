@@ -3,7 +3,7 @@
 import type { Snippet } from 'svelte';
 import type { ActionPlan } from './kit/prompts.ts';
 import type { ObjRef } from './kit/acting.ts';
-import { sigOf } from './kit/zoom.ts';
+import { sigOf } from './kit/elSig.ts';
 
 export type PromptSpec = { goal: string; text: string; person?: boolean };
 export type CodeFile = { name: string; kind: string; text: string; diff?: [string, string][]; nodiff?: boolean };
@@ -64,7 +64,7 @@ export const prompts = new Map<string, PromptSpec>();
 let apSeq = 0;
 export const apId = () => 'ap' + ++apSeq;
 
-// the opener, its signature (zoom.ts sigOf: a page that redraws under the dialog, a live tick, drops the element itself)
+// the opener, its signature (kit/elSig.ts sigOf: a page that redraws under the dialog, a live tick, drops the element itself)
 // and where the page was scrolled: closing puts the reader back on the same item at the same place, as a zoom does
 let opener: HTMLElement | null = null, openerSig = '', openerY = 0;
 const remember = () => {

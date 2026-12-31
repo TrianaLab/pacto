@@ -28,13 +28,17 @@ const whole = () => ready.then(() => window.__pactoStoryWorld?.(3));
 // The reader's records are the ones after the page loaded.
 const since = new Date(Date.now() - 5_000).toISOString();
 
-async function changes(): Promise<StoryChanges> {
+// What changed is what the reader did: the records after the page loaded but those the engine wrote while it brought a
+// frame's world (setup: the agent's requests, a held change approved for a later frame), so an ending lists only what its
+// story did (cold test W8: See who a change breaks listed two publishes it never made).
+async function changes(setup: readonly [number, number][] = []): Promise<StoryChanges> {
   const [page, overview] = await Promise.all([
     api.audit({ since, action: ['published', 'approved'], limit: 10 }),
     api.fleetOverview(),
   ]);
+  const bySetup = (time: string) => { const at = Date.parse(time); return setup.some(([a, b]) => at >= a - 1000 && at <= b + 1000); };
   return {
-    changed: [...(page.events ?? [])].reverse().map((e) => ({
+    changed: [...(page.events ?? [])].filter((e) => !bySetup(e.time)).reverse().map((e) => ({
       action: e.action ?? '',
       what: [e.object, e.tags?.find((t) => /^\d+\.\d+\.\d+$/.test(t))].filter(Boolean).join(' '),
     })),

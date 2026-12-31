@@ -55,10 +55,10 @@ pacto bootstrap --budget 0
 
 ## What an offering costs { #what-an-offering-costs }
 
-Every adapter in the starter catalog says where its instances run and what they cost. One that runs on your own nodes adds nothing to what those nodes cost. One a provider bills states each class's monthly price, or the free allowance it fits in, with the provider page it was read from and the day it was checked. A price checked over a year ago counts as unknown.
+Every adapter in the starter catalog says where its instances run and what they cost. One that runs on your own nodes adds nothing to what those nodes cost. One a provider bills states each class's monthly price, its price per use (a model's tokens, a secret a month) or the free allowance it fits in, with the provider page it was read from and the day it was checked. A class billed per use never fits a free tier. A price checked over a year ago counts as unknown.
 
-- The offering's page in the dashboard shows it under **Price and free tier**, per environment.
-- `pacto block get offering/<name>` answers it as `cost`.
+- The Offerings cards and the catalog's cards say it in a few words, and the offering's page shows it under **Price and free tier**, per environment.
+- `pacto block get offering/<name>` prints it and answers it as `cost`. With no registry, it reads the starter catalog this Pacto embeds, offline.
 
 Under an installation budget, a plan over it or with an unknown cost answers `BudgetExceeded`, and one past a free allowance answers `AllowanceExceeded`. A person confirms `AllowanceExceeded`, and `BudgetExceeded` too unless the budget's mode is `refuse`; an agent confirms neither. See the [refusal reference](refusal-reference.md).
 

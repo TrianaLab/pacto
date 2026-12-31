@@ -8,7 +8,6 @@ import { installSelection } from './kit/selection.ts';
 import { installActing } from './kit/acting.ts';
 import { installPost } from './kit/post.ts';
 import { installOvm } from './kit/ovm.ts';
-import { installZoom } from './kit/zoom.ts';
 import { nav, toast } from './ui.svelte.ts';
 import { installChunkLoad } from './kit/chunkLoad.ts';
 import { UPDATED_TEXT, DROPPED_TEXT } from './data/errors.ts';
@@ -51,8 +50,9 @@ installPost();
 installOvm();
 // the detector suite's globals load on their own: they draw nothing, so they stay out of the first load's budget
 void import('./hooks.ts').then((m) => m.installHooks());
-// a zoom opens on screen and closing it brings the reader back to the item that opened it
-installZoom();
+// a zoom opens on screen and closing it brings the reader back to the item that opened it; it loads beside the first
+// load, as the hooks do (TestFirstLoadBudget): no zoom opens before the page that draws one has landed
+void import('./kit/zoom.ts').then((m) => m.installZoom());
 // the palette searches the fleet as you type
 void homeData.then((h) => h.installPalette());
 startLive();

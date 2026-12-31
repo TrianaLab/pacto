@@ -14,8 +14,10 @@
 package glossary
 
 import (
+	"cmp"
 	_ "embed"
 	"regexp"
+	"slices"
 
 	"gopkg.in/yaml.v3"
 )
@@ -28,6 +30,9 @@ type Row struct {
 	ID      string `yaml:"id" json:"id"`
 	Concept string `yaml:"concept" json:"-"`
 	Name    string `yaml:"name" json:"name"`
+	// Plural is Name's plural where adding an s is wrong (paths to
+	// production); "" adds an s (Noun).
+	Plural string `yaml:"plural" json:"-"`
 	// Glossary is the concept's docs/glossary.md anchor; "" when it is a
 	// dashboard word the docs glossary does not define.
 	Glossary string `yaml:"glossary" json:"-"`
@@ -101,6 +106,24 @@ func load() []Row {
 		panic("glossary: names.yaml: " + err.Error())
 	}
 	return r
+}
+
+// Noun is the name of the concept whose kinds hold kind, for n of them
+// ("1 gate", "gates": the plural of a count of 2 or more, or of none, and
+// the row's Plural where an s is wrong); kind itself when no row names it.
+// The one plural every message that counts or lists a kind says it with.
+func Noun(kind string, n int) string {
+	one, many := kind, kind+"s"
+	for _, r := range rows {
+		if slices.Contains(r.Kinds, kind) {
+			one, many = r.Name, cmp.Or(r.Plural, r.Name+"s")
+			break
+		}
+	}
+	if n == 1 {
+		return one
+	}
+	return many
 }
 
 // Rows is every concept, in names.yaml order.

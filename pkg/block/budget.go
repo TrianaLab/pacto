@@ -78,6 +78,8 @@ func claimPrice(c Claim, currency string, today time.Time) (producer.ClassPrice,
 		return p, fmt.Sprintf("priced in %s, the budget is in %s", p.Currency, currency)
 	case !p.Priced():
 		return p, "the adapter gives class " + c.Class + " no price"
+	case len(p.Usage) > 0: // billed per use: no monthly figure to add, never 0
+		return p, "billed per use (" + producer.PriceWords(p, today) + "), so its month is unknown"
 	}
 	return p, p.Unknown(today)
 }

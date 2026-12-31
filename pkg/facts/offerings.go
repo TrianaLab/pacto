@@ -50,10 +50,11 @@ func offeringsDeclared(q *fleet.Query, s Scope) ([]string, error) {
 }
 
 // offeringsRequestable is the declared offerings the reader may add to a
-// service: the consumable ones (an installation offers them here).
+// service: the consumable ones a service may add (fleet.AddableToService:
+// an environment offering is named by an environment, never added).
 func offeringsRequestable(q *fleet.Query, s Scope) ([]string, error) {
 	f := offeringFilter(s)
-	f.Consumable = true
+	f.Consumable, f.ForServices = true, true // an environment offering is no offering a service adds
 	req, err := entityKeys(q, f)
 	if err != nil {
 		return nil, err

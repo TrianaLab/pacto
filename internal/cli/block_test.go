@@ -675,7 +675,8 @@ func TestBlockGet(t *testing.T) {
 	w := &blockWorld{}
 	ref := fakeRef
 	out, _, err := w.run(t, "get", ref)
-	if err != nil || out != "offering pg\n  ref: r/acme/offerings/pg:1.0.0@sha256:pg\n  signer: ana@acme.com\n  produces interface sql\n  requires external dns\n  setup steps: aws\n" {
+	// its price, as the summary words it: an adapter Pacto cannot read is an unknown price, never a free one
+	if err != nil || out != "offering pg\n  ref: r/acme/offerings/pg:1.0.0@sha256:pg\n  signer: ana@acme.com\n  produces interface sql\n  requires external dns\n  setup steps: aws\n  price in staging: price unknown\n" {
 		t.Fatalf("%v %q", err, out)
 	}
 	if out, _, err = w.run(t, "get", ref, "-o", "json"); err != nil || !strings.Contains(out, `"setup": [`) || !strings.Contains(out, `"inputSchema": {`) {

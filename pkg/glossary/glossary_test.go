@@ -113,3 +113,17 @@ func TestNamesAndPatterns(t *testing.T) {
 	}()
 	load()
 }
+
+// TestNoun: a kind is named by its concept's row, its plural the row's or
+// an s, and a kind no row names by itself.
+func TestNoun(t *testing.T) {
+	for _, c := range []struct {
+		kind string
+		n    int
+		want string
+	}{{"policy", 2, "gates"}, {"policy", 1, "gate"}, {"ladder", 0, "paths to production"}, {"stage", 3, "Stages"}, {"zzz", 2, "zzzs"}} {
+		if got := Noun(c.kind, c.n); got != c.want {
+			t.Errorf("Noun(%s, %d) = %q, want %q", c.kind, c.n, got, c.want)
+		}
+	}
+}

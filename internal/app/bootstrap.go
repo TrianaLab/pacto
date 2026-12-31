@@ -2,13 +2,16 @@ package app
 
 import (
 	"context"
+	"maps"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/trianalab/pacto/v5/pkg/block"
 	"github.com/trianalab/pacto/v5/pkg/catalogpack"
 	"github.com/trianalab/pacto/v5/pkg/contract"
 	"github.com/trianalab/pacto/v5/pkg/externalcatalog"
+	"github.com/trianalab/pacto/v5/pkg/producer"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
 )
 
@@ -72,7 +75,7 @@ func (s *Service) starterEntry(ctx context.Context, kind, name, flag string) (bl
 	if err != nil {
 		// a development build carries no published catalog of its own version: say so and the two ways on, so the
 		// help's examples are never a dead end (cold test W8)
-		return block.Ref{}, refusal.New(refusal.ArgumentInvalid, flag, "this build of Pacto is a development build, and only a release build reads the starter catalog published for its version: install a release of Pacto, or name the "+what+" with "+flag+" "+pinnedRefHint(flag))
+		return block.Ref{}, refusal.New(refusal.ArgumentInvalid, flag, "this build of Pacto is a development build, and only a release build reads the starter catalog published for its version: install a release of Pacto, or name the "+what+" with "+flag+" "+pinnedRefHint(flag)+starterPrices(kind, name))
 	}
 	pack, _, _, err := pl.readPack(ctx, at)
 	if err != nil {
@@ -84,4 +87,29 @@ func (s *Service) starterEntry(ctx context.Context, kind, name, flag string) (bl
 	}
 	e := pack.Entries[i]
 	return block.Ref{Repo: e.Repo(), Version: e.Version, Digest: e.Digest()}, nil
+}
+
+// starterPrices is what the starter catalog this binary embeds says the
+// adapter name costs on each bootstrap target, as a clause ("" for any
+// other entry): a development build that cannot run it still says what the
+// recipe costs (cold test W8).
+func starterPrices(kind, name string) string {
+	if kind != catalogpack.KindAdapter {
+		return ""
+	}
+	for _, b := range starterOffline() {
+		if b.Name != name {
+			continue
+		}
+		pb, err := producer.ParseBinding(b.Files[block.ProducersFile])
+		if err != nil || len(pb.Cost.Targets) == 0 {
+			return ""
+		}
+		var said []string
+		for _, t := range slices.Sorted(maps.Keys(pb.Cost.Targets)) {
+			said = append(said, t+" "+producer.PriceWords(pb.Cost.Targets[t], time.Now()))
+		}
+		return "; the starter catalog this build carries prices " + name + " per target: " + strings.Join(said, "; ")
+	}
+	return ""
 }

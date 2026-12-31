@@ -205,35 +205,51 @@ func TestCostSummary(t *testing.T) {
 	free := ClassPrice{Monthly: 0, Currency: "USD", Allowance: &Allowance{Provider: "x", Metric: "m", Limit: 1, Uses: 1, Source: "https://x.example/free", Checked: "2026-12-30"}}
 	priced := ClassPrice{Monthly: 7.67, Currency: "USD", Source: "https://x.example/price", Checked: "2026-12-30"}
 	unpriced := ClassPrice{Source: "https://x.example/price", Checked: "2026-12-30"}
+	perUse := ClassPrice{Currency: "USD", Usage: []UsagePrice{{3, "million input tokens"}, {15, "million output tokens"}}, Source: "https://x.example/price", Checked: "2026-12-30"}
 	for _, c := range []struct {
 		name string
 		cost Cost
 		want CostSummary
 	}{
-		{"none", Cost{None: true}, CostSummary{Runs: RunsInCluster, FreeTier: FitsYes}},
+		{"none", Cost{None: true}, CostSummary{Runs: RunsInCluster, FreeTier: FitsYes, Said: "0 USD, runs on your own nodes"}},
 		{"free allowance", Cost{Classes: map[string]ClassPrice{"default": free}},
-			CostSummary{Runs: RunsProvider, FreeTier: FitsYes, Classes: []ClassCost{{Class: "default", Monthly: &zero, Currency: "USD", FreeTier: FitsYes, Link: "https://x.example/free"}}}},
+			CostSummary{Runs: RunsProvider, FreeTier: FitsYes, Classes: []ClassCost{{Class: "default", Monthly: &zero, Currency: "USD", FreeTier: FitsYes, Link: "https://x.example/free", Price: "0 USD a month, from a free tier"}}, Said: "0 USD, fits a free tier"}},
 		{"priced", Cost{Classes: map[string]ClassPrice{"small": priced}},
-			CostSummary{Runs: RunsProvider, FreeTier: FitsNo, Classes: []ClassCost{{Class: "small", Monthly: &seven, Currency: "USD", FreeTier: FitsNo, Link: "https://x.example/price"}}}},
+			CostSummary{Runs: RunsProvider, FreeTier: FitsNo, Classes: []ClassCost{{Class: "small", Monthly: &seven, Currency: "USD", FreeTier: FitsNo, Link: "https://x.example/price", Price: "7.67 USD a month"}}, Said: "7.67 USD a month, no free tier"}},
+		{"billed per use", Cost{Classes: map[string]ClassPrice{"m": perUse}},
+			CostSummary{Runs: RunsProvider, FreeTier: FitsNo, Classes: []ClassCost{{Class: "m", Currency: "USD", FreeTier: FitsNo, Link: "https://x.example/price", Usage: perUse.Usage, Price: "3 USD per million input tokens, 15 USD per million output tokens"}}, Said: "billed per use, no free tier"}},
 		{"unpriced class", Cost{Classes: map[string]ClassPrice{"large": unpriced, "small": priced}},
 			CostSummary{Runs: RunsProvider, FreeTier: FitsUnknown, Classes: []ClassCost{
-				{Class: "large", FreeTier: FitsUnknown, Link: "https://x.example/price"},
-				{Class: "small", Monthly: &seven, Currency: "USD", FreeTier: FitsNo, Link: "https://x.example/price"}}}},
+				{Class: "large", FreeTier: FitsUnknown, Link: "https://x.example/price", Price: "no published price"},
+				{Class: "small", Monthly: &seven, Currency: "USD", FreeTier: FitsNo, Link: "https://x.example/price", Price: "7.67 USD a month"}}, Said: "price unknown"}},
 		{"undated allowance", Cost{Classes: map[string]ClassPrice{"default": {Currency: "USD", Allowance: &Allowance{Source: "https://x.example/free"}}}},
-			CostSummary{Runs: RunsProvider, FreeTier: FitsUnknown, Classes: []ClassCost{{Class: "default", Monthly: &zero, Currency: "USD", FreeTier: FitsUnknown, Link: "https://x.example/free"}}}},
+			CostSummary{Runs: RunsProvider, FreeTier: FitsUnknown, Classes: []ClassCost{{Class: "default", Monthly: &zero, Currency: "USD", FreeTier: FitsUnknown, Link: "https://x.example/free", Price: "no published price"}}, Said: "price unknown"}},
 		{"stated zero, no allowance", Cost{Classes: map[string]ClassPrice{"default": {Currency: "USD"}}},
-			CostSummary{Runs: RunsProvider, FreeTier: FitsYes, Classes: []ClassCost{{Class: "default", Monthly: &zero, Currency: "USD", FreeTier: FitsYes}}}},
-		{"unset", Cost{}, CostSummary{FreeTier: FitsUnknown}},
+			CostSummary{Runs: RunsProvider, FreeTier: FitsYes, Classes: []ClassCost{{Class: "default", Monthly: &zero, Currency: "USD", FreeTier: FitsYes, Price: "0 USD a month, from a free tier"}}, Said: "0 USD, fits a free tier"}},
+		{"unset", Cost{}, CostSummary{FreeTier: FitsUnknown, Said: "price unknown"}},
 	} {
 		if got := c.cost.Summary(costToday); !reflect.DeepEqual(got, c.want) {
 			t.Errorf("%s: got %+v, want %+v", c.name, got, c.want)
 		}
 	}
 	// A class a summary does not price reads as unknown; in-cluster reads 0 USD.
-	if got := (Cost{Classes: map[string]ClassPrice{"small": priced}}).Summary(costToday).Class("large"); got != (ClassCost{Class: "large", FreeTier: FitsUnknown}) {
+	if got := (Cost{Classes: map[string]ClassPrice{"small": priced}}).Summary(costToday).Class("large"); !reflect.DeepEqual(got, ClassCost{Class: "large", FreeTier: FitsUnknown, Price: "no published price"}) {
 		t.Errorf("unpriced class: %+v", got)
 	}
 	if got := (Cost{None: true}).Summary(costToday).Class("large"); got.Class != "large" || got.Monthly == nil || *got.Monthly != 0 || got.FreeTier != FitsYes {
 		t.Errorf("in-cluster class: %+v", got)
 	}
+}
+
+// TestCostUsageIsBilled: a class billed per use names its currency, price
+// page and date, each price is more than 0 per a named unit, and it never
+// fits a free tier.
+func TestCostUsageIsBilled(t *testing.T) {
+	const ok = "classes: {m: x}\ncost:\n  classes:\n    m: {currency: USD, usage: [{price: 3, per: million input tokens}], source: \"https://x.example/p\", checked: \"2026-12-30\"}\n"
+	b := binding(t, ok)
+	if p := b.Cost.Classes["m"]; p.Fits(costToday) != FitsNo || PriceWords(p, costToday) != "3 USD per million input tokens" {
+		t.Fatalf("%+v fits %s, said %q", p, p.Fits(costToday), PriceWords(p, costToday))
+	}
+	refusedAt(t, strings.Replace(ok, "currency: USD, ", "", 1), "cost.classes.m.usage")
+	refusedAt(t, strings.Replace(ok, "price: 3", "price: 0", 1), "cost.classes.m.usage.0")
 }

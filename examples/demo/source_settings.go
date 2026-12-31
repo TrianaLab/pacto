@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"maps"
 	"slices"
 	"strings"
 
@@ -166,14 +167,59 @@ const gateApprovers = "payments-leads"
 // demoApprovalTag is the approval gate block's version.
 const demoApprovalTag = "person-1"
 
-const demoPlatformMapDoc = `environments:
+// demoPlatformMapDoc is the enterprise platform map. Test and prod serve
+// every canonical interface as the starter ladder does (starterInterfaces),
+// so a golden path resolves its offerings by the one resolver in every demo
+// fleet (cold test W8: worker-queue bundled messaging, agent-service
+// nothing); the platform's own Redis serves cache, the one Redis answer: a
+// service that uses Redis asks for cache.
+var demoPlatformMapDoc = strings.NewReplacer("OFFERINGS", starterOfferings(demoOwnOfferings), "INTERFACES", starterInterfaces(demoOwnInterfaces)).Replace(demoPlatformMapBase)
+
+// demoOwnOfferings and demoOwnInterfaces are what the platform offers of
+// its own in test and prod, before the starter ladder's.
+var (
+	demoOwnOfferings  = []string{"postgresql", "redis", "messaging", "objectstore"}
+	demoOwnInterfaces = map[string]string{"postgresql": "postgresql", "cache": "redis"}
+)
+
+// starterLadderEnv is the first environment of the starter ladder.
+func starterLadderEnv() block.MapEnvironment {
+	m, _ := smallLadder() // embedded: it decodes (TestDemoSmallFleet)
+	return m.Environments[0]
+}
+
+// starterOfferings is own, then every offering the starter ladder makes
+// available that own does not name, as a flow list.
+func starterOfferings(own []string) string {
+	out := slices.Clone(own)
+	for _, o := range starterLadderEnv().Offerings {
+		if !slices.Contains(out, o) {
+			out = append(out, o)
+		}
+	}
+	return "[" + strings.Join(out, ", ") + "]"
+}
+
+// starterInterfaces is the starter ladder's interfaces with own's in their
+// place, as a flow map in key order.
+func starterInterfaces(own map[string]string) string {
+	m := maps.Clone(starterLadderEnv().Interfaces)
+	maps.Copy(m, own)
+	var kv []string
+	for _, k := range slices.Sorted(maps.Keys(m)) {
+		kv = append(kv, k+": "+m[k])
+	}
+	return "{" + strings.Join(kv, ", ") + "}"
+}
+
+const demoPlatformMapBase = `environments:
 - name: test
-  offerings: [postgresql, redis, messaging, objectstore]
-  interfaces: {postgresql: postgresql, bucket: objectstore, cache: redis, queue: messaging}
+  offerings: OFFERINGS
+  interfaces: INTERFACES
 - name: prod
   upstreams: [test, staging]
-  offerings: [postgresql, redis, messaging, objectstore]
-  interfaces: {postgresql: postgresql, bucket: objectstore, cache: redis, queue: messaging}
+  offerings: OFFERINGS
+  interfaces: INTERFACES
 - name: prod-eu
   upstreams: [test]
   offerings: [postgresql, messaging]

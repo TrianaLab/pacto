@@ -428,6 +428,9 @@ func (g blockRegistry) Resolve(ctx context.Context, r block.Ref) (block.Block, e
 	if kind, ok := documentKind(r.Repo); ok {
 		return g.document(ctx, r, kind)
 	}
+	if b, ok := starterOfflineBlock(r); ok { // a starter entry by tag reads from the catalog this binary embeds
+		return b, nil
+	}
 	b, err := g.pull(ctx, r)
 	if undecodable(err) {
 		return block.Block{}, readFailed(ctx, r.String(), r.String(), err)
@@ -617,6 +620,9 @@ func (g blockRegistry) List(ctx context.Context, q block.ListQuery) (block.ListP
 	}
 	if q.Kind == block.KindCatalog {
 		return g.s.importedCatalogs(ctx, q)
+	}
+	if q.Registry == "" && !q.Consumable && (q.Kind == "" || slices.Contains(slices.Collect(maps.Values(catalogKinds)), q.Kind)) {
+		return starterOfflineList(q), nil // the catalog this binary embeds, offline
 	}
 	if q.Registry == "" {
 		return block.ListPage{}, refusal.New(refusal.NoRegistry, "registry", "no registry was given or configured, so no organization index can be read").

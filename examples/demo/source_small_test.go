@@ -5,6 +5,7 @@ import (
 	"maps"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"slices"
 	"strings"
 	"testing"
@@ -157,6 +158,27 @@ func TestDemoSmallFleetServesItsOwnWorld(t *testing.T) {
 				t.Errorf("to-do %q names none of the small fleet's services", r)
 			}
 		}
+	}
+	// the installed ladder is one fact with no Delivery: its step into production serves the gates its document names, the
+	// starter gates, each the platform's, so the step, its panel, the legend and Add a gate read one list (cold test W8)
+	var steps struct {
+		Facts []struct {
+			Known bool     `json:"known"`
+			Rows  []string `json:"rows"`
+		} `json:"facts"`
+	}
+	get("/api/facts?keys=ladder.checks&object="+url.QueryEscape("default/staging>production"), &steps)
+	var blocks2 []string
+	for _, f := range steps.Facts {
+		for _, r := range f.Rows {
+			v, _ := url.ParseQuery(r)
+			if v.Get("group") == "platform" {
+				blocks2 = append(blocks2, v.Get("block"))
+			}
+		}
+	}
+	if want := slices.Sorted(maps.Keys(gates)); len(steps.Facts) != 1 || !steps.Facts[0].Known || !slices.Equal(slices.Sorted(slices.Values(blocks2)), want) {
+		t.Errorf("the starter ladder's step into production serves platform gates %v (%+v), want the starter gates %v", blocks2, steps.Facts, want)
 	}
 	rec := httptest.NewRecorder()
 	b.Handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/delivery/environments", nil))

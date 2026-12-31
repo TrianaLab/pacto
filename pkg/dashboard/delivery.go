@@ -187,6 +187,14 @@ func (s *Server) deliveryInstalled(ctx context.Context) (bool, error) {
 	return s.opts.DeliveryInstalled(ctx)
 }
 
+// deliveryNotInstalled is whether err is the cluster serving no Delivery
+// (DeliveryNotInstalled): every read that has a meaning without Delivery
+// asks it, never a code of its own.
+func deliveryNotInstalled(err error) bool {
+	var de *DeliveryError
+	return errors.As(err, &de) && de.Code == "DeliveryNotInstalled"
+}
+
 // deliveryFor is the caller's delivery API, or the refusal that says why
 // there is none.
 func (s *Server) deliveryFor(ctx context.Context) (DeliveryAPI, error) {

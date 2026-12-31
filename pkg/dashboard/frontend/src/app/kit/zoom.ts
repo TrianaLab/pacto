@@ -2,6 +2,10 @@
 // offering's History) or opens a problem's drill through ?drill=: a zoom opens on screen with focus on its heading, Escape closes it, and closing it brings back
 // the scroll position and the focus of the item that opened it. One place, so no page has to remember it on its own.
 
+import { sigOf } from './elSig.ts';
+
+export { sigOf };
+
 // what opened the zoom: where the page was scrolled and the item, by the attributes that name it
 type Mem = { y: number; sel: string };
 const mem = new Map<string, Mem>();
@@ -14,12 +18,6 @@ const split = (h: string) => {
   for (const k of ['focus', 'drill', 'dp']) u.delete(k);
   return { key: p + '?' + u.toString(), f };
 };
-// a selector for the item: its tag and the attributes that name it (an address, a label, its data-* keys)
-export function sigOf(el: Element | null): string {
-  if (!el || el === document.body || !el.closest('#app, .page')) return '';
-  const at = [...el.attributes].filter((a) => a.name === 'href' || a.name === 'aria-label' || (a.name.startsWith('data-') && a.name !== 'data-zt'));
-  return at.length ? el.tagName.toLowerCase() + at.map((a) => `[${a.name}="${CSS.escape(a.value)}"]`).join('') : '';
-}
 const card = () => [...document.querySelectorAll<HTMLElement>('section.mt-card, .drill')].find((c) => c.checkVisibility?.() ?? true);
 const dialogOpen = () => [...document.querySelectorAll<HTMLElement>('dialog[open], [role=dialog], .dlg')].some((x) => x.checkVisibility?.() ?? true);
 // run f once the page has drawn what it waits for (a card to appear or go), at most about two seconds

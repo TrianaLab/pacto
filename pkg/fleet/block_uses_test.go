@@ -523,7 +523,7 @@ func TestServiceStackJudgesEachHead(t *testing.T) {
 // the first five services created from it, Behind and the rest counted.
 func TestTemplateRowsNameStacks(t *testing.T) {
 	d := &TemplateDetail{Requirements: OfferingUsesPreview{Items: []OfferingUse{{Offering: "bucket"}, {Offering: "bucket"}}}}
-	if got := templateRows(d); !slices.Equal(got, []string{"Needs: 2 buckets"}) {
+	if got := templateRows(d); !slices.Equal(got, []string{"Needs: 2 instances of bucket"}) {
 		t.Fatalf("%q", got)
 	}
 	for i := range 6 {

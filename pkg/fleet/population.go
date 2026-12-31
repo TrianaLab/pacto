@@ -30,6 +30,9 @@ func (q *Query) entityPopulation(f *EntityFilter) (filtered []EntityRef, derived
 	if f.Consumable {
 		var lims []Limitation
 		filtered, lims = q.consumableRows(filtered, offerings, q.installationLists(f.Installations))
+		if f.ForServices {
+			filtered = AddableToService(filtered)
+		}
 		derived = append(derived, lims...)
 		if len(filtered) == 0 && len(lims) > 0 { // offerings exist and every one is left out
 			derived = append(derived, Limitation{Code: LimitationNoneConsumable, Message: NoneConsumable})

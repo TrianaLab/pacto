@@ -236,7 +236,7 @@ func (q *Query) templateDetail(s *ServiceRecord) *TemplateDetail {
 		return nil
 	}
 	edges, hidden := q.revisionTemplateEdges(rev)
-	reqs := q.templateRequirements(s, edges)
+	reqs := requestedOnce(q.templateRequirements(s, edges))
 	createdRefs := []EntityRef{}
 	usage := map[string]int{}
 	behind := map[string]*OriginBehind{}
@@ -361,6 +361,29 @@ func (q *Query) TemplateClaims(key ServiceKey) []string {
 		}
 	}
 	slices.Sort(out)
+	return out
+}
+
+// requestedOnce is reqs with each offering requested once: a golden path
+// that depends on an offering and references its interface asks for one
+// instance of it, so its page lists and draws it once (cold test W8: "2
+// queues"). The dependency's use stands for both (it carries the range);
+// a use that reaches no offering is kept as it is.
+func requestedOnce(reqs []OfferingUse) []OfferingUse {
+	at := map[string]int{}
+	var out []OfferingUse
+	for _, u := range reqs {
+		i, seen := at[u.Offering]
+		switch {
+		case u.Offering == "":
+			out = append(out, u)
+		case !seen:
+			at[u.Offering] = len(out)
+			out = append(out, u)
+		case u.Via == RelationshipDependency:
+			out[i] = u
+		}
+	}
 	return out
 }
 

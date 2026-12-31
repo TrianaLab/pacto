@@ -829,7 +829,7 @@ func demoDomainRegistries(byRef, pinned map[string]*contract.Bundle, own []fleet
 	if err != nil {
 		return [2]fleet.Source{}, err
 	}
-	held := map[string][]string{}
+	held := heldRepos{}
 	heldVersions(held, demoRegistry, own)
 	heldVersions(held, catalogRegistry, catalogRevs)
 	starterRevs, starterRefs, err := demoStarterRevisions(held)

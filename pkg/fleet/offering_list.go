@@ -7,8 +7,11 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/trianalab/pacto/v5/pkg/adapterkit"
+	"github.com/trianalab/pacto/v5/pkg/block"
 	"github.com/trianalab/pacto/v5/pkg/envoffering"
 	"github.com/trianalab/pacto/v5/pkg/evidence"
+	"github.com/trianalab/pacto/v5/pkg/producer"
 	"github.com/trianalab/pacto/v5/pkg/words"
 )
 
@@ -196,6 +199,67 @@ func (q *Query) applyOfferingFacts(ref *EntityRef, f *offeringFacts, x *availInd
 		return r != nil && envoffering.Produces(r.Contract)
 	})
 	q.setImplementation(ref, f.providers)
+	if ref.Category == "" {
+		ref.Category, ref.Family = q.servedTaxonomy(ref.Key)
+	}
+	ref.Cost = q.offeringCost(f.providers)
+}
+
+// servedTaxonomy is the category and family of the canonical interface the
+// published platform map serves with the offering name (an offering that
+// implements none, such as a platform's own Redis serving cache), "" when
+// the map serves none with it: an offering is of the kind of what it
+// serves, so the catalog's category lists it beside the others (cold test
+// W8: the cache category left out the platform's redis).
+func (q *Query) servedTaxonomy(name string) (string, string) {
+	if q.snap.PlatformMap == nil {
+		return "", ""
+	}
+	for _, e := range q.snap.PlatformMap.Environments {
+		for _, iface := range slices.Sorted(maps.Keys(e.Interfaces)) {
+			if e.Interfaces[iface] != name {
+				continue
+			}
+			for _, s := range q.snap.Services {
+				if s.Canonical != KindInterface || s.Name != iface {
+					continue
+				}
+				if rev := newestReadable(serviceRevisions(q.snap, s)); rev != nil {
+					return rev.Contract.Interface.Category, rev.Contract.Interface.Family
+				}
+			}
+		}
+	}
+	return "", ""
+}
+
+// offeringCost is what one instance of the offering its providers provide
+// costs in every environment no override names (block.OfferingCost over
+// the adapter revisions this view holds; an adapter it does not hold is
+// unknown), nil when no provider's current revision implements an
+// interface.
+func (q *Query) offeringCost(providers []*ServiceRecord) *producer.CostSummary {
+	for _, p := range providers {
+		rev := q.implementingRevision(p)
+		if rev == nil {
+			continue
+		}
+		pb, err := bindingOf(rev)
+		if err != nil {
+			continue
+		}
+		by := block.OfferingCost(adapterkit.FilesOf(rev.BundleFS()), pb, func(ref string) producer.CostSummary {
+			if a := q.revisionAt(ref); a != nil {
+				if ab, err := bindingOf(a); err == nil {
+					return ab.Cost.Summary(q.AsOf())
+				}
+			}
+			return producer.Cost{}.Summary(q.AsOf())
+		})
+		s := by[block.AnyEnvironment]
+		return &s
+	}
+	return nil
 }
 
 // setImplementation sets ref, an offering reference, from what its

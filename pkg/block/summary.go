@@ -31,8 +31,8 @@ func SummaryRows(needs []string, serves []contract.InterfaceServe) []string {
 		said := make([]string, len(order))
 		for i, o := range order {
 			switch n := by[o]; {
-			case n > 1:
-				said[i] = words.Count(n, o, o+"s")
+			case n > 1: // an offering's name is no noun to pluralize: its instances are counted
+				said[i] = words.Count(n, "instance of "+o, "instances of "+o)
 			default:
 				said[i] = withArticle(o)
 			}

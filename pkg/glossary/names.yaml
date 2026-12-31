@@ -233,6 +233,7 @@
 - id: path-to-production
   concept: "The page and block holding every ladder, environment and gate"
   name: path to production
+  plural: paths to production
   glossary: path-to-production
   kinds: [ladder]
   owed:

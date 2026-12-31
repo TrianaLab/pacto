@@ -1,0 +1,1 @@
+import{t}from"./EntityPage-BKfN9327.js";import{va as e}from"./index-DVR_QFDD.js";import{o as n}from"./entity-B_wsdoV3.js";var r=[e({match:()=>!0,load:n,view:t})];export{r as pages};

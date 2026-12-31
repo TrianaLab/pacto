@@ -1016,12 +1016,25 @@ func TestServiceScratchStartFromFolder(t *testing.T) {
 // RegistryUnreadable, never an empty page (cold test 5, C21).
 func TestBlockRegistryListRefusesWhatItCannotRead(t *testing.T) {
 	k := NewService(nil, nil).BlockKernel()
-	if _, err := k.List(t.Context(), block.ListQuery{Kind: block.KindOffering}); refusalOf(t, err).Code != refusal.NoRegistry || refusalOf(t, err).Path != "registry" {
+	if _, err := k.List(t.Context(), block.ListQuery{Kind: block.KindProducer}); refusalOf(t, err).Code != refusal.NoRegistry || refusalOf(t, err).Path != "registry" {
 		t.Fatalf("no registry: %v", err)
 	}
 	// the next command keeps the caller's filters and the one registry placeholder (unified audit U20)
-	if _, err := k.List(t.Context(), block.ListQuery{Kind: block.KindOffering, Q: "postgres"}); refusalOf(t, err).CLI != "pacto block list --registry '<host/path>' --kind offering --q postgres" {
+	if _, err := k.List(t.Context(), block.ListQuery{Kind: block.KindProducer, Q: "aws"}); refusalOf(t, err).CLI != "pacto block list --registry '<host/path>' --kind producer --q aws" {
 		t.Fatalf("no registry: %+v", refusalOf(t, err))
+	}
+	// a kind the starter catalog carries lists the catalog this binary embeds, said as read offline (cold test W8),
+	// never an empty page, and its blocks read by their pinned reference with their price
+	page, err := k.List(t.Context(), block.ListQuery{Kind: block.KindOffering, Q: "model"})
+	if err != nil || len(page.Blocks) != 1 || !slices.Contains(page.Limitations, starterOfflineNote) {
+		t.Fatalf("offline listing %+v %v", page, err)
+	}
+	b, _, err := k.Get(t.Context(), page.Blocks[0].Ref)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c := k.Summary(t.Context(), b).Cost[block.AnyEnvironment]; c.Said != "billed per use, no free tier" {
+		t.Errorf("the embedded model offering costs %+v", c)
 	}
 	if _, err := k.List(t.Context(), block.ListQuery{Registry: "127.0.0.1:1/acme"}); refusalOf(t, err).Code != refusal.RegistryUnreadable {
 		t.Fatalf("an unreachable registry: %v", err)

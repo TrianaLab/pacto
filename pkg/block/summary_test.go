@@ -15,7 +15,7 @@ import (
 func TestSummaryRows(t *testing.T) {
 	got := SummaryRows([]string{"postgresql", "bucket", "", "http-route", "bucket", "oidc-auth"},
 		[]contract.InterfaceServe{{Name: "otlp", Allow: "ingest.allow"}, {Name: "ui"}, {Name: "logs", Allow: contract.ServeAllowAny}})
-	want := []string{"Needs: a postgresql, 2 buckets, a http-route and an oidc-auth", "Serves: otlp (to services you allow) · ui · logs (to any service)"}
+	want := []string{"Needs: a postgresql, 2 instances of bucket, a http-route and an oidc-auth", "Serves: otlp (to services you allow) · ui · logs (to any service)"}
 	if !slices.Equal(got, want) {
 		t.Fatalf("%q", got)
 	}

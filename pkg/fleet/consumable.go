@@ -21,6 +21,11 @@ type ConsumableOffering struct {
 	Providers          []ConsumableProvider `json:"providers" doc:"The providers of this offering a caller may consume, at most 10, by service key"`
 	ProvidersTotal     int                  `json:"providersTotal" doc:"How many providers of this offering a caller may consume"`
 	ProvidersTruncated bool                 `json:"providersTruncated,omitempty" doc:"More providers may be consumed than providers lists"`
+	// ForServices is whether a service may add it (AddableToService): an
+	// environment offering is consumed by an environment, never by a
+	// service, so no Add list offers it and no count of what a service may
+	// add counts it (cold test W8: vcluster under Offerings you can add).
+	ForServices bool `json:"forServices" doc:"A service may add it as a configuration; false for an environment offering, which an environment names instead"`
 }
 
 // ConsumableProvider is one provider a caller may consume, judged at its
@@ -496,7 +501,7 @@ func (q *Query) consumableRows(rows []EntityRef, facts map[string]*offeringFacts
 		}
 		slices.SortFunc(providers, func(a, b ConsumableProvider) int { return strings.Compare(a.Service.Key, b.Service.Key) })
 		shown, total, truncated := boundSlice(providers, MaxConsumableProviders)
-		r.Consumable = &ConsumableOffering{Providers: shown, ProvidersTotal: total, ProvidersTruncated: truncated}
+		r.Consumable = &ConsumableOffering{Providers: shown, ProvidersTotal: total, ProvidersTruncated: truncated, ForServices: !r.EnvironmentOffering}
 		kept = append(kept, r)
 	}
 	return kept, consumableLimitations(byReason, unknownByFix)
@@ -607,4 +612,11 @@ func validateConsumable(f EntityFilter) error {
 		return &InvalidQueryError{Field: "consumable", Value: "true", Reason: "consumable lists accepted offerings and declaration inferred lists inferred ones; ask for one"}
 	}
 	return nil
+}
+
+// AddableToService keeps the consumable offering rows a service may add
+// (ConsumableOffering.ForServices): the one rule Offerings' Add list, the
+// service picker and the offerings.requestable count read.
+func AddableToService(rows []EntityRef) []EntityRef {
+	return slices.DeleteFunc(rows, func(r EntityRef) bool { return r.Consumable == nil || !r.Consumable.ForServices })
 }

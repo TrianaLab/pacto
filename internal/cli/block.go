@@ -569,6 +569,22 @@ func printBlock(w io.Writer, b blockView) {
 	for _, sv := range b.Serves {
 		_, _ = fmt.Fprintf(w, "  serves %s (%s %d)\n", sv.Name, cmp.Or(sv.Protocol, "tcp"), sv.Port)
 	}
+	// the price, as every surface says it (producer.CostSummary's Said and each class's Price), the default last
+	envs := slices.Sorted(maps.Keys(b.Cost))
+	if i := slices.Index(envs, block.AnyEnvironment); i >= 0 {
+		envs = append(slices.Delete(envs, i, i+1), block.AnyEnvironment)
+	}
+	for _, env := range envs {
+		s := b.Cost[env]
+		where := "in " + env
+		if env == block.AnyEnvironment {
+			where = "by default"
+		}
+		_, _ = fmt.Fprintf(w, "  price %s: %s\n", where, s.Said)
+		for _, c := range s.Classes {
+			_, _ = fmt.Fprintf(w, "    class %s: %s\n", c.Class, c.Price)
+		}
+	}
 	// R17-30 (RC80): the document itself, so a text get shows what an edit of it must restate (a ladder's environments,
 	// offerings, upstreams and gates; a declaration's values), as -o json does; an offering's parameters are --detail schema
 	printDoc(w, "values", b.Values)

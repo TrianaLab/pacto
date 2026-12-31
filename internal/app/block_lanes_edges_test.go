@@ -399,7 +399,7 @@ func TestBlockListHidesEntriesOutsideTheRegistry(t *testing.T) {
 // listing to retry, never a raw error or an empty page (flow audit C17).
 func TestBlockListRegistryRefusals(t *testing.T) {
 	e := newIdxEnv(t)
-	if _, err := (blockRegistry{e.svc}).List(t.Context(), block.ListQuery{}); codeOf(err) != refusal.NoRegistry {
+	if _, err := (blockRegistry{e.svc}).List(t.Context(), block.ListQuery{Kind: block.KindProducer}); codeOf(err) != refusal.NoRegistry {
 		t.Fatalf("no registry: %v", err)
 	}
 	e.ir.hook = refuse("/v2/acme/", http.StatusForbidden)

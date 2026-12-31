@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"reflect"
+	"slices"
 	"testing"
 
 	"github.com/trianalab/pacto/v5/internal/testutil"
@@ -117,7 +118,8 @@ func TestFieldCheckNamesTheServerHolds(t *testing.T) {
 		t.Errorf("golden paths %v, a kind with no names %v", got, none)
 	}
 	me := NewServer(Options{Fleet: fleetOf(teamsQuery(t)), Auth: &Auth{State: carol}, OwnerPolicy: growthPolicy})
-	if got := me.entityNames(ctx, "team"); !reflect.DeepEqual(got[len(got)-3:], []string{"growth", "a", "b"}) { // each named once by contract.TeamName
+	// each named once by contract.TeamName, in the order the session lists its teams
+	if got := me.entityNames(ctx, "team"); !reflect.DeepEqual(slices.Sorted(slices.Values(got[len(got)-3:])), []string{"a", "b", "growth"}) {
 		t.Errorf("the caller's own teams count: %v", got)
 	}
 	observed := NewServer(Options{Fleet: fleetOf(fleet.NewQuery(&fleet.FleetSnapshot{}))})

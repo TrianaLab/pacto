@@ -1,7 +1,8 @@
 # The starter path to production: staging, then production, each offering the
 # starter offerings the starter golden paths use and naming the offering
 # that serves each canonical interface they reference. A promote from
-# staging to production passes the impact, readiness and approval gates.
+# staging to production passes every gate the catalog ships: impact,
+# readiness, vulnerability and approval.
 # Every service follows the ladder named default, the one the golden paths
 # name. An installation publishes it as its own only when it has none.
 environments:
@@ -48,7 +49,7 @@ ladders:
   - name: default
     path: [staging, production]
     gates:
-      staging>production: [impact, readiness, approval]
+      staging>production: [impact, readiness, vulnerability, approval]
 assignments:
   - ladder: default
     default: true

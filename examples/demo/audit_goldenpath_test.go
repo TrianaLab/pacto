@@ -2,6 +2,7 @@ package main
 
 import (
 	"net/url"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -84,5 +85,72 @@ func TestDemoGoldenPathBundlesWhatItDraws(t *testing.T) {
 	}
 	if n == 0 {
 		t.Fatal("no golden path draws an offering it requests")
+	}
+}
+
+// TestDemoGoldenPathsResolveInEveryFleet: every starter golden path asks
+// for each offering once, every one it asks for resolves (no unresolved
+// reference, no unmet range, no use that reaches no offering), and it
+// resolves to the same offerings in the enterprise and the small fleet: one
+// resolver in every demo fleet, so the docs, its name and its Bundled list
+// agree (cold test W8: worker-queue bundled messaging, agent-service
+// nothing, "2 queues").
+func TestDemoGoldenPathsResolveInEveryFleet(t *testing.T) {
+	type req struct {
+		Offering    string `json:"offering"`
+		RangeStatus string `json:"rangeStatus"`
+	}
+	got := map[string]map[string][]string{} // fixture, golden path, offerings
+	for _, f := range demoFixtures() {
+		if f.name != "default" && f.name != "fleet-small" {
+			continue
+		}
+		b := bootFixture(t, f)
+		got[f.name] = map[string][]string{}
+		for k, s := range b.Folder.cur.Load().SnapshotForSerialization().Services {
+			if !s.Template || !strings.HasPrefix(string(k), catalogDomain+"/") {
+				continue
+			}
+			var d struct {
+				Service struct {
+					Template struct {
+						Requirements struct {
+							Items []req `json:"items"`
+						} `json:"requirements"`
+						Unresolved struct {
+							Total int `json:"total"`
+						} `json:"unresolvedRequirements"`
+					} `json:"template"`
+				} `json:"service"`
+			}
+			getJSON(t, b.Handler, "/api/fleet/entities/service?key="+url.QueryEscape(string(k)), &d)
+			tp := d.Service.Template
+			if tp.Unresolved.Total != 0 {
+				t.Errorf("%s: %s leaves %d references unresolved", f.name, s.Name, tp.Unresolved.Total)
+			}
+			var offs []string
+			for _, r := range tp.Requirements.Items {
+				switch {
+				case r.Offering == "":
+					t.Errorf("%s: %s asks for something no offering serves", f.name, s.Name)
+				case slices.Contains(offs, r.Offering):
+					t.Errorf("%s: %s asks for %s twice", f.name, s.Name, r.Offering)
+				case r.RangeStatus == "unsatisfied":
+					t.Errorf("%s: %s asks for a range of %s the fleet does not hold", f.name, s.Name, r.Offering)
+				}
+				offs = append(offs, r.Offering)
+			}
+			slices.Sort(offs)
+			got[f.name][s.Name] = offs
+		}
+	}
+	if len(got["default"]) == 0 {
+		t.Fatal("the enterprise fleet holds no starter golden path")
+	}
+	// a starter golden path the enterprise platform replaced with its own (observability-stack) is its own, not compared
+	for name, offs := range got["default"] {
+		if small, ok := got["fleet-small"][name]; !ok || !slices.Equal(offs, small) {
+			t.Errorf("%s resolves to %v in the enterprise fleet and %v in the small one", name, offs, small)
+		}
 	}
 }

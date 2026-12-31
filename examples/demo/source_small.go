@@ -28,6 +28,11 @@ import (
 // approvers stand between its people and production. Built in memory: no
 // published bundle changes.
 
+// smallDomain is the business domain of the small team's services: theirs,
+// apart from the starter offerings, which name none (cold test W8: Domains
+// by attention read 0 domains over a map of one No domain group).
+const smallDomain = "shop"
+
 // smallFleetParam is the ?fleet= value that opens the small fleet.
 const smallFleetParam = "small"
 
@@ -134,6 +139,7 @@ func smallService(gp fleet.RawRevision, name, summary, team string) (fleet.RawRe
 	delete(svc, "template")
 	svc["name"], svc["version"], svc["summary"] = name, "1.0.0", summary
 	svc["owner"] = map[string]any{"team": team}
+	svc["domain"] = smallDomain
 	svc["origin"] = map[string]any{"ref": strings.TrimSuffix(gp.RequestedRef, "@"+gp.Digest), "digest": gp.Digest}
 	raw, err := yaml.Marshal(doc)
 	if err != nil {

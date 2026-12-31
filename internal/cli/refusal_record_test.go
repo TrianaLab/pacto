@@ -94,9 +94,9 @@ func TestRefusedCommandPrintsItsOwnCommandCorrected(t *testing.T) {
 	var out bytes.Buffer
 	root.SetOut(&out)
 	root.SetErr(&out)
-	err := cli.Execute(context.Background(), root, []string{"block", "list", "--kind", "offering"})
+	err := cli.Execute(context.Background(), root, []string{"block", "list", "--kind", "producer"})
 	r, ok := refusal.As(err)
-	if !ok || r.Code != refusal.NoRegistry || r.CLI != "pacto block list --registry '<host/path>' --kind offering" {
+	if !ok || r.Code != refusal.NoRegistry || r.CLI != "pacto block list --registry '<host/path>' --kind producer" {
 		t.Fatalf("%v %+v", err, r)
 	}
 }

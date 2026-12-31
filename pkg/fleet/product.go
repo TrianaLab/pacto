@@ -12,6 +12,7 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/contract"
 	"github.com/trianalab/pacto/v5/pkg/finding"
 	"github.com/trianalab/pacto/v5/pkg/k8sname"
+	"github.com/trianalab/pacto/v5/pkg/producer"
 	"github.com/trianalab/pacto/v5/pkg/semver"
 )
 
@@ -334,6 +335,11 @@ type EntityRef struct {
 	// (environments[].offering, add_environments) and no service consumes
 	// it as a configuration.
 	EnvironmentOffering bool `json:"environmentOffering,omitempty" doc:"On an offering list row: an environment offering, whose provider produces a cluster. An environment names it (environments[].offering, add_environments); a service never consumes it as a configuration"`
+	// Cost is, on an implementing OFFERING list row, what one instance costs
+	// in every environment no override names: block.OfferingCost over the
+	// adapter it binds, the summary block get serves (cold test W8: the
+	// Offerings list and the catalog cards said nothing of a price).
+	Cost *producer.CostSummary `json:"cost,omitempty" doc:"On an implementing offering row: what one instance costs in every environment no override names (the adapter it binds by default): where it runs, whether it fits a free tier, each class's price and the price in a few words"`
 	// NoReadiness marks a golden path row whose newest revision declares no
 	// readiness checks.
 	NoReadiness bool `json:"noReadiness,omitempty" doc:"On a golden path row: its newest revision declares no readiness checks"`

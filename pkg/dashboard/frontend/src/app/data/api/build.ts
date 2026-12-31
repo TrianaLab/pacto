@@ -51,7 +51,9 @@ export function checkKinds(onStep: readonly Pick<Gate, 'type' | 'block' | 'state
     // R6-02 (RC03), root review 18 item 14: a kind only the reader's draft adds is proposed, and one their open ask holds is
     // sent for review, as the plan serves it per step and kind; never "already on this step", never worked out here
     ...CHECK_KINDS.map((k) => { const t = drawnAs(k); const st = served?.find((x) => x.kind === t)?.state ?? (published(t) ? 'published' : ''); return { kind: k, type: t, label: gateName(k), why: wordOf('mapStepGate.state', st) }; }),
-    { kind: 'vulnerability', type: 'vuln', label: gateName('vuln'), why: 'Each Stage turns it on itself: change the threshold in Settings.' },
+    // a vulnerability gate block on the step is said as the plan serves it (published, proposed), as every kind is; one not on
+    // the step is set where its threshold lives, in Settings
+    { kind: 'vulnerability', type: 'vuln', label: gateName('vuln'), why: wordOf('mapStepGate.state', served?.find((x) => x.kind === 'vuln')?.state ?? (published('vuln') ? 'published' : '')) || 'Each Stage turns it on itself: change the threshold in Settings.' },
     { kind: 'check', type: 'check', label: gateName('check'), why: 'Every promotion runs it already.' },
   ];
 }

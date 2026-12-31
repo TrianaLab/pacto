@@ -7695,7 +7695,7 @@ with no catalog at all: set `starterCatalog.import=false` and
 | `vcluster` | offering | A virtual cluster environment with the Pacto member baseline |
 | `secrets-store` | offering | Secrets from OpenBao or a cloud secret manager, synced by External Secrets Operator |
 | `agent-sandbox` | offering | Isolated sandboxes for an agent's code, under gVisor or Kata |
-| `cache` | offering | A Valkey cache, which speaks the Redis protocol: a service that uses Redis asks for `cache` |
+| `cache` | offering | A Valkey cache, which speaks the Redis protocol: a service that uses Redis asks for the `cache` interface, and the platform map names the offering that serves it (this one, or a platform's own Redis) |
 | `observability` | offering | An OTLP endpoint and auto-instrumentation through the OpenTelemetry Operator |
 | `lgtm` | offering | A Grafana LGTM stack (Loki, Grafana, Tempo and Mimir) composed of other configurations of its service, receiving OpenTelemetry from the services it admits |
 | `backup` | offering | Scheduled Velero backups as CSI snapshots, file copies or database-native backups |
@@ -7753,9 +7753,9 @@ start of the offering kind and publishes that plan:
   become the installation's own gates, each unless a gate of its name
   exists.
 - The catalog's ladder `default` becomes the installation's path to
-  production: staging, then production, with every starter offering and the
-  `impact`, `readiness` and `approval` gates on the step into production, so
-  a promote to production waits for an approval from `team:platform`. It is
+  production: staging, then production, with every starter offering and
+  all four gates on the step into production, so a promote to production
+  waits for an approval from `team:platform`. It is
   not published when a path to production exists, or when delivery is on
   and `delivery.environments.ladder` names other environments than staging
   and production: the promoter then keeps following that seed.

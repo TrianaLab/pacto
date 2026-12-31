@@ -155,6 +155,9 @@ type EntityFilter struct {
 	// offering, is published and is not past sunset, judged at its newest
 	// revision. It needs exactly kind offering.
 	Consumable bool
+	// ForServices, with Consumable, keeps only the rows a service may add
+	// (AddableToService): no environment offering.
+	ForServices bool
 	// Installations are the installations a consumable list reads allowed
 	// values from (see [OfferingParameter.Allowed]), through the caller's
 	// view as the installation answer reads them; none leaves every list

@@ -14,10 +14,16 @@ creates:
   - {group: external-secrets.io, kind: SecretStore}
   - {group: external-secrets.io, kind: ExternalSecret}
 # An instance reads secrets the account already holds. Secrets Manager
-# bills per secret stored and per API call (the pricing page, read
-# 2026-12-30, works its examples at 0.40 USD a secret a month and 0.05 USD
-# per 10,000 calls), which no instance fixes, so the class names the page
-# and gives no price: every claim counts as unknown cost.
+# bills per secret stored and per API call (the pricing page's worked
+# examples, read 2026-12-31): no instance fixes a month, so the class
+# states those prices per use. Account credits are no free tier of this
+# service.
 cost:
   classes:
-    default: {source: "https://aws.amazon.com/secrets-manager/pricing/", checked: "2026-12-30"}
+    default:
+      currency: USD
+      usage:
+        - {price: 0.4, per: secret a month}
+        - {price: 0.05, per: "10,000 API calls"}
+      source: https://aws.amazon.com/secrets-manager/pricing/
+      checked: "2026-12-31"

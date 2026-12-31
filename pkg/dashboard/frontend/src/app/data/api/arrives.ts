@@ -14,7 +14,8 @@ import type { components } from '../../../lib/generated/schema';
 import { readAuditAbout } from './audit.ts';
 import { cached, soft } from '../core.ts';
 import { readTeams, readClusters, readEnvironments, clusterJoined } from './fleet.ts';
-import { graphOf, mapGatesOf, gateHoldsOf, clusterLabels, toYaml, ruleWords, type ClusterLabels, type Rung, type Ladder, type MapLadder, type Gate, type RuleWords } from './delivery.ts';
+import { gateOfRow } from '../factRows.ts';
+import { graphOf, mapGatesOf, gateHoldsOf, clusterLabels, toYaml, ruleWords, gateLabel as stepGateLabel, type ClusterLabels, type Rung, type Ladder, type MapLadder, type Gate, type RuleWords } from './delivery.ts';
 import { catalog, catalogWithFacts, foundOfferings, STARTER_CATALOG, type Catalog, type FoundCatalog, type Off } from './offerings.ts';
 import { foundSaid } from '../flows/found.ts';
 import type { Route } from '../../router.ts';
@@ -368,7 +369,7 @@ export function mapOf(env: Parameters<typeof graphOf>[0], hub = '', doc?: Record
     if (typeof l?.name !== 'string' || !Array.isArray(l.path)) continue;
     const path = (l.path as unknown[]).map((x) => idOf(String(x)) ?? String(x));
     if (ladders.some((x) => x.path.join('>') === path.join('>'))) continue;
-    const gates = Object.fromEntries(Object.entries(l.gates ?? {}).map(([k, v]) => [k.split('>').map((x) => idOf(x) ?? x).join('>'), (Array.isArray(v) ? v : []).map(String).map((b) => { const t = blocks[b] ?? b; return { type: t, label: t, state: 'clear', rule: ruleWords(`Set by the gate block ${b} (the platform map's; no Stage runs it yet)`), stages: 0, block: b, platform: true }; })]));
+    const gates = Object.fromEntries(Object.entries(l.gates ?? {}).map(([k, v]) => [k.split('>').map((x) => idOf(x) ?? x).join('>'), (Array.isArray(v) ? v : []).map(String).map((b) => { const t = blocks[b] ?? b; return { type: t, label: t, state: 'clear', rule: ruleWords(`Set by the gate block ${b} (the platform map's; no Stage runs it yet)`), stages: 0, block: b, platform: true, group: 'platform' }; })]));
     ladders.push({ id: path.join('>'), name: l.name, path, gates, services: 0, provenance: 'declared', source: 'the platform map', gatesRead: true });
   }
   const gates = new Map<string, MapGate>();
@@ -383,8 +384,21 @@ export function mapOf(env: Parameters<typeof graphOf>[0], hub = '', doc?: Record
 // With no delivery served (deliveryAbsent) the map holds no Stage: its environments and ladders are the published
 // platform map's alone (mapOf reads them from the document), never "the map is unknown"
 const readEnv = () => readEnvironments({}).catch((e: unknown) => (deliveryAbsent(e) ? ({ environments: [], ladders: [], asOf: new Date().toISOString(), completeness: 'complete' } as unknown as Awaited<ReturnType<typeof readEnvironments>>) : Promise.reject(e)));
+// servedGates: a ladder the published map declares that no Stage follows yet holds, on each step, the gates the server
+// serves for it (pkg/facts ladder.checks over the installed ladder), so its marker, its step's panel, the legend and Add a
+// gate read one list (cold test W8: the starter ladder's step read no gate beside "Already on this step"); a step the
+// server cannot tell keeps the document's own gate blocks
+async function servedGates(m: NonNullable<PlatformMap>): Promise<NonNullable<PlatformMap>> {
+  const nameOf = (id: string) => m.rungs.find((r) => r.id === id)?.name ?? id;
+  await Promise.all(m.ladders.filter((l) => l.source === 'the platform map').flatMap((l) => Object.keys(l.gates).map(async (k) => {
+    const [a, b] = k.split('>');
+    const f = (await soft(Promise.resolve().then(() => api.facts({ keys: 'ladder.checks', object: `${l.name}/${nameOf(a)}>${nameOf(b)}` }))))?.facts?.[0];
+    if (f?.known) l.gates[k] = (f.rows ?? []).map((r) => { const g = gateOfRow(r); return { ...g, label: stepGateLabel(g.type, g.threshold) }; });
+  })));
+  return m;
+}
 // soft outside the cache: a read that failed is asked again next time, never remembered as unknown
-export const readMap = (): Promise<PlatformMap> => soft(cached('arr:map', async () => { const [env, pm, j, pol] = await Promise.all([readEnv(), soft(Promise.resolve().then(() => api.blockList({ kind: 'ladder', pageSize: 10 }))), soft(Promise.resolve().then(() => readClusters())), soft(Promise.resolve().then(() => api.blockList({ kind: 'policy', pageSize: 200 })))]); const doc = pm?.blocks?.find((b) => b.name === 'platform-map')?.values; return { ...mapOf(env, j?.hub?.name ?? '', doc, gateBlocksOf(pol?.blocks ?? null)), avail: availOf(pm?.blocks ?? null), rules: rulesOf(pm?.blocks ?? null), blocks: gateBlocksOf(pol?.blocks ?? null), labels: Object.fromEntries((pol?.blocks ?? []).filter((b) => b.label).reverse().map((b) => [b.name, b.label!])), doc, bvals: Object.fromEntries((pol?.blocks ?? []).filter((b) => b.values).reverse().map((b) => [b.name, b.values!])) }; }));
+export const readMap = (): Promise<PlatformMap> => soft(cached('arr:map', async () => { const [env, pm, j, pol] = await Promise.all([readEnv(), soft(Promise.resolve().then(() => api.blockList({ kind: 'ladder', pageSize: 10 }))), soft(Promise.resolve().then(() => readClusters())), soft(Promise.resolve().then(() => api.blockList({ kind: 'policy', pageSize: 200 })))]); const doc = pm?.blocks?.find((b) => b.name === 'platform-map')?.values; return { ...(await servedGates(mapOf(env, j?.hub?.name ?? '', doc, gateBlocksOf(pol?.blocks ?? null)))), avail: availOf(pm?.blocks ?? null), rules: rulesOf(pm?.blocks ?? null), blocks: gateBlocksOf(pol?.blocks ?? null), labels: Object.fromEntries((pol?.blocks ?? []).filter((b) => b.label).reverse().map((b) => [b.name, b.label!])), doc, bvals: Object.fromEntries((pol?.blocks ?? []).filter((b) => b.values).reverse().map((b) => [b.name, b.values!])) }; }));
 // The rule each ladder of the newest published platform map is assigned by (its assignments: default, a domain, a team
 // or a label), by ladder name; undefined when none was read
 // The ladder a new service follows, in words, from the published platform map's assignments: the default ladder and how

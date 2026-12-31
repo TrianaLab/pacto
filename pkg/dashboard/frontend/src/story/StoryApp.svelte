@@ -25,7 +25,8 @@
     ready: Promise<unknown>;
     downloadBytes?: number | null;
     storage?: StoryStorage;
-    changes?: () => Promise<StoryChanges>;
+    // what the reader changed: the Audit log's records outside setup, the windows the engine brought a frame's world in
+    changes?: (setup: readonly [number, number][]) => Promise<StoryChanges>;
     tickMs?: number;
     onreplay?: () => void;
   }
@@ -36,6 +37,8 @@
   }: Props = $props();
 
   let view = $state<State | null>(null);
+  // the windows a frame's world() ran in: what the engine wrote then is the story's setup, never what the reader did
+  const setup: [number, number][] = [];
   let announce = $state('');
   // seconds the engine has been starting, null once it is ready; the demo starting, '' for none
   let waiting = $state<number | null>(null);
@@ -131,7 +134,9 @@
     preparing = true;
     try {
       await ready;
+      const t0 = Date.now();
       await cur.world(f.world);
+      setup.push([t0, Date.now()]);
     } finally {
       if (current(f.id)) preparing = false;
     }
@@ -568,7 +573,7 @@
       onjump={(a) => story.jumpToAct(a)} onleave={() => story.leave()} onback={() => story.back()} onnext={next} onreplay={replay}
     />
     {#if frame.act === 'end'}
-      <Ending title={cur.title} recap={cur.recap} narration={frame.narration} {changes} onexplore={() => story.leave()} onreplay={replay} />
+      <Ending title={cur.title} recap={cur.recap} narration={frame.narration} changes={() => changes(setup)} onexplore={() => story.leave()} onreplay={replay} />
     {:else}
       <Spotlight {rect} {reduced} {instant} {raised} />
       <div class="sx-dock" class:raised data-over-dialog={raised ? '' : undefined} bind:this={dock}>

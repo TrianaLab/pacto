@@ -22,6 +22,7 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/block"
 	"github.com/trianalab/pacto/v5/pkg/contract"
 	"github.com/trianalab/pacto/v5/pkg/delivery"
+	"github.com/trianalab/pacto/v5/pkg/glossary"
 	"github.com/trianalab/pacto/v5/pkg/oci"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
 )
@@ -163,7 +164,7 @@ func (s *Service) listPlacements(ctx context.Context, q block.ListQuery) (block.
 func (s *Service) listNamed(ctx context.Context, q block.ListQuery, kind block.Kind, repository string, store func(registry, name string) declStore) (block.ListPage, error) {
 	registry := contract.TrimOCIScheme(cmp.Or(q.Registry, BlockCallerOf(ctx).Declare.Registry))
 	repo := installationRepo(registry, repository)
-	word := string(kind) + "s"
+	word := glossary.Noun(string(kind), 0) // the gates, the Stages: never "policys"
 	if repo == "" {
 		return block.ListPage{}, refusal.New(refusal.NoRegistry, "--registry", "the "+word+" are read from <registry>/"+repository+": "+refusal.NameRegistry)
 	}

@@ -18,8 +18,16 @@ creates:
   - {group: aigateway.envoyproxy.io, kind: AIGatewayRoute}
   - {group: gateway.envoyproxy.io, kind: SecurityPolicy}
   - {group: gateway.envoyproxy.io, kind: BackendTrafficPolicy}
-# The gateway runs on the installation's own nodes, so an instance costs
-# nothing of its own: the nodes' cost is the one the recipe that made the
-# cluster counts. What the upstream model provider bills per request is
-# that provider's, outside the instance.
-cost: none
+# The gateway itself runs on the installation's own nodes, but every
+# request it routes is billed by the upstream model provider per token, so
+# each class states that provider's price per use (no free tier: the
+# provider's API has none).
+cost:
+  classes:
+    claude-sonnet-4-5:
+      currency: USD
+      usage:
+        - {price: 3, per: million input tokens}
+        - {price: 15, per: million output tokens}
+      source: https://platform.claude.com/docs/en/about-claude/pricing
+      checked: "2026-12-31"

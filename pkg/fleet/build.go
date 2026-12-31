@@ -3791,8 +3791,27 @@ func resolveDepService(snap *FleetSnapshot, fromDomain string, dep contract.Depe
 		}
 		return key, true
 	}
-	key := cmp.Or(lookupServiceInDomain(snap, fromDomain, dep.Name), offeringProviderAt(snap, dep))
+	key := lookupServiceInDomain(snap, fromDomain, dep.Name)
+	if s := snap.Services[key]; s != nil && s.Canonical == KindInterface {
+		// a canonical interface is no service a workload calls: the offering of its name is (a catalog names each
+		// offering as the interface it implements, queue and queue), so the dependency reaches that one provider
+		key = soleOfferingProvider(snap, dep.Name)
+	}
+	key = cmp.Or(key, offeringProviderAt(snap, dep))
 	return key, key != ""
+}
+
+// soleOfferingProvider is the one service that provides the offering name,
+// "" when none or more than one does.
+func soleOfferingProvider(snap *FleetSnapshot, name string) ServiceKey {
+	byName := snap.offeringProviders
+	if byName == nil {
+		byName = offeringProviders(snap)
+	}
+	if ks := byName[name]; len(ks) == 1 {
+		return ks[0]
+	}
+	return ""
 }
 
 // offeringProviderAt is the provider of a platform offering that dep names,

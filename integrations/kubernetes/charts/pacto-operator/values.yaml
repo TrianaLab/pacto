@@ -377,8 +377,8 @@ starterCatalog:
   # vulnerability), each unless a gate of its name exists, and its ladder
   # `default` as the path to production, unless one exists or, with delivery
   # on, `delivery.environments.ladder` names other environments than its
-  # staging and production: the step into production then waits for the
-  # impact, readiness and approval gates, the approval from team:platform.
+  # staging and production: the step into production then waits for all four
+  # gates, the approval from team:platform.
   # After an upgrade the newer catalog waits as a pending change a person
   # publishes; it is never applied by itself. Needs `registry`; the Job pushes
   # with `dashboard.declare.registryCredentials` when set. Off under profile

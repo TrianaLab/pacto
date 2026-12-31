@@ -70,8 +70,9 @@ func checkRequirements(t *testing.T, d *TemplateDetail) {
 	for _, u := range d.Requirements.Items {
 		providers[u.Provider.Label+"/"+u.Via] = u.Offering
 	}
-	if providers["postgresql/dependency"] != "postgresql" || providers["postgresql/configuration_reference"] != "postgresql" {
-		t.Errorf("postgresql requirements = %v", providers)
+	// asked for by a dependency and a configuration reference, postgresql is one request: the dependency's
+	if _, twice := providers["postgresql/configuration_reference"]; providers["postgresql/dependency"] != "postgresql" || twice {
+		t.Errorf("postgresql requirements = %v, want it once, by its dependency", providers)
 	}
 	if off, ok := providers["orders/dependency"]; !ok || off != "" {
 		t.Errorf("a provider with no offering is still a requirement: %v", providers)
@@ -356,5 +357,17 @@ func TestOriginBehindAndRevisionUsage(t *testing.T) {
 	}
 	if q.behind(&ServiceRecord{}, &ContractRevision{ServiceKey: "nope"}) != nil {
 		t.Error("a golden path outside the view has no newest revision")
+	}
+}
+
+// TestRequestedOnce: each offering once, the dependency's use standing for
+// a configuration reference's, and a use that reaches no offering kept.
+func TestRequestedOnce(t *testing.T) {
+	got := requestedOnce([]OfferingUse{
+		{Offering: "queue", Via: RelationshipConfigRef}, {Offering: "queue", Via: RelationshipDependency},
+		{Offering: ""}, {Offering: ""}, {Offering: "bucket", Via: RelationshipConfigRef},
+	})
+	if len(got) != 4 || got[0].Via != RelationshipDependency || got[3].Offering != "bucket" {
+		t.Fatalf("%+v", got)
 	}
 }

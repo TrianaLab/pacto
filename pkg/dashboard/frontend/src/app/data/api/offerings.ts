@@ -52,6 +52,9 @@ export type Off = {
   // an environment offering (the row's environmentOffering: it produces a cluster): an environment names it, a service
   // never consumes it, so no Add list offers it to one (cold test W8: vcluster added to payments-service)
   env?: boolean;
+  // what one instance costs, as the server words it (the row's cost: producer.CostSummary of the adapter it binds by
+  // default); absent when Pacto read none, never a 0
+  cost?: components['schemas']['Producer.CostSummary'];
   _muted?: boolean;
 };
 export type Gp = { n: string; key: string; v: string; prov: 'declared' | 'inferred'; pub: string; summary?: string; shape?: 'http' | 'worker' | 'agent'; url?: string; acceptable?: boolean; _muted?: boolean };
@@ -309,7 +312,8 @@ export function offOf(r: ProductEntityRef, c?: ProductEntityRef): Off {
     n: r.label, key: r.key, v: p?.version ?? r.version ?? '', prov: 'declared', pub: p?.publisher || (r.ownerClaims?.length ? '' : r.owner) || '',
     src: by.length ? `provided by ${by.join(', ')}` : r.summary || '', xrd: false, fixed, tune,
     // hidden: the offering list counts it (0 included); undefined where nothing counted it, never read as none
-    life: r.lifecycle ?? 'unknown', consumers: r.consumers ?? 0, hidden: r.hiddenConsumers, requestable: !!p,
+    // requestable: a service may add it (the served consumable.forServices: an environment offering is named by an environment)
+    life: r.lifecycle ?? 'unknown', consumers: r.consumers ?? 0, hidden: r.hiddenConsumers, requestable: !!p && !!c?.consumable?.forServices, cost: r.cost ?? undefined,
     snippet: p?.snippet.yaml ? { yaml: p.snippet.yaml, ref: p.snippet.ref, digest: p.digest } : undefined, from: r.importedFrom ?? undefined,
     summary: r.summary || undefined, owner: (!r.ownerClaims?.length && r.owner) || undefined, owners: r.ownerClaims?.length ? r.ownerClaims : undefined,
     iface: r.implementation?.interface.name || undefined, cat: r.category || undefined, fam: r.family || undefined, env: r.environmentOffering || undefined,
@@ -413,7 +417,7 @@ export type ReqPage = { offerings: Off[] };
 export async function requestablePage(page: number, cat = '', fam = '', src = ''): Promise<ReqPage> {
   // src: Offerings' Source filter, as pkg/fleet originMatches keeps them (imported from the starter catalog, or the platform's own)
   const starter = (r: { importedFrom?: string[] | null }) => (r.importedFrom ?? []).some((c) => c.includes(STARTER_CATALOG));
-  const rows = ((await consumableList()).entities ?? []).filter((r) => (!cat || r.category === cat) && (!fam || r.family === fam) && (!src || starter(r) === (src === 'starter')));
+  const rows = ((await consumableList()).entities ?? []).filter((r) => r.consumable?.forServices && (!cat || r.category === cat) && (!fam || r.family === fam) && (!src || starter(r) === (src === 'starter')));
   return { offerings: rows.slice((page - 1) * LIMIT, page * LIMIT).map((r) => offOf(r, r)) };
 }
 

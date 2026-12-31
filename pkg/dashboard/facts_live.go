@@ -53,6 +53,8 @@ func (s *Server) factsLive(ctx context.Context, q *fleet.Query) *facts.Live {
 	l.Box = func(service, configuration, environment string) (*fleet.BackupsView, error) {
 		return s.fleetBackups(ctx, q, &fleetBackupsInput{Service: service, Configuration: configuration, Environment: environment})
 	}
+	// the ladders, with or without Delivery: a dashboard that serves none still has the published platform map's
+	l.Ladders = sync.OnceValues(func() ([]facts.Ladder, error) { return s.factLadders(ctx) })
 	if s.opts.Delivery != nil {
 		s.liveDelivery(ctx, q, l)
 	}
@@ -147,7 +149,6 @@ func (s *Server) liveDelivery(ctx context.Context, q *fleet.Query, l *facts.Live
 	l.Autonomy = memoBy(func(service string) ([]facts.StageLevel, error) { return s.factAutonomyOf(ctx, service) })
 	l.Steps = s.factSteps(ctx)
 	l.Blocked = sync.OnceValues(func() ([]facts.Step, error) { return factStepsOf(s, ctx, &stepsInput{Blocked: true}) })
-	l.Ladders = sync.OnceValues(func() ([]facts.Ladder, error) { return s.factLadders(ctx) })
 	// the ladder proposal the caller may confirm, read as GET /api/delivery/inbox reads it (inboxLadder)
 	l.Ladder = sync.OnceValues(func() (string, error) { return s.factLadder(ctx) })
 	// one Stage's changes, read by the route the Stage page reads (GET /api/delivery/history)
@@ -404,12 +405,19 @@ func factStep(ev StepEvaluation) facts.Step {
 func (s *Server) factLadders(ctx context.Context) ([]facts.Ladder, error) {
 	in := &environmentsInput{}
 	in.Limit = 1 // the ladders are taken over every Stage, whatever the page
-	page, err := factEnvironments(s, ctx, in)
-	if err != nil {
-		return nil, err
+	var ls []DeliveryLadder
+	if s.opts.Delivery != nil {
+		switch page, err := factEnvironments(s, ctx, in); {
+		case deliveryNotInstalled(err): // no Delivery: the published platform map's ladders are the installation's
+		case err != nil:
+			return nil, err
+		default:
+			ls = page.Body.Ladders
+		}
 	}
-	out := make([]facts.Ladder, len(page.Body.Ladders))
-	for i, l := range page.Body.Ladders {
+	ls = append(ls, s.mapOnlyLadders(ctx, ls)...)
+	out := make([]facts.Ladder, len(ls))
+	for i, l := range ls {
 		out[i] = facts.Ladder{ID: l.ID, Name: l.Name}
 		for _, seg := range l.Segments {
 			step := facts.LadderStep{From: seg.From, To: seg.To}
@@ -420,6 +428,34 @@ func (s *Server) factLadders(ctx context.Context) ([]facts.Ladder, error) {
 		}
 	}
 	return out, nil
+}
+
+// mapOnlyLadders are the ladders the published platform map declares that
+// no ladder of read follows yet (no Stage, or no Delivery at all), each
+// step holding the gate blocks the map names on it (withMapGates): the
+// installed ladder is one fact, so its chip, its steps and their gates
+// read the same gates the map's document names (cold test W8: the starter
+// ladder's gates read unknown, none and "Already on this step" at once).
+func (s *Server) mapOnlyLadders(ctx context.Context, read []DeliveryLadder) []DeliveryLadder {
+	m, _, ok := s.mapGates(ctx)
+	if !ok || m == nil {
+		return nil
+	}
+	var out []DeliveryLadder
+	for _, ml := range m.Ladders {
+		if len(ml.Path) < 2 || slices.ContainsFunc(read, func(l DeliveryLadder) bool { return slices.Equal(l.Stations, ml.Path) }) {
+			continue
+		}
+		l := DeliveryLadder{ID: strings.Join(ml.Path, ">"), Name: ml.Name, Stations: ml.Path, Provenance: "declared", Source: "the platform map"}
+		for i := 1; i < len(ml.Path); i++ {
+			l.Segments = append(l.Segments, LadderSegment{From: ml.Path[i-1], To: ml.Path[i]})
+		}
+		out = append(out, l)
+	}
+	s.namedGates(ctx, out)
+	markPlatform(out, out)
+	groupGates(out)
+	return out
 }
 
 // factDrafts is every pending draft the caller sees, as GET
