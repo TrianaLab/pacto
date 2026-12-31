@@ -66,8 +66,11 @@ export const routeSign = (g: { name: string; owner: string }) => `${g.name} belo
 // R11-26 (RC50): one change names the object it changes (Publish pay), never "Publish 1 change"
 // one: the flow makes one object its sentences describe (a wizard's Review and publish, steps off): the button names it,
 // never "Publish 5 changes" counting the sentences of one connection or grant
+// whatSaid: the one naming of what a change flow reviews, on its publish button and its empty review alike: a kind followed
+// by a name equal to it is said once ("adapter adapter", an import named after its kind, reads "adapter")
+export const whatSaid = (what: string) => what.trim().replace(/\s+/g, ' ').replace(/(^|\s)([\p{L}\p{N}][\p{L}\p{N}._-]*)(?:\s\2)+(?=\s|$)/gu, '$1$2');
 export const publishLabel = (verb: string, o: { n: number; what?: string; name?: string; ver?: string; one?: boolean }) =>
-  o.ver && o.name ? `${verb} ${o.name} ${o.ver}` : o.what ? `${verb} ${o.what}` : (o.one || o.n === 1) && o.name ? `${verb} ${o.name}` : `${verb} ${o.n} ${o.n === 1 ? 'change' : 'changes'}`;
+  o.ver && o.name ? `${verb} ${o.name} ${o.ver}` : o.what ? `${verb} ${whatSaid(o.what)}` : (o.one || o.n === 1) && o.name ? `${verb} ${o.name}` : `${verb} ${o.n} ${o.n === 1 ? 'change' : 'changes'}`;
 
 // What the result says once the write answered: a draft waiting for a second signature is never Published.
 // digest: the published artifact's, when the reference names it: the Audit log event the result links to

@@ -22,7 +22,7 @@
   import { lineDiff } from './lineDiff.ts';
   import { press as pressTry, pristine, isPending } from './validation.ts';
   import { isChanging, type createBlockFlow, type Hold } from '../data/blockFlow.svelte.ts';
-  import { resultOf, verbOf, whoPublishes, publishLabel, planFiles, VIEW_ONLY_WHY, verdictOf, flowSteps } from '../data/changeFlow.ts';
+  import { resultOf, verbOf, whoPublishes, publishLabel, whatSaid, planFiles, VIEW_ONLY_WHY, verdictOf, flowSteps } from '../data/changeFlow.ts';
   import { draftChanges, draftObjects } from '../data/draftStore.ts';
   import { refusalLine } from '../data/refusal.ts';
   import { envParts } from '../data/prereq.ts';
@@ -220,7 +220,7 @@
 {:else if step === 1 && !drawer}{@render review()}
 {:else}{@render edit()}
   <!-- cold test 14 C2: with nothing to publish, the next step the server holds sits in the reason's place, so a reload keeps it -->
-  <div class="actions"><Act action={writeDoor(host ? { owner: host, verb: approve ? 'decide' : 'publish', what: name } : { ref, verb: approve ? 'decide' : 'publish', what: name })} class="btn{n && !person.view ? ' primary' : ''}" data-cf-review="1" data-cf-n={n} aria-label={!n && what ? `${nothing}: ${what}` : undefined} busy={flow.busy} whyId="cf-why" whyShared={!n && !!after} why={offWhy([blocked, blocked], [!n, 'Add or change something first.'], [person.view, VIEW_ONLY_WHY])} onclick={() => (tried = pressTry(pending, tried, () => flow.preview()))}>{n ? next || rev : nothing}</Act>{#if !n && after}<span class="more" id="cf-why" data-cf-next-standing>Add or change something first. Next: <a href={after.href} data-cf-next="1" title={after.text}>{after.act}</a></span>{/if}</div>
+  <div class="actions"><Act action={writeDoor(host ? { owner: host, verb: approve ? 'decide' : 'publish', what: name } : { ref, verb: approve ? 'decide' : 'publish', what: name })} class="btn{n && !person.view ? ' primary' : ''}" data-cf-review="1" data-cf-n={n} aria-label={!n && what ? `${nothing}: ${whatSaid(what)}` : undefined} busy={flow.busy} whyId="cf-why" whyShared={!n && !!after} why={offWhy([blocked, blocked], [!n, 'Add or change something first.'], [person.view, VIEW_ONLY_WHY])} onclick={() => (tried = pressTry(pending, tried, () => flow.preview()))}>{n ? next || rev : nothing}</Act>{#if !n && after}<span class="more" id="cf-why" data-cf-next-standing>Add or change something first. Next: <a href={after.href} data-cf-next="1" title={after.text}>{after.act}</a></span>{/if}</div>
   {#snippet pendList(rs: Judged[])}{#each rs as r (r.code + '\u0000' + r.path + '\u0000' + r.message)}{#if pendingLi}{@render pendingLi(r)}{:else}<li>{r.message}</li>{/if}{/each}{/snippet}
   {#if pp.alert.length}<ul class="rows" role="alert" data-cf-pending-alert>{@render pendList(pp.alert)}</ul>{/if}{#if pp.hint.length}<ul class="rows" role="status" data-pending>{@render pendList(pp.hint)}</ul>{/if}
   <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
